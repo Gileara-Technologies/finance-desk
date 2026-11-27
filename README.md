@@ -1,0 +1,78 @@
+# Finance Desk
+
+The invoice desk for the AFH group (Gileara first). A Windows desktop app (Tauri 2), plus a small Cloudflare Worker with a D1 database. The Worker holds the one shared register.
+
+- `packages/core` holds the Ghana invoice maths, ported from the earlier Python desk. VAT 15%, NHIL 2.5% and the GETFund levy 2.5% are each rounded on the taxable value, and withholding is 7.5%. It also validates input and draws the PDF with pdf-lib.
+- `apps/server` is the Worker at `storage.gileara.org`. Its jobs:
+  - Google sign-in against an exact list of approved emails
+  - 12-hour sessions, stored only as hashes
+  - a sign-in log that is kept for 6 months
+  - the invoice register
+  - atomic invoice numbering (`GIL-YYYY-NNN`)
+- `apps/desktop` is the Tauri shell. It carries the invoice page (`ui/`), runs Google sign-in in the system browser (PKCE plus a loopback redirect), keeps the session in Windows Credential Manager, and saves PDFs to `Documents\FinanceDesk\<Company>\`. The installer is per-machine and goes into Program Files.
+
+No company details live in this repo. Settings, the catalogue, the logo and the approved emails are loaded into D1 from local files under `seed/private/`, which git ignores. `pnpm scan` fails if anything that looks like a TIN, a phone number or an account number gets committed.
+
+## Develop
+
+```powershell
+pnpm install
+pnpm test                       # core maths + PDF, server API against a local D1
+pnpm scan                       # company-data leak check
+cd apps/desktop/src-tauri; cargo test
+```
+
+Local end-to-end:
+
+```powershell
+# apps/server/.dev.vars (gitignored):
+#   DEV_AUTH=1
+#   ALLOWED_ORIGINS=http://127.0.0.1:5174,http://tauri.localhost
+#   GOOGLE_CLIENT_ID=dev-not-set
+#   GOOGLE_CLIENT_SECRET=dev-not-set
+cd apps/server; npx wrangler d1 migrations apply finance-desk --local; cd ../..
+py seed/export-catalogue.py "C:/path/to/Ideaverse"
+node scripts/seed.mjs --local
+node scripts/seed.mjs --local --approve name.gileara@gmail.com
+cd apps/server; npx wrangler dev --local          # http://127.0.0.1:8787
+cd apps/desktop; $env:FD_SERVER="http://127.0.0.1:8787"; $env:FD_DEV_AUTH="1"; cargo tauri dev
+```
+
+The developer sign-in (`/auth/dev`) only answers when `DEV_AUTH=1` is set **and** the request is on localhost. Production never sets `DEV_AUTH`.
+
+## Owner setup (one time)
+
+1. **Google OAuth client.** In the Google Cloud console, go to APIs & Services → Credentials → Create credentials → OAuth client ID. Choose the application type **Desktop app** and name it "Finance Desk". On the OAuth consent screen, choose External, scopes `openid` and `email`, and add the approved addresses as test users (or publish the app). Keep the client ID and the client secret.
+2. **Cloudflare.** Run these:
+   ```powershell
+   cd apps/server
+   npx wrangler login
+   npx wrangler d1 create finance-desk
+   ```
+   Put the printed `database_id` into `wrangler.toml`, then:
+   ```powershell
+   npx wrangler d1 migrations apply finance-desk --remote
+   npx wrangler secret put GOOGLE_CLIENT_ID
+   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   npx wrangler deploy
+   ```
+   The deploy attaches the custom domain `storage.gileara.org`. In the dashboard, also add a rate-limiting rule on `storage.gileara.org/auth/*`.
+3. **Seed:**
+   ```powershell
+   py seed/export-catalogue.py "C:/path/to/Ideaverse"
+   node scripts/seed.mjs --remote
+   node scripts/seed.mjs --remote --approve rodney.gileara@gmail.com julian.gileara@gmail.com amos.gileara@gmail.com finance.gileara@gmail.com
+   ```
+4. **Build the installer:**
+   ```powershell
+   cd apps/desktop
+   $env:FD_GOOGLE_CLIENT_ID="<client id>"
+   cargo tauri build
+   ```
+   The installer lands in `src-tauri/target/release/bundle/nsis/`.
+
+To remove someone: `node scripts/seed.mjs --remote --remove name.gileara@gmail.com`. Their sessions stop working at once.
+
+## Licence
+
+Apache-2.0. See `LICENSE`.

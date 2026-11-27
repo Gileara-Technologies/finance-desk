@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Finance Desk</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <section id="signin" class="signin" aria-labelledby="signin-title">
+    <div class="signin-card">
+      <img src="logo.png" alt="" class="signin-logo">
+      <h1 id="signin-title">Finance Desk</h1>
+      <p id="signin-lead">Sign in with your approved Google account to open the invoice register.</p>
+      <button type="button" class="primary" id="signin-google">Sign in with Google</button>
+      <form id="signin-dev" hidden>
+        <label class="field">Developer sign-in (local server only)
+          <input id="signin-dev-email" type="email" placeholder="name.gileara@gmail.com">
+        </label>
+        <button type="submit" class="quiet">Sign in locally</button>
+      </form>
+      <p id="signin-status" class="signin-status" role="status"></p>
+    </div>
+  </section>
+  <div class="app" id="app" hidden>
+    <header class="topbar">
+      <a class="brand" href="#">
+        <img src="icon.png" alt="" width="36" height="28">
+        <span>
+          <span class="brand-name">Invoices</span>
+          <span class="brand-legal" id="brand-legal"></span>
+        </span>
+      </a>
+      <span class="topbar-actions">
+        <span class="signed-in-as" id="signed-in-as"></span>
+        <button type="button" class="quiet" id="open-settings">Company details</button>
+        <button type="button" class="quiet" id="sign-out">Sign out</button>
+      </span>
+    </header>
+
+    <div class="workspace">
+      <aside class="rail" aria-label="Invoice list">
+        <div class="rail-head">
+          <button type="button" class="primary" id="new-invoice">New invoice</button>
+        </div>
+        <div id="invoice-list" class="invoice-list"></div>
+      </aside>
+
+      <main id="desk">
+        <section id="empty" class="empty">
+          <img src="logo.png" alt="Gileara Technologies" class="empty-logo">
+          <h1>No invoice open</h1>
+          <p>Start a draft, pick the work from the catalogue, and issue it when the figures are right. A number is assigned only when you issue.</p>
+          <button type="button" class="primary" id="empty-new">New invoice</button>
+        </section>
+
+        <form id="sheet" class="sheet" hidden>
+          <div class="actions">
+            <button type="submit" class="quiet" id="save-button">Save draft</button>
+            <button type="button" class="primary" id="issue-button">Issue invoice</button>
+
+            <button type="button" class="quiet" id="pdf-button">Save PDF</button>
+
+            <button type="button" class="quiet" id="paid-button" hidden>Mark paid</button>
+            <button type="button" class="quiet" id="copy-button">Copy as new draft</button>
+            <button type="button" class="danger" id="void-button" hidden>Void</button>
+            <button type="button" class="danger" id="delete-button">Delete draft</button>
+            <span id="save-state" class="save-state"></span>
+          </div>
+
+          <div id="warnings" class="warnings"></div>
+
+          <article class="paper" aria-label="Invoice">
+            <header class="paper-head">
+              <img src="logo.png" alt="Gileara Technologies" class="paper-logo">
+              <div class="paper-title">
+                <h1 id="paper-heading">Invoice</h1>
+                <p id="doc-number">Draft</p>
+                <p id="doc-status" class="status"></p>
+              </div>
+            </header>
+
+            <div id="status-banner" class="status-banner" hidden></div>
+
+            <div class="parties">
+              <section>
+                <h2>From</h2>
+                <div id="from-block" class="identity"></div>
+              </section>
+              <section>
+                <h2>Bill to</h2>
+                <label class="field">Saved client
+                  <select id="client-pick"></select>
+                </label>
+                <div class="line-actions">
+                  <button type="button" class="quiet" id="save-client">Save this client</button>
+                  <button type="button" class="quiet" id="remove-client">Remove saved client</button>
+                </div>
+                <label class="field">Client name
+                  <input id="client-name" name="clientName" autocomplete="organization">
+                </label>
+                <label class="field">Address
+                  <textarea id="client-address" name="clientAddress" rows="2" autocomplete="street-address"></textarea>
+                </label>
+                <div class="split">
+                  <label class="field">TIN
+                    <input id="client-tin" name="clientTin" autocomplete="off">
+                  </label>
+                  <label class="field">Phone
+                    <input id="client-phone" name="clientPhone" autocomplete="tel">
+                  </label>
+                </div>
+                <label class="field">Email
+                  <input id="client-email" name="clientEmail" type="email" autocomplete="email">
+                </label>
+              </section>
+            </div>
+
+            <div class="dates">
+              <label class="field">Supply date
+                <input id="supply-date" name="supplyDate" type="date" required>
+              </label>
+              <label class="field">Supply time
+                <input id="supply-time" name="supplyTime" type="time" required>
+              </label>
+              <label class="field">Due date
+                <input id="due-date" name="dueDate" type="date" required>
+              </label>
+              <label class="field">Terms (days)
+                <input id="terms" name="terms" inputmode="numeric" value="14">
+              </label>
+              <label class="field">Discount %
+                <input id="discount" name="discount" inputmode="decimal" value="0">
+              </label>
+            </div>
+
+            <div class="lines-head">
+              <h2>Work</h2>
+              <div class="line-actions">
+                <button type="button" class="quiet" id="add-catalogue">Add from catalogue</button>
+                <button type="button" class="quiet" id="add-line">Add a custom line</button>
+              </div>
+            </div>
+            <div class="line-table" id="line-table"></div>
+            <p id="pending-note" class="pending-note" hidden>A line is still incomplete, so it is not in the total.</p>
+
+            <div class="totals-layout">
+              <div>
+                <label class="withhold">
+                  <input id="withholding" type="checkbox">
+                  <span>This client is a withholding agent. Show the 7.5% settlement split. The invoice total stays the same.</span>
+                </label>
+                <p id="year-note" class="warning" hidden></p>
+                <label class="field received-field">Amount received
+                  <input id="received" name="received" inputmode="decimal" value="0">
+                </label>
+              </div>
+              <div class="totals" id="totals" aria-live="polite"></div>
+            </div>
+
+            <label class="field notes-field">Notes
+              <textarea id="notes" name="notes" rows="3"></textarea>
+            </label>
+
+            <section class="pay-block">
+              <h2>How to pay</h2>
+              <div id="pay-block"></div>
+            </section>
+
+            <p class="legal" id="legal-note">GILEARA TECHNOLOGIES LTD is not registered for VAT. NHIL, the GETFund levy, and VAT are not charged. This is Gileara’s own invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature.</p>
+          </article>
+
+          <article class="paper paying-sheet" id="paying" hidden aria-label="What you're paying for">
+            <header class="paper-head">
+              <img src="logo.png" alt="" class="paper-logo">
+              <div class="paper-title">
+                <h2 class="sheet-title">What you're paying for</h2>
+              </div>
+            </header>
+            <p class="paying-lead">Each price is for everything listed under it. Those items are not charged one by one.</p>
+            <div id="paying-body"></div>
+          </article>
+        </form>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form method="dialog" id="settings-form">
+      <h2 id="settings-title">Company details</h2>
+      <p class="dialog-lead">These details are printed on every new invoice. Issuing an invoice freezes a copy of them on that invoice.</p>
+      <label class="field">Legal name
+        <input id="set-legal" name="legalName" required>
+      </label>
+      <label class="field">Address
+        <textarea id="set-address" name="address" rows="3"></textarea>
+      </label>
+      <div class="split">
+        <label class="field">TIN
+          <input id="set-tin" name="tin">
+        </label>
+        <label class="field">Phones
+          <textarea id="set-phone" name="phone" rows="3"></textarea>
+        </label>
+      </div>
+      <label class="field">Email
+        <input id="set-email" name="email" type="email">
+      </label>
+      <h3>Bank</h3>
+      <div class="split">
+        <label class="field">Bank
+          <input id="set-bank" name="bankName">
+        </label>
+        <label class="field">Account name
+          <input id="set-account-name" name="bankAccountName">
+        </label>
+      </div>
+      <div class="split">
+        <label class="field">Account number
+          <input id="set-account" name="bankAccountNumber">
+        </label>
+        <label class="field">Branch
+          <input id="set-branch" name="bankBranch">
+        </label>
+      </div>
+      <h3>Mobile money</h3>
+      <div class="split">
+        <label class="field">Network
+          <input id="set-momo-network" name="momoNetwork" placeholder="MTN">
+        </label>
+        <label class="field">Number
+          <input id="set-momo-number" name="momoNumber">
+        </label>
+      </div>
+      <label class="field">Name on the wallet
+        <input id="set-momo-name" name="momoName">
+      </label>
+      <label class="field">Default payment terms (days)
+        <input id="set-terms" name="paymentTermsDays" inputmode="numeric">
+      </label>
+      <label class="withhold">
+        <input id="set-vat" name="vatRegistered" type="checkbox">
+        <span>Registered for VAT with the GRA. Until this is on, invoices do not add NHIL, the GETFund levy, or VAT.</span>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="quiet" id="settings-cancel">Cancel</button>
+        <button type="submit" class="primary" value="save">Save company details</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="catalogue-dialog" aria-labelledby="catalogue-title">
+    <form method="dialog" id="catalogue-form">
+      <h2 id="catalogue-title">Add from the catalogue</h2>
+      <p class="dialog-lead" id="catalogue-as-of"></p>
+      <label class="field">Search
+        <input id="catalogue-search" type="search" placeholder="Retainer, branch, WhatsApp">
+      </label>
+      <div id="catalogue-list" class="catalogue-list"></div>
+      <div class="dialog-actions">
+        <button type="submit" class="quiet" value="cancel">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog" id="confirm-form">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-body"></p>
+      <label class="field" id="confirm-date-field" hidden>Date paid
+        <input id="confirm-date" type="date">
+      </label>
+      <div class="dialog-actions">
+        <button type="submit" class="quiet" value="cancel">Cancel</button>
+        <button type="submit" class="primary" id="confirm-accept" value="ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+
+
+  <p id="toast" class="toast" role="status" hidden></p>
+  <script src="config.js"></script>
+  <script src="core.js"></script>
+  <script src="signin.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "finance-desk",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "test": "pnpm -r --if-present test",
+    "check": "pnpm -r --if-present check",
+    "scan": "node scripts/scan-company-data.mjs"
+  },
+  "packageManager": "pnpm@10.26.2"
+}

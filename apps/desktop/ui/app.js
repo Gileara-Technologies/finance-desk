@@ -1,0 +1,1315 @@
+const $ = (id) => document.getElementById(id);
+
+const state = {
+  settings: null,
+  catalogue: [],
+  catalogueSource: "",
+  clients: [],
+  invoices: [],
+  nextNumber: "",
+  current: null,
+  dirty: false,
+  quoteTimer: 0,
+};
+
+const sheet = $("sheet");
+const toast = $("toast");
+
+function ghs(value) {
+  const [whole, frac] = Number(value).toFixed(2).split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `GHS ${grouped}.${frac}`;
+}
+
+function longDate(iso) {
+  if (!iso) return "";
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function uid() {
+  return crypto.randomUUID();
+}
+
+function blankLine() {
+  return { id: uid(), catalogueId: null, description: "", quantity: "1", unitPrice: "", unit: "each" };
+}
+
+// Finance Desk: every call goes to the shared register with the signed-in session.
+async function api(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(window.DeskAuth.server + path, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${window.DeskAuth.token()}`,
+        ...(options.headers || {}),
+      },
+    });
+  } catch {
+    throw new Error("Can't reach the server. Check the internet connection and try again.");
+  }
+  if (response.status === 401) {
+    window.DeskAuth.expired();
+    throw new Error("Your session has ended. Sign in again.");
+  }
+  if (response.status === 204) return null;
+  const type = response.headers.get("Content-Type") || "";
+  const body = type.includes("json") ? await response.json() : await response.text();
+  if (!response.ok) {
+    const message = body && body.error ? body.error : "The invoice desk could not do that.";
+    throw new Error(message);
+  }
+  return body;
+}
+
+function say(message) {
+  toast.hidden = false;
+  toast.textContent = message;
+  clearTimeout(say.timer);
+  say.timer = setTimeout(() => { toast.hidden = true; }, 3200);
+}
+
+function setDirty(dirty) {
+  state.dirty = dirty;
+  $("save-state").textContent = dirty ? "Unsaved changes" : (state.current ? "Saved" : "");
+}
+
+async function boot() {
+  const data = await api("/api/bootstrap");
+  state.settings = data.settings;
+  state.catalogue = data.catalogue;
+  state.catalogueSource = data.catalogueSource || "";
+  state.clients = data.clients || [];
+  state.invoices = data.invoices;
+  state.nextNumber = data.nextNumber;
+  if (data.user) $("signed-in-as").textContent = data.user.email;
+  if (data.settings && data.settings.legalName) $("brand-legal").textContent = data.settings.legalName;
+  renderClientPick("");
+  renderList();
+  $("catalogue-as-of").textContent = state.catalogueSource
+    || "Premium work and quotes are a custom line.";
+}
+
+function renderList() {
+  const list = $("invoice-list");
+  list.replaceChildren();
+  if (!state.invoices.length) {
+    const empty = document.createElement("p");
+    empty.className = "invoice-meta";
+    empty.textContent = "No invoices yet.";
+    list.append(empty);
+    return;
+  }
+  for (const item of state.invoices) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `invoice-item${item.status === "void" ? " void" : ""}${state.current && state.current.id === item.id ? " selected" : ""}`;
+    const name = document.createElement("strong");
+    name.textContent = item.clientName || "No client yet";
+    const amount = document.createElement("span");
+    amount.textContent = ghs(item.gross);
+    const meta = document.createElement("span");
+    meta.className = "invoice-meta";
+    meta.textContent = item.number ? `${item.number}, ${item.status}` : "Draft";
+    button.append(name, amount, meta);
+    button.addEventListener("click", () => selectInvoice(item.id));
+    list.append(button);
+  }
+}
+
+async function guardDirty() {
+  if (!state.dirty) return true;
+  return confirm("This draft has unsaved changes. Leave it without saving?");
+}
+
+async function selectInvoice(id) {
+  if (state.current && state.current.id === id) return;
+  if (!(await guardDirty())) return;
+  const invoice = await api(`/api/invoices/${id}`);
+  showInvoice(invoice);
+}
+
+function showEmpty() {
+  state.current = null;
+  setDirty(false);
+  sheet.hidden = true;
+  $("empty").hidden = false;
+  renderList();
+}
+
+function showInvoice(invoice) {
+  state.current = invoice;
+  $("empty").hidden = true;
+  sheet.hidden = false;
+  fillForm(invoice);
+  setDirty(false);
+  renderList();
+  scheduleQuote();
+}
+
+function fillForm(invoice) {
+  const locked = invoice.status !== "draft";
+  $("client-name").value = invoice.client.name || "";
+  $("client-address").value = invoice.client.address || "";
+  $("client-tin").value = invoice.client.tin || "";
+  $("client-phone").value = invoice.client.phone || "";
+  $("client-email").value = invoice.client.email || "";
+  $("supply-date").value = invoice.supplyDate;
+  $("supply-time").value = invoice.supplyTime || "09:00";
+  $("due-date").value = invoice.dueDate;
+  $("terms").value = invoice.paymentTermsDays;
+  $("discount").value = String(invoice.discountRate).replace(/\.00$/, "");
+  $("received").value = String(invoice.amountReceived || "0").replace(/\.00$/, "");
+  $("withholding").checked = Boolean(invoice.withholdingAgent);
+  $("notes").value = invoice.notes || "";
+  renderClientPick(matchingClientId(invoice.client));
+  $("doc-number").textContent = invoice.number || "Draft";
+  const status = $("doc-status");
+  status.hidden = !invoice.number;
+  status.textContent = invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1);
+  status.className = `status ${invoice.status}`;
+  const banner = $("status-banner");
+  banner.hidden = true;
+  banner.className = "status-banner";
+  if (invoice.status === "paid") {
+    banner.hidden = false;
+    banner.classList.add("paid");
+    banner.textContent = `Paid on ${longDate(invoice.paidOn)}.`;
+  } else if (invoice.status === "void") {
+    banner.hidden = false;
+    banner.classList.add("void");
+    banner.textContent = "Void. This number is retired and must not be sent.";
+  }
+  const lines = invoice.lines.length ? invoice.lines : [blankLine()];
+  renderLines(lines);
+  renderParties();
+  setLocked(locked);
+  if (invoice.totals) renderTotals(invoice.totals, invoice.pending);
+}
+
+function setLocked(locked) {
+  sheet.querySelectorAll("input, textarea").forEach((field) => {
+    if (field.id === "confirm-date" || field.closest("dialog")) return;
+    field.disabled = locked;
+  });
+  $("add-catalogue").disabled = locked;
+  $("add-line").disabled = locked;
+  $("save-button").hidden = locked;
+  $("issue-button").hidden = locked;
+  $("delete-button").hidden = locked;
+  $("paid-button").hidden = state.current.status !== "issued";
+  $("void-button").hidden = !["issued", "paid"].includes(state.current.status);
+  sheet.querySelectorAll(".remove, .prepaid, .line-group, .include-add, .include-remove").forEach((control) => {
+    control.disabled = locked;
+  });
+  $("received").disabled = state.current.status === "void";
+  $("client-pick").disabled = locked;
+  $("save-client").disabled = false;
+  $("remove-client").disabled = false;
+}
+
+function formatPhone(value) {
+  const compact = String(value || "").replace(/[^\d+]/g, "");
+  const match = compact.match(/^\+233(\d{9})$/);
+  if (!match) return String(value || "").trim();
+  const rest = match[1];
+  return `+233 ${rest.slice(0, 3)} ${rest.slice(3, 6)} ${rest.slice(6)}`;
+}
+
+function formatWallet(value) {
+  const compact = String(value || "").replace(/\D/g, "");
+  if (compact.length === 10 && compact.startsWith("0")) {
+    return `${compact.slice(0, 3)} ${compact.slice(3, 6)} ${compact.slice(6)}`;
+  }
+  return formatPhone(value);
+}
+
+function phoneLines(value) {
+  return String(value || "").split(/\n+/).map((line) => line.trim()).filter(Boolean).map(formatPhone);
+}
+
+function addressLines(value) {
+  return String(value || "").split(/\n+/).flatMap((line) => {
+    const parts = line.split(",").map((part) => part.trim()).filter(Boolean);
+    if (parts.length < 2) return line.trim() ? [line.trim()] : [];
+    return [parts[0], parts.slice(1).join(", ")];
+  });
+}
+
+function line(className, text) {
+  const row = document.createElement("p");
+  row.className = className;
+  row.textContent = text;
+  return row;
+}
+
+function renderParties() {
+  const settings = (state.current && state.current.issuer) || state.settings || {};
+  const registered = Boolean(settings.vatRegistered);
+  $("paper-heading").textContent = registered ? "Tax invoice" : "Invoice";
+  $("legal-note").textContent = registered
+    ? "VAT, NHIL and the GETFund levy are each charged on the taxable value. This is Gileara’s own tax invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature."
+    : "GILEARA TECHNOLOGIES LTD is not registered for VAT. NHIL, the GETFund levy, and VAT are not charged. This is Gileara’s own invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature.";
+
+  const from = $("from-block");
+  from.replaceChildren();
+  from.append(line("identity-name", settings.legalName || "Company name not set"));
+  const place = addressLines(settings.address);
+  if (place.length) {
+    const address = document.createElement("p");
+    address.className = "identity-address";
+    place.forEach((part, index) => {
+      if (index) address.append(document.createElement("br"));
+      address.append(document.createTextNode(part));
+    });
+    from.append(address);
+  }
+  const facts = document.createElement("div");
+  facts.className = "identity-facts";
+  if (settings.tin) {
+    const tin = document.createElement("p");
+    tin.className = "identity-tin";
+    const label = document.createElement("span");
+    label.textContent = "TIN";
+    const value = document.createElement("span");
+    value.className = "num";
+    value.textContent = settings.tin;
+    tin.append(label, document.createTextNode(" "), value);
+    facts.append(tin);
+  }
+  if (facts.childElementCount) from.append(facts);
+
+  renderPay(settings);
+  const warnings = [];
+  if (!registered) warnings.push("NHIL, the GETFund levy, and VAT are not added. Turn on VAT registration in Company details after the GRA registration is done.");
+  if (!settings.tin) warnings.push("Supplier TIN is blank. Fill in Company details before you send this.");
+  if (!$("client-tin").value.trim() && $("client-name").value.trim()) {
+    warnings.push("Buyer TIN is blank. A sale to another business needs their TIN on the invoice.");
+  }
+  if (!settings.bankAccountNumber && !settings.momoNumber) {
+    warnings.push("There is no bank account or mobile-money number on this invoice yet.");
+  }
+  const box = $("warnings");
+  box.replaceChildren();
+  warnings.forEach((text) => {
+    const p = document.createElement("p");
+    p.className = "warning";
+    p.textContent = text;
+    box.append(p);
+  });
+}
+
+function contactBlock(settings) {
+  const phones = phoneLines(settings.phone);
+  if (!settings.email && !phones.length) return null;
+  const contact = document.createElement("div");
+  contact.className = "contact-block";
+  const heading = document.createElement("h3");
+  heading.className = "contact-label";
+  heading.textContent = "Contact us";
+  contact.append(heading);
+  if (settings.email) contact.append(line("identity-contact", settings.email));
+  phones.forEach((phone) => contact.append(line("identity-contact num", phone)));
+  return contact;
+}
+
+function renderPay(settings) {
+  const pay = $("pay-block");
+  pay.replaceChildren();
+  const hasBank = Boolean(settings.bankName || settings.bankAccountName || settings.bankAccountNumber || settings.bankBranch);
+  const hasWallet = Boolean(settings.momoNumber);
+  const contact = contactBlock(settings);
+  if (!hasBank && !hasWallet && !contact) {
+    pay.className = "";
+    const empty = document.createElement("p");
+    empty.className = "pay-empty";
+    empty.textContent = "Add a bank account in Company details.";
+    pay.append(empty);
+    return;
+  }
+  pay.className = "pay-slip";
+  const pair = document.createElement("div");
+  pair.className = "pay-pair";
+  const left = document.createElement("div");
+  left.className = "pay-side";
+  if (contact) left.append(contact);
+  const right = document.createElement("div");
+  right.className = "pay-side";
+  if (hasBank) {
+    right.append(line("pay-label", "Bank"), line("pay-bank", settings.bankName || "Bank account"));
+    if (settings.bankBranch) right.append(line("pay-branch", settings.bankBranch));
+    if (settings.bankAccountName) {
+      right.append(line("pay-label spaced", "Account name"), line("pay-holder", settings.bankAccountName));
+    }
+    if (settings.bankAccountNumber) {
+      right.append(line("pay-label", "Account number"), line("pay-number", settings.bankAccountNumber));
+    }
+  }
+  if (!hasBank && !hasWallet) right.append(line("pay-empty", "Add a bank account in Company details."));
+  pair.append(left, right);
+  pay.append(pair);
+  const wallet = walletBand(settings);
+  if (wallet) pay.append(wallet);
+}
+
+function walletBand(settings) {
+  if (!settings.momoNumber) return null;
+  const band = document.createElement("div");
+  band.className = "pay-wallet";
+  const heading = document.createElement("h3");
+  heading.className = "contact-label";
+  heading.textContent = "Mobile money";
+  const facts = document.createElement("div");
+  facts.className = "pay-wallet-facts";
+  [
+    ["Network", settings.momoNetwork || "Mobile money", "pay-bank"],
+    ["Account name", settings.momoName, "pay-wallet-name"],
+    ["Wallet number", formatWallet(settings.momoNumber), "pay-number"],
+  ].forEach(([label, value, className]) => {
+    if (!value) return;
+    const fact = document.createElement("div");
+    fact.append(line("pay-label", label), line(className, value));
+    facts.append(fact);
+  });
+  band.append(heading, facts);
+  return band;
+}
+
+const PAYING_GROUPS = [
+  ["core", "Core"],
+  ["addon", "Add-ons"],
+  ["retainer", "Monthly retainer"],
+];
+
+function lineGroup(entry) {
+  if (entry.group === "core" || entry.group === "addon" || entry.group === "retainer") return entry.group;
+  const item = state.catalogue.find((row) => row.id === entry.catalogueId);
+  if (item && (item.group === "core" || item.group === "addon" || item.group === "retainer")) return item.group;
+  return "";
+}
+
+function renderPaying(lines) {
+  const section = $("paying");
+  const body = $("paying-body");
+  if (!section || !body) return;
+  if (document.activeElement && section.contains(document.activeElement)) {
+    paintPayingPrices(lines);
+    return;
+  }
+  body.replaceChildren();
+  const buckets = { core: [], addon: [], retainer: [] };
+  lines.forEach((entry) => {
+    const group = lineGroup(entry);
+    if (buckets[group] && (entry.description || entry.unitPrice)) buckets[group].push(entry);
+  });
+  const used = PAYING_GROUPS.filter(([key]) => buckets[key].length);
+  section.hidden = used.length === 0;
+  used.forEach(([key, title]) => {
+    const group = document.createElement("section");
+    group.className = "pay-group";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    group.append(heading);
+    buckets[key].forEach((entry) => group.append(payingItem(entry)));
+    if (buckets[key].length > 1) {
+      const cents = buckets[key].reduce((sum, entry) => {
+        const amount = lineMoney(entry);
+        return sum + (amount ? Math.round(Number(amount) * 100) : 0);
+      }, 0);
+      const note = document.createElement("p");
+      note.className = "pay-together";
+      note.textContent = `Together ${ghs((cents / 100).toFixed(2))}`;
+      group.append(note);
+    }
+    body.append(group);
+  });
+}
+
+function paintPayingPrices(lines) {
+  lines.forEach((entry) => {
+    const price = document.querySelector(`#paying [data-line-id="${CSS.escape(entry.id)}"] .pay-item-price`);
+    if (!price) return;
+    const amount = lineMoney(entry);
+    price.textContent = amount ? ghs(amount) : "—";
+  });
+}
+
+function payingItem(entry) {
+  const item = document.createElement("article");
+  item.className = "pay-item";
+  item.dataset.lineId = entry.id;
+  const head = document.createElement("div");
+  head.className = "pay-item-head";
+  const name = document.createElement("p");
+  name.className = "pay-item-name";
+  name.textContent = entry.description || "Untitled";
+  const price = document.createElement("p");
+  price.className = "pay-item-price";
+  const amount = lineMoney(entry);
+  price.textContent = amount ? ghs(amount) : "—";
+  head.append(name, price);
+  item.append(head);
+  const editable = !state.current || state.current.status === "draft";
+  const covered = Array.isArray(entry.includes) ? entry.includes.filter(Boolean) : [];
+  if (!editable) {
+    if (covered.length) {
+      const list = document.createElement("ul");
+      list.className = "includes";
+      covered.forEach((sentence) => {
+        const row = document.createElement("li");
+        row.textContent = sentence;
+        list.append(row);
+      });
+      item.append(list);
+    }
+    return item;
+  }
+  const editor = document.createElement("div");
+  editor.className = "include-editor";
+  (covered.length ? covered : [""]).forEach((sentence) => editor.append(includeRow(entry.id, sentence)));
+  const add = document.createElement("button");
+  add.type = "button";
+  add.className = "quiet include-add";
+  add.textContent = "Add a line";
+  add.addEventListener("click", () => {
+    const row = includeRow(entry.id, "");
+    editor.append(row);
+    row.querySelector("textarea").focus();
+  });
+  item.append(editor, add);
+  return item;
+}
+
+function includeRow(lineId, sentence) {
+  const row = document.createElement("div");
+  row.className = "include-row";
+  const area = document.createElement("textarea");
+  area.className = "include-line";
+  area.rows = 2;
+  area.value = sentence;
+  area.setAttribute("aria-label", "What this price covers");
+  area.addEventListener("input", () => syncIncludes(lineId));
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "quiet include-remove";
+  remove.textContent = "Remove";
+  remove.addEventListener("click", () => {
+    row.remove();
+    syncIncludes(lineId);
+    markEdited();
+  });
+  row.append(area, remove);
+  return row;
+}
+
+function syncIncludes(lineId) {
+  const source = document.querySelector(`#line-table tr[data-id="${CSS.escape(lineId)}"]`);
+  const item = document.querySelector(`#paying [data-line-id="${CSS.escape(lineId)}"]`);
+  if (!source || !item) return;
+  const texts = [...item.querySelectorAll("textarea.include-line")].map((field) => field.value.trim()).filter(Boolean);
+  source.dataset.includes = JSON.stringify(texts);
+}
+
+function plainNumber(value) {
+  return String(value ?? "")
+    .trim()
+    .replace(/GH₵|GHS|₵/gi, "")
+    .replace(/,/g, "")
+    .replace(/\s+/g, "")
+    .replace(/%$/, "");
+}
+
+function usableNumber(value, decimals) {
+  const text = plainNumber(value);
+  if (text === "" || text === ".") return "";
+  const pattern = decimals === 2 ? /^\d+(\.\d{0,2})?$/ : /^\d+(\.\d{0,4})?$/;
+  if (!pattern.test(text)) return null;
+  return text.endsWith(".") ? text.slice(0, -1) : text;
+}
+
+function lineExtension(quantity, unitPrice) {
+  const qty = usableNumber(quantity, 4);
+  const price = usableNumber(unitPrice, 2);
+  if (!qty || !price) return "";
+  return (Math.round(Number(qty) * Number(price) * 100) / 100).toFixed(2);
+}
+
+function lineMoney(entry) {
+  if (entry.amount) return entry.amount;
+  return lineExtension(entry.quantity, entry.unitPrice);
+}
+
+function paintLineAmounts() {
+  document.querySelectorAll("#line-table tbody tr[data-id]").forEach((row) => {
+    const amount = lineExtension(row.querySelector(".line-qty").value, row.querySelector(".line-price").value);
+    const cell = row.querySelector(".line-amount");
+    if (cell) cell.textContent = amount ? ghs(amount) : "—";
+  });
+}
+
+function percentText(rate) {
+  const number = Number(rate);
+  if (!Number.isFinite(number)) return "0%";
+  return `${Number(number.toFixed(2))}%`;
+}
+
+function renderLines(lines) {
+  const host = $("line-table");
+  host.replaceChildren();
+  const table = document.createElement("table");
+  table.className = "charge";
+  const colgroup = document.createElement("colgroup");
+  ["col-desc", "col-qty", "col-unit", "col-price", "col-amount", "col-remove"].forEach((name) => {
+    const col = document.createElement("col");
+    col.className = name;
+    colgroup.append(col);
+  });
+  const head = document.createElement("tr");
+  [["Description", ""], ["Qty", "num"], ["Unit", ""], ["Unit price", "num"], ["Amount", "num"], ["", ""]].forEach(([label, cls]) => {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = label;
+    if (cls) cell.className = cls;
+    head.append(cell);
+  });
+  const thead = document.createElement("thead");
+  thead.append(head);
+  const tbody = document.createElement("tbody");
+  lines.forEach((line) => tbody.append(lineRow(line)));
+  table.append(colgroup, thead, tbody);
+  host.append(table);
+  renderPaying(lines);
+}
+
+function lineRow(line) {
+  const row = document.createElement("tr");
+  row.dataset.id = line.id;
+  if (line.catalogueId) row.dataset.catalogueId = line.catalogueId;
+  const group = lineGroup(line);
+  if (group) row.dataset.group = group;
+  const covered = Array.isArray(line.includes) ? line.includes.filter(Boolean) : [];
+  if (covered.length) row.dataset.includes = JSON.stringify(covered);
+
+  const description = document.createElement("textarea");
+  description.className = "line-desc";
+  description.value = line.description || "";
+  description.rows = 2;
+  description.setAttribute("aria-label", "Description");
+  const descCell = document.createElement("td");
+  descCell.append(description);
+  if (!line.catalogueId) {
+    const picker = document.createElement("select");
+    picker.className = "line-group";
+    picker.setAttribute("aria-label", "Section");
+    [["", "Don't list it below"], ["core", "Core"], ["addon", "Add-on"], ["retainer", "Monthly retainer"]].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      picker.append(option);
+    });
+    picker.value = group || "";
+    descCell.append(picker);
+  }
+  const item = state.catalogue.find((entry) => entry.id === line.catalogueId);
+  const quantity = field("text", "line-qty", line.quantity, "Quantity");
+  quantity.inputMode = "decimal";
+  const unit = field("text", "line-unit", line.unit || "each", "Unit");
+  const price = field("text", "line-price", line.unitPrice, "Unit price");
+  price.inputMode = "decimal";
+  if (item && item.annualDiscount && line.unitPrice === item.unitPrice && !String(line.description).includes("12 months prepaid")) {
+    const prepaid = document.createElement("button");
+    prepaid.type = "button";
+    prepaid.className = "prepaid";
+    prepaid.textContent = `Apply 12-month prepay (${item.annualDiscount}% off the monthly rate)`;
+    prepaid.addEventListener("click", () => {
+      const kept = 100 - Number(item.annualDiscount);
+      const pesewas = Math.round(Number(item.unitPrice) * 100);
+      const next = (Math.round(pesewas * kept / 100) / 100).toFixed(2);
+      description.value = `${item.description}, 12 months prepaid (${item.annualDiscount}% off the monthly rate)`;
+      quantity.value = "12";
+      price.value = next;
+      prepaid.remove();
+      markEdited();
+    });
+    descCell.append(prepaid);
+  }
+  const amount = document.createElement("span");
+  amount.className = "line-amount";
+  amount.textContent = line.amount ? ghs(line.amount) : "—";
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "remove";
+  remove.textContent = "Remove";
+  remove.addEventListener("click", () => {
+    const remaining = readLines().filter((item) => item.id !== line.id);
+    renderLines(remaining.length ? remaining : [blankLine()]);
+    markEdited();
+  });
+  const qtyCell = document.createElement("td");
+  qtyCell.className = "num";
+  qtyCell.append(quantity);
+  const unitCell = document.createElement("td");
+  unitCell.append(unit);
+  const priceCell = document.createElement("td");
+  priceCell.className = "num";
+  priceCell.append(price);
+  const amountCell = document.createElement("td");
+  amountCell.className = "num";
+  amountCell.append(amount);
+  const removeCell = document.createElement("td");
+  removeCell.append(remove);
+  row.append(descCell, qtyCell, unitCell, priceCell, amountCell, removeCell);
+  return row;
+}
+
+function field(type, className, value, label) {
+  const input = document.createElement("input");
+  input.type = type;
+  input.className = className;
+  input.value = value ?? "";
+  input.setAttribute("aria-label", label);
+  return input;
+}
+
+function includesFromSheet(lineId) {
+  const item = document.querySelector(`#paying [data-line-id="${CSS.escape(lineId)}"]`);
+  if (!item) return null;
+  return [...item.querySelectorAll("textarea.include-line")].map((field) => field.value.trim()).filter(Boolean);
+}
+
+function storedIncludes(value) {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string" && item.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+function readLines() {
+  return [...document.querySelectorAll("#line-table tbody tr[data-id]")].map((row) => {
+    const picker = row.querySelector(".line-group");
+    return {
+      id: row.dataset.id,
+      catalogueId: row.dataset.catalogueId || null,
+      description: row.querySelector(".line-desc").value.trim(),
+      quantity: (() => {
+        const qty = usableNumber(row.querySelector(".line-qty").value, 4);
+        return qty && Number(qty) > 0 ? qty : "";
+      })(),
+      unit: row.querySelector(".line-unit").value.trim() || "each",
+      unitPrice: usableNumber(row.querySelector(".line-price").value, 2) || "",
+      includes: includesFromSheet(row.dataset.id) ?? storedIncludes(row.dataset.includes),
+      group: picker ? picker.value : (row.dataset.group || ""),
+    };
+  });
+}
+
+function readPayload() {
+  return {
+    client: {
+      name: $("client-name").value.trim(),
+      address: $("client-address").value.trim(),
+      tin: $("client-tin").value.trim(),
+      email: $("client-email").value.trim(),
+      phone: $("client-phone").value.trim(),
+    },
+    id: state.current ? state.current.id : "",
+    lines: readLines(),
+    discountRate: $("discount").value.trim() || "0",
+    amountReceived: $("received").value.trim() || "0",
+    withholdingAgent: $("withholding").checked,
+    supplyDate: $("supply-date").value,
+    supplyTime: $("supply-time").value || "09:00",
+    dueDate: $("due-date").value,
+    paymentTermsDays: Number($("terms").value || 0),
+    notes: $("notes").value.trim(),
+  };
+}
+
+function markEdited() {
+  if (!state.current || state.current.status !== "draft") return;
+  setDirty(true);
+  renderParties();
+  scheduleQuote();
+}
+
+function scheduleQuote() {
+  clearTimeout(state.quoteTimer);
+  state.quoteTimer = setTimeout(runQuote, 220);
+}
+
+async function runQuote() {
+  if (!state.current) return;
+  const payload = readPayload();
+  const discount = usableNumber($("discount").value, 2);
+  const received = usableNumber($("received").value, 2);
+  if (!payload.supplyDate || !payload.dueDate || discount === null || received === null) {
+    $("pending-note").hidden = false;
+    $("pending-note").textContent = "Use a number for the discount and the amount received.";
+    return;
+  }
+  payload.discountRate = discount || "0";
+  payload.amountReceived = received || "0";
+  try {
+    const quoted = await api("/api/quote", { method: "POST", body: JSON.stringify(payload) });
+    applyQuote(quoted);
+  } catch (error) {
+    $("pending-note").hidden = false;
+    $("pending-note").textContent = error.message;
+  }
+}
+
+function applyQuote(quoted) {
+  const byId = new Map(quoted.lines.map((line) => [line.id, line]));
+  document.querySelectorAll("#line-table tbody tr[data-id]").forEach((row) => {
+    const found = byId.get(row.dataset.id);
+    row.querySelector(".line-amount").textContent = found ? ghs(found.amount) : "—";
+  });
+  renderPaying(readLines().map((line) => {
+    const found = byId.get(line.id);
+    return found ? { ...line, amount: found.amount } : line;
+  }));
+  renderTotals(quoted.totals, quoted.pending);
+  renderYearNote(quoted.yearToDate);
+}
+
+function renderTotals(totals, pending) {
+  const box = $("totals");
+  box.replaceChildren();
+  const rate = Number(totals.discountRate);
+  const rows = [
+    ["Subtotal", ghs(totals.subtotal), false, false],
+    ["Discount", percentText(totals.discountRate), false, true],
+  ];
+  if (rate > 0) {
+    rows.push(["Price after discount", ghs(totals.taxable), !totals.vatRegistered, false]);
+  }
+  if (totals.vatRegistered) {
+    if (!(rate > 0)) rows.push(["Taxable value", ghs(totals.taxable), false, false]);
+    rows.push(
+      ["NHIL 2.5%", ghs(totals.nhil), false, false],
+      ["GETFund levy 2.5%", ghs(totals.getfund), false, false],
+      ["VAT 15%", ghs(totals.vat), false, false],
+      ["Total NHIL, GETFund levy and VAT", ghs(totals.totalTax), false, false],
+    );
+  }
+  if (!(rate > 0) || totals.vatRegistered) rows.push(["Amount payable", ghs(totals.gross), true, false]);
+  if (totals.withholding) {
+    rows.push(["Remit to the GRA", ghs(totals.remitToGra), false, false]);
+    rows.push(["Pay Gileara", ghs(totals.payToGileara), false, false]);
+  }
+  if (Number(totals.amountReceived) > 0) {
+    rows.push(["Received", ghs(totals.amountReceived), false, false]);
+    rows.push(["Balance due", ghs(totals.balanceDue), false, false]);
+  }
+  rows.forEach(([label, amount, grand, percent]) => {
+    const name = document.createElement("div");
+    name.className = grand ? "label grand" : "label";
+    name.textContent = label;
+    const value = document.createElement("div");
+    value.className = grand ? "amount grand" : percent ? "amount percent" : "amount";
+    value.textContent = amount;
+    box.append(name, value);
+  });
+  const note = $("pending-note");
+  note.hidden = !pending;
+  note.textContent = "A line is still incomplete, so it is not in the total.";
+}
+
+async function refreshList() {
+  const listing = await api("/api/invoices");
+  state.invoices = listing.invoices;
+  state.nextNumber = listing.nextNumber;
+  renderList();
+}
+
+async function createInvoice() {
+  if (!(await guardDirty())) return;
+  const invoice = await api("/api/invoices", { method: "POST" });
+  await refreshList();
+  showInvoice(invoice);
+  $("client-name").focus();
+}
+
+async function saveDraft() {
+  if (!state.current || state.current.status !== "draft") return state.current;
+  const invoice = await api(`/api/invoices/${state.current.id}`, {
+    method: "PUT",
+    body: JSON.stringify(readPayload()),
+  });
+  state.current = invoice;
+  setDirty(false);
+  await refreshList();
+  if (invoice.totals) renderTotals(invoice.totals, invoice.pending);
+  return invoice;
+}
+
+function ask(title, body, acceptLabel, withDate = false) {
+  $("confirm-title").textContent = title;
+  $("confirm-body").textContent = body;
+  $("confirm-accept").textContent = acceptLabel;
+  $("confirm-date-field").hidden = !withDate;
+  $("confirm-date").required = withDate;
+  if (withDate) {
+    const now = new Date();
+    $("confirm-date").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  }
+  const dialog = $("confirm-dialog");
+  dialog.showModal();
+  return new Promise((resolve) => {
+    const finish = () => {
+      dialog.removeEventListener("close", finish);
+      resolve(dialog.returnValue === "ok" ? (withDate ? $("confirm-date").value : true) : null);
+    };
+    dialog.addEventListener("close", finish);
+  });
+}
+
+async function issueInvoice() {
+  try {
+    await saveDraft();
+  } catch (error) {
+    say(error.message);
+    return;
+  }
+  const invoice = state.current;
+  const missing = [];
+  if (!state.settings.tin && !(invoice.issuer && invoice.issuer.tin)) missing.push("Your TIN is blank");
+  if (!invoice.client.tin) missing.push("the buyer TIN is blank");
+  const warning = missing.length === 0 ? ""
+    : missing.length === 1 ? missing[0]
+    : `${missing.slice(0, -1).join(", ")}, and ${missing.at(-1)}`;
+  const extra = warning ? `\n\n${warning}. You can still issue it, but do not send it like this.` : "";
+  const accepted = await ask(
+    "Issue this invoice?",
+    `${invoice.client.name}\nAmount payable ${ghs(invoice.totals.gross)}\n\nThe server assigns the next number now (likely ${state.nextNumber}; someone else may issue first). It cannot be reused, even if you void the invoice.${extra}`,
+    "Issue invoice",
+  );
+  if (!accepted) return;
+  try {
+    const issued = await api(`/api/invoices/${invoice.id}/issue`, { method: "POST" });
+    await refreshList();
+    showInvoice(issued);
+    say(`Issued ${issued.number}.`);
+  } catch (error) {
+    say(error.message.startsWith("Can't reach the server") ? "Can't reach the server. The invoice was not issued." : error.message);
+  }
+}
+
+// The PDF is drawn here from the register's record (frozen once issued) and saved to
+// Documents\FinanceDesk\<Company>\ by the desktop shell.
+async function downloadFile() {
+  const button = $("pdf-button");
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = "Generating PDF";
+  try {
+    if (state.current.status === "draft") await saveDraft();
+    const invoice = await api(`/api/invoices/${state.current.id}`);
+    const prepared = invoice.issuer ? invoice : { ...invoice, issuer: state.settings };
+    const bytes = await window.FinanceCore.renderInvoicePdf(prepared, { icon: await window.DeskAuth.icon() });
+    const name = `${invoice.number || `draft-${invoice.id.slice(0, 8)}`}.pdf`;
+    const saved = await window.DeskAuth.savePdf(name, bytes);
+    say(`Saved ${saved}`);
+  } catch (error) {
+    say(`The PDF was not saved: ${error.message || error}`);
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+function addCustomLine() {
+  const lines = readLines();
+  lines.push(blankLine());
+  renderLines(lines);
+  const inputs = document.querySelectorAll(".line-desc");
+  inputs[inputs.length - 1].focus();
+  markEdited();
+}
+
+function catalogueLine(item) {
+  return {
+    id: uid(),
+    catalogueId: item.id,
+    description: item.description,
+    quantity: "1",
+    unitPrice: item.unitPrice,
+    unit: item.unit,
+    includes: Array.isArray(item.includes) ? item.includes.slice() : [],
+    group: item.group || "",
+  };
+}
+
+function pairedRetainer(item) {
+  if (!item || item.group !== "core") return null;
+  const head = item.description.split(" — ")[0];
+  if (!head) return null;
+  return state.catalogue.find((other) => (
+    other.group === "retainer"
+    && other.package === item.package
+    && other.description.startsWith(`${head} —`)
+  )) || null;
+}
+
+function addCatalogueLines(items) {
+  const lines = readLines();
+  const incoming = items.map(catalogueLine);
+  const onlyEmpty = lines.length === 1 && !lines[0].description && !lines[0].unitPrice;
+  if (onlyEmpty) lines.splice(0, 1, ...incoming);
+  else lines.push(...incoming);
+  renderLines(lines);
+  $("catalogue-dialog").close();
+  markEdited();
+}
+
+function openCatalogue() {
+  $("catalogue-search").value = "";
+  renderCatalogue("");
+  $("catalogue-dialog").showModal();
+  $("catalogue-search").focus();
+}
+
+function renderCatalogue(query) {
+  const list = $("catalogue-list");
+  list.replaceChildren();
+  const needle = query.trim().toLowerCase();
+  let packageName = "";
+  state.catalogue.forEach((item) => {
+    const haystack = `${item.package} ${item.name} ${item.description} ${(item.includes || []).join(" ")}`.toLowerCase();
+    if (needle && !haystack.includes(needle)) return;
+    if (item.package !== packageName) {
+      packageName = item.package;
+      const heading = document.createElement("div");
+      heading.className = "catalogue-group";
+      heading.textContent = packageName;
+      list.append(heading);
+    }
+    const row = document.createElement("div");
+    row.className = "catalogue-item";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "catalogue-add";
+    const text = document.createElement("span");
+    text.textContent = item.name;
+    if (item.annualDiscount) {
+      const note = document.createElement("small");
+      note.textContent = `${item.annualDiscount}% off if prepaid for 12 months`;
+      text.append(note);
+    }
+    if (item.includes && item.includes.length) {
+      const note = document.createElement("small");
+      note.textContent = "Shows what this price covers";
+      text.append(note);
+    }
+    const price = document.createElement("span");
+    price.textContent = `${ghs(item.unitPrice)} / ${item.unit}`;
+    button.append(text, price);
+    button.addEventListener("click", () => addCatalogueLines([item]));
+    row.append(button);
+    const partner = pairedRetainer(item);
+    if (partner) {
+      const both = document.createElement("button");
+      both.type = "button";
+      both.className = "quiet catalogue-pair";
+      both.textContent = "Add with monthly retainer";
+      both.addEventListener("click", () => addCatalogueLines([item, partner]));
+      row.append(both);
+    }
+    list.append(row);
+  });
+  if (!list.childElementCount) {
+    const none = document.createElement("p");
+    none.textContent = "Nothing in the catalogue matches that.";
+    list.append(none);
+  }
+}
+
+function openSettings() {
+  const form = $("settings-form");
+  Object.entries({
+    legalName: "set-legal",
+    address: "set-address",
+    tin: "set-tin",
+    phone: "set-phone",
+    email: "set-email",
+    bankName: "set-bank",
+    bankAccountName: "set-account-name",
+    bankAccountNumber: "set-account",
+    bankBranch: "set-branch",
+    momoNetwork: "set-momo-network",
+    momoNumber: "set-momo-number",
+    momoName: "set-momo-name",
+    paymentTermsDays: "set-terms",
+  }).forEach(([key, id]) => {
+    $(id).value = state.settings[key] ?? "";
+  });
+  $("set-vat").checked = Boolean(state.settings.vatRegistered);
+  $("settings-dialog").showModal();
+}
+
+function readSettings() {
+  return {
+    legalName: $("set-legal").value.trim(),
+    address: $("set-address").value.trim(),
+    tin: $("set-tin").value.trim(),
+    phone: $("set-phone").value.trim(),
+    email: $("set-email").value.trim(),
+    bankName: $("set-bank").value.trim(),
+    bankAccountName: $("set-account-name").value.trim(),
+    bankAccountNumber: $("set-account").value.trim(),
+    bankBranch: $("set-branch").value.trim(),
+    momoNetwork: $("set-momo-network").value.trim(),
+    momoNumber: $("set-momo-number").value.trim(),
+    momoName: $("set-momo-name").value.trim(),
+    paymentTermsDays: Number($("set-terms").value || 14),
+    vatRegistered: $("set-vat").checked,
+  };
+}
+
+sheet.addEventListener("change", (event) => {
+  if (event.target.id === "client-pick") {
+    applySavedClient(event.target.value);
+    return;
+  }
+  if (event.target.classList.contains("line-group")) {
+    renderPaying(readLines());
+    markEdited();
+    return;
+  }
+  const moneyField = event.target.classList.contains("line-price") || event.target.id === "discount" || event.target.id === "received";
+  const qtyField = event.target.classList.contains("line-qty");
+  if (moneyField || qtyField) {
+    const cleaned = usableNumber(event.target.value, qtyField ? 4 : 2);
+    if (cleaned) event.target.value = qtyField ? String(Number(cleaned)) : Number(cleaned).toFixed(2);
+    if (event.target.closest("#line-table")) paintLineAmounts();
+  }
+  if (event.target.id === "received" && state.current && state.current.status !== "draft" && state.current.status !== "void") {
+    saveReceipt().catch((error) => say(error.message));
+  }
+});
+
+function renderYearNote(info) {
+  const note = $("year-note");
+  if (!note) return;
+  if (!info || !info.over) {
+    note.hidden = true;
+    return;
+  }
+  note.hidden = false;
+  note.textContent = `Issued invoices for this client this year, including this one, come to ${ghs(info.withThis)}. Withholding at 7.5% can apply once that passes GHS 2,000. Confirm it with an accountant before you tick the box.`;
+}
+
+function matchingClientId(client) {
+  if (!client) return "";
+  const tin = (client.tin || "").trim().toUpperCase();
+  const name = (client.name || "").trim().toLowerCase();
+  const found = state.clients.find((item) => {
+    const itemTin = (item.tin || "").trim().toUpperCase();
+    if (tin && itemTin) return itemTin === tin;
+    return name && (item.name || "").trim().toLowerCase() === name;
+  });
+  return found ? found.id : "";
+}
+
+function renderClientPick(selected) {
+  const picker = $("client-pick");
+  if (!picker) return;
+  picker.replaceChildren();
+  const blank = document.createElement("option");
+  blank.value = "";
+  blank.textContent = "Type a new client";
+  picker.append(blank);
+  state.clients.forEach((client) => {
+    const option = document.createElement("option");
+    option.value = client.id;
+    option.textContent = client.name;
+    picker.append(option);
+  });
+  picker.value = selected || "";
+  $("remove-client").hidden = !picker.value;
+}
+
+function applySavedClient(id) {
+  if (!state.current || state.current.status !== "draft") return;
+  const client = state.clients.find((item) => item.id === id);
+  $("remove-client").hidden = !client;
+  if (!client) return;
+  $("client-name").value = client.name || "";
+  $("client-address").value = client.address || "";
+  $("client-tin").value = client.tin || "";
+  $("client-phone").value = client.phone || "";
+  $("client-email").value = client.email || "";
+  $("withholding").checked = Boolean(client.withholdingAgent);
+  markEdited();
+}
+
+async function saveClient() {
+  const picked = $("client-pick").value;
+  const saved = await api("/api/clients", {
+    method: "PUT",
+    body: JSON.stringify({
+      id: picked,
+      name: $("client-name").value.trim(),
+      address: $("client-address").value.trim(),
+      tin: $("client-tin").value.trim(),
+      email: $("client-email").value.trim(),
+      phone: $("client-phone").value.trim(),
+      withholdingAgent: $("withholding").checked,
+    }),
+  });
+  state.clients = saved.clients;
+  renderClientPick(saved.saved);
+  say("Client saved.");
+}
+
+async function removeClient() {
+  const picked = $("client-pick").value;
+  if (!picked) return;
+  const saved = await api(`/api/clients/${picked}`, { method: "DELETE" });
+  state.clients = saved.clients;
+  renderClientPick("");
+  say("Saved client removed.");
+}
+
+async function saveReceipt() {
+  if (!state.current || state.current.status === "draft" || state.current.status === "void") return;
+  const invoice = await api(`/api/invoices/${state.current.id}/receipt`, {
+    method: "POST",
+    body: JSON.stringify({ amountReceived: $("received").value.trim() || "0" }),
+  });
+  state.current = invoice;
+  $("received").value = String(invoice.amountReceived || "0").replace(/\.00$/, "");
+  if (invoice.totals) renderTotals(invoice.totals, false);
+  say("Amount received saved.");
+}
+
+sheet.addEventListener("input", (event) => {
+  if (event.target.closest("dialog")) return;
+  if (event.target.closest("#line-table")) {
+    paintLineAmounts();
+    renderPaying(readLines());
+  }
+  if (event.target.id === "supply-date" || event.target.id === "terms") {
+    const supply = $("supply-date").value;
+    const days = Number($("terms").value || 0);
+    if (supply && Number.isInteger(days)) {
+      const [year, month, day] = supply.split("-").map(Number);
+      const due = new Date(year, month - 1, day);
+      due.setDate(due.getDate() + days);
+      const iso = `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}`;
+      $("due-date").value = iso;
+    }
+  }
+  markEdited();
+});
+
+sheet.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    await saveDraft();
+    say("Draft saved.");
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+$("new-invoice").addEventListener("click", () => createInvoice().catch((error) => say(error.message)));
+$("empty-new").addEventListener("click", () => createInvoice().catch((error) => say(error.message)));
+$("issue-button").addEventListener("click", () => issueInvoice());
+$("pdf-button").addEventListener("click", () => downloadFile());
+$("save-client").addEventListener("click", () => saveClient().catch((error) => say(error.message)));
+$("remove-client").addEventListener("click", () => removeClient().catch((error) => say(error.message)));
+$("add-line").addEventListener("click", addCustomLine);
+$("add-catalogue").addEventListener("click", openCatalogue);
+$("catalogue-search").addEventListener("input", (event) => renderCatalogue(event.target.value));
+$("catalogue-search").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") event.preventDefault();
+});
+$("open-settings").addEventListener("click", openSettings);
+$("settings-cancel").addEventListener("click", () => $("settings-dialog").close());
+
+$("settings-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    state.settings = await api("/api/settings", { method: "PUT", body: JSON.stringify(readSettings()) });
+    $("settings-dialog").close();
+    if (state.current && !state.current.issuer) {
+      renderParties();
+      scheduleQuote();
+    } else if (state.current) {
+      renderParties();
+    }
+    say("Company details saved.");
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+$("copy-button").addEventListener("click", async () => {
+  if (!(await guardDirty())) return;
+  try {
+    const copy = await api(`/api/invoices/${state.current.id}/copy`, { method: "POST" });
+    await refreshList();
+    showInvoice(copy);
+    say("Copied into a new draft.");
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+$("delete-button").addEventListener("click", async () => {
+  const accepted = await ask("Delete this draft?", "A draft has no number, so deleting it leaves no gap in the series.", "Delete draft");
+  if (!accepted) return;
+  try {
+    await api(`/api/invoices/${state.current.id}`, { method: "DELETE" });
+    state.dirty = false;
+    await refreshList();
+    showEmpty();
+    say("Draft deleted.");
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+$("paid-button").addEventListener("click", async () => {
+  const paidOn = await ask("Mark this invoice paid?", "This does not collect the money. It records that you received it.", "Mark paid", true);
+  if (!paidOn) return;
+  try {
+    const invoice = await api(`/api/invoices/${state.current.id}/pay`, {
+      method: "POST",
+      body: JSON.stringify({ paidOn }),
+    });
+    await refreshList();
+    showInvoice(invoice);
+    say(`Marked paid on ${longDate(invoice.paidOn)}.`);
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+$("void-button").addEventListener("click", async () => {
+  const accepted = await ask(
+    `Void ${state.current.number}?`,
+    "The number stays in the series and cannot be used again. Issue a new invoice if the charge is still due.",
+    "Void invoice",
+  );
+  if (!accepted) return;
+  try {
+    const invoice = await api(`/api/invoices/${state.current.id}/void`, { method: "POST" });
+    await refreshList();
+    showInvoice(invoice);
+    say(`${invoice.number} is void.`);
+  } catch (error) {
+    say(error.message);
+  }
+});
+
+$("withholding").addEventListener("change", markEdited);
+
+window.startDesk = () => boot().catch((error) => say(error.message));

@@ -1,0 +1,24 @@
+{
+  "name": "@finance-desk/core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pdf": "./src/pdf.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "check": "tsc -p ."
+  },
+  "dependencies": {
+    "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "4.10.38",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

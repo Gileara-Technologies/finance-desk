@@ -1,0 +1,30 @@
+name = "finance-desk"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+workers_dev = false
+
+routes = [
+  { pattern = "storage.gileara.org", custom_domain = true }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "finance-desk"
+# Filled in by `wrangler d1 create finance-desk` (owner step). Not a secret.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["17 3 * * *"]
+
+[vars]
+ALLOWED_ORIGINS = "http://tauri.localhost,https://tauri.localhost,tauri://localhost"
+
+# Secrets (set with `wrangler secret put`): GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
+# DEV_AUTH is never set here. It exists only in a local .dev.vars file.
+
+[dev]
+# Keep local requests on localhost so the local-only dev sign-in guard can see them.
+host = "localhost"
+ip = "127.0.0.1"
+port = 8787

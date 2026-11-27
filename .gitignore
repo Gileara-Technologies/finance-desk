@@ -1,0 +1,13 @@
+node_modules/
+dist/
+target/
+.wrangler/
+.dev.vars
+*.local.json
+*.local.*
+seed/private/
+apps/desktop/src-tauri/gen/
+*.log
+.DS_Store
+apps/desktop/ui/core.js
+apps/desktop/ui/config.js
