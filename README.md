@@ -4,12 +4,12 @@ The invoice desk for the AFH group (Gileara first). A Windows desktop app (Tauri
 
 - `packages/core` holds the Ghana invoice maths, ported from the earlier Python desk. VAT 15%, NHIL 2.5% and the GETFund levy 2.5% are each rounded on the taxable value, and withholding is 7.5%. It also validates input and draws the PDF with pdf-lib.
 - `apps/server` is the Worker at `storage.gileara.org`. Its jobs:
-  - Google sign-in against an exact list of approved emails
+  - sign-in with a one-time code emailed through Resend, for an exact list of approved emails
   - 12-hour sessions, stored only as hashes
   - a sign-in log that is kept for 6 months
   - the invoice register
   - atomic invoice numbering (`GIL-YYYY-NNN`)
-- `apps/desktop` is the Tauri shell. It carries the invoice page (`ui/`), runs Google sign-in in the system browser (PKCE plus a loopback redirect), keeps the session in Windows Credential Manager, and saves PDFs to `Documents\FinanceDesk\<Company>\`. The installer is per-machine and goes into Program Files.
+- `apps/desktop` is the Tauri shell. It carries the invoice page (`ui/`), asks for the email and the code, keeps the session in Windows Credential Manager, and saves PDFs to `Documents\FinanceDesk\<Company>\`. The installer is per-machine and goes into Program Files.
 
 No company details live in this repo. Settings, the catalogue, the logo and the approved emails are loaded into D1 from local files under `seed/private/`, which git ignores. `pnpm scan` fails if anything that looks like a TIN, a phone number or an account number gets committed.
 
@@ -28,8 +28,7 @@ Local end-to-end:
 # apps/server/.dev.vars (gitignored):
 #   DEV_AUTH=1
 #   ALLOWED_ORIGINS=http://127.0.0.1:5174,http://tauri.localhost
-#   GOOGLE_CLIENT_ID=dev-not-set
-#   GOOGLE_CLIENT_SECRET=dev-not-set
+# Without RESEND_API_KEY, local sign-in codes are printed to the wrangler console.
 cd apps/server; npx wrangler d1 migrations apply finance-desk --local; cd ../..
 py seed/export-catalogue.py "C:/path/to/Ideaverse"
 node scripts/seed.mjs --local
@@ -42,7 +41,7 @@ The developer sign-in (`/auth/dev`) only answers when `DEV_AUTH=1` is set **and*
 
 ## Owner setup (one time)
 
-1. **Google OAuth client.** In the Google Cloud console, go to APIs & Services → Credentials → Create credentials → OAuth client ID. Choose the application type **Desktop app** and name it "Finance Desk". On the OAuth consent screen, choose External, scopes `openid` and `email`, and add the approved addresses as test users (or publish the app). Keep the client ID and the client secret.
+1. **Resend.** At resend.com, add the domain `gileara.org` (Resend can write the DNS records into Cloudflare for you) and wait until it shows Verified. Then create an API key with sending access. Codes come from `Finance Desk <no-reply@gileara.org>`; change `MAIL_FROM` in `apps/server/wrangler.toml` to use another address on the verified domain.
 2. **Cloudflare.** Run these:
    ```powershell
    cd apps/server
@@ -52,11 +51,10 @@ The developer sign-in (`/auth/dev`) only answers when `DEV_AUTH=1` is set **and*
    Put the printed `database_id` into `wrangler.toml`, then:
    ```powershell
    npx wrangler d1 migrations apply finance-desk --remote
-   npx wrangler secret put GOOGLE_CLIENT_ID
-   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   npx wrangler secret put RESEND_API_KEY
    npx wrangler deploy
    ```
-   The deploy attaches the custom domain `storage.gileara.org`. In the dashboard, also add a rate-limiting rule on `storage.gileara.org/auth/*`.
+   The deploy attaches the custom domain `storage.gileara.org`. The server already limits codes to one a minute and five an hour per address; a Cloudflare rate-limiting rule on `storage.gileara.org/auth/*` adds a per-IP limit.
 3. **Seed:**
    ```powershell
    py seed/export-catalogue.py "C:/path/to/Ideaverse"
@@ -66,7 +64,6 @@ The developer sign-in (`/auth/dev`) only answers when `DEV_AUTH=1` is set **and*
 4. **Build the installer:**
    ```powershell
    cd apps/desktop
-   $env:FD_GOOGLE_CLIENT_ID="<client id>"
    cargo tauri build
    ```
    The installer lands in `src-tauri/target/release/bundle/nsis/`.

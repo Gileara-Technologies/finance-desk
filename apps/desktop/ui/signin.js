@@ -1,22 +1,38 @@
-// Sign-in in front of the invoice desk. Google sign-in runs in the system browser
-// (PKCE, loopback redirect handled by the Rust shell); the Worker exchanges the code
-// and answers with a session if the account is on the approved list.
+// Sign-in in front of the invoice desk: an approved email gets a 6-digit code by mail,
+// and the code opens a 12-hour session kept in Windows Credential Manager.
 (function () {
   const config = window.FINANCE_DESK_CONFIG;
   const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
   const $ = (id) => document.getElementById(id);
   let token = "";
   let iconBytes = null;
+  let pendingEmail = "";
 
   function status(text) {
     $("signin-status").textContent = text || "";
+  }
+
+  function emailStep(message) {
+    $("signin-email-form").hidden = false;
+    $("signin-code-form").hidden = true;
+    $("signin-lead").textContent = "Enter your approved email. We will send you a 6-digit code.";
+    status(message);
+  }
+
+  function codeStep(sentTo) {
+    $("signin-email-form").hidden = true;
+    $("signin-code-form").hidden = false;
+    $("signin-lead").textContent = `We sent a code to ${sentTo}. It works once and expires in 10 minutes.`;
+    $("signin-code").value = "";
+    $("signin-code").focus();
+    status("");
   }
 
   function showSignIn(message) {
     token = "";
     $("app").hidden = true;
     $("signin").hidden = false;
-    status(message);
+    emailStep(message);
   }
 
   async function showDesk() {
@@ -47,18 +63,34 @@
     await showDesk();
   }
 
-  async function google() {
-    const button = $("signin-google");
+  async function sendCode(event) {
+    event.preventDefault();
+    const button = $("signin-send");
     button.disabled = true;
-    status("Finish signing in in your browser…");
+    status("Sending…");
     try {
-      if (!config.googleClientId) throw new Error("Google sign-in is not set up in this build yet.");
-      const grant = await invoke("google_sign_in", { clientId: config.googleClientId });
-      status("Checking your account…");
-      const session = await post("/auth/google", { ...grant, appVersion: config.version });
+      const email = $("signin-email").value.trim();
+      const sent = await post("/auth/code", { email, appVersion: config.version });
+      pendingEmail = email;
+      codeStep(sent.to || email);
+    } catch (error) {
+      status(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function verify(event) {
+    event.preventDefault();
+    const button = $("signin-verify");
+    button.disabled = true;
+    status("Checking…");
+    try {
+      const code = $("signin-code").value.replace(/\s+/g, "");
+      const session = await post("/auth/verify", { email: pendingEmail, code, appVersion: config.version });
       await accept(session);
     } catch (error) {
-      status(error.message || String(error));
+      status(error.message);
     } finally {
       button.disabled = false;
     }
@@ -109,7 +141,9 @@
   };
 
   async function start() {
-    $("signin-google").addEventListener("click", google);
+    $("signin-email-form").addEventListener("submit", sendCode);
+    $("signin-code-form").addEventListener("submit", verify);
+    $("signin-back").addEventListener("click", () => emailStep(""));
     $("signin-dev").addEventListener("submit", devSignIn);
     $("sign-out").addEventListener("click", signOut);
     $("signin-dev").hidden = !config.devAuth;

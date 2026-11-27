@@ -1,25 +1,24 @@
 // Runs the built Worker (dist/worker.js) in Miniflare with a local D1, applies the
-// migration, and drives it over HTTP. Google is replaced by a fake token endpoint.
-import { readFileSync } from "node:fs";
+// migrations, and drives it over HTTP. Resend is replaced by a fake that records mail.
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const CLIENT_ID = "test-client.apps.googleusercontent.com";
+const BASE = "http://localhost";
 
-function fakeIdToken(claims: Record<string, unknown>): string {
-  const enc = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  return `${enc({ alg: "RS256" })}.${enc(claims)}.sig`;
+interface Mail {
+  to: string[];
+  subject: string;
+  text: string;
+  from: string;
 }
-
-function googleClaims(email: string, extra: Record<string, unknown> = {}) {
-  return { iss: "https://accounts.google.com", aud: CLIENT_ID, exp: Math.floor(Date.now() / 1000) + 600, email, email_verified: true, sub: `sub-${email}`, ...extra };
-}
+const outbox: Mail[] = [];
+let resendDown = false;
 
 let mf: Miniflare;
 let devMf: Miniflare;
-const BASE = "http://localhost";
 
 async function makeMf(devAuth: boolean): Promise<Miniflare> {
   return new Miniflare({
@@ -28,33 +27,34 @@ async function makeMf(devAuth: boolean): Promise<Miniflare> {
     compatibilityDate: "2025-11-01",
     d1Databases: { DB: `db-${devAuth ? "dev" : "prod"}-${Date.now()}` },
     bindings: {
-      GOOGLE_CLIENT_ID: CLIENT_ID,
-      GOOGLE_CLIENT_SECRET: "test-secret",
-      GOOGLE_TOKEN_URL: "https://google.test/token",
+      RESEND_API_KEY: "re_test",
+      RESEND_API_URL: "https://resend.test/emails",
+      MAIL_FROM: "Finance Desk <no-reply@example.test>",
       ...(devAuth ? { DEV_AUTH: "1" } : {}),
     },
     outboundService: async (req) => {
       const url = new URL(req.url);
-      if (url.hostname !== "google.test") return new Response("blocked", { status: 599 });
-      const form = new URLSearchParams(await req.text());
-      if (form.get("client_secret") !== "test-secret" || !form.get("code_verifier")) return new Response("{}", { status: 400 });
-      const code = form.get("code") || "";
-      // The test encodes the identity it wants in the code.
-      const claims = JSON.parse(Buffer.from(code, "base64url").toString());
-      return Response.json({ id_token: fakeIdToken(claims), access_token: "x" });
+      if (url.hostname !== "resend.test") return new Response("blocked", { status: 599 });
+      if (req.headers.get("Authorization") !== "Bearer re_test") return new Response("{}", { status: 401 });
+      if (resendDown) return new Response("{}", { status: 500 });
+      outbox.push((await req.json()) as Mail);
+      return Response.json({ id: "email-1" });
     },
   });
 }
 
 async function migrate(m: Miniflare) {
   const db = await m.getD1Database("DB");
-  const sql = readFileSync(`${root}migrations/0001_init.sql`, "utf8")
-    .split(/;\s*$/m)
-    .map((s) => s.replace(/--.*$/gm, "").trim())
-    .filter(Boolean);
-  for (const statement of sql) await db.prepare(statement).run();
+  for (const file of readdirSync(`${root}migrations`).sort()) {
+    const sql = readFileSync(`${root}migrations/${file}`, "utf8")
+      .split(/;\s*$/m)
+      .map((s) => s.replace(/--.*$/gm, "").trim())
+      .filter(Boolean);
+    for (const statement of sql) await db.prepare(statement).run();
+  }
   await db.prepare("INSERT INTO approved_emails (email_norm, email, added_at) VALUES (?, ?, ?)").bind("rodneygileara@gmail.com", "rodney.gileara@gmail.com", "2026-11-27").run();
   await db.prepare("INSERT INTO approved_emails (email_norm, email, added_at) VALUES (?, ?, ?)").bind("juliangileara@gmail.com", "julian.gileara@gmail.com", "2026-11-27").run();
+  await db.prepare("INSERT INTO approved_emails (email_norm, email, added_at) VALUES (?, ?, ?)").bind("amosgileara@gmail.com", "amos.gileara@gmail.com", "2026-11-27").run();
   await db
     .prepare("INSERT INTO settings (company, data, updated_at) VALUES ('gileara', ?, '2026-11-27')")
     .bind(JSON.stringify({ legalName: "EXAMPLE TECHNOLOGIES LTD", tin: "X0000000001", bankName: "Sample Bank", bankAccountNumber: "9990001112223", paymentTermsDays: 14, vatRegistered: false }))
@@ -77,10 +77,25 @@ async function call(m: Miniflare, method: string, path: string, opts: { token?: 
   return { status: res.status, data, headers: res.headers };
 }
 
-async function googleSignIn(m: Miniflare, claims: Record<string, unknown>) {
-  return call(m, "POST", "/auth/google", {
-    body: { code: Buffer.from(JSON.stringify(claims)).toString("base64url"), codeVerifier: "v".repeat(43), redirectUri: "http://127.0.0.1:53682/callback", appVersion: "0.1.0" },
-  });
+function lastCodeFor(address: string): string {
+  const mail = [...outbox].reverse().find((m) => m.to.includes(address));
+  const m = mail && /code is (\d{6})/.exec(mail.text);
+  if (!m) throw new Error(`no code mailed to ${address}`);
+  return m[1];
+}
+
+/** Clears the per-address rate limit between tests by aging earlier codes. */
+async function ageCodes() {
+  await db.prepare("UPDATE login_codes SET created_at = '2000-01-01T00:00:00.000Z'").run();
+}
+
+async function signIn(m: Miniflare, email: string): Promise<string> {
+  await ageCodes();
+  const asked = await call(m, "POST", "/auth/code", { body: { email, appVersion: "0.1.0" } });
+  if (asked.status !== 200) throw new Error(`code request failed ${asked.status} ${JSON.stringify(asked.data)}`);
+  const res = await call(m, "POST", "/auth/verify", { body: { email, code: lastCodeFor(asked.data.to), appVersion: "0.1.0" } });
+  if (res.status !== 200) throw new Error(`verify failed ${res.status} ${JSON.stringify(res.data)}`);
+  return res.data.token;
 }
 
 const draftBody = (name: string, amount = "1000") => ({
@@ -103,8 +118,7 @@ beforeAll(async () => {
   db = (await migrate(mf)) as unknown as D1Database;
   devMf = await makeMf(true);
   await migrate(devMf);
-  const signed = await googleSignIn(mf, googleClaims("rodney.gileara@gmail.com"));
-  token = signed.data.token;
+  token = await signIn(mf, "rodney.gileara@gmail.com");
 }, 60_000);
 
 afterAll(async () => {
@@ -127,54 +141,114 @@ describe("access", () => {
     }
   });
 
-  it("check 3: an approved Google account signs in and the sign-in is logged as allowed", async () => {
-    const res = await googleSignIn(mf, googleClaims("Julian.Gileara@gmail.com"));
+  it("check 3: an approved email gets a code by mail, the code opens a session, and it is logged", async () => {
+    await ageCodes();
+    const before = outbox.length;
+    const asked = await call(mf, "POST", "/auth/code", { body: { email: "Julian.Gileara@gmail.com", appVersion: "0.1.0" } });
+    expect(asked.status).toBe(200);
+    expect(asked.data.to).toBe("julian.gileara@gmail.com");
+    expect(outbox.length).toBe(before + 1);
+    const mail = outbox.at(-1)!;
+    expect(mail.to).toEqual(["julian.gileara@gmail.com"]);
+    expect(mail.from).toBe("Finance Desk <no-reply@example.test>");
+    const code = lastCodeFor("julian.gileara@gmail.com");
+    // The code is not stored in plain text.
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM login_codes WHERE code_hash = ? OR salt = ?").bind(code, code).first<any>()).toEqual({ n: 0 });
+    const res = await call(mf, "POST", "/auth/verify", { body: { email: "julian.gileara@gmail.com", code, appVersion: "0.1.0" } });
     expect(res.status).toBe(200);
     expect(res.data.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    const me = await call(mf, "GET", "/auth/me", { token: res.data.token });
-    expect(me.data.email).toBe("julian.gileara@gmail.com");
+    expect((await call(mf, "GET", "/auth/me", { token: res.data.token })).data.email).toBe("julian.gileara@gmail.com");
     const log = await db.prepare("SELECT email, result, app_version FROM sign_ins WHERE email = ? ORDER BY id DESC").bind("julian.gileara@gmail.com").first<any>();
     expect(log).toEqual({ email: "julian.gileara@gmail.com", result: "allowed", app_version: "0.1.0" });
-    // Only a hash of the token is stored.
-    const raw = await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?").bind(res.data.token).first<any>();
-    expect(raw.n).toBe(0);
+    // Only a hash of the session token is stored.
+    expect((await db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?").bind(res.data.token).first<any>()).n).toBe(0);
+    // A code works once.
+    expect((await call(mf, "POST", "/auth/verify", { body: { email: "julian.gileara@gmail.com", code } })).status).toBe(401);
   });
 
-  it("check 4: an unlisted account in the approved format is refused and logged", async () => {
-    const res = await googleSignIn(mf, googleClaims("stranger.gileara@gmail.com"));
+  it("check 4: an unlisted email in the approved format is refused, sent nothing, and logged", async () => {
+    const before = outbox.length;
+    const res = await call(mf, "POST", "/auth/code", { body: { email: "stranger.gileara@gmail.com" } });
     expect(res.status).toBe(403);
-    expect(res.data.error).toBe("This Google account is not approved for Finance Desk");
-    expect(res.data.token).toBeUndefined();
-    const log = await db.prepare("SELECT result FROM sign_ins WHERE email = ?").bind("stranger.gileara@gmail.com").first<any>();
-    expect(log.result).toBe("refused");
+    expect(res.data.error).toBe("This email is not approved for Finance Desk");
+    expect(outbox.length).toBe(before);
+    expect((await db.prepare("SELECT result FROM sign_ins WHERE email = ?").bind("stranger.gileara@gmail.com").first<any>()).result).toBe("refused");
+    expect((await call(mf, "POST", "/auth/verify", { body: { email: "stranger.gileara@gmail.com", code: "123456" } })).status).toBe(403);
+  });
+
+  it("check 4a: wrong codes are counted, five burn the code, and the lockout is logged", async () => {
+    await ageCodes();
+    await call(mf, "POST", "/auth/code", { body: { email: "amos.gileara@gmail.com" } });
+    const real = lastCodeFor("amos.gileara@gmail.com");
+    const wrong = real === "000000" ? "111111" : "000000";
+    const first = await call(mf, "POST", "/auth/verify", { body: { email: "amos.gileara@gmail.com", code: wrong } });
+    expect(first.status).toBe(401);
+    expect(first.data.error).toMatch(/4 tries left/);
+    // Parallel guesses share the limit.
+    await Promise.all([1, 2, 3, 4, 5, 6].map(() => call(mf, "POST", "/auth/verify", { body: { email: "amos.gileara@gmail.com", code: wrong } })));
+    const after = await call(mf, "POST", "/auth/verify", { body: { email: "amos.gileara@gmail.com", code: real } });
+    expect(after.status).toBe(401);
+    const attempts = await db.prepare("SELECT attempts FROM login_codes WHERE email_norm = 'amosgileara@gmail.com' ORDER BY created_at DESC").first<any>();
+    expect(attempts.attempts).toBeLessThanOrEqual(5);
+    expect((await db.prepare("SELECT result FROM sign_ins WHERE email = 'amos.gileara@gmail.com' ORDER BY id DESC").first<any>()).result).toBe("refused");
+  });
+
+  it("check 4a: codes expire after 10 minutes", async () => {
+    await ageCodes();
+    await call(mf, "POST", "/auth/code", { body: { email: "amos.gileara@gmail.com" } });
+    const code = lastCodeFor("amos.gileara@gmail.com");
+    await db.prepare("UPDATE login_codes SET expires_at = '2000-01-01T00:00:00.000Z' WHERE used_at IS NULL").run();
+    const res = await call(mf, "POST", "/auth/verify", { body: { email: "amos.gileara@gmail.com", code } });
+    expect(res.status).toBe(401);
+    expect(res.data.error).toMatch(/expired/);
+  });
+
+  it("check 4a: one code a minute, five an hour; a new code retires the old one", async () => {
+    await ageCodes();
+    expect((await call(mf, "POST", "/auth/code", { body: { email: "amos.gileara@gmail.com" } })).status).toBe(200);
+    const old = lastCodeFor("amos.gileara@gmail.com");
+    expect((await call(mf, "POST", "/auth/code", { body: { email: "amos.gileara@gmail.com" } })).status).toBe(429);
+    // Pretend a minute passed; four more fit in the hour, the sixth does not.
+    for (let i = 0; i < 4; i++) {
+      await db.prepare("UPDATE login_codes SET created_at = ? WHERE email_norm = 'amosgileara@gmail.com' AND created_at > '2001-01-01'").bind(new Date(Date.now() - 120_000).toISOString()).run();
+      expect((await call(mf, "POST", "/auth/code", { body: { email: "amos.gileara@gmail.com" } })).status).toBe(200);
+    }
+    await db.prepare("UPDATE login_codes SET created_at = ? WHERE email_norm = 'amosgileara@gmail.com' AND created_at > '2001-01-01'").bind(new Date(Date.now() - 120_000).toISOString()).run();
+    expect((await call(mf, "POST", "/auth/code", { body: { email: "amos.gileara@gmail.com" } })).status).toBe(429);
+    const latest = lastCodeFor("amos.gileara@gmail.com");
+    if (old !== latest) expect((await call(mf, "POST", "/auth/verify", { body: { email: "amos.gileara@gmail.com", code: old } })).status).toBe(401);
+    expect((await call(mf, "POST", "/auth/verify", { body: { email: "amos.gileara@gmail.com", code: latest } })).status).toBe(200);
+  });
+
+  it("if the email cannot be sent, no code is left behind", async () => {
+    await ageCodes();
+    resendDown = true;
+    const res = await call(mf, "POST", "/auth/code", { body: { email: "julian.gileara@gmail.com" } });
+    resendDown = false;
+    expect(res.status).toBe(502);
+    expect((await call(mf, "POST", "/auth/code", { body: { email: "julian.gileara@gmail.com" } })).status).toBe(200);
   });
 
   it("Gmail dots do not matter, but a different name does", async () => {
-    expect((await googleSignIn(mf, googleClaims("rodneygileara@gmail.com"))).status).toBe(200);
-    expect((await googleSignIn(mf, googleClaims("r.o.d.n.e.y.gileara@gmail.com"))).status).toBe(200);
-    expect((await googleSignIn(mf, googleClaims("rodney.gileara2@gmail.com"))).status).toBe(403);
-  });
-
-  it("rejects tokens for another app, unverified emails, expired tokens, or other issuers", async () => {
-    expect((await googleSignIn(mf, googleClaims("rodney.gileara@gmail.com", { aud: "someone-else" }))).status).toBe(401);
-    expect((await googleSignIn(mf, googleClaims("rodney.gileara@gmail.com", { email_verified: false }))).status).toBe(401);
-    expect((await googleSignIn(mf, googleClaims("rodney.gileara@gmail.com", { exp: 1000 }))).status).toBe(401);
-    expect((await googleSignIn(mf, googleClaims("rodney.gileara@gmail.com", { iss: "https://evil.test" }))).status).toBe(401);
-    const bad = await call(mf, "POST", "/auth/google", { body: { code: "x", codeVerifier: "y", redirectUri: "https://evil.test/cb" } });
-    expect(bad.status).toBe(400);
+    await ageCodes();
+    const asked = await call(mf, "POST", "/auth/code", { body: { email: "r.o.d.n.e.y.gileara@gmail.com" } });
+    expect(asked.status).toBe(200);
+    expect(asked.data.to).toBe("rodney.gileara@gmail.com");
+    expect((await call(mf, "POST", "/auth/code", { body: { email: "rodney.gileara2@gmail.com" } })).status).toBe(403);
+    expect((await call(mf, "POST", "/auth/code", { body: { email: "not an email" } })).status).toBe(400);
   });
 
   it("removing an email from the list ends that person's sessions at once", async () => {
-    const res = await googleSignIn(mf, googleClaims("julian.gileara@gmail.com"));
+    const t = await signIn(mf, "julian.gileara@gmail.com");
     await db.prepare("DELETE FROM approved_emails WHERE email_norm = 'juliangileara@gmail.com'").run();
-    expect((await call(mf, "GET", "/api/bootstrap", { token: res.data.token })).status).toBe(401);
+    expect((await call(mf, "GET", "/api/bootstrap", { token: t })).status).toBe(401);
     await db.prepare("INSERT INTO approved_emails (email_norm, email, added_at) VALUES ('juliangileara@gmail.com', 'julian.gileara@gmail.com', '2026-11-27')").run();
   });
 
   it("sign-out deletes the session", async () => {
-    const res = await googleSignIn(mf, googleClaims("rodney.gileara@gmail.com"));
-    await call(mf, "POST", "/auth/signout", { token: res.data.token });
-    expect((await call(mf, "GET", "/api/bootstrap", { token: res.data.token })).status).toBe(401);
+    const t = await signIn(mf, "rodney.gileara@gmail.com");
+    await call(mf, "POST", "/auth/signout", { token: t });
+    expect((await call(mf, "GET", "/api/bootstrap", { token: t })).status).toBe(401);
   });
 
   it("the dev sign-in does not exist in production config", async () => {
@@ -238,7 +312,7 @@ describe("register", () => {
   });
 
   it("check 8: 20 issues at once from two sessions get 20 distinct consecutive numbers", async () => {
-    const other = (await googleSignIn(mf, googleClaims("julian.gileara@gmail.com"))).data.token;
+    const other = await signIn(mf, "julian.gileara@gmail.com");
     const ids: string[] = [];
     for (let i = 0; i < 20; i++) {
       const d = await call(mf, "POST", "/api/invoices", { token });

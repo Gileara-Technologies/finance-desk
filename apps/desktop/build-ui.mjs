@@ -2,7 +2,6 @@
 // writes ui/config.js from the environment.
 //
 //   FD_SERVER            default https://storage.gileara.org
-//   FD_GOOGLE_CLIENT_ID  the Desktop-type OAuth client id (public, not a secret)
 //   FD_DEV_AUTH=1        show the local developer sign-in (only with a localhost server)
 import { build } from "esbuild";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -30,7 +29,6 @@ const server = (process.env.FD_SERVER || "https://storage.gileara.org").replace(
 const devAuth = process.env.FD_DEV_AUTH === "1" && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(server);
 const config = {
   server,
-  googleClientId: process.env.FD_GOOGLE_CLIENT_ID || "",
   version: pkg.version,
   devAuth,
 };

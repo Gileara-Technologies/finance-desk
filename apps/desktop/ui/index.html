@@ -12,8 +12,20 @@
     <div class="signin-card">
       <img src="logo.png" alt="" class="signin-logo">
       <h1 id="signin-title">Finance Desk</h1>
-      <p id="signin-lead">Sign in with your approved Google account to open the invoice register.</p>
-      <button type="button" class="primary" id="signin-google">Sign in with Google</button>
+      <p id="signin-lead">Enter your approved email. We will send you a 6-digit code.</p>
+      <form id="signin-email-form">
+        <label class="field">Email
+          <input id="signin-email" type="email" autocomplete="email" placeholder="name.gileara@gmail.com" required>
+        </label>
+        <button type="submit" class="primary" id="signin-send">Send code</button>
+      </form>
+      <form id="signin-code-form" hidden>
+        <label class="field">Code from the email
+          <input id="signin-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="\d{3} ?\d{3}" placeholder="123456" required>
+        </label>
+        <button type="submit" class="primary" id="signin-verify">Sign in</button>
+        <button type="button" class="quiet" id="signin-back">Use a different email or send a new code</button>
+      </form>
       <form id="signin-dev" hidden>
         <label class="field">Developer sign-in (local server only)
           <input id="signin-dev-email" type="email" placeholder="name.gileara@gmail.com">

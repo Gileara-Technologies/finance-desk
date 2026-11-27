@@ -1,5 +1,5 @@
 import { InvoiceError } from "@finance-desk/core";
-import { devSignIn, googleSignIn, sessionOf, signOut } from "./auth";
+import { devSignIn, requestCode, sessionOf, signOut, verifyCode } from "./auth";
 import { cleanup } from "./cleanup";
 import type { Env } from "./env";
 import { body, json } from "./http";
@@ -81,7 +81,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   const path = url.pathname;
   try {
     if (path === "/health" && request.method === "GET") return json({ ok: true });
-    if (path === "/auth/google" && request.method === "POST") return await googleSignIn(request, env);
+    if (path === "/auth/code" && request.method === "POST") return await requestCode(request, env);
+    if (path === "/auth/verify" && request.method === "POST") return await verifyCode(request, env);
     if (path === "/auth/dev" && request.method === "POST") return await devSignIn(request, env);
     if (path === "/auth/signout" && request.method === "POST") return await signOut(request, env);
     if (path === "/auth/me" && request.method === "GET") {

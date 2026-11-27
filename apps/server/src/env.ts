@@ -1,15 +1,21 @@
 export interface Env {
   DB: D1Database;
-  GOOGLE_CLIENT_ID: string;
-  GOOGLE_CLIENT_SECRET: string;
+  /** Resend API key (Worker secret). */
+  RESEND_API_KEY?: string;
+  /** Sender, e.g. "Finance Desk <no-reply@gileara.org>". Must be on a domain verified in Resend. */
+  MAIL_FROM?: string;
   /** Comma-separated origins allowed to call the API from a webview. */
   ALLOWED_ORIGINS?: string;
   /** "1" only in local .dev.vars. Never set in production. */
   DEV_AUTH?: string;
   /** Overridable for tests. */
-  GOOGLE_TOKEN_URL?: string;
+  RESEND_API_URL?: string;
 }
 
 export const COMPANY = "gileara";
 export const SESSION_HOURS = 12;
 export const SIGN_IN_RETENTION_MONTHS = 6;
+export const CODE_MINUTES = 10;
+export const CODE_MAX_ATTEMPTS = 5;
+export const CODE_MIN_GAP_SECONDS = 60;
+export const CODES_PER_HOUR = 5;
