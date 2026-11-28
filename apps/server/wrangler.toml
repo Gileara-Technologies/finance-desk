@@ -11,7 +11,7 @@ routes = [
 binding = "DB"
 database_name = "finance-desk"
 # Filled in by `wrangler d1 create finance-desk` (owner step). Not a secret.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "309bdeba-bf63-4c81-a101-55dda3273b93"
 migrations_dir = "migrations"
 
 [triggers]
