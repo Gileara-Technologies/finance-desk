@@ -19,6 +19,8 @@
       </span>
     </a>
     <nav class="desk-nav" aria-label="Sections">
+      <a href="dashboard.html" data-nav="home">Home</a>
+      <a href="request.html" data-nav="request">Request</a>
       <a href="index.html" data-nav="invoices">Invoices</a>
       <a href="expenditure.html" data-nav="expenditure">Expenditure</a>
       <a href="group.html" data-nav="group">Group</a>
@@ -66,8 +68,9 @@
 
         <article class="paper">
           <header class="paper-head">
+            <img src="logo.png" alt="" class="paper-logo" id="form-logo">
             <div>
-              <p class="eyebrow" id="unit-eyebrow">Finance / All departments</p>
+              <p class="eyebrow" id="unit-eyebrow">Finance</p>
               <h1>Internal Expenditure Request &amp; Approval</h1>
             </div>
             <div class="ref-block">
@@ -129,8 +132,32 @@
             <p class="note">The expenditure must be authorised before the Company incurs an obligation or releases funds.</p>
           </fieldset>
 
+          <section class="step-panel" id="step-panel" hidden>
+            <h2 id="step-title">Next step</h2>
+            <p id="step-lead"></p>
+            <label class="field"><span>Decision</span><input id="step-decision" type="text" maxlength="500"></label>
+            <label class="withhold" id="step-ops-wrap"><input id="step-ops" type="checkbox"> Operational review is required</label>
+            <label class="field" id="step-amount-wrap" hidden><span>Approved amount (GHS)</span><input id="step-amount" inputmode="decimal"></label>
+            <div id="step-pay" class="grid two" hidden>
+              <label class="field"><span>Recipient</span><input id="pay-recipient"></label>
+              <label class="field"><span>Method</span><input id="pay-method" placeholder="Bank or MoMo"></label>
+              <label class="field"><span>Date paid</span><input id="pay-date" type="date"></label>
+              <label class="field"><span>Amount paid</span><input id="pay-amount" inputmode="decimal"></label>
+              <label class="field"><span>Voucher reference</span><input id="pay-voucher"></label>
+            </div>
+            <label class="field"><span>Evidence name</span><input id="evidence-name" placeholder="quote.pdf"></label>
+            <p class="hint" id="evidence-list"></p>
+            <canvas id="step-sign" width="320" height="80" aria-label="Draw your signature"></canvas>
+            <div class="actions">
+              <button type="button" class="primary" id="step-go">Take this step</button>
+              <button type="button" class="quiet" id="step-evidence">Add evidence</button>
+              <button type="button" class="quiet" id="step-back">Send back</button>
+              <button type="button" class="danger" id="step-reject">Reject</button>
+            </div>
+          </section>
+
           <details class="page-two" id="page-two">
-            <summary><span>Review and endorsement</span><small>Page 2 &middot; departmental endorsement and operational review. Finance verification, expenditure authorisation and payment stay blank and fillable on the PDF for Finance.</small></summary>
+            <summary><span>Steps already taken</span><small>Endorsement, review, finance and payment are recorded above. This block is the printout of those steps.</small></summary>
             <div class="grid two approvals" id="approvals"></div>
           </details>
 

@@ -26,3 +26,14 @@ export async function sendCode(env: Env, to: string, code: string): Promise<void
     throw new InvoiceError("The code could not be emailed. Try again in a minute.", 502);
   }
 }
+
+/** A short waiting notice. No client, amount, or account number. Failure must not undo the step. */
+export async function sendNotice(env: Env, to: string, text: string): Promise<void> {
+  if (!env.RESEND_API_KEY || !env.MAIL_FROM || !to) return;
+  const res = await fetch(env.RESEND_API_URL || "https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject: text.slice(0, 80), text }),
+  });
+  if (!res.ok) console.error("notice failed", res.status);
+}

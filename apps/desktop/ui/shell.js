@@ -132,6 +132,109 @@
       return out;
     },
 
+    brandOf(unit = shell.current) {
+      const known = {
+        afh: ["#0B3457", "#27E0D8", "#0B3457"],
+        gileara: ["#0B3457", "#2198B0", "#0B3457"],
+        "gileara-marketing": ["#2369B1", "#269BE5", "#0B335A"],
+        "gileara-technologies": ["#075766", "#27E0D8", "#075766"],
+      };
+      const colors = (unit && known[unit.id]) || ["#0B3457", "#2198B0", "#0B3457"];
+      return { primary: colors[0], accent: colors[1], ink: colors[2] };
+    },
+
+    applyBrand() {
+      const brand = shell.brandOf();
+      const root = document.documentElement;
+      root.style.setProperty("--brand", brand.primary);
+      root.style.setProperty("--brand-accent", brand.accent);
+      root.style.setProperty("--brand-ink", brand.ink);
+      root.style.setProperty("--navy", brand.ink);
+      root.style.setProperty("--teal", brand.accent);
+      root.style.setProperty("--dark-teal", brand.primary);
+      const unit = shell.current;
+      if (!unit) return;
+      const label = unit.path && unit.path.length ? unit.path.join(" · ") : unit.name;
+      document.querySelectorAll(".paper-logo, .empty-logo, #unit-icon").forEach((img) => {
+        img.alt = unit.name;
+      });
+      const eyebrow = byId("unit-eyebrow");
+      if (eyebrow) eyebrow.textContent = label;
+      const caption = byId("paper-brand");
+      if (caption) caption.textContent = label;
+      shell.image("logo").then((bytes) => {
+        const src = bytes ? URL.createObjectURL(new Blob([bytes])) : "";
+        if (!src) return;
+        document.querySelectorAll(".paper-logo, .empty-logo").forEach((img) => { img.src = src; });
+      });
+      shell.image("icon").then((bytes) => {
+        if (bytes && byId("unit-icon")) byId("unit-icon").src = URL.createObjectURL(new Blob([bytes]));
+      });
+    },
+
+    /** Ask which part of the group this request belongs to. Returns the unit id, or null if cancelled. */
+    pickPart() {
+      const groups = [
+        ["holding", "Holdings"],
+        ["subsidiary", "Subsidiaries"],
+        ["component", "Components"],
+      ];
+      return new Promise((resolve) => {
+        const dialog = document.createElement("dialog");
+        dialog.className = "part-dialog";
+        dialog.setAttribute("aria-labelledby", "part-title");
+        const title = document.createElement("h2");
+        title.id = "part-title";
+        title.textContent = "Which part is this for?";
+        const lead = document.createElement("p");
+        lead.textContent = "The request and its form use that part's name and design. A Marketing request is not a Technologies form.";
+        dialog.append(title, lead);
+        let chosen = "";
+        for (const [kind, heading] of groups) {
+          const units = shell.ordered().filter((u) => u.kind === kind);
+          if (!units.length) continue;
+          const h = document.createElement("h3");
+          h.textContent = heading;
+          dialog.append(h);
+          const list = document.createElement("div");
+          list.className = "part-list";
+          for (const unit of units) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "part-choice";
+            button.textContent = `${unit.name} · ${unit.prefix}`;
+            button.setAttribute("aria-pressed", "false");
+            button.onclick = () => {
+              chosen = unit.id;
+              list.parentElement.querySelectorAll(".part-choice").forEach((el) => el.setAttribute("aria-pressed", "false"));
+              dialog.querySelectorAll(".part-choice").forEach((el) => el.setAttribute("aria-pressed", el === button ? "true" : "false"));
+              go.disabled = false;
+            };
+            list.append(button);
+          }
+          dialog.append(list);
+        }
+        const actions = document.createElement("div");
+        actions.className = "part-actions";
+        const cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.className = "fd-btn quiet";
+        cancel.textContent = "Cancel";
+        const go = document.createElement("button");
+        go.type = "button";
+        go.className = "fd-btn";
+        go.textContent = "Use this part";
+        go.disabled = true;
+        cancel.onclick = () => { dialog.close(); resolve(null); };
+        go.onclick = () => { dialog.close(); resolve(chosen || null); };
+        actions.append(cancel, go);
+        dialog.append(actions);
+        document.body.append(dialog);
+        dialog.showModal();
+        dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      });
+    },
+
     render(email) {
       const select = byId("unit-switch");
       if (select) {
@@ -156,6 +259,7 @@
       document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === page));
       const noUnits = byId("no-units");
       if (noUnits) noUnits.hidden = Boolean(shell.current);
+      shell.applyBrand();
     },
 
     /** The unit's image (icon or logo), inherited from above if it has none; bundled fallback. */

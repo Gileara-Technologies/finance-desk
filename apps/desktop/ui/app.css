@@ -242,10 +242,11 @@ button:disabled {
   gap: 16px;
   align-items: center;
   padding-bottom: 12px;
-  border-bottom: 3px solid var(--teal);
+  border-bottom: 3px solid var(--brand-accent, var(--teal));
 }
 
-.paper-logo { height: 78px; width: auto; }
+.paper-logo { height: 78px; width: auto; display: block; }
+.paper-brand { margin: 6px 0 0; font-size: .85rem; font-weight: 650; color: var(--brand-ink, var(--navy)); }
 
 .paper-title { text-align: right; }
 

@@ -60,19 +60,18 @@ export async function groupSummary(env: Env, tree: Tree, access: Map<string, Rol
       f.received = f.received.add(r.status === "paid" ? num(r.gross) : num(r.received));
     }
     const exp = await env.DB.prepare(
-      `SELECT entity_id, status, json_extract(data, '$.totals.requested') AS total FROM expenditures WHERE year = ? AND status IN ('submitted', 'approved', 'paid') AND entity_id IN (${marks})`,
+      `SELECT entity_id, status, json_extract(data, '$.totals.requested') AS total FROM expenditures WHERE year = ? AND status IN ('endorsement', 'ops', 'verification', 'authorisation', 'payment', 'paid', 'reconciled', 'submitted', 'approved') AND entity_id IN (${marks})`,
     )
       .bind(year, ...visible)
       .all<{ entity_id: string; status: string; total: string }>();
     for (const r of exp.results) {
       const f = own.get(r.entity_id)!;
       f.requests += 1;
-      if (r.status === "submitted") f.expPending = f.expPending.add(num(r.total));
-      if (r.status === "approved") f.expApproved = f.expApproved.add(num(r.total));
-      if (r.status === "paid") {
-        f.expApproved = f.expApproved.add(num(r.total));
-        f.expPaid = f.expPaid.add(num(r.total));
-      }
+      const pending = r.status === "endorsement" || r.status === "ops" || r.status === "verification" || r.status === "authorisation" || r.status === "submitted";
+      const authorised = r.status === "payment" || r.status === "approved" || r.status === "paid" || r.status === "reconciled";
+      if (pending) f.expPending = f.expPending.add(num(r.total));
+      if (authorised) f.expApproved = f.expApproved.add(num(r.total));
+      if (r.status === "paid" || r.status === "reconciled") f.expPaid = f.expPaid.add(num(r.total));
     }
   }
   const units = visible

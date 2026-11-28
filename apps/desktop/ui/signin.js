@@ -31,7 +31,7 @@
     token = "";
     if (!$("signin")) {
       // Only the first page carries the sign-in form.
-      location.href = "index.html";
+      location.href = "dashboard.html";
       return;
     }
     $("app").hidden = true;

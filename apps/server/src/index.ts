@@ -1,13 +1,17 @@
-import { InvoiceError, type ExpenseStatus } from "@finance-desk/core";
+import { InvoiceError } from "@finance-desk/core";
 import { devSignIn, requestCode, sessionOf, signOut, verifyCode } from "./auth";
 import { cleanup } from "./cleanup";
 import type { Env } from "./env";
 import { Expenses } from "./expenditure";
+import { InvoiceRequests } from "./requests";
 import { groupSummary } from "./group";
 import { body, json } from "./http";
 import { addUnit, grant, listPeople, listUnits, putAsset, renameUnit, revoke } from "./people";
 import { Store } from "./store";
 import { Tree, accessFor, requireRole, resolveAsset, type Role } from "./units";
+import { recordVatPayment, vatPosition } from "./vat";
+import { sendNotice } from "./mail";
+import { waitingEmail } from "@finance-desk/core";
 
 const DEFAULT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
 
@@ -104,11 +108,31 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     }
     if (area === "icon" && method === "GET") return image(await resolveAsset(env, tree, unitId, "icon"));
     if (area === "logo" && method === "GET") return image(await resolveAsset(env, tree, unitId, "logo"));
+    if (area === "vat" && method === "GET") {
+      need("finance");
+      const settings = await store.settings();
+      if (!settings.onlineVatPayments) return json({ enabled: false });
+      return json({ enabled: true, ...(await vatPosition(env, tree, unitId)) });
+    }
+    if (area === "invoice-requests" && method === "GET") return json(await new InvoiceRequests(env, tree, unitId, email).list());
+    if (area === "invoice-requests" && method === "POST") {
+      need("staff");
+      return json(await new InvoiceRequests(env, tree, unitId, email).create(), 201);
+    }
     if (area === "expenses" && method === "GET") return json(await new Expenses(env, tree, unitId, email, role).list());
     if (area === "expenses" && method === "POST") {
       need("staff");
       return json(await new Expenses(env, tree, unitId, email, role).create(), 201);
     }
+  }
+  if (parts.length === 3 && parts[1] === "vat" && parts[2] === "payments" && method === "POST") {
+    need("finance");
+    const settings = await store.settings();
+    if (!settings.onlineVatPayments) throw new InvoiceError("Online VAT payment is turned off", 403);
+    if (!settings.vatRegistered) throw new InvoiceError("Turn on VAT registration before recording a VAT payment", 409);
+    const legal = tree.legalUnit(unitId);
+    await recordVatPayment(env, legal.id, email, await body(request));
+    return json(await vatPosition(env, tree, unitId), 201);
   }
   if (parts.length === 3 && parts[1] === "clients" && method === "DELETE") {
     need("staff");
@@ -130,7 +154,7 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       }
     } else if (method === "POST") {
       if (action === "issue") {
-        need("staff");
+        need("finance");
         return json(await store.issue(id, email));
       }
       if (action === "copy") {
@@ -151,6 +175,24 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       }
     }
   }
+  if (parts.length >= 3 && parts[1] === "invoice-requests") {
+    const requests = new InvoiceRequests(env, tree, unitId, email);
+    const id = parts[2];
+    const action = parts[3];
+    if (!action && method === "PUT") {
+      need("staff");
+      return json(await requests.update(id, await body(request)));
+    }
+    if (method === "POST" && action === "submit") {
+      need("staff");
+      return json(await requests.submit(id));
+    }
+    if (method === "POST" && action === "act") {
+      need("finance");
+      const payload = await body(request);
+      return json(await requests.act(id, String(payload.action || ""), payload));
+    }
+  }
   if (parts.length >= 3 && parts[1] === "expenses") {
     const id = parts[2];
     const action = parts[3];
@@ -169,19 +211,42 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     } else if (method === "POST") {
       if (action === "submit") {
         need("staff");
-        return json(await expenses.submit(id));
+        const saved = await expenses.submit(id);
+        await notifyExpense(env, tree, unitId, saved);
+        return json(saved);
       }
       if (action === "duplicate") {
         need("staff");
         return json(await expenses.duplicate(id), 201);
       }
+      if (action === "act") {
+        need("staff");
+        const saved = await expenses.act(id, await body(request));
+        await notifyExpense(env, tree, unitId, saved);
+        return json(saved);
+      }
       if (action === "status") {
         need("staff");
-        return json(await expenses.setStatus(id, String((await body(request)).status || "") as ExpenseStatus));
+        return json(await expenses.setStatus(id, String((await body(request)).status || "")));
       }
     }
   }
   return json({ error: "That address is not part of Finance Desk" }, 404);
+}
+
+async function notifyExpense(env: Env, tree: Tree, unitId: string, record: { number?: string | null; status: string; requestedBy?: string }) {
+  const text = waitingEmail(record.number || null, record as { status: "endorsement" });
+  if (!text) return;
+  const waiting = record.status;
+  const roles = waiting === "returned" ? [] : waiting === "endorsement" || waiting === "ops" ? ["approver", "finance", "admin"] : ["finance", "admin"];
+  const chain = tree.chain(unitId).map((u) => u.id);
+  const marks = chain.map(() => "?").join(",");
+  const people = waiting === "returned"
+    ? [{ email: record.requestedBy || "" }]
+    : (await env.DB.prepare(`SELECT DISTINCT u.email FROM memberships m JOIN users u ON u.email_norm = m.email_norm WHERE m.entity_id IN (${marks}) AND m.role IN (${roles.map(() => "?").join(",")}) AND u.active = 1`)
+        .bind(...chain, ...roles)
+        .all<{ email: string }>()).results.filter((p) => p.email !== record.requestedBy);
+  await Promise.all(people.filter((p) => p.email).slice(0, 8).map((p) => sendNotice(env, p.email, text)));
 }
 
 async function route(request: Request, env: Env): Promise<Response> {

@@ -1,6 +1,6 @@
 /* Shared across pages: section navigation, unit switcher, group view, admin. */
 .desk-nav { display: flex; gap: 4px; margin: 0 16px; }
-.desk-nav a { color: inherit; opacity: .78; text-decoration: none; padding: 6px 12px; border-radius: 8px; font-weight: 600; font-size: .9rem; }
+.desk-nav a { color: inherit; opacity: .78; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-weight: 600; font-size: .9rem; min-height: 44px; display: inline-flex; align-items: center; }
 .desk-nav a:hover { opacity: 1; background: rgba(127,127,127,.14); }
 .desk-nav a.active { opacity: 1; background: rgba(127,127,127,.22); }
 .unit-switch { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; }
@@ -42,3 +42,42 @@
 .fd-topbar .fd-btn.quiet { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
 .update-bar { display: flex; gap: 12px; align-items: center; justify-content: center; padding: 8px 16px; background: #27e0d8; color: #0b3457; font-weight: 600; font-size: .9rem; position: sticky; top: 0; z-index: 50; }
 .update-bar .fd-btn.quiet { background: transparent; color: #0b3457; border-color: #0b3457; }
+
+.dash { min-height: 100vh; background: #f4f8fa; color: #172b3a; }
+.dash-main { max-width: 1100px; margin: 0 auto; padding: 28px 24px 64px; display: grid; gap: 22px; }
+.dash-hello h1 { margin: 4px 0; font-size: 2rem; letter-spacing: -0.03em; color: #0b3457; }
+.eyebrow { margin: 0; color: #007a6e; font-weight: 650; font-size: .85rem; }
+.muted { color: #4b5560; }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.dash-card { display: grid; gap: 6px; padding: 18px; background: #fff; border: 1px solid #dce7ec; border-radius: 14px; text-decoration: none; color: inherit; box-shadow: 0 1px 0 rgba(11, 52, 87, .04); transition: transform .2s ease, box-shadow .2s ease; }
+.dash-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(11, 52, 87, .08); }
+.dash-card:focus-visible { outline: 2px solid #0b3457; outline-offset: 3px; }
+.dash-card strong { font-size: 1.6rem; color: #0b3457; }
+.dash-card-label { font-size: .8rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #007a6e; }
+.dash-panel, .dash-note { background: #fff; border: 1px solid #dce7ec; border-radius: 14px; padding: 18px 20px; }
+.dash-panel h2, .dash-note h2 { margin: 0 0 10px; color: #0b3457; }
+.dash-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dash-list a { display: flex; min-height: 44px; align-items: center; padding: 8px 10px; border-radius: 8px; color: #0b3457; text-decoration: none; }
+.dash-list a:hover { background: #f4f8fa; }
+.dash-empty-row { color: #4b5560; padding: 8px 0; }
+.dash-note { border-left: 4px solid var(--brand-accent, #27e0d8); }
+.part-dialog { border: 0; border-radius: 16px; padding: 22px 24px; max-width: 520px; width: calc(100% - 32px); color: #172b3a; }
+.part-dialog::backdrop { background: rgba(11, 52, 87, .45); }
+.part-dialog h2 { margin: 0 0 6px; color: var(--brand-ink, #0b3457); }
+.part-dialog h3 { margin: 16px 0 8px; font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; color: #4b5560; }
+.part-list { display: grid; gap: 8px; }
+.part-choice { min-height: 44px; text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid #dce7ec; background: #fff; font: inherit; font-weight: 650; color: #0b3457; cursor: pointer; }
+.part-choice[aria-pressed="true"] { border-color: var(--brand, #0b3457); background: #f4f8fa; box-shadow: inset 3px 0 0 var(--brand-accent, #2198b0); }
+.part-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.vat-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-top: 12px; }
+.vat-form label { display: grid; gap: 4px; font-size: .85rem; }
+.vat-form input { min-height: 44px; padding: 8px 10px; border: 1px solid #dce7ec; border-radius: 8px; }
+.dash-grid .dash-card { animation: dash-in .35s ease both; }
+.dash-grid .dash-card:nth-child(2) { animation-delay: .05s; }
+.dash-grid .dash-card:nth-child(3) { animation-delay: .1s; }
+.dash-grid .dash-card:nth-child(4) { animation-delay: .15s; }
+@keyframes dash-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .dash-card, .dash-grid .dash-card { animation: none; transition: none; }
+  .dash-card:hover { transform: none; }
+}

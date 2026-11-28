@@ -95,6 +95,10 @@ async function boot() {
   renderList();
   $("catalogue-as-of").textContent = state.catalogueSource
     || "Premium work and quotes are a custom line.";
+  if (sessionStorage.getItem("financeDesk.afterPick") === "invoice") {
+    sessionStorage.removeItem("financeDesk.afterPick");
+    createInvoice().catch((error) => say(error.message));
+  }
 }
 
 function renderList() {
@@ -202,7 +206,7 @@ function setLocked(locked) {
   $("add-catalogue").disabled = locked;
   $("add-line").disabled = locked;
   $("save-button").hidden = locked;
-  $("issue-button").hidden = locked;
+  $("issue-button").hidden = locked || !window.DeskShell.atLeast("finance");
   $("delete-button").hidden = locked;
   $("paid-button").hidden = state.current.status !== "issued";
   $("void-button").hidden = !["issued", "paid"].includes(state.current.status);
@@ -916,7 +920,13 @@ async function downloadFile() {
     if (state.current.status === "draft") await saveDraft();
     const invoice = await api(`/api/invoices/${state.current.id}`);
     const prepared = invoice.issuer ? invoice : { ...invoice, issuer: state.settings };
-    const bytes = await window.FinanceCore.renderInvoicePdf(prepared, { icon: await window.DeskShell.image("icon") });
+    const brand = window.DeskShell.brandOf();
+    const bytes = await window.FinanceCore.renderInvoicePdf(prepared, {
+      icon: (await window.DeskShell.image("logo")) || (await window.DeskShell.image("icon")),
+      shortName: window.DeskShell.current.name,
+      primary: brand.ink,
+      accent: brand.accent,
+    });
     const name = `${invoice.number || `draft-${invoice.id.slice(0, 8)}`}.pdf`;
     const saved = await window.DeskAuth.savePdf(window.DeskShell.folder("Invoices"), name, bytes);
     say(`Saved ${saved}`);
@@ -1054,9 +1064,10 @@ function openSettings() {
     $(id).value = state.settings[key] ?? "";
   });
   $("set-vat").checked = Boolean(state.settings.vatRegistered);
+  $("set-vat-online").checked = Boolean(state.settings.onlineVatPayments);
   $("set-tagline").value = state.settings.tagline || "";
   const legal = Boolean(state.settings.isLegal);
-  for (const id of ["set-legal", "set-tin", "set-bank", "set-account-name", "set-account", "set-branch", "set-momo-network", "set-momo-number", "set-momo-name", "set-vat"]) $(id).disabled = !legal;
+  for (const id of ["set-legal", "set-tin", "set-bank", "set-account-name", "set-account", "set-branch", "set-momo-network", "set-momo-number", "set-momo-name", "set-vat", "set-vat-online"]) $(id).disabled = !legal;
   const note = $("settings-legal-note");
   note.hidden = legal;
   note.textContent = legal ? "" : `${state.settings.brandName} is a service of ${state.settings.serviceOf}. Its legal name, TIN, VAT, bank and mobile money come from that company: switch to it to change them.`;
@@ -1083,6 +1094,7 @@ function readSettings() {
     momoName: $("set-momo-name").value.trim(),
     paymentTermsDays: Number($("set-terms").value || 14),
     vatRegistered: $("set-vat").checked,
+    onlineVatPayments: $("set-vat-online").checked,
     tagline: $("set-tagline").value.trim(),
   };
 }
@@ -1234,8 +1246,19 @@ sheet.addEventListener("submit", async (event) => {
   }
 });
 
-$("new-invoice").addEventListener("click", () => createInvoice().catch((error) => say(error.message)));
-$("empty-new").addEventListener("click", () => createInvoice().catch((error) => say(error.message)));
+async function startInvoice() {
+  const part = await window.DeskShell.pickPart();
+  if (!part) return;
+  if (part !== window.DeskShell.unitId()) {
+    localStorage.setItem("financeDesk.unit", part);
+    sessionStorage.setItem("financeDesk.afterPick", "invoice");
+    location.reload();
+    return;
+  }
+  await createInvoice();
+}
+$("new-invoice").addEventListener("click", () => startInvoice().catch((error) => say(error.message)));
+$("empty-new").addEventListener("click", () => startInvoice().catch((error) => say(error.message)));
 $("issue-button").addEventListener("click", () => issueInvoice());
 $("pdf-button").addEventListener("click", () => downloadFile());
 $("save-client").addEventListener("click", () => saveClient().catch((error) => say(error.message)));

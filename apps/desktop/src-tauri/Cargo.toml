@@ -1,6 +1,6 @@
 [package]
 name = "finance-desk"
-version = "0.3.0"
+version = "0.4.0"
 description = "Finance Desk for the AFH group"
 authors = ["AFH Global Holdings"]
 license = "Apache-2.0"

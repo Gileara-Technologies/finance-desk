@@ -52,7 +52,7 @@ const draft = (name: string, amount = "1000") => ({
 async function issue(as: string, unit: string, name: string, amount = "1000") {
   const d = await call("POST", "/api/invoices", { as, unit });
   await call("PUT", `/api/invoices/${d.data.id}`, { as, unit, body: draft(name, amount) });
-  return call("POST", `/api/invoices/${d.data.id}/issue`, { as, unit });
+  return call("POST", `/api/invoices/${d.data.id}/issue`, { as: "group.finance@gmail.com", unit });
 }
 
 const expenseBody = {
@@ -205,23 +205,30 @@ describe("expenditure", () => {
     expect(saved.data.totals.requested).toBe("400.00");
     const submitted = await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
     expect(submitted.data.number).toBe(`EXP-GMK-${YEAR}-001`);
-    expect(submitted.data.status).toBe("submitted");
-    // Page 1 is locked after submit.
-    const locked = await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: { payee: "Someone else" } });
-    expect(locked.data.payee).toBe("Print Shop");
-    expect((await call("POST", `/api/expenses/${r.data.id}/status`, { as: "mark.staff@gmail.com", unit, body: { status: "approved" } })).status).toBe(403);
-    expect((await call("POST", `/api/expenses/${r.data.id}/status`, { as: "mark.approver@gmail.com", unit, body: { status: "approved" } })).data.status).toBe("approved");
-    expect((await call("POST", `/api/expenses/${r.data.id}/status`, { as: "mark.approver@gmail.com", unit, body: { status: "paid" } })).status).toBe(403);
-    const paid = await call("POST", `/api/expenses/${r.data.id}/status`, { as: "group.finance@gmail.com", unit, body: { status: "paid" } });
+    expect(submitted.data.status).toBe("endorsement");
+    expect(submitted.data.waiting.role).toBe("approver");
+    // Page 1 is locked after submit. The old status shortcut cannot skip finance.
+    expect((await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: { payee: "Someone else" } })).status).toBe(409);
+    expect((await call("POST", `/api/expenses/${r.data.id}/act`, { as: "mark.staff@gmail.com", unit, body: { action: "endorse", decision: "Fine" } })).status).toBe(403);
+    const endorsed = await call("POST", `/api/expenses/${r.data.id}/act`, { as: "mark.approver@gmail.com", unit, body: { action: "endorse", decision: "Endorsed" } });
+    expect(endorsed.data.status).toBe("verification");
+    expect((await call("POST", `/api/expenses/${r.data.id}/act`, { as: "mark.approver@gmail.com", unit, body: { action: "verify", decision: "Checked" } })).status).toBe(403);
+    await call("POST", `/api/expenses/${r.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "verify", decision: "Checked" } });
+    await call("POST", `/api/expenses/${r.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "authorise", decision: "Authorised", approvedAmount: "400" } });
+    const paid = await call("POST", `/api/expenses/${r.data.id}/act`, {
+      as: "group.finance@gmail.com",
+      unit,
+      body: { action: "pay", payment: { recipient: "Print Shop", method: "Bank", date: "2026-11-28", amount: "400" } },
+    });
     expect(paid.data.status).toBe("paid");
-    expect(paid.data.history.map((h: any) => h.status)).toEqual(["draft", "submitted", "approved", "paid"]);
+    expect(paid.data.steps.map((s: any) => s.step)).toEqual(["submit", "endorse", "verify", "authorise", "pay"]);
     // A sibling unit cannot see it, and a second unit's series starts at 001.
     expect((await call("GET", `/api/expenses/${r.data.id}`, { as: "tech.staff@gmail.com", unit: "gileara-technologies" })).status).toBe(404);
     const t = await call("POST", "/api/expenses", { as: "tech.staff@gmail.com", unit: "gileara-technologies" });
     await call("PUT", `/api/expenses/${t.data.id}`, { as: "tech.staff@gmail.com", unit: "gileara-technologies", body: expenseBody });
     expect((await call("POST", `/api/expenses/${t.data.id}/submit`, { as: "tech.staff@gmail.com", unit: "gileara-technologies" })).data.number).toBe(`EXP-GTC-${YEAR}-001`);
     // A requester may pull back their own submitted request.
-    expect((await call("POST", `/api/expenses/${t.data.id}/status`, { as: "tech.staff@gmail.com", unit: "gileara-technologies", body: { status: "draft" } })).data.status).toBe("draft");
+    expect((await call("POST", `/api/expenses/${t.data.id}/act`, { as: "tech.staff@gmail.com", unit: "gileara-technologies", body: { action: "cancel", decision: "No longer needed" } })).data.status).toBe("cancelled");
   });
 
   it("drafts can be deleted; only drafts", async () => {
@@ -230,6 +237,49 @@ describe("expenditure", () => {
     expect((await call("DELETE", `/api/expenses/${d.data.id}`, { as: "mark.staff@gmail.com", unit })).status).toBe(200);
     const list = (await call("GET", "/api/expenses", { as: "mark.staff@gmail.com", unit })).data.requests;
     expect(list.find((x: any) => x.id === d.data.id)).toBeUndefined();
+  });
+});
+
+describe("online VAT payment", () => {
+  it("is off until the switch is on, then records a remittance without calling GRA", async () => {
+    const unit = "gileara";
+    expect((await call("GET", "/api/vat", { as: "group.finance@gmail.com", unit })).data.enabled).toBe(false);
+    expect((await call("POST", "/api/vat/payments", { as: "group.finance@gmail.com", unit, body: { amount: "10", paidOn: "2026-11-28", reference: "PORTAL-1" } })).status).toBe(403);
+    const settings = (await call("GET", "/api/settings", { as: "lead.gileara@gmail.com", unit })).data;
+    await call("PUT", "/api/settings", { as: "lead.gileara@gmail.com", unit, body: { ...settings, vatRegistered: true, onlineVatPayments: true } });
+    const open = await call("GET", "/api/vat", { as: "group.finance@gmail.com", unit });
+    expect(open.data.enabled).toBe(true);
+    expect((await call("GET", "/api/vat", { as: "mark.staff@gmail.com", unit: "gileara-marketing" })).status).toBe(403);
+    const paid = await call("POST", "/api/vat/payments", { as: "group.finance@gmail.com", unit, body: { amount: "25.50", paidOn: "2026-11-28", reference: "PORTAL-1" } });
+    expect(paid.status).toBe(201);
+    expect(paid.data.remitted).toBe("25.50");
+    expect(paid.data.portal).toBe("https://taxpayersportal.com/");
+    await call("PUT", "/api/settings", { as: "lead.gileara@gmail.com", unit, body: { ...settings, vatRegistered: false, onlineVatPayments: false } });
+  });
+});
+
+describe("invoice request", () => {
+  it("staff ask, finance issues, and a proforma does not use the official series", async () => {
+    const unit = "gileara-marketing";
+    const created = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
+    expect(created.status).toBe(201);
+    await call("PUT", `/api/invoice-requests/${created.data.id}`, {
+      as: "mark.staff@gmail.com",
+      unit,
+      body: { clientName: "Ada Retail", description: "Flyers", lines: [{ description: "Flyers", quantity: "1", unitPrice: "100" }] },
+    });
+    const sent = await call("POST", `/api/invoice-requests/${created.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    expect(sent.data.number).toMatch(/^IRQ-GMK-/);
+    expect((await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "mark.staff@gmail.com", unit, body: { action: "proforma" } })).status).toBe(403);
+    const proforma = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "proforma" } });
+    expect(proforma.data.documentNumber).toMatch(/^PF-GMK-/);
+    expect(proforma.data.status).toBe("proforma");
+    const before = (await call("GET", "/api/invoices", { as: "mark.staff@gmail.com", unit })).data.nextNumber;
+    const issued = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } });
+    expect(issued.data.documentNumber).toMatch(/^GMK-/);
+    expect(issued.data.documentNumber).not.toMatch(/^PF-/);
+    expect((await call("GET", "/api/invoices", { as: "mark.staff@gmail.com", unit })).data.nextNumber).not.toBe(before);
+    await call("POST", `/api/invoices/${issued.data.invoiceId}/void`, { as: "group.finance@gmail.com", unit });
   });
 });
 

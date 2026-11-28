@@ -25,7 +25,20 @@ export const REQUEST_DATES = ["dateSubmitted", "dateRequired"] as const;
 /** Fields copied from the requester's previous request into a new one. */
 export const CARRIED = ["requester", "department", "lineManager", "paymentRoute"] as const;
 
-export type ExpenseStatus = "draft" | "submitted" | "approved" | "rejected" | "cancelled" | "paid";
+export type ExpenseStatus =
+  | "draft"
+  | "returned"
+  | "endorsement"
+  | "ops"
+  | "verification"
+  | "authorisation"
+  | "payment"
+  | "paid"
+  | "reconciled"
+  | "rejected"
+  | "cancelled"
+  | "submitted"
+  | "approved";
 
 export interface ExpenseItem {
   description: string;
@@ -214,7 +227,7 @@ export function missingForSubmit(record: ExpenseRequest): string[] {
 }
 
 /** Who may move a request from one status to another. */
-export const EXPENSE_TRANSITIONS: Record<ExpenseStatus, Partial<Record<ExpenseStatus, "staff" | "approver" | "finance">>> = {
+export const EXPENSE_TRANSITIONS: Record<"draft" | "submitted" | "approved" | "rejected" | "cancelled" | "paid", Partial<Record<ExpenseStatus, "staff" | "approver" | "finance">>> = {
   draft: { submitted: "staff" },
   submitted: { draft: "staff", approved: "approver", rejected: "approver", cancelled: "staff" },
   approved: { paid: "finance", cancelled: "finance" },

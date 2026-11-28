@@ -1,19 +1,21 @@
 // Expenditure requests per unit. A request is numbered EXP-<PREFIX>-YYYY-NNN when it is
 // submitted, in one D1 batch, so drafts never leave gaps and two submits never collide.
 import {
-  EXPENSE_TRANSITIONS,
   InvoiceError,
-  applyEndorsements,
+  applyExpenseAction,
   applyRequestFields,
   blankExpense,
   isoToday,
   missingForSubmit,
+  pageOneEditable,
+  waitingOn,
   type ExpenseRequest,
-  type ExpenseStatus,
+  type FlowAction,
+  type FlowRole,
 } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
-import { atLeast, type Role, type Tree } from "./units";
+import { type Role, type Tree } from "./units";
 
 interface Row {
   id: string;
@@ -75,8 +77,8 @@ export class Expenses {
     };
   }
 
-  get(id: string) {
-    return this.row(id);
+  async get(id: string) {
+    return this.present(await this.row(id));
   }
 
   async create() {
@@ -107,9 +109,13 @@ export class Expenses {
     const current = await this.row(id);
     let next = current;
     // Page 1 is locked after submit; the page-2 blocks stay editable until it is closed.
-    if (current.status === "draft") next = applyRequestFields(next, body);
-    if (current.status === "cancelled" || current.status === "paid") throw new InvoiceError(`A ${current.status} request cannot be changed`, 409);
-    next = applyEndorsements(next, body);
+    if (!pageOneEditable(current.status)) {
+      if (current.status === "cancelled" || current.status === "paid" || current.status === "reconciled" || current.status === "rejected") {
+        throw new InvoiceError(`A ${current.status} request cannot be changed`, 409);
+      }
+      throw new InvoiceError("Page 1 is locked after submitting. Send it back to change it.", 409);
+    }
+    next = applyRequestFields(next, body);
     next.updatedAt = nowIso();
     const r = await this.db
       .prepare("UPDATE expenditures SET data = ?, updated_at = ? WHERE id = ? AND entity_id = ? AND status = ?")
@@ -146,7 +152,8 @@ export class Expenses {
     const year = Number(today.slice(0, 4));
     const prefix = this.tree.get(this.unitId).prefix;
     const now = nowIso();
-    const next: ExpenseRequest = { ...current, dateSubmitted: today, history: [...current.history, { status: "submitted", on: today, by: this.email }], updatedAt: now };
+    const stepped = applyExpenseAction(current, "submit", this.actor(), {}, today);
+    const next: ExpenseRequest = { ...stepped, updatedAt: now };
     const results = await this.db.batch([
       this.db.prepare("INSERT INTO series (entity_id, kind, year, last) VALUES (?, 'expense', ?, 0) ON CONFLICT (entity_id, kind, year) DO NOTHING").bind(this.unitId, year),
       this.db
@@ -154,7 +161,7 @@ export class Expenses {
         .bind(this.unitId, year, id, this.unitId),
       this.db
         .prepare(
-          `UPDATE expenditures SET status = 'submitted', year = ?,
+          `UPDATE expenditures SET status = 'endorsement', year = ?,
              seq = (SELECT last FROM series WHERE entity_id = ? AND kind = 'expense' AND year = ?),
              number = 'EXP-' || ? || '-' || ? || '-' || printf('%03d', (SELECT last FROM series WHERE entity_id = ? AND kind = 'expense' AND year = ?)),
              data = ?, updated_at = ?
@@ -163,26 +170,34 @@ export class Expenses {
         .bind(year, this.unitId, year, prefix, String(year), this.unitId, year, toData(next), now, id, this.unitId),
     ]);
     if (!results[2].meta.changes) throw new InvoiceError("Only a draft can be submitted", 409);
-    return this.row(id);
+    return this.present(await this.row(id));
   }
 
-  async setStatus(id: string, status: ExpenseStatus) {
+  /** The old shortcut. It no longer skips endorsement or finance. */
+  async setStatus(_id: string, _status: string) {
+    throw new InvoiceError("An expenditure request moves one step at a time. Endorse, verify, authorise, then pay.", 409);
+  }
+
+  async act(id: string, body: Record<string, unknown>) {
     const current = await this.row(id);
-    if (status === "submitted") throw new InvoiceError("Use Submit to submit a draft", 409);
-    const needed = EXPENSE_TRANSITIONS[current.status][status];
-    if (!needed) throw new InvoiceError(`A ${current.status} request cannot become ${status || "that"}`, 409);
-    // The requester may pull back or cancel their own submitted request.
-    const own = current.requestedBy === this.email && current.status === "submitted" && (status === "draft" || status === "cancelled");
-    if (!own && !atLeast(this.role, needed === "staff" ? "approver" : needed)) {
-      throw new InvoiceError(`This needs the ${needed === "staff" ? "approver" : needed} role on this unit`, 403);
-    }
-    const today = isoToday();
-    const next: ExpenseRequest = { ...current, history: [...current.history, { status, on: today, by: this.email }], updatedAt: nowIso() };
+    const action = String(body.action || "") as FlowAction;
+    const next = applyExpenseAction(current, action, this.actor(), body, isoToday());
+    next.updatedAt = nowIso();
     const r = await this.db
       .prepare("UPDATE expenditures SET status = ?, data = ?, updated_at = ? WHERE id = ? AND entity_id = ? AND status = ?")
-      .bind(status, toData(next), next.updatedAt, id, this.unitId, current.status)
+      .bind(next.status, toData(next), next.updatedAt, id, this.unitId, current.status)
       .run();
     if (!r.meta.changes) throw new InvoiceError("Someone else changed this request. Reload it.", 409);
-    return this.row(id);
+    return this.present(await this.row(id));
+  }
+
+  private actor(): { email: string; role: FlowRole } {
+    const role: FlowRole | null = this.role === "admin" || this.role === "finance" ? "finance" : this.role === "approver" ? "approver" : this.role === "staff" ? "staff" : null;
+    if (!role) throw new InvoiceError("This needs the staff role on this unit", 403);
+    return { email: this.email, role };
+  }
+
+  private present(record: ExpenseRequest) {
+    return { ...record, waiting: waitingOn(record as ExpenseRequest & { status: ExpenseRequest["status"] }) };
   }
 }

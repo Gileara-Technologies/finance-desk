@@ -41,7 +41,11 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .primary, .quiet, .danger {
   border-radius: 6px; padding: 7px 14px; font-size: 0.92rem; font-weight: 500; border: 1px solid transparent;
 }
-.primary { background: var(--dark-teal); color: white; }
+.primary { background: var(--brand, var(--dark-teal)); color: white; }
+.paper-logo { height: 52px; width: auto; }
+.step-panel { margin: 16px 0; padding: 14px; border: 1px solid var(--line); border-left: 4px solid var(--brand-accent, var(--teal)); border-radius: 10px; background: #f7fbfc; }
+#step-sign { display: block; margin: 8px 0; background: #fff; border: 1px dashed var(--line); border-radius: 8px; touch-action: none; }
+.paper-head { border-bottom: 3px solid var(--brand-accent, var(--teal)); }
 .primary:hover:not(:disabled) { background: #00675d; }
 .quiet { background: white; border-color: #b9c5cd; }
 .quiet:hover:not(:disabled) { border-color: var(--dark-teal); color: var(--dark-teal); }

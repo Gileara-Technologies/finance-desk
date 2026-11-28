@@ -43,6 +43,9 @@ export interface RenderOptions {
   icon?: Uint8Array;
   /** Short name used in sentences ("Pay Gileara"). Defaults from the legal name. */
   shortName?: string;
+  /** Unit brand colours, without a leading hash. Marketing must not inherit Technologies teal. */
+  primary?: string;
+  accent?: string;
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -408,7 +411,7 @@ function payingSection(w: Writer, lines: Line[]): void {
   }
 }
 
-function decorate(w: Writer, title: string, icon: PDFImage | null): void {
+function decorate(w: Writer, title: string, icon: PDFImage | null, accent: RGB = TEAL): void {
   const total = w.pages.length;
   w.pages.forEach((page, i) => {
     // Header: icon left, "Confidential" right, teal rule.
@@ -420,10 +423,10 @@ function decorate(w: Writer, title: string, icon: PDFImage | null): void {
     }
     const conf = "Confidential";
     w.draw(conf, MARGIN_X + CONTENT_W - w.width(conf, 9, "italic"), headerTop - iconH / 2 - 3, 9, "italic", GREY, page);
-    page.drawLine({ start: { x: MARGIN_X, y: headerTop - iconH - 4 }, end: { x: MARGIN_X + CONTENT_W, y: headerTop - iconH - 4 }, thickness: 1.5, color: TEAL });
+    page.drawLine({ start: { x: MARGIN_X, y: headerTop - iconH - 4 }, end: { x: MARGIN_X + CONTENT_W, y: headerTop - iconH - 4 }, thickness: 1.5, color: accent });
     // Footer: teal rule, title, page x of y, page number.
     const fy = 0.6 * CM + 14;
-    page.drawLine({ start: { x: MARGIN_X, y: fy + 10 }, end: { x: MARGIN_X + CONTENT_W, y: fy + 10 }, thickness: 1.5, color: TEAL });
+    page.drawLine({ start: { x: MARGIN_X, y: fy + 10 }, end: { x: MARGIN_X + CONTENT_W, y: fy + 10 }, thickness: 1.5, color: accent });
     w.draw(title, MARGIN_X, fy, 8, "regular", GREY, page);
     const mid = `Page ${i + 1} of ${total}`;
     w.draw(mid, MARGIN_X + (CONTENT_W - w.width(mid, 8)) / 2, fy, 8, "regular", GREY, page);
@@ -442,6 +445,8 @@ export async function renderInvoicePdf(invoice: Invoice, options: RenderOptions 
   const kind = registered ? "Tax invoice" : "Invoice";
   const title = `${kind} ${number}`.trim();
   const short = options.shortName || issuer.brandName || shortNameOf(issuer.legalName);
+  const ink = options.primary ? hex(options.primary.replace("#", "")) : NAVY;
+  const accent = options.accent ? hex(options.accent.replace("#", "")) : TEAL;
 
   const doc = await PDFDocument.create();
   doc.setTitle(title);
@@ -467,17 +472,17 @@ export async function renderInvoicePdf(invoice: Invoice, options: RenderOptions 
 
   // Title row.
   const top = w.y;
-  w.draw(kind, MARGIN_X, top - 26, 26, "bold", NAVY);
+  w.draw(kind, MARGIN_X, top - 26, 26, "bold", ink);
   const rightX = MARGIN_X + CONTENT_W;
   if (number) {
-    w.draw(number, rightX - w.width(number, 16, "bold"), top - 18, 16, "bold", NAVY);
+    w.draw(number, rightX - w.width(number, 16, "bold"), top - 18, 16, "bold", ink);
     const status = invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1);
-    w.draw(status, rightX - w.width(status, 10, "bold"), top - 31, 10, "bold", DARK_TEAL);
+    w.draw(status, rightX - w.width(status, 10, "bold"), top - 31, 10, "bold", accent);
   } else {
-    w.draw("Draft", rightX - w.width("Draft", 16, "bold"), top - 22, 16, "bold", NAVY);
+    w.draw("Draft", rightX - w.width("Draft", 16, "bold"), top - 22, 16, "bold", ink);
   }
   w.y = top - 34;
-  w.rule(TEAL, 1.5, 2, 10);
+  w.rule(accent, 1.5, 2, 10);
 
   if (invoice.status === "void") {
     w.para("VOID. This number is retired and this document must not be treated as a charge.", { size: 11, style: "bold", color: RED, after: 4 });
@@ -574,6 +579,6 @@ export async function renderInvoicePdf(invoice: Invoice, options: RenderOptions 
   w.para(legal, { size: 8, style: "italic", color: GREY, before: 12 });
 
   payingSection(w, invoice.lines);
-  decorate(w, title, icon);
+  decorate(w, title, icon, accent);
   return doc.save();
 }

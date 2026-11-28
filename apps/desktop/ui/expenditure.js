@@ -10,20 +10,19 @@ const APPROVALS = [
   ["dept", "Departmental endorsement", "Department / component manager — confirms need and purpose"],
   ["ops", "Operational review (if required)", "Authorised operational reviewer"],
 ];
-const STATUS_LABEL = { draft: "Draft", submitted: "Submitted", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled", paid: "Paid" };
-// [status, label, style, role needed] — the server enforces the same rules.
-const STATUS_ACTIONS = {
-  submitted: [
-    ["approved", "Approve", "quiet", "approver"],
-    ["rejected", "Reject", "quiet", "approver"],
-    ["draft", "Return to draft", "quiet", "own"],
-    ["cancelled", "Cancel request", "danger", "own"],
-  ],
-  approved: [
-    ["paid", "Mark paid", "quiet", "finance"],
-    ["cancelled", "Cancel request", "danger", "finance"],
-  ],
-  rejected: [["draft", "Return to draft", "quiet", "approver"]],
+const STATUS_LABEL = {
+  draft: "Draft", returned: "Sent back", endorsement: "Endorsement", ops: "Operational review",
+  verification: "Finance verification", authorisation: "Authorisation", payment: "Payment",
+  paid: "Paid", reconciled: "Reconciled", rejected: "Rejected", cancelled: "Cancelled",
+  submitted: "Endorsement", approved: "Payment",
+};
+const STEP_LEAD = {
+  endorsement: "An approver endorses this, or sends it back. You cannot endorse your own request.",
+  ops: "Operational review was marked required.",
+  verification: "Finance checks the evidence and the amount.",
+  authorisation: "Finance records the approved amount. It can be less than the amount asked for.",
+  payment: "Finance records the payment. It cannot exceed the approved amount.",
+  returned: "Correct it and submit again. The reference stays the same.",
 };
 const MISSING_MAP = [
   ["transaction type", ".types:first-of-type"],
@@ -189,6 +188,65 @@ function collect() {
   return body;
 }
 
+function ownRequest(record) {
+  return String(record.requestedBy || "").toLowerCase() === String(state.email || "").toLowerCase();
+}
+
+function paintStep(record) {
+  const panel = $("#step-panel");
+  const status = record.status;
+  const finance = window.DeskShell.atLeast("finance");
+  const approver = window.DeskShell.atLeast("approver") && !ownRequest(record);
+  const open = ["endorsement", "ops", "verification", "authorisation", "payment"].includes(status);
+  const mine = (status === "endorsement" || status === "ops") ? approver : ["verification", "authorisation", "payment"].includes(status) ? finance : false;
+  panel.hidden = !open;
+  if (!open) return;
+  $("#step-title").textContent = STATUS_LABEL[status] || status;
+  $("#step-lead").textContent = STEP_LEAD[status] || "";
+  $("#step-ops-wrap").hidden = status !== "endorsement";
+  $("#step-amount-wrap").hidden = status !== "authorisation";
+  $("#step-pay").hidden = status !== "payment";
+  $("#step-go").hidden = !mine;
+  $("#step-back").hidden = !mine || status === "payment";
+  $("#step-reject").hidden = !mine || status === "payment";
+  $("#step-evidence").hidden = !window.DeskShell.atLeast("staff");
+  $("#evidence-list").textContent = (record.evidence || []).map((item) => item.name).join(", ") || "No document on this request yet.";
+  if (status === "authorisation") $("#step-amount").value = record.totals ? record.totals.requested : "";
+  if (status === "payment") {
+    $("#pay-recipient").value = record.payee || "";
+    $("#pay-amount").value = record.approvedAmount || "";
+    $("#pay-date").value = new Date().toISOString().slice(0, 10);
+  }
+}
+
+function signatureData() {
+  const canvas = $("#step-sign");
+  const blank = document.createElement("canvas");
+  blank.width = canvas.width;
+  blank.height = canvas.height;
+  if (canvas.toDataURL() === blank.toDataURL()) return "";
+  return canvas.toDataURL("image/png");
+}
+
+async function takeStep(action) {
+  if (!state.current) return;
+  const body = { action, decision: $("#step-decision").value, opsRequired: $("#step-ops").checked, signature: signatureData() };
+  if (action === "authorise") body.approvedAmount = $("#step-amount").value;
+  if (action === "pay") {
+    body.payment = {
+      recipient: $("#pay-recipient").value,
+      method: $("#pay-method").value,
+      date: $("#pay-date").value,
+      amount: $("#pay-amount").value,
+      voucher: $("#pay-voucher").value,
+    };
+  }
+  if (action === "addEvidence") body.evidence = { name: $("#evidence-name").value, note: "" };
+  const saved = await api("POST", `/api/expenses/${state.current.id}/act`, body);
+  $("#step-decision").value = "";
+  renderRecord(saved);
+}
+
 function allowed(need, record) {
   if (need === "own") return record.requestedBy === state.email || window.DeskShell.atLeast("approver");
   return window.DeskShell.atLeast(need);
@@ -199,30 +257,20 @@ function renderRecord(record) {
   $("#empty").hidden = true;
   $("#sheet").hidden = false;
   fillForm(record);
-  const draft = record.status === "draft";
+  const editable = record.status === "draft" || record.status === "returned";
   const canWrite = window.DeskShell.atLeast("staff");
-  $("#page-one").disabled = !draft || !canWrite;
+  $("#page-one").disabled = !editable || !canWrite;
   $("#ref").textContent = label(record);
   const pill = $("#status-pill");
   pill.textContent = STATUS_LABEL[record.status] || record.status;
   pill.className = `pill ${record.status}`;
-  $("#submit-button").hidden = !draft || !canWrite;
-  $("#delete-button").hidden = !draft || !canWrite;
-  $("#save-button").hidden = !canWrite || ["cancelled", "paid"].includes(record.status);
-  if (!draft) $("#page-two").open = true;
-  const holder = $("#status-actions");
-  holder.replaceChildren();
-  for (const [status, text, kind, need] of STATUS_ACTIONS[record.status] || []) {
-    if (!allowed(need, record)) continue;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = kind;
-    button.textContent = text;
-    button.addEventListener("click", () => changeStatus(status, text));
-    holder.append(button);
-  }
-  $("#history").textContent = "History: " + record.history.map((h) => `${STATUS_LABEL[h.status] || h.status} ${ghanaDate(h.on)}${h.by ? ` (${h.by})` : ""}`).join(" → ") +
-    (draft ? "" : ". Page 1 is locked after submitting. Use Return to draft to change it.");
+  $("#submit-button").hidden = !editable || !canWrite;
+  $("#submit-button").textContent = record.status === "returned" ? "Submit again" : "Submit request";
+  $("#delete-button").hidden = record.status !== "draft" || !canWrite;
+  $("#save-button").hidden = !editable || !canWrite;
+  if (!editable) $("#page-two").open = true;
+  paintStep(record);
+  $("#history").textContent = "History: " + (record.steps || record.history).map((h) => `${h.step || STATUS_LABEL[h.status] || h.status}${h.on ? " " + ghanaDate(h.on) : ""}`).join(" → ");
   setDirty(false);
   renderList();
 }
@@ -261,7 +309,7 @@ async function openRequest(id) {
   });
 }
 
-async function newRequest() {
+async function createRequest() {
   await guarded(async () => {
     await saveIfDirty();
     clearBanner();
@@ -270,6 +318,18 @@ async function newRequest() {
     renderRecord(record);
     $("[name=payee]").focus();
   });
+}
+
+async function newRequest() {
+  const part = await window.DeskShell.pickPart();
+  if (!part) return;
+  if (part !== window.DeskShell.unitId()) {
+    localStorage.setItem("financeDesk.unit", part);
+    sessionStorage.setItem("financeDesk.afterPick", "expenditure");
+    location.reload();
+    return;
+  }
+  await createRequest();
 }
 
 function highlightMissing(message) {
@@ -290,7 +350,9 @@ async function submitRequest() {
     clearBanner();
     await save();
     try {
-      renderRecord(await api("POST", `/api/expenses/${state.current.id}/submit`));
+      const path = state.current.status === "returned" ? `/api/expenses/${state.current.id}/act` : `/api/expenses/${state.current.id}/submit`;
+      const body = state.current.status === "returned" ? { action: "submit", opsRequired: $("#step-ops") && $("#step-ops").checked } : undefined;
+      renderRecord(await api("POST", path, body));
     } catch (err) {
       highlightMissing(err.message);
       throw err;
@@ -358,6 +420,24 @@ function wire() {
   $("#empty-new").addEventListener("click", newRequest);
   $("#sheet").addEventListener("submit", (e) => { e.preventDefault(); guarded(async () => { clearBanner(); await save(); }); });
   $("#submit-button").addEventListener("click", submitRequest);
+  $("#step-go").addEventListener("click", () => guarded(async () => {
+    const action = { endorsement: "endorse", ops: "review", verification: "verify", authorisation: "authorise", payment: "pay" }[state.current.status];
+    await takeStep(action);
+  }));
+  $("#step-back").addEventListener("click", () => guarded(() => takeStep("sendBack")));
+  $("#step-reject").addEventListener("click", () => guarded(() => takeStep("reject")));
+  $("#step-evidence").addEventListener("click", () => guarded(() => takeStep("addEvidence")));
+  const canvas = $("#step-sign");
+  const pen = canvas.getContext("2d");
+  let drawing = false;
+  const point = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    const src = event.touches ? event.touches[0] : event;
+    return [(src.clientX - rect.left) * (canvas.width / rect.width), (src.clientY - rect.top) * (canvas.height / rect.height)];
+  };
+  canvas.addEventListener("pointerdown", (event) => { drawing = true; const [x, y] = point(event); pen.beginPath(); pen.moveTo(x, y); });
+  canvas.addEventListener("pointermove", (event) => { if (!drawing) return; const [x, y] = point(event); pen.lineTo(x, y); pen.stroke(); });
+  canvas.addEventListener("pointerup", () => { drawing = false; });
   $("#open-pdf").addEventListener("click", openPdf);
   $("#duplicate-button").addEventListener("click", duplicate);
   $("#delete-button").addEventListener("click", deleteDraft);
@@ -388,14 +468,17 @@ window.startDesk = async () => {
     state.email = me.email;
     state.settings = await api("GET", "/api/settings");
     $("#brand-legal").textContent = state.settings.serviceOf ? `${unit.name}, a service of ${state.settings.serviceOf}` : state.settings.legalName || unit.name;
-    $("#unit-eyebrow").textContent = `${unit.name} · Finance`;
+    $("#unit-eyebrow").textContent = unit.path && unit.path.length ? unit.path.join(" · ") : unit.name;
     const canWrite = window.DeskShell.atLeast("staff");
     $("#new-request").disabled = !canWrite;
     $("#empty-new").disabled = !canWrite;
     const icon = await window.DeskShell.image("icon");
     if (icon) $("#unit-icon").src = URL.createObjectURL(new Blob([icon]));
     await refreshList();
-    if (state.list.length) await openRequest(state.list[0].id);
+    if (sessionStorage.getItem("financeDesk.afterPick") === "expenditure") {
+      sessionStorage.removeItem("financeDesk.afterPick");
+      await createRequest();
+    } else if (state.list.length) await openRequest(state.list[0].id);
   } catch (err) {
     $("#empty").hidden = false;
     $("#sheet").hidden = true;

@@ -75,6 +75,7 @@ export class Store {
     const body = { ...(payload as Record<string, unknown>) };
     // A component's legal name is its company's; it is not edited here.
     if (!current.isLegal || !body.legalName) body.legalName = current.legalName;
+    if (!("onlineVatPayments" in body)) body.onlineVatPayments = current.onlineVatPayments;
     const cleaned = parseSettings(body);
     await saveUnitSettings(this.env, this.tree, this.company, cleaned, nowIso());
     if (current.isLegal) this.tree.get(this.company).legalName = cleaned.legalName;

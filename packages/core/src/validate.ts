@@ -170,6 +170,8 @@ export interface Settings {
   momoName: string;
   paymentTermsDays: number;
   vatRegistered: boolean;
+  /** When on, finance records VAT, NHIL and GETFund payments in the app. GRA clearance is separate. */
+  onlineVatPayments: boolean;
   /** Unit display name when it differs from the legal name (a component). */
   brandName?: string;
   /** Legal name of the company a component belongs to. */
@@ -194,6 +196,7 @@ export const BLANK_SETTINGS: Settings = {
   momoName: "",
   paymentTermsDays: 14,
   vatRegistered: false,
+  onlineVatPayments: false,
   tagline: "",
 };
 
@@ -215,6 +218,7 @@ export function parseSettings(payload: unknown): Settings {
     momoName: cleanText(p.momoName, "MoMo name", 160),
     paymentTermsDays: parseTerms(p.paymentTermsDays ?? 14),
     vatRegistered: Boolean(p.vatRegistered),
+    onlineVatPayments: Boolean(p.onlineVatPayments),
     tagline: cleanText(p.tagline, "Tagline", 120),
   };
 }
