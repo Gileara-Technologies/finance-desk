@@ -1,0 +1,251 @@
+// The group module: units, scoped roles, per-unit numbers and brands, expenditure, and
+// the group view. Sessions come from the local dev sign-in (DEV_AUTH) to keep it short;
+// the emailed-code sign-in is covered in api.test.ts.
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { Miniflare } from "miniflare";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+let mf: Miniflare;
+let db: D1Database;
+const tokens: Record<string, string> = {};
+const YEAR = new Date().getUTCFullYear();
+
+async function call(method: string, path: string, opts: { as?: string; unit?: string; body?: unknown } = {}) {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (opts.as) headers.Authorization = `Bearer ${tokens[opts.as]}`;
+  if (opts.unit) headers["X-Unit"] = opts.unit;
+  const res = await mf.dispatchFetch(`http://localhost${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+  const text = await res.text();
+  let data: any = text;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    /* binary */
+  }
+  return { status: res.status, data };
+}
+
+async function person(email: string, unit: string, role: string) {
+  const norm = email.replace(/\./g, "").replace("@gmailcom", "@gmail.com");
+  await db.prepare("INSERT INTO users (email_norm, email, created_at) VALUES (?, ?, 'now') ON CONFLICT DO NOTHING").bind(norm, email).run();
+  await db.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES (?, ?, ?)").bind(norm, unit, role).run();
+}
+
+async function signIn(email: string) {
+  const r = await call("POST", "/auth/dev", { body: { email } });
+  if (r.status !== 200) throw new Error(`dev sign-in ${email}: ${r.status} ${JSON.stringify(r.data)}`);
+  tokens[email] = r.data.token;
+}
+
+const draft = (name: string, amount = "1000") => ({
+  client: { name, address: "Osu, Accra", tin: "C001" },
+  lines: [{ id: "line-0001", description: "Work", quantity: "1", unitPrice: amount, unit: "each" }],
+  discountRate: "0",
+  supplyDate: "2026-11-12",
+  supplyTime: "09:00",
+  dueDate: "2026-11-26",
+  paymentTermsDays: 14,
+});
+
+async function issue(as: string, unit: string, name: string, amount = "1000") {
+  const d = await call("POST", "/api/invoices", { as, unit });
+  await call("PUT", `/api/invoices/${d.data.id}`, { as, unit, body: draft(name, amount) });
+  return call("POST", `/api/invoices/${d.data.id}/issue`, { as, unit });
+}
+
+const expenseBody = {
+  types: ["operational"],
+  department: "Marketing",
+  requester: "Amos, Lead",
+  payee: "Print Shop",
+  dateRequired: "2026-12-05",
+  reason: "Flyers for the launch.",
+  items: [{ description: "Flyers", qty: "500", unit: "0.8" }],
+};
+
+beforeAll(async () => {
+  mf = new Miniflare({
+    modules: true,
+    scriptPath: `${root}dist/worker.js`,
+    compatibilityDate: "2025-11-01",
+    d1Databases: { DB: `db-group-${Date.now()}` },
+    bindings: { DEV_AUTH: "1" },
+  });
+  db = (await mf.getD1Database("DB")) as unknown as D1Database;
+  for (const file of readdirSync(`${root}migrations`).sort()) {
+    for (const statement of readFileSync(`${root}migrations/${file}`, "utf8")
+      .split(/;\s*$/m)
+      .map((s) => s.replace(/--.*$/gm, "").trim())
+      .filter(Boolean))
+      await db.prepare(statement).run();
+  }
+  await db.prepare("UPDATE entities SET legal_name = 'EXAMPLE GROUP CO LTD' WHERE id = 'gileara'").run();
+  await db.prepare("INSERT INTO settings (entity_id, data, updated_at) VALUES ('gileara', ?, 'now')").bind(JSON.stringify({ tin: "X0000000001", bankName: "Sample Bank", email: "accounts@example.com" })).run();
+  await person("boss.afh@gmail.com", "afh", "admin");
+  await person("lead.gileara@gmail.com", "gileara", "admin");
+  await person("tech.staff@gmail.com", "gileara-technologies", "staff");
+  await person("mark.staff@gmail.com", "gileara-marketing", "staff");
+  await person("mark.approver@gmail.com", "gileara-marketing", "approver");
+  await person("group.finance@gmail.com", "afh", "finance");
+  for (const e of ["boss.afh@gmail.com", "lead.gileara@gmail.com", "tech.staff@gmail.com", "mark.staff@gmail.com", "mark.approver@gmail.com", "group.finance@gmail.com"]) await signIn(e);
+}, 60_000);
+
+afterAll(async () => {
+  await mf?.dispose();
+});
+
+describe("units and access", () => {
+  it("check 1: the switcher lists only units under the person's roles", async () => {
+    const ids = async (as: string) => (await call("GET", "/api/me", { as })).data.units.map((u: any) => u.id).sort();
+    expect(await ids("boss.afh@gmail.com")).toEqual(["afh", "fortitier", "gileara", "gileara-marketing", "gileara-technologies", "salvation"]);
+    expect(await ids("lead.gileara@gmail.com")).toEqual(["gileara", "gileara-marketing", "gileara-technologies"]);
+    expect(await ids("mark.staff@gmail.com")).toEqual(["gileara-marketing"]);
+    const me = (await call("GET", "/api/me", { as: "lead.gileara@gmail.com" })).data.units.find((u: any) => u.id === "gileara-marketing");
+    expect(me.role).toBe("admin");
+  });
+
+  it("check 2: an admin adds a component in the app; a duplicate prefix is refused", async () => {
+    const added = await call("POST", "/api/units", { as: "lead.gileara@gmail.com", body: { parentId: "gileara", name: "Gileara Academy", prefix: "gac" } });
+    expect(added.status).toBe(201);
+    expect(added.data).toMatchObject({ id: "gileara-academy", kind: "component", prefix: "GAC" });
+    expect((await call("GET", "/api/me", { as: "lead.gileara@gmail.com" })).data.units.map((u: any) => u.id)).toContain("gileara-academy");
+    expect((await call("POST", "/api/units", { as: "lead.gileara@gmail.com", body: { parentId: "gileara", name: "Other", prefix: "GMK" } })).status).toBe(409);
+    expect((await call("POST", "/api/units", { as: "lead.gileara@gmail.com", body: { parentId: "afh", name: "New Sub", prefix: "NSB" } })).status).toBe(404);
+    expect((await call("POST", "/api/units", { as: "mark.staff@gmail.com", body: { parentId: "gileara-marketing", name: "Sub", prefix: "SUB" } })).status).toBe(403);
+    const sub = await call("POST", "/api/units", { as: "boss.afh@gmail.com", body: { parentId: "afh", name: "Nova Farms", prefix: "NOV", legalName: "Nova Farms Limited" } });
+    expect(sub.data).toMatchObject({ kind: "subsidiary", legalName: "Nova Farms Limited" });
+    // The new component issues straight away, with its own series.
+    await person("acad.staff@gmail.com", "gileara-academy", "staff");
+    await signIn("acad.staff@gmail.com");
+    expect((await issue("acad.staff@gmail.com", "gileara-academy", "Learner")).data.number).toBe(`GAC-${YEAR}-001`);
+  });
+
+  it("check 3: each unit has its own series; parallel issues stay unique and gap-free per unit", async () => {
+    expect((await issue("tech.staff@gmail.com", "gileara-technologies", "Ada")).data.number).toBe(`GTC-${YEAR}-001`);
+    expect((await issue("mark.staff@gmail.com", "gileara-marketing", "Kojo")).data.number).toBe(`GMK-${YEAR}-001`);
+    const drafts: [string, string][] = [];
+    for (let i = 0; i < 10; i++) {
+      for (const [as, unit] of [
+        ["tech.staff@gmail.com", "gileara-technologies"],
+        ["mark.staff@gmail.com", "gileara-marketing"],
+      ]) {
+        const d = await call("POST", "/api/invoices", { as, unit });
+        await call("PUT", `/api/invoices/${d.data.id}`, { as, unit, body: draft(`C${i}`) });
+        drafts.push([unit, d.data.id]);
+      }
+    }
+    const res = await Promise.all(drafts.map(([unit, id]) => call("POST", `/api/invoices/${id}/issue`, { as: "lead.gileara@gmail.com", unit })));
+    for (const prefix of ["GTC", "GMK"]) {
+      const seqs = res.map((r) => r.data.number as string).filter((n) => n.startsWith(prefix)).map((n) => Number(n.split("-")[2])).sort((a, b) => a - b);
+      expect(seqs).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    }
+  });
+
+  it("check 4: a component's invoice carries its brand with the subsidiary's legal details", async () => {
+    const s = (await call("GET", "/api/settings", { as: "mark.staff@gmail.com", unit: "gileara-marketing" })).data;
+    expect(s).toMatchObject({ brandName: "Gileara Marketing", legalName: "EXAMPLE GROUP CO LTD", serviceOf: "EXAMPLE GROUP CO LTD", tin: "X0000000001", bankName: "Sample Bank", prefix: "GMK", isLegal: false });
+    const issued = (await call("GET", "/api/invoices", { as: "mark.staff@gmail.com", unit: "gileara-marketing" })).data.invoices[0];
+    const full = (await call("GET", `/api/invoices/${issued.id}`, { as: "mark.staff@gmail.com", unit: "gileara-marketing" })).data;
+    expect(full.issuer).toMatchObject({ brandName: "Gileara Marketing", serviceOf: "EXAMPLE GROUP CO LTD", tin: "X0000000001" });
+    // A component cannot change the legal details it inherits.
+    await call("PUT", "/api/settings", { as: "lead.gileara@gmail.com", unit: "gileara-marketing", body: { ...s, tin: "Z999", email: "hello@marketing.example" } });
+    const after = (await call("GET", "/api/settings", { as: "mark.staff@gmail.com", unit: "gileara-marketing" })).data;
+    expect(after.tin).toBe("X0000000001");
+    expect(after.email).toBe("hello@marketing.example");
+    expect((await call("GET", "/api/settings", { as: "tech.staff@gmail.com", unit: "gileara-technologies" })).data.email).toBe("accounts@example.com");
+  });
+
+  it("check 5: a sibling unit's records are out of reach; Holdings sees both", async () => {
+    const gtc = (await call("GET", "/api/invoices", { as: "tech.staff@gmail.com", unit: "gileara-technologies" })).data.invoices[0];
+    const as = "mark.staff@gmail.com";
+    expect((await call("GET", "/api/invoices", { as, unit: "gileara-technologies" })).status).toBe(404);
+    expect((await call("GET", `/api/invoices/${gtc.id}`, { as, unit: "gileara-technologies" })).status).toBe(404);
+    // Naming your own unit does not reach another unit's record either.
+    expect((await call("GET", `/api/invoices/${gtc.id}`, { as, unit: "gileara-marketing" })).status).toBe(404);
+    expect((await call("PUT", `/api/invoices/${gtc.id}`, { as, unit: "gileara-marketing", body: draft("x") })).status).toBe(404);
+    expect((await call("POST", `/api/invoices/${gtc.id}/void`, { as, unit: "gileara-marketing" })).status).toBe(403);
+    expect((await call("GET", "/api/bootstrap", { as })).status).toBe(404);
+    expect((await call("GET", "/api/units/gileara-technologies/assets/icon", { as })).status).toBe(404);
+    expect((await call("GET", `/api/invoices/${gtc.id}`, { as: "boss.afh@gmail.com", unit: "gileara-technologies" })).status).toBe(200);
+    // Staff cannot void; finance above can.
+    expect((await call("POST", `/api/invoices/${gtc.id}/void`, { as: "tech.staff@gmail.com", unit: "gileara-technologies" })).status).toBe(403);
+    expect((await call("POST", `/api/invoices/${gtc.id}/void`, { as: "group.finance@gmail.com", unit: "gileara-technologies" })).data.status).toBe("void");
+  });
+
+  it("check 6: an admin adds a person with a role; removing the last role ends their sessions", async () => {
+    expect((await call("PUT", "/api/people", { as: "lead.gileara@gmail.com", body: { email: "new.person@gmail.com", name: "New Person", unitId: "gileara-marketing", role: "viewer" } })).status).toBe(200);
+    expect((await call("PUT", "/api/people", { as: "lead.gileara@gmail.com", body: { email: "someone@yahoo.com", unitId: "gileara-marketing", role: "viewer" } })).status).toBe(400);
+    expect((await call("PUT", "/api/people", { as: "lead.gileara@gmail.com", body: { email: "x.y@gmail.com", unitId: "fortitier", role: "viewer" } })).status).toBe(404);
+    await signIn("new.person@gmail.com");
+    expect((await call("GET", "/api/invoices", { as: "new.person@gmail.com", unit: "gileara-marketing" })).status).toBe(200);
+    expect((await call("POST", "/api/invoices", { as: "new.person@gmail.com", unit: "gileara-marketing" })).status).toBe(403);
+    const people = (await call("GET", "/api/people", { as: "lead.gileara@gmail.com" })).data.people;
+    expect(people.find((p: any) => p.email === "new.person@gmail.com").roles).toEqual([{ unitId: "gileara-marketing", role: "viewer" }]);
+    expect((await call("GET", "/api/people", { as: "mark.staff@gmail.com" })).status).toBe(403);
+    const revoked = await call("POST", "/api/people/revoke", { as: "lead.gileara@gmail.com", body: { email: "new.person@gmail.com", unitId: "gileara-marketing" } });
+    expect(revoked.data.remainingRoles).toBe(0);
+    expect((await call("GET", "/api/me", { as: "new.person@gmail.com" })).status).toBe(401);
+    expect((await call("POST", "/api/people/revoke", { as: "lead.gileara@gmail.com", body: { email: "lead.gileara@gmail.com", unitId: "gileara" } })).status).toBe(409);
+  });
+});
+
+describe("expenditure", () => {
+  it("check 7: raise, refuse an incomplete submit, number on submit, approve by role, pay by finance", async () => {
+    const unit = "gileara-marketing";
+    const r = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    expect(r.status).toBe(201);
+    expect(r.data.number).toBeNull();
+    expect(r.data.department).toBe("Gileara Marketing");
+    const refused = await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    expect(refused.status).toBe(400);
+    expect(refused.data.error).toMatch(/transaction type/);
+    const saved = await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: expenseBody });
+    expect(saved.data.totals.requested).toBe("400.00");
+    const submitted = await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    expect(submitted.data.number).toBe(`EXP-GMK-${YEAR}-001`);
+    expect(submitted.data.status).toBe("submitted");
+    // Page 1 is locked after submit.
+    const locked = await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: { payee: "Someone else" } });
+    expect(locked.data.payee).toBe("Print Shop");
+    expect((await call("POST", `/api/expenses/${r.data.id}/status`, { as: "mark.staff@gmail.com", unit, body: { status: "approved" } })).status).toBe(403);
+    expect((await call("POST", `/api/expenses/${r.data.id}/status`, { as: "mark.approver@gmail.com", unit, body: { status: "approved" } })).data.status).toBe("approved");
+    expect((await call("POST", `/api/expenses/${r.data.id}/status`, { as: "mark.approver@gmail.com", unit, body: { status: "paid" } })).status).toBe(403);
+    const paid = await call("POST", `/api/expenses/${r.data.id}/status`, { as: "group.finance@gmail.com", unit, body: { status: "paid" } });
+    expect(paid.data.status).toBe("paid");
+    expect(paid.data.history.map((h: any) => h.status)).toEqual(["draft", "submitted", "approved", "paid"]);
+    // A sibling unit cannot see it, and a second unit's series starts at 001.
+    expect((await call("GET", `/api/expenses/${r.data.id}`, { as: "tech.staff@gmail.com", unit: "gileara-technologies" })).status).toBe(404);
+    const t = await call("POST", "/api/expenses", { as: "tech.staff@gmail.com", unit: "gileara-technologies" });
+    await call("PUT", `/api/expenses/${t.data.id}`, { as: "tech.staff@gmail.com", unit: "gileara-technologies", body: expenseBody });
+    expect((await call("POST", `/api/expenses/${t.data.id}/submit`, { as: "tech.staff@gmail.com", unit: "gileara-technologies" })).data.number).toBe(`EXP-GTC-${YEAR}-001`);
+    // A requester may pull back their own submitted request.
+    expect((await call("POST", `/api/expenses/${t.data.id}/status`, { as: "tech.staff@gmail.com", unit: "gileara-technologies", body: { status: "draft" } })).data.status).toBe("draft");
+  });
+
+  it("drafts can be deleted; only drafts", async () => {
+    const unit = "gileara-marketing";
+    const d = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    expect((await call("DELETE", `/api/expenses/${d.data.id}`, { as: "mark.staff@gmail.com", unit })).status).toBe(200);
+    const list = (await call("GET", "/api/expenses", { as: "mark.staff@gmail.com", unit })).data.requests;
+    expect(list.find((x: any) => x.id === d.data.id)).toBeUndefined();
+  });
+});
+
+describe("group view", () => {
+  it("check 9: figures per unit, rolled up the tree, limited to what the person can see", async () => {
+    const boss = (await call("GET", "/api/group", { as: "boss.afh@gmail.com" })).data;
+    const byId = Object.fromEntries(boss.units.map((u: any) => [u.id, u]));
+    expect(byId["gileara-marketing"].own.invoices).toBe(11);
+    expect(byId["gileara-marketing"].own.invoiced).toBe("11000.00");
+    expect(byId["gileara-marketing"].own.expenditurePaid).toBe("400.00");
+    expect(byId.gileara.own.invoices).toBe(0);
+    // Gileara rolls up GTC (10 left after a void), GMK (11) and Academy (1).
+    expect(byId.gileara.total.invoices).toBe(22);
+    expect(byId.afh.total.invoices).toBe(22);
+    expect(byId.afh.total.outstanding).toBe("22000.00");
+    const staff = (await call("GET", "/api/group", { as: "mark.staff@gmail.com" })).data;
+    expect(staff.units.map((u: any) => u.id)).toEqual(["gileara-marketing"]);
+  });
+});

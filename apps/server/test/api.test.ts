@@ -52,18 +52,25 @@ async function migrate(m: Miniflare) {
       .filter(Boolean);
     for (const statement of sql) await db.prepare(statement).run();
   }
-  await db.prepare("INSERT INTO approved_emails (email_norm, email, added_at) VALUES (?, ?, ?)").bind("rodneygileara@gmail.com", "rodney.gileara@gmail.com", "2026-11-27").run();
-  await db.prepare("INSERT INTO approved_emails (email_norm, email, added_at) VALUES (?, ?, ?)").bind("juliangileara@gmail.com", "julian.gileara@gmail.com", "2026-11-27").run();
-  await db.prepare("INSERT INTO approved_emails (email_norm, email, added_at) VALUES (?, ?, ?)").bind("amosgileara@gmail.com", "amos.gileara@gmail.com", "2026-11-27").run();
+  for (const [norm, email, unit] of [
+    ["rodneygileara@gmail.com", "rodney.gileara@gmail.com", "afh"],
+    ["juliangileara@gmail.com", "julian.gileara@gmail.com", "gileara"],
+    ["amosgileara@gmail.com", "amos.gileara@gmail.com", "gileara"],
+  ]) {
+    await db.prepare("INSERT INTO users (email_norm, email, created_at) VALUES (?, ?, '2026-11-27')").bind(norm, email).run();
+    await db.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES (?, ?, 'admin')").bind(norm, unit).run();
+  }
+  await db.prepare("UPDATE entities SET legal_name = 'EXAMPLE TECHNOLOGIES LTD' WHERE id = 'gileara'").run();
   await db
-    .prepare("INSERT INTO settings (company, data, updated_at) VALUES ('gileara', ?, '2026-11-27')")
+    .prepare("INSERT INTO settings (entity_id, data, updated_at) VALUES ('gileara', ?, '2026-11-27')")
     .bind(JSON.stringify({ legalName: "EXAMPLE TECHNOLOGIES LTD", tin: "X0000000001", bankName: "Sample Bank", bankAccountNumber: "9990001112223", paymentTermsDays: 14, vatRegistered: false }))
     .run();
   return db;
 }
 
-async function call(m: Miniflare, method: string, path: string, opts: { token?: string; body?: unknown; origin?: string } = {}) {
+async function call(m: Miniflare, method: string, path: string, opts: { token?: string; body?: unknown; origin?: string; unit?: string } = {}) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (path.startsWith("/api/")) headers["X-Unit"] = opts.unit ?? "gileara-technologies";
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
   if (opts.origin) headers.Origin = opts.origin;
   const res = await m.dispatchFetch(`${BASE}${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
@@ -240,9 +247,9 @@ describe("access", () => {
 
   it("removing an email from the list ends that person's sessions at once", async () => {
     const t = await signIn(mf, "julian.gileara@gmail.com");
-    await db.prepare("DELETE FROM approved_emails WHERE email_norm = 'juliangileara@gmail.com'").run();
+    await db.prepare("DELETE FROM memberships WHERE email_norm = 'juliangileara@gmail.com'").run();
     expect((await call(mf, "GET", "/api/bootstrap", { token: t })).status).toBe(401);
-    await db.prepare("INSERT INTO approved_emails (email_norm, email, added_at) VALUES ('juliangileara@gmail.com', 'julian.gileara@gmail.com', '2026-11-27')").run();
+    await db.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES ('juliangileara@gmail.com', 'gileara', 'admin')").run();
   });
 
   it("sign-out deletes the session", async () => {
@@ -285,19 +292,19 @@ describe("register", () => {
     const year = new Date().getUTCFullYear();
     const issued = await call(mf, "POST", `/api/invoices/${created.data.id}/issue`, { token });
     expect(issued.status).toBe(200);
-    expect(issued.data.number).toBe(`GIL-${year}-001`);
+    expect(issued.data.number).toBe(`GTC-${year}-001`);
     expect(issued.data.status).toBe("issued");
     expect(issued.data.issuer.bankAccountNumber).toBe("9990001112223");
     expect(issued.data.issuedBy).toBe("rodney.gileara@gmail.com");
     expect(issued.data.totals.gross).toBe("275.00");
     // Turning VAT on later does not change the issued total.
     const settings = (await call(mf, "GET", "/api/settings", { token })).data;
-    await call(mf, "PUT", "/api/settings", { token, body: { ...settings, vatRegistered: true } });
+    await call(mf, "PUT", "/api/settings", { token, unit: "gileara", body: { ...settings, vatRegistered: true } });
     const again = await call(mf, "GET", `/api/invoices/${created.data.id}`, { token });
     expect(again.data.totals.gross).toBe("275.00");
     const preview = await call(mf, "POST", "/api/quote", { token, body: draftBody("Kojo Shop", "275") });
     expect(preview.data.totals.gross).toBe("330.01");
-    await call(mf, "PUT", "/api/settings", { token, body: { ...settings, vatRegistered: false } });
+    await call(mf, "PUT", "/api/settings", { token, unit: "gileara", body: { ...settings, vatRegistered: false } });
     // Issued invoices cannot be edited, re-issued or deleted.
     expect((await call(mf, "PUT", `/api/invoices/${created.data.id}`, { token, body: draftBody("Changed") })).status).toBe(409);
     expect((await call(mf, "POST", `/api/invoices/${created.data.id}/issue`, { token })).status).toBe(409);

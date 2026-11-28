@@ -305,8 +305,9 @@ function tableRow(w: Writer, widths: number[], cells: Cell[], opts: { fill?: RGB
 
 function partyRuns(heading: string, party: Record<string, unknown>, showReach: boolean): Run[] {
   const runs: Run[] = [{ text: heading, size: 9, style: "italic", color: GREY }];
-  const name = String(party.legalName || party.name || "");
+  const name = String(party.brandName || party.legalName || party.name || "");
   if (name) runs.push({ text: name, size: 12, style: "bold", color: NAVY, before: 2 });
+  if (party.serviceOf) runs.push({ text: `A service of ${String(party.serviceOf)}`, size: 9, style: "italic", color: GREY });
   for (const line of addressLines(String(party.address || ""))) runs.push({ text: line, size: 11 });
   const tin = String(party.tin || "");
   runs.push({ text: `TIN    ${tin || "not provided"}`, size: 10, style: tin ? "bold" : "regular", color: tin ? NAVY : INK, before: 6 });
@@ -440,11 +441,11 @@ export async function renderInvoicePdf(invoice: Invoice, options: RenderOptions 
   const registered = Boolean(totals.vatRegistered);
   const kind = registered ? "Tax invoice" : "Invoice";
   const title = `${kind} ${number}`.trim();
-  const short = options.shortName || shortNameOf(issuer.legalName);
+  const short = options.shortName || issuer.brandName || shortNameOf(issuer.legalName);
 
   const doc = await PDFDocument.create();
   doc.setTitle(title);
-  doc.setAuthor(issuer.legalName || "");
+  doc.setAuthor(issuer.brandName || issuer.legalName || "");
   doc.setSubject(kind);
   doc.setKeywords(["Computer-generated invoice. Not a GRA certified E-VAT document."]);
   doc.setCreator("Finance Desk");

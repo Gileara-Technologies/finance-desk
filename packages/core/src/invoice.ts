@@ -16,7 +16,7 @@ export type Status = "draft" | "issued" | "paid" | "void";
 
 export interface Invoice {
   id: string;
-  company: string;
+  company: string; // the unit (entity id)
   number: string | null;
   status: Status;
   client: Client;
@@ -129,18 +129,11 @@ export function sameClient(left: Partial<Client>, right: Partial<Client>): boole
   return Boolean(nl) && nl === nr;
 }
 
-export const COMPANY_PREFIX: Record<string, string> = {
-  gileara: "GIL",
-  fortitier: "FOR",
-  salvation: "SAL",
-};
-
-export function formatNumber(company: string, year: number, seq: number): string {
-  const prefix = COMPANY_PREFIX[company];
-  if (!prefix) throw new InvoiceError(`Unknown company ${company}`, 500);
+/** Invoice number for a unit's prefix, e.g. GTC-2026-001. */
+export function formatNumber(prefix: string, year: number, seq: number): string {
+  if (!/^[A-Z]{2,5}$/.test(prefix)) throw new InvoiceError(`Bad unit prefix ${prefix}`, 500);
   return `${prefix}-${year}-${String(seq).padStart(3, "0")}`;
 }
-
 /** Gmail ignores dots and anything after "+" in the local part. */
 export function normaliseEmail(email: string): string {
   const lower = email.trim().toLowerCase();
@@ -155,7 +148,7 @@ export function normaliseEmail(email: string): string {
   return `${local}@${domain}`;
 }
 
-/** The format an approved address must have: name.gileara@gmail.com */
+/** The format a group address must have: name.word@gmail.com (e.g. amos.gileara@gmail.com). */
 export function isApprovedFormat(email: string): boolean {
-  return /^[a-z][a-z0-9]*\.gileara@gmail\.com$/.test(email.trim().toLowerCase());
+  return /^[a-z][a-z0-9]*\.[a-z0-9]+@gmail\.com$/.test(email.trim().toLowerCase());
 }

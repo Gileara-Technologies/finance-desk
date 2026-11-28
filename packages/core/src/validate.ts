@@ -170,6 +170,12 @@ export interface Settings {
   momoName: string;
   paymentTermsDays: number;
   vatRegistered: boolean;
+  /** Unit display name when it differs from the legal name (a component). */
+  brandName?: string;
+  /** Legal name of the company a component belongs to. */
+  serviceOf?: string;
+  /** Optional strapline. */
+  tagline?: string;
 }
 
 /** Blank defaults. Real company details live only in the server database. */
@@ -188,6 +194,7 @@ export const BLANK_SETTINGS: Settings = {
   momoName: "",
   paymentTermsDays: 14,
   vatRegistered: false,
+  tagline: "",
 };
 
 export function parseSettings(payload: unknown): Settings {
@@ -208,5 +215,6 @@ export function parseSettings(payload: unknown): Settings {
     momoName: cleanText(p.momoName, "MoMo name", 160),
     paymentTermsDays: parseTerms(p.paymentTermsDays ?? 14),
     vatRegistered: Boolean(p.vatRegistered),
+    tagline: cleanText(p.tagline, "Tagline", 120),
   };
 }
