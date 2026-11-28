@@ -73,3 +73,9 @@ To remove someone: `node scripts/seed.mjs --remote --remove name.gileara@gmail.c
 ## Licence
 
 Apache-2.0. See `LICENSE`.
+
+## Updates
+
+Installed copies from 0.3.0 onward check GitHub Releases at startup. If a newer signed version exists, the app offers "Install and restart". Versions before 0.3.0 have no updater; install 0.3.0 once from the Releases page.
+
+To publish an update, push a tag `vX.Y.Z` that matches `apps/desktop/src-tauri/tauri.conf.json`. GitHub Actions builds, signs and attaches `latest.json`. The signing key is a GitHub secret. A backup lives only on the owner's PC under `%USERPROFILE%\.finance-desk-keys\`. Losing that key and its password means existing installs can never auto-update again.
