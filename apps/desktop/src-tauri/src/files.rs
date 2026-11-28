@@ -1,8 +1,6 @@
-// Saves an invoice PDF to Documents\FinanceDesk\<Company>\ and opens it.
+// Saves a PDF under Documents\FinanceDesk\<Subsidiary>\<Unit>\<Invoices|Expenditure>\ and opens it.
 use std::path::PathBuf;
 use tauri_plugin_opener::OpenerExt;
-
-const COMPANIES: [&str; 3] = ["Gileara", "Fortitier", "Salvation"];
 
 fn safe_name(name: &str) -> Result<String, String> {
     let ok = !name.is_empty()
@@ -13,21 +11,36 @@ fn safe_name(name: &str) -> Result<String, String> {
     if ok { Ok(name.to_string()) } else { Err("That file name is not allowed".into()) }
 }
 
-pub fn company_dir(company: &str) -> Result<PathBuf, String> {
-    if !COMPANIES.contains(&company) {
-        return Err("Unknown company".into());
+fn safe_segment(seg: &str) -> Result<&str, String> {
+    let ok = !seg.is_empty()
+        && seg.len() <= 60
+        && seg.trim() == seg
+        && !seg.starts_with('.')
+        && !seg.ends_with('.')
+        && seg.chars().all(|c| c.is_alphanumeric() || " &-_,'()".contains(c) || c == '.')
+        && !seg.contains("..");
+    if ok { Ok(seg) } else { Err(format!("The folder name \"{seg}\" is not allowed")) }
+}
+
+pub fn target_dir(folder: &[String]) -> Result<PathBuf, String> {
+    if folder.is_empty() || folder.len() > 4 {
+        return Err("The folder path is not allowed".into());
     }
     let docs = dirs::document_dir().ok_or("Could not find your Documents folder")?;
-    Ok(docs.join("FinanceDesk").join(company))
+    let mut dir = docs.join("FinanceDesk");
+    for seg in folder {
+        dir = dir.join(safe_segment(seg)?);
+    }
+    Ok(dir)
 }
 
 #[tauri::command]
-pub fn save_pdf(app: tauri::AppHandle, company: String, name: String, bytes: Vec<u8>) -> Result<String, String> {
+pub fn save_pdf(app: tauri::AppHandle, folder: Vec<String>, name: String, bytes: Vec<u8>) -> Result<String, String> {
     let name = safe_name(&name)?;
     if bytes.len() < 5 || &bytes[..5] != b"%PDF-" {
         return Err("That is not a PDF".into());
     }
-    let dir = company_dir(&company)?;
+    let dir = target_dir(&folder)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
     let path = dir.join(&name);
     let tmp = dir.join(format!("{name}.tmp"));
@@ -44,16 +57,21 @@ mod tests {
 
     #[test]
     fn names_are_checked() {
-        assert!(safe_name("GIL-2026-001.pdf").is_ok());
-        assert!(safe_name("draft-1a2b3c4d.pdf").is_ok());
+        assert!(safe_name("GTC-2026-001.pdf").is_ok());
+        assert!(safe_name("EXP-GMK-2026-001.pdf").is_ok());
         assert!(safe_name("..\\evil.pdf").is_err());
         assert!(safe_name("a/b.pdf").is_err());
         assert!(safe_name("x.exe").is_err());
     }
 
     #[test]
-    fn company_must_be_known() {
-        assert!(company_dir("Gileara").unwrap().ends_with("FinanceDesk\\Gileara"));
-        assert!(company_dir("..").is_err());
+    fn folders_are_checked() {
+        let ok = target_dir(&["Gileara".into(), "Gileara Marketing".into(), "Invoices".into()]).unwrap();
+        assert!(ok.ends_with("FinanceDesk\\Gileara\\Gileara Marketing\\Invoices"));
+        assert!(target_dir(&["..".into()]).is_err());
+        assert!(target_dir(&["a\\b".into()]).is_err());
+        assert!(target_dir(&["C:".into()]).is_err());
+        assert!(target_dir(&[]).is_err());
+        assert!(target_dir(&[" lead".into()]).is_err());
     }
 }

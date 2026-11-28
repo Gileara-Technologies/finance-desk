@@ -17,7 +17,7 @@ function slug(name: string): string {
 }
 
 export function listUnits(tree: Tree, access: Map<string, Role>) {
-  return [...tree.byId.values()].filter((u) => access.has(u.id)).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((u) => publicUnit(u, access.get(u.id)));
+  return [...tree.byId.values()].filter((u) => access.has(u.id)).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((u) => publicUnit(u, access.get(u.id), tree));
 }
 
 export async function addUnit(env: Env, tree: Tree, access: Map<string, Role>, body: Record<string, unknown>) {

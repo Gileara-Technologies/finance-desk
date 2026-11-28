@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// Load company settings, the catalogue, the icon and the approved emails into D1.
+// Load company settings, the catalogue, unit logos and people into D1.
 //
 //   node scripts/seed.mjs --local            # local dev database
 //   node scripts/seed.mjs --remote           # the live database (owner, after wrangler login)
-//   node scripts/seed.mjs --remote --approve name.gileara@gmail.com [more...]
+//   node scripts/seed.mjs --remote --approve name.gileara@gmail.com [more...] [--unit gileara] [--role staff]
+//   node scripts/seed.mjs --remote --brands   # unit logos from seed/private/brands (seed/export-brands.py)
 //   node scripts/seed.mjs --remote --remove name.gileara@gmail.com
 //
 // Reads seed/private/{settings.json,catalogue.json,icon.png} made by seed/export-catalogue.py.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,8 +28,11 @@ const take = (flag) => {
 };
 const approve = take("--approve");
 const remove = take("--remove");
+const brands = args.includes("--brands");
 
-const FORMAT = /^[a-z][a-z0-9]*\.gileara@gmail\.com$/;
+const FORMAT = /^[a-z][a-z0-9]*\.[a-z0-9]+@gmail\.com$/;
+const unitArg = take("--unit")[0] || "afh";
+const roleArg = take("--role")[0] || "admin";
 function normalise(email) {
   const lower = email.trim().toLowerCase();
   const [local, domain] = lower.split("@");
@@ -38,28 +42,37 @@ const q = (s) => `'${String(s).replaceAll("'", "''")}'`;
 const now = new Date().toISOString();
 const sql = [];
 
-if (!approve.length && !remove.length) {
+if (brands) {
+  // seed/private/brands/<unit>--<icon|logo>.png, made by seed/export-brands.py
+  for (const file of readdirSync("seed/private/brands")) {
+    const m = /^([a-z0-9-]+)--(icon|logo)\.png$/.exec(file);
+    if (!m) continue;
+    const data = readFileSync(`seed/private/brands/${file}`).toString("base64");
+    sql.push(`INSERT INTO assets (entity_id, name, content_type, data) VALUES (${q(m[1])}, ${q(m[2])}, 'image/png', ${q(data)}) ON CONFLICT (entity_id, name) DO UPDATE SET content_type = excluded.content_type, data = excluded.data;`);
+  }
+} else if (!approve.length && !remove.length) {
   const dir = "seed/private";
   if (existsSync(`${dir}/settings.json`)) {
-    sql.push(`INSERT INTO settings (company, data, updated_at) VALUES ('gileara', ${q(readFileSync(`${dir}/settings.json`, "utf8"))}, ${q(now)}) ON CONFLICT (company) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at;`);
+    sql.push(`INSERT INTO settings (entity_id, data, updated_at) VALUES ('gileara', ${q(readFileSync(`${dir}/settings.json`, "utf8"))}, ${q(now)}) ON CONFLICT (entity_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at;`);
   }
   if (existsSync(`${dir}/catalogue.json`)) {
     const c = JSON.parse(readFileSync(`${dir}/catalogue.json`, "utf8"));
-    sql.push(`INSERT INTO catalogue (company, items, source, updated_at) VALUES ('gileara', ${q(JSON.stringify(c.items))}, ${q(c.source || "")}, ${q(now)}) ON CONFLICT (company) DO UPDATE SET items = excluded.items, source = excluded.source, updated_at = excluded.updated_at;`);
+    sql.push(`INSERT INTO catalogue (entity_id, items, source, updated_at) VALUES ('gileara', ${q(JSON.stringify(c.items))}, ${q(c.source || "")}, ${q(now)}) ON CONFLICT (entity_id) DO UPDATE SET items = excluded.items, source = excluded.source, updated_at = excluded.updated_at;`);
   }
   if (existsSync(`${dir}/icon.png`)) {
-    sql.push(`INSERT INTO assets (company, name, content_type, data) VALUES ('gileara', 'icon', 'image/png', ${q(readFileSync(`${dir}/icon.png`).toString("base64"))}) ON CONFLICT (company, name) DO UPDATE SET data = excluded.data;`);
+    sql.push(`INSERT INTO assets (entity_id, name, content_type, data) VALUES ('gileara', 'icon', 'image/png', ${q(readFileSync(`${dir}/icon.png`).toString("base64"))}) ON CONFLICT (entity_id, name) DO UPDATE SET data = excluded.data;`);
   }
 }
 for (const email of approve) {
   if (!FORMAT.test(email.trim().toLowerCase())) {
-    console.error(`${email} is not in the name.gileara@gmail.com form. Not added.`);
+    console.error(`${email} is not in the name.company@gmail.com form. Not added.`);
     process.exit(1);
   }
-  sql.push(`INSERT INTO approved_emails (email_norm, email, added_at) VALUES (${q(normalise(email))}, ${q(email.trim().toLowerCase())}, ${q(now)}) ON CONFLICT (email_norm) DO NOTHING;`);
+  sql.push(`INSERT INTO users (email_norm, email, created_at) VALUES (${q(normalise(email))}, ${q(email.trim().toLowerCase())}, ${q(now)}) ON CONFLICT (email_norm) DO UPDATE SET active = 1;`);
+  sql.push(`INSERT INTO memberships (email_norm, entity_id, role) VALUES (${q(normalise(email))}, ${q(unitArg)}, ${q(roleArg)}) ON CONFLICT (email_norm, entity_id) DO UPDATE SET role = excluded.role;`);
 }
 for (const email of remove) {
-  sql.push(`DELETE FROM approved_emails WHERE email_norm = ${q(normalise(email))};`);
+  sql.push(`DELETE FROM memberships WHERE email_norm = ${q(normalise(email))};`);
   sql.push(`DELETE FROM sessions WHERE email = ${q(email.trim().toLowerCase())};`);
 }
 if (!sql.length) {

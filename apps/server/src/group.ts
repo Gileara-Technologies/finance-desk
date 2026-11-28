@@ -79,7 +79,7 @@ export async function groupSummary(env: Env, tree: Tree, access: Map<string, Rol
     .map((id) => {
       const u = tree.get(id);
       const rolled = tree.subtree(id).filter((s) => own.has(s.id)).reduce((acc, s) => add(acc, own.get(s.id)!), zero());
-      return { ...publicUnit(u, access.get(id)), own: out(own.get(id)!), total: out(rolled) };
+      return { ...publicUnit(u, access.get(id), tree), own: out(own.get(id)!), total: out(rolled) };
     })
     .sort((a, b) => tree.chain(a.id).length - tree.chain(b.id).length || a.name.localeCompare(b.name));
   return { year, units };

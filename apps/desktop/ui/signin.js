@@ -5,7 +5,6 @@
   const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
   const $ = (id) => document.getElementById(id);
   let token = "";
-  let iconBytes = null;
   let pendingEmail = "";
 
   function status(text) {
@@ -30,13 +29,18 @@
 
   function showSignIn(message) {
     token = "";
+    if (!$("signin")) {
+      // Only the first page carries the sign-in form.
+      location.href = "index.html";
+      return;
+    }
     $("app").hidden = true;
     $("signin").hidden = false;
     emailStep(message);
   }
 
   async function showDesk() {
-    $("signin").hidden = true;
+    if ($("signin")) $("signin").hidden = true;
     $("app").hidden = false;
     window.startDesk();
   }
@@ -123,30 +127,18 @@
       invoke("session_clear");
       showSignIn("Your session has ended. Sign in again.");
     },
-    icon: async () => {
-      if (iconBytes) return iconBytes;
-      try {
-        const res = await fetch(config.server + "/api/icon", { headers: { Authorization: `Bearer ${token}` } });
-        if (res.ok) iconBytes = new Uint8Array(await res.arrayBuffer());
-      } catch {
-        iconBytes = null;
-      }
-      if (!iconBytes) {
-        const res = await fetch("icon.png");
-        iconBytes = new Uint8Array(await res.arrayBuffer());
-      }
-      return iconBytes;
-    },
-    savePdf: (name, bytes) => invoke("save_pdf", { company: "Gileara", name, bytes: Array.from(bytes) }),
+    savePdf: (folder, name, bytes) => invoke("save_pdf", { folder, name, bytes: Array.from(bytes) }),
   };
 
   async function start() {
-    $("signin-email-form").addEventListener("submit", sendCode);
-    $("signin-code-form").addEventListener("submit", verify);
-    $("signin-back").addEventListener("click", () => emailStep(""));
-    $("signin-dev").addEventListener("submit", devSignIn);
+    if ($("signin")) {
+      $("signin-email-form").addEventListener("submit", sendCode);
+      $("signin-code-form").addEventListener("submit", verify);
+      $("signin-back").addEventListener("click", () => emailStep(""));
+      $("signin-dev").addEventListener("submit", devSignIn);
+      $("signin-dev").hidden = !config.devAuth;
+    }
     $("sign-out").addEventListener("click", signOut);
-    $("signin-dev").hidden = !config.devAuth;
     const saved = await invoke("session_get").catch(() => null);
     if (saved) {
       try {

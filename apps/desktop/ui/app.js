@@ -45,6 +45,7 @@ async function api(path, options = {}) {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${window.DeskAuth.token()}`,
+        "X-Unit": window.DeskShell.unitId(),
         ...(options.headers || {}),
       },
     });
@@ -78,6 +79,10 @@ function setDirty(dirty) {
 }
 
 async function boot() {
+  const unit = await window.DeskShell.load();
+  if (!unit) return;
+  const canWrite = window.DeskShell.atLeast("staff");
+  for (const id of ["new-invoice", "empty-new"]) $(id).disabled = !canWrite;
   const data = await api("/api/bootstrap");
   state.settings = data.settings;
   state.catalogue = data.catalogue;
@@ -85,8 +90,7 @@ async function boot() {
   state.clients = data.clients || [];
   state.invoices = data.invoices;
   state.nextNumber = data.nextNumber;
-  if (data.user) $("signed-in-as").textContent = data.user.email;
-  if (data.settings && data.settings.legalName) $("brand-legal").textContent = data.settings.legalName;
+  $("brand-legal").textContent = data.settings.serviceOf ? `${data.settings.brandName}, a service of ${data.settings.serviceOf}` : data.settings.legalName || unit.name;
   renderClientPick("");
   renderList();
   $("catalogue-as-of").textContent = state.catalogueSource
@@ -912,9 +916,9 @@ async function downloadFile() {
     if (state.current.status === "draft") await saveDraft();
     const invoice = await api(`/api/invoices/${state.current.id}`);
     const prepared = invoice.issuer ? invoice : { ...invoice, issuer: state.settings };
-    const bytes = await window.FinanceCore.renderInvoicePdf(prepared, { icon: await window.DeskAuth.icon() });
+    const bytes = await window.FinanceCore.renderInvoicePdf(prepared, { icon: await window.DeskShell.image("icon") });
     const name = `${invoice.number || `draft-${invoice.id.slice(0, 8)}`}.pdf`;
-    const saved = await window.DeskAuth.savePdf(name, bytes);
+    const saved = await window.DeskAuth.savePdf(window.DeskShell.folder("Invoices"), name, bytes);
     say(`Saved ${saved}`);
   } catch (error) {
     say(`The PDF was not saved: ${error.message || error}`);
@@ -1050,6 +1054,16 @@ function openSettings() {
     $(id).value = state.settings[key] ?? "";
   });
   $("set-vat").checked = Boolean(state.settings.vatRegistered);
+  $("set-tagline").value = state.settings.tagline || "";
+  const legal = Boolean(state.settings.isLegal);
+  for (const id of ["set-legal", "set-tin", "set-bank", "set-account-name", "set-account", "set-branch", "set-momo-network", "set-momo-number", "set-momo-name", "set-vat"]) $(id).disabled = !legal;
+  const note = $("settings-legal-note");
+  note.hidden = legal;
+  note.textContent = legal ? "" : `${state.settings.brandName} is a service of ${state.settings.serviceOf}. Its legal name, TIN, VAT, bank and mobile money come from that company: switch to it to change them.`;
+  $("settings-title").textContent = `Details for ${state.settings.brandName || state.settings.legalName}`;
+  const canEdit = window.DeskShell.atLeast("finance");
+  $("settings-form").querySelectorAll("input, textarea").forEach((el) => { if (!canEdit) el.disabled = true; });
+  $("settings-form").querySelector("button[type=submit], .primary").hidden = !canEdit;
   $("settings-dialog").showModal();
 }
 
@@ -1069,6 +1083,7 @@ function readSettings() {
     momoName: $("set-momo-name").value.trim(),
     paymentTermsDays: Number($("set-terms").value || 14),
     vatRegistered: $("set-vat").checked,
+    tagline: $("set-tagline").value.trim(),
   };
 }
 
@@ -1245,7 +1260,7 @@ $("settings-form").addEventListener("submit", async (event) => {
     } else if (state.current) {
       renderParties();
     }
-    say("Company details saved.");
+    say("Unit details saved.");
   } catch (error) {
     say(error.message);
   }

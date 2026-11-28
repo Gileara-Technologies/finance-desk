@@ -206,6 +206,7 @@ export async function resolveCatalogue(env: Env, tree: Tree, unitId: string): Pr
   return { items: [], source: "" };
 }
 
-export function publicUnit(u: Unit, role: Role | undefined) {
-  return { id: u.id, parentId: u.parentId, kind: u.kind, name: u.name, legalName: u.legalName, prefix: u.prefix, active: u.active, role: role ?? null };
+export function publicUnit(u: Unit, role: Role | undefined, tree?: Tree) {
+  const path = tree ? tree.chain(u.id).reverse().map((x) => x.name) : [u.name];
+  return { id: u.id, parentId: u.parentId, kind: u.kind, name: u.name, legalName: u.legalName, prefix: u.prefix, active: u.active, role: role ?? null, path };
 }

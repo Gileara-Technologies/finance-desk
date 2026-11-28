@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Finance Desk · Expenditure</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="expenditure.css">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body data-page="expenditure">
+ <div id="app" hidden>
+  <header class="topbar">
+    <a class="brand" href="index.html">
+      <img src="icon.png" alt="" width="36" height="28" id="unit-icon">
+      <span>
+        <span class="brand-name">Finance Desk</span>
+        <span class="brand-legal" id="brand-legal"></span>
+      </span>
+    </a>
+    <nav class="desk-nav" aria-label="Sections">
+      <a href="index.html" data-nav="invoices">Invoices</a>
+      <a href="expenditure.html" data-nav="expenditure">Expenditure</a>
+      <a href="group.html" data-nav="group">Group</a>
+    </nav>
+    <span class="topbar-actions">
+      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
+      <span class="signed-in-as" id="signed-in-as"></span>
+      <button type="button" class="quiet on-dark" id="sign-out">Sign out</button>
+    </span>
+  </header>
+
+  <div class="workspace">
+    <aside class="rail" aria-label="Requests">
+      <button type="button" class="primary wide" id="new-request">New request</button>
+      <label class="search">
+        <span class="sr-only">Find a request</span>
+        <input type="search" id="search" placeholder="Find by reference, payee, purpose">
+      </label>
+      <div id="request-list" class="request-list" role="list"></div>
+    </aside>
+
+    <main id="desk">
+      <section id="no-units" class="empty" hidden>
+        <h1>No units assigned</h1>
+        <p>Your account has no role on any unit yet. Ask an admin to add you.</p>
+      </section>
+      <section id="empty" class="empty">
+        <h1>No request open</h1>
+        <p>Start a request, fill in what the money is for, and Finance Desk prints it on the official expenditure form with this unit's brand. A request gets its reference (EXP-unit-year-number) when it is submitted.</p>
+        <button type="button" class="primary" id="empty-new">New request</button>
+      </section>
+
+      <form id="sheet" class="sheet" hidden autocomplete="off">
+        <div class="actions">
+          <button type="submit" class="quiet" id="save-button">Save</button>
+          <button type="button" class="primary" id="submit-button">Submit request</button>
+          <button type="button" class="quiet" id="open-pdf">Save PDF</button>
+          <button type="button" class="quiet" id="duplicate-button">Duplicate</button>
+          <span class="status-actions" id="status-actions"></span>
+          <button type="button" class="danger" id="delete-button">Delete draft</button>
+          <span id="save-state" class="save-state" aria-live="polite"></span>
+        </div>
+
+        <div id="banner" class="banner" role="alert" hidden></div>
+
+        <article class="paper">
+          <header class="paper-head">
+            <div>
+              <p class="eyebrow" id="unit-eyebrow">Finance / All departments</p>
+              <h1>Internal Expenditure Request &amp; Approval</h1>
+            </div>
+            <div class="ref-block">
+              <span id="ref" class="ref">Draft</span>
+              <span id="status-pill" class="pill">Draft</span>
+            </div>
+          </header>
+
+          <fieldset class="page-one" id="page-one">
+            <div class="types">
+              <span class="label">Transaction type</span>
+              <label><input type="checkbox" name="types" value="allowance"> Allowance</label>
+              <label><input type="checkbox" name="types" value="advance"> Advance</label>
+              <label><input type="checkbox" name="types" value="reimbursement"> Reimbursement</label>
+              <label><input type="checkbox" name="types" value="operational"> Operational expense</label>
+              <label><input type="checkbox" name="types" value="other"> Other:</label>
+              <input type="text" name="typeOther" class="other-input" aria-label="Other transaction type" maxlength="60">
+            </div>
+
+            <div class="grid two">
+              <label class="field"><span>Request reference</span><input type="text" id="ref-input" readonly tabindex="-1"></label>
+              <label class="field"><span>Date submitted</span><input type="date" name="dateSubmitted"></label>
+              <label class="field"><span>Department / component <b>*</b></span><input type="text" name="department"></label>
+              <label class="field"><span>Project / cost centre</span><input type="text" name="project"></label>
+              <label class="field"><span>Requesting officer / position <b>*</b></span><input type="text" name="requester" placeholder="Name, position"></label>
+              <label class="field"><span>Approving line manager</span><input type="text" name="lineManager"></label>
+              <label class="field"><span>Payee / intended recipient <b>*</b></span><input type="text" name="payee"></label>
+              <label class="field"><span>Date funds required <b>*</b></span><input type="date" name="dateRequired"></label>
+            </div>
+
+            <h2>Expenditure details</h2>
+            <table class="items">
+              <thead>
+                <tr><th class="desc">Description / purpose</th><th class="num">Qty</th><th class="num">Unit (GHS)</th><th class="num">Total (GHS)</th></tr>
+              </thead>
+              <tbody id="items"></tbody>
+              <tfoot>
+                <tr><th colspan="3">Total requested</th><td class="num grand">GHS <span id="grand">0.00</span></td></tr>
+              </tfoot>
+            </table>
+            <p class="hint">The official form has four lines. Group smaller costs on one line if you need more.</p>
+
+            <h2>Business purpose and evidence</h2>
+            <label class="field"><span>Reason for request, how it supports approved work and any urgency <b>*</b></span>
+              <textarea name="reason" rows="3"></textarea></label>
+            <div class="grid two">
+              <label class="field"><span>Payment route / account details</span><textarea name="paymentRoute" rows="2" placeholder="e.g. MoMo number (name), or bank and account"></textarea></label>
+              <label class="field"><span>Budget line / funding source</span><textarea name="budgetLine" rows="2"></textarea></label>
+            </div>
+            <div class="types">
+              <span class="label">Supporting documents</span>
+              <label><input type="radio" name="documents" value="attached"> Attached</label>
+              <label><input type="radio" name="documents" value="pending"> Pending</label>
+              <label><input type="radio" name="documents" value="not_available"> Not available (explain below)</label>
+              <label><input type="radio" name="documents" value=""> Not stated</label>
+            </div>
+            <label class="field"><span>Missing evidence, explanation or other information</span>
+              <textarea name="missingEvidence" rows="2"></textarea></label>
+            <p class="note">The expenditure must be authorised before the Company incurs an obligation or releases funds.</p>
+          </fieldset>
+
+          <details class="page-two" id="page-two">
+            <summary><span>Review and endorsement</span><small>Page 2 &middot; departmental endorsement and operational review. Finance verification, expenditure authorisation and payment stay blank and fillable on the PDF for Finance.</small></summary>
+            <div class="grid two approvals" id="approvals"></div>
+          </details>
+
+          <p class="history" id="history"></p>
+        </article>
+      </form>
+    </main>
+  </div>
+
+  <template id="approval-template">
+    <section class="approval">
+      <h3></h3>
+      <label class="field"><span>Name / position</span><input type="text" data-field="name"></label>
+      <label class="field"><span>Decision / remarks</span><input type="text" data-field="decision"></label>
+      <label class="field"><span>Date</span><input type="date" data-field="date"></label>
+    </section>
+  </template>
+ </div>
+
+  <script src="config.js"></script>
+  <script src="core.js"></script>
+  <script src="shell.js"></script>
+  <script src="signin.js"></script>
+  <script src="expenditure.js"></script>
+</body>
+</html>

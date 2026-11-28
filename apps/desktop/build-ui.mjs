@@ -4,14 +4,14 @@
 //   FD_SERVER            default https://storage.gileara.org
 //   FD_DEV_AUTH=1        show the local developer sign-in (only with a localhost server)
 import { build } from "esbuild";
-import { readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, readFileSync, writeFileSync } from "node:fs";
 
 const here = new URL(".", import.meta.url);
 const pkg = JSON.parse(readFileSync(new URL("package.json", here), "utf8"));
 
 await build({
   stdin: {
-    contents: 'export * from "@finance-desk/core"; export { renderInvoicePdf } from "@finance-desk/core/pdf";',
+    contents: 'export * from "@finance-desk/core"; export { renderInvoicePdf } from "@finance-desk/core/pdf"; export { renderExpenseForm } from "@finance-desk/core/expform";',
     resolveDir: new URL(".", here).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
     loader: "ts",
   },
@@ -34,3 +34,6 @@ const config = {
 };
 writeFileSync(new URL("ui/config.js", here), `window.FINANCE_DESK_CONFIG = ${JSON.stringify(config, null, 2)};\n`);
 console.log("config:", config);
+
+// The official expenditure form template (unbranded) ships with the app.
+copyFileSync(new URL("../../packages/core/assets/expenditure-form.pdf", here), new URL("ui/expenditure-form.pdf", here));

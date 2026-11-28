@@ -11,3 +11,4 @@ apps/desktop/src-tauri/gen/
 .DS_Store
 apps/desktop/ui/core.js
 apps/desktop/ui/config.js
+apps/desktop/ui/expenditure-form.pdf

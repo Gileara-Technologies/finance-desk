@@ -6,8 +6,9 @@
   <title>Finance Desk</title>
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
 </head>
-<body>
+<body data-page="invoices">
   <section id="signin" class="signin" aria-labelledby="signin-title">
     <div class="signin-card">
       <img src="logo.png" alt="" class="signin-logo">
@@ -40,13 +41,19 @@
       <a class="brand" href="#">
         <img src="icon.png" alt="" width="36" height="28">
         <span>
-          <span class="brand-name">Invoices</span>
+          <span class="brand-name">Finance Desk</span>
           <span class="brand-legal" id="brand-legal"></span>
         </span>
       </a>
+      <nav class="desk-nav" aria-label="Sections">
+        <a href="index.html" data-nav="invoices">Invoices</a>
+        <a href="expenditure.html" data-nav="expenditure">Expenditure</a>
+        <a href="group.html" data-nav="group">Group</a>
+      </nav>
       <span class="topbar-actions">
+        <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
         <span class="signed-in-as" id="signed-in-as"></span>
-        <button type="button" class="quiet" id="open-settings">Company details</button>
+        <button type="button" class="quiet" id="open-settings">Unit details</button>
         <button type="button" class="quiet" id="sign-out">Sign out</button>
       </span>
     </header>
@@ -60,6 +67,10 @@
       </aside>
 
       <main id="desk">
+        <section id="no-units" class="empty" hidden>
+          <h1>No units assigned</h1>
+          <p>Your account has no role on any unit yet. Ask an admin to add you.</p>
+        </section>
         <section id="empty" class="empty">
           <img src="logo.png" alt="Gileara Technologies" class="empty-logo">
           <h1>No invoice open</h1>
@@ -200,13 +211,17 @@
 
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <form method="dialog" id="settings-form">
-      <h2 id="settings-title">Company details</h2>
-      <p class="dialog-lead">These details are printed on every new invoice. Issuing an invoice freezes a copy of them on that invoice.</p>
+      <h2 id="settings-title">Unit details</h2>
+      <p class="dialog-lead">These details are printed on every new invoice and expenditure form for this unit. Issuing an invoice freezes a copy of them on that invoice.</p>
+      <p class="dialog-lead legal-note" id="settings-legal-note" hidden></p>
       <label class="field">Legal name
         <input id="set-legal" name="legalName" required>
       </label>
       <label class="field">Address
         <textarea id="set-address" name="address" rows="3"></textarea>
+      </label>
+      <label class="field">Tagline (printed on the expenditure form)
+        <input id="set-tagline" name="tagline" maxlength="120">
       </label>
       <div class="split">
         <label class="field">TIN
@@ -257,7 +272,7 @@
       </label>
       <div class="dialog-actions">
         <button type="button" class="quiet" id="settings-cancel">Cancel</button>
-        <button type="submit" class="primary" value="save">Save company details</button>
+        <button type="submit" class="primary" value="save">Save unit details</button>
       </div>
     </form>
   </dialog>
@@ -295,6 +310,7 @@
   <p id="toast" class="toast" role="status" hidden></p>
   <script src="config.js"></script>
   <script src="core.js"></script>
+  <script src="shell.js"></script>
   <script src="signin.js"></script>
   <script src="app.js"></script>
 </body>

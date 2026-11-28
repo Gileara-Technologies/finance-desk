@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Finance Desk · Group</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body data-page="group">
+ <div id="app" hidden>
+  <header class="fd-topbar">
+    <span><span class="brand-name">Finance Desk</span> <span class="muted" id="brand-legal"></span></span>
+    <nav class="desk-nav" aria-label="Sections">
+      <a href="index.html" data-nav="invoices">Invoices</a>
+      <a href="expenditure.html" data-nav="expenditure">Expenditure</a>
+      <a href="group.html" data-nav="group">Group</a>
+    </nav>
+    <span class="topbar-actions">
+      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
+      <span class="signed-in-as" id="signed-in-as"></span>
+      <button type="button" class="fd-btn quiet" id="sign-out">Sign out</button>
+    </span>
+  </header>
+
+  <main class="group-page">
+    <section id="no-units" hidden>
+      <h1>No units assigned</h1>
+      <p>Your account has no role on any unit yet. Ask an admin to add you.</p>
+    </section>
+
+    <h1>Group view <span class="muted" id="group-year"></span></h1>
+    <p class="muted">Issued and paid invoices, and submitted, approved and paid expenditure, for this year. Each unit shows its own figures and the total for itself and the units beneath it. You see only the units your roles cover.</p>
+    <p class="status-line" id="group-status"></p>
+    <table class="group-table" id="group-table">
+      <thead>
+        <tr>
+          <th>Unit</th>
+          <th>Invoices</th><th>Invoiced (GHS)</th><th>Received</th><th>Outstanding</th>
+          <th>Requests</th><th>Pending spend</th><th>Approved spend</th><th>Paid out</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <section id="admin" hidden>
+      <h2>Units and people</h2>
+      <div class="admin-grid">
+        <div class="admin-card">
+          <h3>Add a unit</h3>
+          <form id="unit-form">
+            <label>Under
+              <select id="unit-parent" required></select>
+            </label>
+            <label>Name
+              <input id="unit-name" required maxlength="80" placeholder="Gileara Academy">
+            </label>
+            <label>Number prefix (2–5 capital letters, printed on every number)
+              <input id="unit-prefix" required maxlength="5" pattern="[A-Za-z]{2,5}" placeholder="GAC">
+            </label>
+            <label id="unit-legal-label" hidden>Registered legal name (for a subsidiary)
+              <input id="unit-legal" maxlength="160" placeholder="New Company Limited">
+            </label>
+            <button type="submit" class="fd-btn">Add unit</button>
+            <p class="status-line" id="unit-status"></p>
+          </form>
+        </div>
+
+        <div class="admin-card">
+          <h3>Logo and icon</h3>
+          <form id="asset-form">
+            <label>Unit
+              <select id="asset-unit" required></select>
+            </label>
+            <label>Which image
+              <select id="asset-name">
+                <option value="logo">Wide logo (expenditure form header)</option>
+                <option value="icon">Square icon (invoice header, app)</option>
+              </select>
+            </label>
+            <label>Image file (PNG or JPEG; it is shrunk before upload)
+              <input id="asset-file" type="file" accept="image/png,image/jpeg" required>
+            </label>
+            <button type="submit" class="fd-btn">Upload</button>
+            <p class="status-line" id="asset-status"></p>
+          </form>
+        </div>
+
+        <div class="admin-card">
+          <h3>Give someone a role</h3>
+          <form id="person-form">
+            <label>Email (name.company@gmail.com)
+              <input id="person-email" type="email" required placeholder="amos.gileara@gmail.com">
+            </label>
+            <label>Name
+              <input id="person-name" maxlength="120">
+            </label>
+            <label>Unit (the role covers every unit beneath it)
+              <select id="person-unit" required></select>
+            </label>
+            <label>Role
+              <select id="person-role">
+                <option value="viewer">Viewer: reads only</option>
+                <option value="staff" selected>Staff: raises invoices and requests</option>
+                <option value="approver">Approver: approves or rejects requests</option>
+                <option value="finance">Finance: payments, voids, legal details</option>
+                <option value="admin">Admin: units and people</option>
+              </select>
+            </label>
+            <button type="submit" class="fd-btn">Save role</button>
+            <p class="status-line" id="person-status"></p>
+          </form>
+        </div>
+      </div>
+
+      <h2>People</h2>
+      <ul class="admin-list" id="people-list"></ul>
+    </section>
+  </main>
+ </div>
+
+  <script src="config.js"></script>
+  <script src="core.js"></script>
+  <script src="shell.js"></script>
+  <script src="signin.js"></script>
+  <script src="group.js"></script>
+</body>
+</html>
