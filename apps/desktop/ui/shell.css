@@ -40,3 +40,5 @@
 .fd-topbar .brand-name { font-weight: 700; }
 .fd-topbar .unit-switch select { color: #172b3a; }
 .fd-topbar .fd-btn.quiet { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
+.update-bar { display: flex; gap: 12px; align-items: center; justify-content: center; padding: 8px 16px; background: #27e0d8; color: #0b3457; font-weight: 600; font-size: .9rem; position: sticky; top: 0; z-index: 50; }
+.update-bar .fd-btn.quiet { background: transparent; color: #0b3457; border-color: #0b3457; }

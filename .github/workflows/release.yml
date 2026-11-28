@@ -1,0 +1,46 @@
+name: release
+
+# Push a tag like v0.3.0 to build, sign and publish a release. Installed apps pick it up
+# through latest.json on the latest release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+      - run: pnpm install --frozen-lockfile
+      - name: Company-data scan
+        run: node scripts/scan-company-data.mjs
+        env:
+          FINANCE_DESK_SCAN: ${{ secrets.FINANCE_DESK_SCAN }}
+      - run: pnpm test
+      - name: Build, sign and publish
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: Finance Desk ${{ github.ref_name }}
+          releaseBody: Install Finance Desk_*_x64-setup.exe once; later versions install themselves when the app offers them.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

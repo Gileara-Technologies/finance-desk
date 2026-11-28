@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Main window: core IPC only. The app's own commands are always callable from its window.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "updater:default", "process:allow-restart"]
 }
