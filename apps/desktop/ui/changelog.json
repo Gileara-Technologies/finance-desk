@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.5.1",
+    "date": "2026-11-29",
+    "items": [
+      { "kind": "changed", "text": "The mark and the lockup have no background. They are the files supplied for Centra." },
+      { "kind": "changed", "text": "The top bar is light. Sections sit under it. Holdings has a gold line. A company has a teal line." }
+    ]
+  },
+  {
     "version": "0.5.0",
     "date": "2026-11-29",
     "items": [

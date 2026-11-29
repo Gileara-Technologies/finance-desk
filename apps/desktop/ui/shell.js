@@ -212,7 +212,8 @@
       const unit = shell.current;
       if (!unit) return;
       const label = unit.path && unit.path.length ? unit.path.join(" · ") : unit.name;
-      document.querySelectorAll(".paper-logo, .empty-logo, #unit-icon").forEach((img) => {
+      document.body.dataset.scope = unit.kind === "holding" ? "holding" : "entity";
+      document.querySelectorAll(".paper-logo, .empty-logo").forEach((img) => {
         img.alt = unit.name;
       });
       const eyebrow = byId("unit-eyebrow");
@@ -224,8 +225,9 @@
         if (!src) return;
         document.querySelectorAll(".paper-logo, .empty-logo").forEach((img) => { img.src = src; });
       });
-      shell.image("icon").then((bytes) => {
-        if (bytes && byId("unit-icon")) byId("unit-icon").src = URL.createObjectURL(new Blob([bytes]));
+      document.querySelectorAll(".topbar > .brand img, .fd-topbar .brand img, #unit-icon").forEach((img) => {
+        img.src = "icon.png";
+        img.alt = "";
       });
     },
 
@@ -334,13 +336,15 @@
         ["changes.html", "changes", "What's new"],
       ];
       const page = document.body.dataset.page || "home";
-      let bar = document.getElementById("cfs-dock");
+      let bar = document.getElementById("cfs-sections");
       if (!bar) {
         bar = document.createElement("nav");
-        bar.id = "cfs-dock";
+        bar.id = "cfs-sections";
         bar.setAttribute("aria-label", "Sections");
-        document.body.append(bar);
       }
+      const header = document.querySelector(".fd-topbar, .topbar");
+      if (header) header.after(bar);
+      else document.body.append(bar);
       bar.replaceChildren();
       for (const [href, id, label] of sections) {
         const tab = document.createElement("a");

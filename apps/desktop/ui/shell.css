@@ -1,10 +1,7 @@
 /* Shared across pages: section navigation, unit switcher, group view, admin. */
-.desk-nav { display: flex; gap: 4px; margin: 0 16px; }
-.desk-nav a { color: inherit; opacity: .78; text-decoration: none; padding: 8px 12px; border-radius: 8px; font-weight: 600; font-size: .9rem; min-height: 44px; display: inline-flex; align-items: center; }
-.desk-nav a:hover { opacity: 1; background: rgba(127,127,127,.14); }
-.desk-nav a.active { opacity: 1; background: rgba(127,127,127,.22); }
-.unit-switch { display: inline-flex; align-items: center; gap: 6px; font-size: .85rem; }
-.unit-switch select { max-width: 260px; padding: 4px 6px; border-radius: 6px; }
+.desk-nav { display: none; }
+.unit-switch { display: inline-flex; align-items: center; gap: 8px; font-size: .8rem; color: #64748b; font-weight: 600; }
+.unit-switch select { max-width: 280px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid #e2e8f0; background: #f8fafc; color: #0b192c; font: inherit; font-weight: 650; }
 .topbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .signed-in-as { font-size: .8rem; opacity: .8; }
 .legal-note { background: #f4f8fa; border-left: 3px solid #2198b0; padding: 8px 10px; }
@@ -36,22 +33,38 @@
 .fd-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #0b3457; background: #0b3457; color: #fff; font-weight: 600; cursor: pointer; }
 .fd-btn.quiet { background: #fff; color: #0b3457; }
 .fd-btn.danger { background: #fff; color: #a02020; border-color: #a02020; }
-.fd-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; background: #0b192c; color: #fff; flex-wrap: wrap; }
-.fd-topbar .brand-name { font-weight: 700; }
-.fd-topbar .unit-switch select { color: #172b3a; }
-.fd-topbar .fd-btn.quiet { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
+.topbar, .fd-topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  height: 56px; padding: 0 20px; background: #fff; color: #0f172a;
+  border-bottom: 1px solid #e2e8f0; border-top: 3px solid #189ab4;
+  position: sticky; top: 0; z-index: 30;
+}
+body[data-scope="holding"] .topbar,
+body[data-scope="holding"] .fd-topbar { border-top-color: #d4af37; }
+.topbar .brand, .fd-topbar .brand { color: #0b192c; text-decoration: none; }
+.topbar .brand img, .fd-topbar .brand img, #unit-icon { height: 32px; width: auto; background: transparent; }
+.topbar .brand-name, .fd-topbar .brand-name {
+  color: #0b192c; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: .95rem;
+}
+.topbar .brand-legal, .fd-topbar .brand-legal { color: #64748b; letter-spacing: .12em; text-transform: uppercase; font-size: .68rem; }
+.signed-in-as { color: #64748b; opacity: 1; }
+.topbar .quiet, .fd-topbar .fd-btn.quiet, .fd-topbar .quiet {
+  background: transparent; color: #133e58; border-color: #e2e8f0;
+}
 .update-bar { display: flex; gap: 12px; align-items: center; justify-content: center; padding: 8px 16px; background: #27e0d8; color: #0b3457; font-weight: 600; font-size: .9rem; position: sticky; top: 0; z-index: 50; }
 .update-bar .fd-btn.quiet { background: transparent; color: #0b3457; border-color: #0b3457; }
 
-#fd-boot { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; background: #0b192c; color: #fff; text-align: center; }
-#fd-boot img { height: 220px; width: auto; background: #fff; border-radius: 16px; }
+#fd-boot { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; background: #f8fafc; color: #0b192c; text-align: center; }
+#fd-boot img { height: 180px; width: auto; background: transparent; }
 #fd-boot[hidden] { display: none; }
 #fd-boot h1 { margin: 0; font-size: 1.8rem; letter-spacing: -0.03em; }
-body { padding-bottom: 56px; }
-#cfs-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; gap: 4px; align-items: end; padding: 6px 10px; background: #0b192c; overflow-x: auto; }
-#cfs-dock a.on { background: #f8fafc; color: #0b192c; }
-#cfs-dock a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 10px; border-radius: 8px 8px 0 0; color: #d7eef0; text-decoration: none; font-size: .85rem; font-weight: 650; white-space: nowrap; }
-#cfs-dock a.on { background: #f4f8fa; color: #0b3457; }
+body { padding-bottom: 0; background: #f8fafc; }
+#cfs-dock { display: none; }
+#cfs-sections { display: flex; gap: 2px; padding: 0 12px; background: #fff; border-bottom: 1px solid #e2e8f0; overflow-x: auto; position: sticky; top: 56px; z-index: 29; }
+#cfs-sections a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: #64748b; text-decoration: none; font-size: .875rem; font-weight: 650; white-space: nowrap; border-bottom: 2px solid transparent; }
+#cfs-sections a:hover { color: #0b192c; }
+#cfs-sections a.on { color: #0b192c; border-bottom-color: #189ab4; }
+body[data-scope="holding"] #cfs-sections a.on { border-bottom-color: #d4af37; }
 .insight-row { display: grid; grid-template-columns: 11rem 1fr 8rem; gap: 10px; align-items: center; margin: 6px 0; }
 .insight-track { display: block; height: 10px; background: #e7eef2; border-radius: 99px; overflow: hidden; }
 .insight-fill { display: block; height: 100%; }
@@ -68,10 +81,10 @@ body { padding-bottom: 56px; }
 .change-kind.fixed { color: #189ab4; }
 .change-kind.changed { color: #8a6a12; }
 #fd-boot ~ #cfs-dock, body:has(#fd-boot:not([hidden])) #cfs-dock { display: none; }
-#fd-boot p { margin: 0; max-width: 36rem; min-height: 1.4em; color: #d7eef0; }
+#fd-boot p { margin: 0; max-width: 36rem; min-height: 1.4em; color: #475569; }
 #fd-boot .fd-boot-actions { display: flex; gap: 10px; min-height: 44px; }
-#fd-boot .fd-btn { min-height: 44px; background: #27e0d8; color: #0b3457; border-color: #27e0d8; }
-#fd-boot .fd-btn.quiet { background: transparent; color: #fff; border-color: #fff; }
+#fd-boot .fd-btn { min-height: 44px; background: #189ab4; color: #fff; border-color: #189ab4; }
+#fd-boot .fd-btn.quiet { background: #fff; color: #0b192c; border-color: #e2e8f0; }
 @media (prefers-reduced-motion: no-preference) {
   #fd-boot img { animation: fd-boot-in .4s ease both; }
 }

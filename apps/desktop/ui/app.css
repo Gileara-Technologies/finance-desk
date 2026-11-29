@@ -853,11 +853,12 @@ dialog h3 {
 }
 
 /* Finance Desk sign-in and top bar additions */
-.signin { min-height: 100vh; display: grid; place-items: center; background: #f4f5f2; padding: 24px; }
+.signin { min-height: 100vh; display: grid; place-items: center; background: #f8fafc; padding: 24px; }
 .signin[hidden], .app[hidden] { display: none; }
 .signin-card { width: min(420px, 100%); background: #fff; border: 1px solid #d0d0d0; border-radius: 10px; padding: 32px; text-align: left; }
 .signin-sub { margin: -8px 0 12px; letter-spacing: .16em; font-size: .75rem; color: #64748b; }
-.signin-logo { height: 40px; width: auto; margin-bottom: 16px; }
+.signin-logo { height: 88px; width: auto; margin-bottom: 8px; background: transparent; }
+.signin-card h1 { letter-spacing: .08em; }
 .signin-card h1 { margin: 0 0 8px; font-size: 1.5rem; color: #0a1628; }
 .signin-card p { margin: 0 0 20px; color: #4a4a4a; line-height: 1.5; }
 .signin-card .primary { width: 100%; }
