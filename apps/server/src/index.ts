@@ -10,6 +10,8 @@ import { addUnit, grant, listPeople, listUnits, putAsset, renameUnit, revoke } f
 import { Store } from "./store";
 import { Tree, accessFor, requireRole, resolveAsset, type Role } from "./units";
 import { recordVatPayment, vatPosition } from "./vat";
+import { insights } from "./insights";
+import { readBudget, saveBudget } from "./budget";
 import { sendNotice } from "./mail";
 import { waitingEmail } from "@finance-desk/core";
 
@@ -48,6 +50,7 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
   const [, area, id, sub, name] = parts;
   if (area === "me" && method === "GET") return json({ email, units: listUnits(tree, access) });
   if (area === "group" && method === "GET") return json(await groupSummary(env, tree, access));
+  if (area === "insights" && method === "GET") return json(await insights(env, tree, access));
   if (area === "units") {
     if (!id && method === "GET") return json({ units: listUnits(tree, access) });
     if (!id && method === "POST") return json(await addUnit(env, tree, access, await body(request)), 201);
@@ -118,6 +121,11 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     if (area === "invoice-requests" && method === "POST") {
       need("staff");
       return json(await new InvoiceRequests(env, tree, unitId, email).create(), 201);
+    }
+    if (area === "budget" && method === "GET") return json(await readBudget(env, tree, unitId));
+    if (area === "budget" && method === "PUT") {
+      need("finance");
+      return json(await saveBudget(env, unitId, email, await body(request)));
     }
     if (area === "expenses" && method === "GET") return json(await new Expenses(env, tree, unitId, email, role).list());
     if (area === "expenses" && method === "POST") {

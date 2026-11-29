@@ -330,6 +330,7 @@
         ["index.html", "invoices", "Invoices"],
         ["expenditure.html", "expenditure", "Expenditure"],
         ["insights.html", "insights", "Insights"],
+        ["budget.html", "budget", "Budget"],
         ["group.html", "group", "Group"],
         ["profile.html", "profile", "Profile"],
         ["settings.html", "settings", "Settings"],

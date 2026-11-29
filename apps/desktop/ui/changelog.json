@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.6.0",
+    "date": "2026-11-29",
+    "items": [
+      { "kind": "added", "text": "Insights shows how late unpaid invoices are, where expenditure requests sit, and the tax on issued invoices. This is not a GRA filing." },
+      { "kind": "added", "text": "A unit can keep an annual budget. Going over it warns. It does not stop an invoice or a payment." }
+    ]
+  },
+  {
     "version": "0.5.1",
     "date": "2026-11-29",
     "items": [

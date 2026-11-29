@@ -27,7 +27,33 @@ window.startDesk = async () => {
   const units = (group.units || []).filter((u) => Number(u.own.invoices) || Number(u.own.requests) || Number(u.own.invoiced) || Number(u.own.expenditurePaid));
   const host = document.getElementById("chart");
   host.replaceChildren();
-  if (!units.length) {
+  const extra = await window.DeskShell.call("GET", "/api/insights", undefined, "").catch(() => null);
+  if (extra) {
+    const age = document.createElement("section");
+    const title = document.createElement("h2");
+    title.textContent = "Invoices not yet received";
+    age.append(title);
+    const labels = [
+      ["Not yet due", extra.ageing.current],
+      ["1–30 days late", extra.ageing.d30],
+      ["31–60 days late", extra.ageing.d60],
+      ["61–90 days late", extra.ageing.d90],
+      ["More than 90 days late", extra.ageing.older],
+    ];
+    for (const [label, value] of labels) {
+      const p = document.createElement("p");
+      p.textContent = `${label}: GHS ${money(value)}`;
+      age.append(p);
+    }
+    const pipe = document.createElement("p");
+    const steps = Object.entries(extra.pipeline || {}).map(([status, count]) => `${status} ${count}`).join(", ");
+    pipe.textContent = steps ? `Expenditure this year: ${steps}.` : "No expenditure requests this year.";
+    const tax = document.createElement("p");
+    tax.textContent = `NHIL, GETFund and VAT on issued invoices this year: GHS ${money(extra.taxToRemit)}. This is not a GRA filing.`;
+    age.append(pipe, tax);
+    host.append(age);
+  }
+  if (!units.length && !extra) {
     host.textContent = "Nothing has been issued or requested this year in the units you can see.";
     return;
   }

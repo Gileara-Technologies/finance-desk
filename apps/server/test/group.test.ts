@@ -283,6 +283,22 @@ describe("invoice request", () => {
   });
 });
 
+describe("insights and budget", () => {
+  it("ages unpaid invoices and saves a budget without blocking issue", async () => {
+    const unit = "gileara-marketing";
+    const view = await call("GET", "/api/insights", { as: "mark.staff@gmail.com", unit });
+    expect(view.status).toBe(200);
+    expect(view.data.ageing).toHaveProperty("current");
+    expect((await call("PUT", "/api/budget", { as: "mark.staff@gmail.com", unit, body: { lines: [{ name: "Sales", kind: "income", amount: "1000" }] } })).status).toBe(403);
+    const saved = await call("PUT", "/api/budget", { as: "group.finance@gmail.com", unit, body: { lines: [{ name: "Sales", kind: "income", amount: "1000" }, { name: "Print", kind: "spend", amount: "200" }] } });
+    expect(saved.status).toBe(200);
+    const read = await call("GET", "/api/budget", { as: "mark.staff@gmail.com", unit });
+    expect(read.data.budget.income).toBe("1000.00");
+    expect(read.data.budget.spend).toBe("200.00");
+    expect(read.data.assumption).toMatch(/blocks an invoice or a payment/);
+  });
+});
+
 describe("group view", () => {
   it("check 9: figures per unit, rolled up the tree, limited to what the person can see", async () => {
     const boss = (await call("GET", "/api/group", { as: "boss.afh@gmail.com" })).data;

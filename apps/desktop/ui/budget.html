@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Centra · Budget</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body data-page="budget">
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
+    </header>
+    <main class="dash-main">
+      <header class="dash-hello">
+        <h1>Budget</h1>
+        <p class="muted" id="budget-note"></p>
+      </header>
+      <section class="dash-panel" id="budget-figures"></section>
+      <form id="budget-form" class="dash-panel">
+        <label class="field">Line name <input id="line-name" required></label>
+        <label class="field">Kind
+          <select id="line-kind"><option value="income">Income</option><option value="spend">Spend</option></select>
+        </label>
+        <label class="field">Amount (GHS) <input id="line-amount" inputmode="decimal" required></label>
+        <button type="submit" class="fd-btn">Add line and save</button>
+        <p id="budget-status" class="status-line"></p>
+      </form>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="shell.js"></script>
+  <script src="signin.js"></script>
+  <script src="budget.js"></script>
+</body>
+</html>
