@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.6.1",
+    "date": "2026-11-29",
+    "items": [
+      { "kind": "added", "text": "Show figures in cedis, dollars, euros, or pounds. The rate is the Bank of Ghana interbank middle rate. Invoices and requests stay in cedis." }
+    ]
+  },
+  {
     "version": "0.6.0",
     "date": "2026-11-29",
     "items": [

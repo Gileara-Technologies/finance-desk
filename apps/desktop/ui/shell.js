@@ -9,6 +9,7 @@
   const shell = {
     units: [],
     current: null,
+    rates: null,
 
     unitId() {
       return shell.current ? shell.current.id : "";
@@ -63,6 +64,7 @@
         shell.units[0] ||
         null;
       if (shell.current) localStorage.setItem(KEY, shell.current.id);
+      await shell.loadRates();
       shell.render(me.email);
       return shell.current;
     },
@@ -320,6 +322,60 @@
       if (noUnits) noUnits.hidden = Boolean(shell.current);
       shell.applyBrand();
       shell.dock();
+      shell.mountCurrency();
+    },
+
+    async loadRates() {
+      try {
+        shell.rates = await shell.call("GET", "/api/rates", undefined, "");
+      } catch {
+        shell.rates = null;
+      }
+      return shell.rates;
+    },
+
+    currency() {
+      const saved = localStorage.getItem("centra.currency") || "GHS";
+      return shell.rates && shell.rates.rates && shell.rates.rates[saved] ? saved : "GHS";
+    },
+
+    /** Display only. Stored invoices and requests stay in cedis. */
+    money(ghs) {
+      const code = shell.currency();
+      const rate = code === "GHS" ? 1 : Number(shell.rates.rates[code]);
+      const shown = (Number(ghs || 0) * rate).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return `${code} ${shown}`;
+    },
+
+    mountCurrency() {
+      const actions = document.querySelector(".topbar-actions, .fd-topbar");
+      if (!actions || document.getElementById("currency-switch")) return;
+      const label = document.createElement("label");
+      label.className = "unit-switch";
+      label.id = "currency-switch";
+      label.append(document.createTextNode("Show as "));
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", "Display currency");
+      for (const code of ["GHS", "USD", "EUR", "GBP"]) {
+        const option = document.createElement("option");
+        option.value = code;
+        option.textContent = code;
+        option.selected = code === shell.currency();
+        select.append(option);
+      }
+      select.onchange = () => {
+        localStorage.setItem("centra.currency", select.value);
+        location.reload();
+      };
+      label.append(select);
+      actions.append(label);
+      if (shell.currency() !== "GHS" && shell.rates) {
+        const note = document.createElement("p");
+        note.className = "fx-note";
+        note.textContent = `${shell.rates.source}, ${shell.rates.date}. Figures on screen only. Invoices and requests stay in cedis.`;
+        const sections = document.getElementById("cfs-sections");
+        if (sections) sections.after(note);
+      }
     },
 
     dock() {

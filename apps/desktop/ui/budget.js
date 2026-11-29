@@ -11,7 +11,8 @@ function paint(data) {
   const host = document.getElementById("budget-figures");
   const overIncome = Number(data.variance.income) < 0;
   const overSpend = Number(data.variance.spend) < 0;
-  host.textContent = `${data.unitName}, ${data.year}. Income budget GHS ${money(data.budget.income)}, actual GHS ${money(data.actual.income)}${overIncome ? " — over the income budget" : ""}. Spend budget GHS ${money(data.budget.spend)}, actual GHS ${money(data.actual.spend)}${overSpend ? " — over the spend budget" : ""}.`;
+  const show = (value) => window.DeskShell.money(value);
+  host.textContent = `${data.unitName}, ${data.year}. Income budget ${show(data.budget.income)}, actual ${show(data.actual.income)}${overIncome ? " — over the income budget" : ""}. Spend budget ${show(data.budget.spend)}, actual ${show(data.actual.spend)}${overSpend ? " — over the spend budget" : ""}.`;
   lines = data.lines || [];
 }
 

@@ -283,6 +283,16 @@ describe("invoice request", () => {
   });
 });
 
+describe("currency rates", () => {
+  it("loads Bank of Ghana interbank rates for the display switch", async () => {
+    const rates = await call("GET", "/api/rates", { as: "mark.staff@gmail.com", unit: "gileara" });
+    expect(rates.status).toBe(200);
+    expect(rates.data.source).toMatch(/Bank of Ghana/);
+    expect(rates.data.rates.USD).toBeGreaterThan(0);
+    expect(rates.data.rates.USD).toBeLessThan(1);
+  });
+});
+
 describe("insights and budget", () => {
   it("ages unpaid invoices and saves a budget without blocking issue", async () => {
     const unit = "gileara-marketing";

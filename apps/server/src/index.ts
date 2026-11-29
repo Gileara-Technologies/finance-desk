@@ -12,6 +12,7 @@ import { Tree, accessFor, requireRole, resolveAsset, type Role } from "./units";
 import { recordVatPayment, vatPosition } from "./vat";
 import { insights } from "./insights";
 import { readBudget, saveBudget } from "./budget";
+import { latestRates } from "./fx";
 import { sendNotice } from "./mail";
 import { waitingEmail } from "@finance-desk/core";
 
@@ -51,6 +52,7 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
   if (area === "me" && method === "GET") return json({ email, units: listUnits(tree, access) });
   if (area === "group" && method === "GET") return json(await groupSummary(env, tree, access));
   if (area === "insights" && method === "GET") return json(await insights(env, tree, access));
+  if (area === "rates" && method === "GET") return json(await latestRates(env));
   if (area === "units") {
     if (!id && method === "GET") return json({ units: listUnits(tree, access) });
     if (!id && method === "POST") return json(await addUnit(env, tree, access, await body(request)), 201);
@@ -300,5 +302,6 @@ export default {
   },
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
     await cleanup(env);
+    await latestRates(env).catch(() => undefined);
   },
 } satisfies ExportedHandler<Env>;

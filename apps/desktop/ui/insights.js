@@ -1,7 +1,7 @@
 "use strict";
 
 function money(value) {
-  return Number(value || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return window.DeskShell.money(value).replace(/^[A-Z]{3} /, "");
 }
 
 function bar(label, value, max, tone) {
@@ -16,7 +16,7 @@ function bar(label, value, max, tone) {
   fill.style.width = max > 0 ? `${Math.max(2, (value / max) * 100)}%` : "0";
   track.append(fill);
   const figure = document.createElement("strong");
-  figure.textContent = `GHS ${money(value)}`;
+  figure.textContent = window.DeskShell.money(value);
   row.append(name, track, figure);
   return row;
 }
@@ -42,14 +42,14 @@ window.startDesk = async () => {
     ];
     for (const [label, value] of labels) {
       const p = document.createElement("p");
-      p.textContent = `${label}: GHS ${money(value)}`;
+      p.textContent = `${label}: ${window.DeskShell.money(value)}`;
       age.append(p);
     }
     const pipe = document.createElement("p");
     const steps = Object.entries(extra.pipeline || {}).map(([status, count]) => `${status} ${count}`).join(", ");
     pipe.textContent = steps ? `Expenditure this year: ${steps}.` : "No expenditure requests this year.";
     const tax = document.createElement("p");
-    tax.textContent = `NHIL, GETFund and VAT on issued invoices this year: GHS ${money(extra.taxToRemit)}. This is not a GRA filing.`;
+    tax.textContent = `NHIL, GETFund and VAT on issued invoices this year: ${window.DeskShell.money(extra.taxToRemit)}. This is not a GRA filing.`;
     age.append(pipe, tax);
     host.append(age);
   }

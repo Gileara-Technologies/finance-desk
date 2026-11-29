@@ -48,6 +48,7 @@ body[data-scope="holding"] .fd-topbar { border-top-color: #d4af37; }
 }
 .topbar .brand-legal, .fd-topbar .brand-legal { color: #64748b; letter-spacing: .12em; text-transform: uppercase; font-size: .68rem; }
 .signed-in-as { color: #64748b; opacity: 1; }
+.fx-note { margin: 0; padding: 6px 20px; background: #f8fafc; color: #475569; font-size: .8rem; border-bottom: 1px solid #e2e8f0; }
 .topbar .quiet, .fd-topbar .fd-btn.quiet, .fd-topbar .quiet {
   background: transparent; color: #133e58; border-color: #e2e8f0;
 }

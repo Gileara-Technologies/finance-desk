@@ -3,7 +3,7 @@
 
 const byId = (id) => document.getElementById(id);
 const shell = () => window.DeskShell;
-const ghs = (v) => Number(v || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ghs = (v) => (window.DeskShell.money ? window.DeskShell.money(v) : `GHS ${Number(v || 0).toFixed(2)}`);
 
 function status(id, text, kind = "") {
   const el = byId(id);
@@ -39,7 +39,7 @@ async function renderGroup() {
     if (hasChildren) {
       const own = document.createElement("div");
       own.className = "muted";
-      own.textContent = `Total with units below. Own: ${u.own.invoices} invoices, GHS ${ghs(u.own.invoiced)}`;
+      own.textContent = `Total with units below. Own: ${u.own.invoices} invoices, ${ghs(u.own.invoiced)}`;
       name.append(own);
     }
     tr.append(

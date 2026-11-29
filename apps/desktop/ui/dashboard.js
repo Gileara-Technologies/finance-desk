@@ -49,7 +49,7 @@ window.startDesk = async () => {
   });
   const cards = byId("dash-cards");
   cards.replaceChildren(
-    card("Outstanding", `GHS ${money(outstanding)}`, "Issued invoices not yet received", "group.html"),
+    card("Outstanding", window.DeskShell.money(outstanding), "Issued invoices not yet received", "group.html"),
     card("Invoices", String((invoices.invoices || []).length), "In this unit", "index.html"),
     card("Expenditure", String(waiting.length), "Still moving through approval", "expenditure.html"),
     card("Your step", String(waiting.length), waiting.length ? "Open the queue" : "Nothing waiting", "expenditure.html"),
@@ -59,7 +59,7 @@ window.startDesk = async () => {
   const panel = byId("vat-panel");
   if (vat && vat.enabled) {
     panel.hidden = false;
-    byId("vat-figures").textContent = `Collected GHS ${money(vat.collected)}. Remitted GHS ${money(vat.remitted)}. Still to pay GHS ${money(vat.balance)}.`;
+    byId("vat-figures").textContent = `Collected ${window.DeskShell.money(vat.collected)}. Remitted ${window.DeskShell.money(vat.remitted)}. Still to pay ${window.DeskShell.money(vat.balance)}.`;
     byId("vat-date").value = new Date().toISOString().slice(0, 10);
     byId("vat-form").onsubmit = async (event) => {
       event.preventDefault();
@@ -69,7 +69,7 @@ window.startDesk = async () => {
           paidOn: byId("vat-date").value,
           reference: byId("vat-ref").value,
         });
-        byId("vat-figures").textContent = `Collected GHS ${money(next.collected)}. Remitted GHS ${money(next.remitted)}. Still to pay GHS ${money(next.balance)}.`;
+        byId("vat-figures").textContent = `Collected ${window.DeskShell.money(next.collected)}. Remitted ${window.DeskShell.money(next.remitted)}. Still to pay ${window.DeskShell.money(next.balance)}.`;
         byId("vat-status").textContent = "Payment recorded. It was not sent to GRA.";
       } catch (err) {
         byId("vat-status").textContent = err.message;
