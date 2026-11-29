@@ -43,6 +43,19 @@
 .update-bar { display: flex; gap: 12px; align-items: center; justify-content: center; padding: 8px 16px; background: #27e0d8; color: #0b3457; font-weight: 600; font-size: .9rem; position: sticky; top: 0; z-index: 50; }
 .update-bar .fd-btn.quiet { background: transparent; color: #0b3457; border-color: #0b3457; }
 
+#fd-boot { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; background: #0b3457; color: #fff; text-align: center; }
+#fd-boot[hidden] { display: none; }
+#fd-boot img { height: 64px; width: auto; }
+#fd-boot h1 { margin: 0; font-size: 1.8rem; letter-spacing: -0.03em; }
+#fd-boot p { margin: 0; max-width: 36rem; min-height: 1.4em; color: #d7eef0; }
+#fd-boot .fd-boot-actions { display: flex; gap: 10px; min-height: 44px; }
+#fd-boot .fd-btn { min-height: 44px; background: #27e0d8; color: #0b3457; border-color: #27e0d8; }
+#fd-boot .fd-btn.quiet { background: transparent; color: #fff; border-color: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+  #fd-boot img { animation: fd-boot-in .4s ease both; }
+}
+@keyframes fd-boot-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
 .dash { min-height: 100vh; background: #f4f8fa; color: #172b3a; }
 .dash-main { max-width: 1100px; margin: 0 auto; padding: 28px 24px 64px; display: grid; gap: 22px; }
 .dash-hello h1 { margin: 4px 0; font-size: 2rem; letter-spacing: -0.03em; color: #0b3457; }

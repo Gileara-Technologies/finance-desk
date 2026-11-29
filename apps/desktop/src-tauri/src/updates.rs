@@ -16,12 +16,7 @@ pub struct UpdateInfo {
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
     let current = app.package_info().version.to_string();
-    let update = app
-        .updater()
-        .map_err(|e| e.to_string())?
-        .check()
-        .await
-        .map_err(|e| format!("Could not check for updates: {e}"))?;
+    let update = updater(&app)?.check().await.map_err(|e| format!("Could not check for updates: {e}"))?;
     Ok(UpdateInfo {
         current,
         available: update.as_ref().map(|u| u.version.clone()),
@@ -32,9 +27,7 @@ pub async fn check_update(app: AppHandle) -> Result<UpdateInfo, String> {
 /// Download, verify and run the new installer. On Windows the installer closes the app.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
-    let update = app
-        .updater()
-        .map_err(|e| e.to_string())?
+    let update = updater(&app)?
         .check()
         .await
         .map_err(|e| format!("Could not check for updates: {e}"))?
@@ -44,6 +37,13 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| format!("The update could not be installed: {e}"))?;
     app.restart();
+}
+
+fn updater(app: &AppHandle) -> Result<tauri_plugin_updater::Updater, String> {
+    app.updater_builder()
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())
 }
 
 /// `finance-desk.exe --check-update` prints what the feed offers and exits (support and testing).

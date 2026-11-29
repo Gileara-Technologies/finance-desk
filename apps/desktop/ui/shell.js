@@ -64,48 +64,72 @@
         null;
       if (shell.current) localStorage.setItem(KEY, shell.current.id);
       shell.render(me.email);
-      shell.checkForUpdate();
       return shell.current;
     },
 
-    /** Once per session: ask the release feed for a newer version and offer it. */
-    async checkForUpdate() {
-      if (!window.__TAURI__ || sessionStorage.getItem("financeDesk.updateChecked")) return;
-      sessionStorage.setItem("financeDesk.updateChecked", "1");
-      let info;
-      try {
-        info = await window.__TAURI__.core.invoke("check_update");
-      } catch {
-        return; // offline or the feed is unreachable: try again next session
+    boot(message) {
+      let screen = document.getElementById("fd-boot");
+      if (!screen) {
+        screen = document.createElement("div");
+        screen.id = "fd-boot";
+        screen.setAttribute("role", "status");
+        screen.setAttribute("aria-live", "polite");
+        screen.innerHTML = '<img src="icon.png" alt=""><h1>Finance Desk</h1><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div>';
+        document.body.append(screen);
       }
-      if (!info || !info.available) return;
-      const bar = document.createElement("div");
-      bar.className = "update-bar";
-      bar.setAttribute("role", "status");
-      const text = document.createElement("span");
-      text.textContent = `Finance Desk ${info.available} is available (you have ${info.current}).`;
-      const install = document.createElement("button");
-      install.type = "button";
-      install.className = "fd-btn";
-      install.textContent = "Install and restart";
-      const later = document.createElement("button");
-      later.type = "button";
-      later.className = "fd-btn quiet";
-      later.textContent = "Later";
-      later.onclick = () => bar.remove();
-      install.onclick = async () => {
-        install.disabled = true;
-        later.disabled = true;
-        text.textContent = `Downloading Finance Desk ${info.available}… Windows may ask to allow the installer.`;
-        try {
-          await window.__TAURI__.core.invoke("install_update");
-        } catch (err) {
-          text.textContent = String(err && err.message ? err.message : err);
-          later.disabled = false;
-        }
-      };
-      bar.append(text, install, later);
-      document.body.prepend(bar);
+      screen.hidden = false;
+      const text = document.getElementById("fd-boot-text");
+      if (text) text.textContent = message || "Starting Finance Desk";
+      return screen;
+    },
+
+    hideBoot() {
+      const screen = document.getElementById("fd-boot");
+      if (screen) screen.hidden = true;
+    },
+
+    /** Ask the release feed. Returns the result instead of hiding a failure. */
+    async checkForUpdate() {
+      if (!window.__TAURI__) return { skipped: true };
+      try {
+        return await window.__TAURI__.core.invoke("check_update");
+      } catch (err) {
+        return { error: String(err && err.message ? err.message : err) };
+      }
+    },
+
+    /** Show an available update or a failed check on the loading screen. Resolves when the person continues. */
+    offerUpdate(info) {
+      shell.boot(info.available
+        ? `Finance Desk ${info.available} is available. You have ${info.current}.`
+        : info.error || "Could not check for updates.");
+      const actions = document.getElementById("fd-boot-actions");
+      actions.replaceChildren();
+      return new Promise((resolve) => {
+        const later = document.createElement("button");
+        later.type = "button";
+        later.className = "fd-btn quiet";
+        later.textContent = info.available ? "Not now" : "Continue";
+        later.onclick = () => resolve();
+        actions.append(later);
+        if (!info.available) return;
+        const install = document.createElement("button");
+        install.type = "button";
+        install.className = "fd-btn";
+        install.textContent = "Install and restart";
+        install.onclick = async () => {
+          install.disabled = true;
+          later.disabled = true;
+          shell.boot(`Downloading Finance Desk ${info.available}… Windows may ask to allow the installer.`);
+          try {
+            await window.__TAURI__.core.invoke("install_update");
+          } catch (err) {
+            shell.boot(String(err && err.message ? err.message : err));
+            later.disabled = false;
+          }
+        };
+        actions.prepend(install);
+      });
     },
 
     depth(unit) {

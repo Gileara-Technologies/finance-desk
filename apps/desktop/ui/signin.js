@@ -36,13 +36,19 @@
     }
     $("app").hidden = true;
     $("signin").hidden = false;
+    window.DeskShell.hideBoot();
     emailStep(message);
   }
 
   async function showDesk() {
     if ($("signin")) $("signin").hidden = true;
     $("app").hidden = false;
-    window.startDesk();
+    window.DeskShell.boot("Opening your desk");
+    try {
+      await window.startDesk();
+    } finally {
+      window.DeskShell.hideBoot();
+    }
   }
 
   async function post(path, body) {
@@ -131,6 +137,10 @@
   };
 
   async function start() {
+    window.DeskShell.boot("Checking for updates…");
+    const update = await window.DeskShell.checkForUpdate();
+    if (update.available || update.error) await window.DeskShell.offerUpdate(update);
+    else if (!update.skipped) window.DeskShell.boot(update.current ? `Finance Desk ${update.current} is up to date.` : "Up to date.");
     if ($("signin")) {
       $("signin-email-form").addEventListener("submit", sendCode);
       $("signin-code-form").addEventListener("submit", verify);
