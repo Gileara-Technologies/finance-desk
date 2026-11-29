@@ -47,7 +47,7 @@
         throw new Error("Your session has ended. Sign in again.");
       }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Finance Desk could not do that.");
+      if (!res.ok) throw new Error(data.error || "Centra could not do that.");
       return data;
     },
 
@@ -74,13 +74,46 @@
         screen.id = "fd-boot";
         screen.setAttribute("role", "status");
         screen.setAttribute("aria-live", "polite");
-        screen.innerHTML = '<img src="icon.png" alt=""><h1>Finance Desk</h1><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div>';
+        screen.innerHTML = '<img src="logo.png" alt=""><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div>';
         document.body.append(screen);
       }
       screen.hidden = false;
       const text = document.getElementById("fd-boot-text");
-      if (text) text.textContent = message || "Starting Finance Desk";
+      if (text) text.textContent = message || "";
       return screen;
+    },
+
+    /** Once per version: show the changelog lines, then remember that this version was seen. */
+    async notesIfNew() {
+      const version = window.FINANCE_DESK_CONFIG && window.FINANCE_DESK_CONFIG.version;
+      if (!version || localStorage.getItem("centra.seenVersion") === version) return;
+      let notes = [];
+      try {
+        notes = await fetch("changelog.json").then((res) => res.json());
+      } catch {
+        return;
+      }
+      const current = notes.find((note) => note.version === version) || notes[0];
+      if (!current) return;
+      shell.boot(current.items.map((item) => item.text).join(" "));
+      const actions = document.getElementById("fd-boot-actions");
+      actions.replaceChildren();
+      await new Promise((resolve) => {
+        const stay = document.createElement("button");
+        stay.type = "button";
+        stay.className = "fd-btn";
+        stay.textContent = "Continue";
+        stay.onclick = () => {
+          localStorage.setItem("centra.seenVersion", version);
+          resolve();
+        };
+        const open = document.createElement("a");
+        open.className = "fd-btn quiet";
+        open.href = "changes.html";
+        open.textContent = "What's new";
+        open.onclick = () => localStorage.setItem("centra.seenVersion", version);
+        actions.append(stay, open);
+      });
     },
 
     hideBoot() {
@@ -101,7 +134,7 @@
     /** Show an available update or a failed check on the loading screen. Resolves when the person continues. */
     offerUpdate(info) {
       shell.boot(info.available
-        ? `Finance Desk ${info.available} is available. You have ${info.current}.`
+        ? `Centra ${info.available} is available. You have ${info.current}.`
         : info.error || "Could not check for updates.");
       const actions = document.getElementById("fd-boot-actions");
       actions.replaceChildren();
@@ -120,7 +153,7 @@
         install.onclick = async () => {
           install.disabled = true;
           later.disabled = true;
-          shell.boot(`Downloading Finance Desk ${info.available}… Windows may ask to allow the installer.`);
+          shell.boot(`Downloading Centra ${info.available}. Windows may ask to allow the installer.`);
           try {
             await window.__TAURI__.core.invoke("install_update");
           } catch (err) {
@@ -284,6 +317,39 @@
       const noUnits = byId("no-units");
       if (noUnits) noUnits.hidden = Boolean(shell.current);
       shell.applyBrand();
+      shell.dock();
+    },
+
+    dock() {
+      const sections = [
+        ["dashboard.html", "home", "Home"],
+        ["tracker.html", "tracker", "Tracker"],
+        ["request.html", "request", "Request"],
+        ["index.html", "invoices", "Invoices"],
+        ["expenditure.html", "expenditure", "Expenditure"],
+        ["insights.html", "insights", "Insights"],
+        ["group.html", "group", "Group"],
+        ["profile.html", "profile", "Profile"],
+        ["settings.html", "settings", "Settings"],
+        ["changes.html", "changes", "What's new"],
+      ];
+      const page = document.body.dataset.page || "home";
+      let bar = document.getElementById("cfs-dock");
+      if (!bar) {
+        bar = document.createElement("nav");
+        bar.id = "cfs-dock";
+        bar.setAttribute("aria-label", "Sections");
+        document.body.append(bar);
+      }
+      bar.replaceChildren();
+      for (const [href, id, label] of sections) {
+        const tab = document.createElement("a");
+        tab.href = href;
+        tab.className = id === page ? "on" : "";
+        tab.textContent = label;
+        if (id === page) tab.setAttribute("aria-current", "page");
+        bar.append(tab);
+      }
     },
 
     /** The unit's image (icon or logo), inherited from above if it has none; bundled fallback. */

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Centra · Tracker</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body data-page="tracker">
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <span class="signed-in-as" id="signed-in-as"></span>
+    </header>
+    <main class="dash-main">
+      <header class="dash-hello">
+        <p class="eyebrow">Requests</p>
+        <h1>Tracker</h1>
+        <p class="muted">Expenditure and invoice requests you can see, including the ones you raised.</p>
+      </header>
+      <div class="dash-grid" id="track-filters"></div>
+      <section class="dash-panel">
+        <ul class="dash-list" id="track-list"></ul>
+      </section>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="shell.js"></script>
+  <script src="signin.js"></script>
+  <script src="tracker.js"></script>
+</body>
+</html>

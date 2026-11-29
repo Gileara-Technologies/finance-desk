@@ -39,8 +39,8 @@ jobs:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
           tagName: ${{ github.ref_name }}
-          releaseName: Finance Desk ${{ github.ref_name }}
-          releaseBody: Install Finance Desk_*_x64-setup.exe once; later versions install themselves when the app offers them.
+          releaseName: Centra ${{ github.ref_name }}
+          releaseBody: Install Centra_*_x64-setup.exe once. Later versions install themselves. What changed is in the app under What's new.
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true

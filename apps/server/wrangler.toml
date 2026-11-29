@@ -20,7 +20,7 @@ crons = ["17 3 * * *"]
 [vars]
 ALLOWED_ORIGINS = "http://tauri.localhost,https://tauri.localhost,tauri://localhost"
 # Must be an address on a domain verified in Resend.
-MAIL_FROM = "Finance Desk <no-reply@gileara.org>"
+MAIL_FROM = "Centra <no-reply@gileara.org>"
 
 # Secret (set with `wrangler secret put`): RESEND_API_KEY.
 # DEV_AUTH is never set here. It exists only in a local .dev.vars file.

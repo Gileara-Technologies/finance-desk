@@ -29,7 +29,7 @@ async function makeMf(devAuth: boolean): Promise<Miniflare> {
     bindings: {
       RESEND_API_KEY: "re_test",
       RESEND_API_URL: "https://resend.test/emails",
-      MAIL_FROM: "Finance Desk <no-reply@example.test>",
+      MAIL_FROM: "Centra <no-reply@example.test>",
       ...(devAuth ? { DEV_AUTH: "1" } : {}),
     },
     outboundService: async (req) => {
@@ -157,7 +157,7 @@ describe("access", () => {
     expect(outbox.length).toBe(before + 1);
     const mail = outbox.at(-1)!;
     expect(mail.to).toEqual(["julian.gileara@gmail.com"]);
-    expect(mail.from).toBe("Finance Desk <no-reply@example.test>");
+    expect(mail.from).toBe("Centra <no-reply@example.test>");
     const code = lastCodeFor("julian.gileara@gmail.com");
     // The code is not stored in plain text.
     expect(await db.prepare("SELECT COUNT(*) AS n FROM login_codes WHERE code_hash = ? OR salt = ?").bind(code, code).first<any>()).toEqual({ n: 0 });
@@ -177,7 +177,7 @@ describe("access", () => {
     const before = outbox.length;
     const res = await call(mf, "POST", "/auth/code", { body: { email: "stranger.gileara@gmail.com" } });
     expect(res.status).toBe(403);
-    expect(res.data.error).toBe("This email is not approved for Finance Desk");
+    expect(res.data.error).toBe("This email is not approved for Centra");
     expect(outbox.length).toBe(before);
     expect((await db.prepare("SELECT result FROM sign_ins WHERE email = ?").bind("stranger.gileara@gmail.com").first<any>()).result).toBe("refused");
     expect((await call(mf, "POST", "/auth/verify", { body: { email: "stranger.gileara@gmail.com", code: "123456" } })).status).toBe(403);

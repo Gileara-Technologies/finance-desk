@@ -36,17 +36,38 @@
 .fd-btn { padding: 6px 12px; border-radius: 8px; border: 1px solid #0b3457; background: #0b3457; color: #fff; font-weight: 600; cursor: pointer; }
 .fd-btn.quiet { background: #fff; color: #0b3457; }
 .fd-btn.danger { background: #fff; color: #a02020; border-color: #a02020; }
-.fd-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; background: #0b3457; color: #fff; flex-wrap: wrap; }
+.fd-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 20px; background: #0b192c; color: #fff; flex-wrap: wrap; }
 .fd-topbar .brand-name { font-weight: 700; }
 .fd-topbar .unit-switch select { color: #172b3a; }
 .fd-topbar .fd-btn.quiet { background: transparent; color: #fff; border-color: rgba(255,255,255,.5); }
 .update-bar { display: flex; gap: 12px; align-items: center; justify-content: center; padding: 8px 16px; background: #27e0d8; color: #0b3457; font-weight: 600; font-size: .9rem; position: sticky; top: 0; z-index: 50; }
 .update-bar .fd-btn.quiet { background: transparent; color: #0b3457; border-color: #0b3457; }
 
-#fd-boot { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; background: #0b3457; color: #fff; text-align: center; }
+#fd-boot { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; background: #0b192c; color: #fff; text-align: center; }
+#fd-boot img { height: 220px; width: auto; background: #fff; border-radius: 16px; }
 #fd-boot[hidden] { display: none; }
-#fd-boot img { height: 64px; width: auto; }
 #fd-boot h1 { margin: 0; font-size: 1.8rem; letter-spacing: -0.03em; }
+body { padding-bottom: 56px; }
+#cfs-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; gap: 4px; align-items: end; padding: 6px 10px; background: #0b192c; overflow-x: auto; }
+#cfs-dock a.on { background: #f8fafc; color: #0b192c; }
+#cfs-dock a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 10px; border-radius: 8px 8px 0 0; color: #d7eef0; text-decoration: none; font-size: .85rem; font-weight: 650; white-space: nowrap; }
+#cfs-dock a.on { background: #f4f8fa; color: #0b3457; }
+.insight-row { display: grid; grid-template-columns: 11rem 1fr 8rem; gap: 10px; align-items: center; margin: 6px 0; }
+.insight-track { display: block; height: 10px; background: #e7eef2; border-radius: 99px; overflow: hidden; }
+.insight-fill { display: block; height: 100%; }
+.insight-fill.in { background: #2369b1; }
+.insight-fill.got { background: #0b3457; }
+.insight-fill.wait { background: #c4a574; }
+.insight-fill.paid { background: #007a6e; }
+#chart h2 { margin: 18px 0 8px; color: #0b3457; font-size: 1rem; }
+#track-filters .dash-card { text-align: left; cursor: pointer; border: 0; font: inherit; }
+.change-card { margin-bottom: 14px; }
+.change-card h2 { margin: 0; color: #0b192c; }
+.change-kind { display: inline-block; min-width: 4.5rem; font-size: .75rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #133e58; }
+.change-kind.added { color: #059669; }
+.change-kind.fixed { color: #189ab4; }
+.change-kind.changed { color: #8a6a12; }
+#fd-boot ~ #cfs-dock, body:has(#fd-boot:not([hidden])) #cfs-dock { display: none; }
 #fd-boot p { margin: 0; max-width: 36rem; min-height: 1.4em; color: #d7eef0; }
 #fd-boot .fd-boot-actions { display: flex; gap: 10px; min-height: 44px; }
 #fd-boot .fd-btn { min-height: 44px; background: #27e0d8; color: #0b3457; border-color: #27e0d8; }

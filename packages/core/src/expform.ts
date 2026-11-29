@@ -202,7 +202,7 @@ export async function renderExpenseForm(record: ExpenseRequest, template: Uint8A
   doc.setTitle(`Expenditure request ${record.number || "draft"}`);
   doc.setAuthor(brand.unitName);
   doc.setSubject("Internal Expenditure Request & Approval");
-  doc.setProducer("Finance Desk");
-  doc.setCreator("Finance Desk");
+  doc.setProducer("Centra");
+  doc.setCreator("Centra");
   return doc.save();
 }

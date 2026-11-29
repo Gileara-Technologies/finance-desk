@@ -453,8 +453,8 @@ export async function renderInvoicePdf(invoice: Invoice, options: RenderOptions 
   doc.setAuthor(issuer.brandName || issuer.legalName || "");
   doc.setSubject(kind);
   doc.setKeywords(["Computer-generated invoice. Not a GRA certified E-VAT document."]);
-  doc.setCreator("Finance Desk");
-  doc.setProducer("Finance Desk");
+  doc.setCreator("Centra");
+  doc.setProducer("Centra");
   const fonts: Fonts = {
     regular: await doc.embedFont(StandardFonts.Helvetica),
     bold: await doc.embedFont(StandardFonts.HelveticaBold),

@@ -1,0 +1,27 @@
+[
+  {
+    "version": "0.5.0",
+    "date": "2026-11-29",
+    "items": [
+      { "kind": "changed", "text": "The app is now Centra. The mark is the faceted C. Holdings Finance is the line under the name." },
+      { "kind": "added", "text": "What's new lists each version in plain language. It opens once when you first start a version, and it stays in the section bar." },
+      { "kind": "changed", "text": "Sign-in emails and waiting notices say Centra." }
+    ]
+  },
+  {
+    "version": "0.4.1",
+    "date": "2026-11-29",
+    "items": [
+      { "kind": "fixed", "text": "The update check no longer fails in silence. A newer version is offered on the loading screen." }
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-11-28",
+    "items": [
+      { "kind": "added", "text": "Expenditure requests move one step at a time, with evidence and a signature." },
+      { "kind": "added", "text": "Staff request an invoice. Finance issues a proforma or the official invoice." },
+      { "kind": "added", "text": "A new request asks which part of the group it is for, and the form uses that part's mark." }
+    ]
+  }
+]

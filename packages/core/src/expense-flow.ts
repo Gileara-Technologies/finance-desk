@@ -173,7 +173,7 @@ export function waitingOn(record: Pick<FlowRecord, "status">): Waiting | null {
 export function waitingEmail(number: string | null, record: Pick<FlowRecord, "status">): string | null {
   const waiting = waitingOn(record);
   if (!waiting || !number) return null;
-  return `${number} is waiting for ${waiting.emailStep}. Open Finance Desk.`;
+  return `${number} is waiting for ${waiting.emailStep}. Open Centra.`;
 }
 
 export function applyExpenseAction(record: ExpenseRequest, action: FlowAction, actor: FlowActor, input: FlowInput, today: string): FlowRecord {

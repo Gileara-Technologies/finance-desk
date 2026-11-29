@@ -31,7 +31,7 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         .check()
         .await
         .map_err(|e| format!("Could not check for updates: {e}"))?
-        .ok_or("Finance Desk is already up to date")?;
+        .ok_or("Centra is already up to date")?;
     update
         .download_and_install(|_, _| {}, || {})
         .await

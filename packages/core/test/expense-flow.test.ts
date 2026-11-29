@@ -30,7 +30,7 @@ describe("expenditure process", () => {
     let r = act(ready(), "submit", staff);
     expect(r.status).toBe("endorsement");
     expect(waitingOn(r)?.role).toBe("approver");
-    expect(waitingEmail("EXP-GMK-2026-001", r)).toBe("EXP-GMK-2026-001 is waiting for endorsement. Open Finance Desk.");
+    expect(waitingEmail("EXP-GMK-2026-001", r)).toBe("EXP-GMK-2026-001 is waiting for endorsement. Open Centra.");
     expect(waitingEmail("EXP-GMK-2026-001", r)).not.toMatch(/Print Shop|400|Flyers/);
 
     expect(() => act(r, "endorse", { ...approver, email: staff.email }, { decision: "Fine" })).toThrow(/own request/);

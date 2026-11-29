@@ -1,6 +1,6 @@
-# Finance Desk
+# Centra
 
-The invoice desk for the AFH group (Gileara first). A Windows desktop app (Tauri 2), plus a small Cloudflare Worker with a D1 database. The Worker holds the one shared register.
+Holdings finance for the AFH group. A Windows desktop app (Tauri 2), plus a small Cloudflare Worker with a D1 database. The Worker holds the one shared register. The product name is Centra. The repository and the server name remain `finance-desk` so existing installs and the live register are not broken.
 
 - `packages/core` holds the Ghana invoice maths, ported from the earlier Python desk. VAT 15%, NHIL 2.5% and the GETFund levy 2.5% are each rounded on the taxable value, and withholding is 7.5%. It also validates input and draws the PDF with pdf-lib.
 - `apps/server` is the Worker at `storage.gileara.org`. Its jobs:
@@ -41,7 +41,7 @@ The developer sign-in (`/auth/dev`) only answers when `DEV_AUTH=1` is set **and*
 
 ## Owner setup (one time)
 
-1. **Resend.** At resend.com, add the domain `gileara.org` (Resend can write the DNS records into Cloudflare for you) and wait until it shows Verified. Then create an API key with sending access. Codes come from `Finance Desk <no-reply@gileara.org>`; change `MAIL_FROM` in `apps/server/wrangler.toml` to use another address on the verified domain.
+1. **Resend.** At resend.com, add the domain `gileara.org` (Resend can write the DNS records into Cloudflare for you) and wait until it shows Verified. Then create an API key with sending access. Codes come from `Centra <no-reply@gileara.org>`; change `MAIL_FROM` in `apps/server/wrangler.toml` to use another address on the verified domain.
 2. **Cloudflare.** Run these:
    ```powershell
    cd apps/server
@@ -73,6 +73,10 @@ To remove someone: `node scripts/seed.mjs --remote --remove name.gileara@gmail.c
 ## Licence
 
 Apache-2.0. See `LICENSE`.
+
+## Changelog
+
+When a version is cut, add it at the top of `apps/desktop/ui/changelog.json` before the tag. Each item is `added`, `changed`, or `fixed`, in a sentence a person can read. The app shows that version once on startup, and keeps the full list under What's new. Do not put company data or internal notes there.
 
 ## Updates
 

@@ -137,10 +137,10 @@
   };
 
   async function start() {
-    window.DeskShell.boot("Checking for updates…");
+    window.DeskShell.boot("");
     const update = await window.DeskShell.checkForUpdate();
-    if (update.available || update.error) await window.DeskShell.offerUpdate(update);
-    else if (!update.skipped) window.DeskShell.boot(update.current ? `Finance Desk ${update.current} is up to date.` : "Up to date.");
+    if (update.available) await window.DeskShell.offerUpdate(update);
+    await window.DeskShell.notesIfNew();
     if ($("signin")) {
       $("signin-email-form").addEventListener("submit", sendCode);
       $("signin-code-form").addEventListener("submit", verify);

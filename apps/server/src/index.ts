@@ -231,7 +231,7 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       }
     }
   }
-  return json({ error: "That address is not part of Finance Desk" }, 404);
+  return json({ error: "That address is not part of Centra" }, 404);
 }
 
 async function notifyExpense(env: Env, tree: Tree, unitId: string, record: { number?: string | null; status: string; requestedBy?: string }) {
@@ -278,7 +278,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   } catch (error) {
     if (error instanceof InvoiceError) return json({ error: error.message }, error.status);
     console.error(error);
-    return json({ error: "Finance Desk could not do that. Try again." }, 500);
+    return json({ error: "Centra could not do that. Try again." }, 500);
   }
 }
 

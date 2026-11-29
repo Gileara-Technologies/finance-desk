@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Centra · Profile</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body data-page="profile">
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <button type="button" class="fd-btn quiet" id="sign-out">Sign out</button>
+    </header>
+    <main class="dash-main">
+      <header class="dash-hello">
+        <p class="eyebrow">Account</p>
+        <h1 id="profile-email">Profile</h1>
+        <p class="muted">The parts of the group this account can open, and the role on each.</p>
+      </header>
+      <section class="dash-panel"><ul class="dash-list" id="profile-units"></ul></section>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="shell.js"></script>
+  <script src="signin.js"></script>
+  <script src="profile.js"></script>
+</body>
+</html>
