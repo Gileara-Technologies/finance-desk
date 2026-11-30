@@ -22,3 +22,31 @@ jobs:
       - run: pnpm --filter @finance-desk/core check
       - run: pnpm --filter @finance-desk/server check
       - run: pnpm test
+
+  desktop:
+    # The desktop shell must compile and pass its tests on every system Centra ships for.
+    name: Desktop on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-latest
+          - name: macOS
+            runner: macos-latest
+          - name: Linux
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+          key: ${{ matrix.name }}
+      - name: Linux build packages
+        if: matrix.name == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev
+      - run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml

@@ -53,7 +53,7 @@
       if (actions) {
         const retry = document.createElement("button");
         retry.type = "button";
-        retry.className = "fd-btn";
+        retry.className = "cx-btn cx-btn-primary";
         retry.textContent = "Try again";
         retry.onclick = () => location.reload();
         actions.replaceChildren(retry);
@@ -61,6 +61,8 @@
       return;
     }
     window.DeskShell.hideBoot();
+    // What's new comes after the desk is on screen, for the person who just signed in.
+    if (window.DeskNews) window.DeskShell.queueModal(() => window.DeskNews.showIfNew(window.DeskShell.email));
   }
 
   async function post(path, body) {
@@ -150,9 +152,12 @@
 
   async function start() {
     window.DeskShell.boot("");
-    const update = await window.DeskShell.checkForUpdate();
-    if (update.available) await window.DeskShell.offerUpdate(update);
-    await window.DeskShell.notesIfNew();
+    // The update check runs alongside sign-in instead of holding up the window. An update is
+    // offered in a dialog when the answer comes; a failed check is said, not hidden.
+    window.DeskShell.checkForUpdate().then((update) => {
+      if (update.available) window.DeskShell.offerUpdate(update);
+      else if (update.error) window.DeskShell.toast(update.error, "warn");
+    });
     if ($("signin")) {
       $("signin-email-form").addEventListener("submit", sendCode);
       $("signin-code-form").addEventListener("submit", verify);
@@ -160,7 +165,11 @@
       $("signin-dev").addEventListener("submit", devSignIn);
       $("signin-dev").hidden = !config.devAuth;
     }
-    $("sign-out").addEventListener("click", signOut);
+    // Not every page has a Sign out button in its HTML (the shell adds one to the user menu),
+    // so listen on the page rather than on a button that might not be there yet.
+    document.addEventListener("click", (event) => {
+      if (event.target.closest && event.target.closest("#sign-out")) signOut();
+    });
     const saved = await invoke("session_get").catch(() => null);
     if (saved) {
       try {
@@ -184,5 +193,8 @@
     showSignIn("");
   }
 
-  start();
+  // Wait until every script on the page has run, so the page's startDesk exists before the
+  // session check (which can be quick) tries to call it.
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+  else start();
 })();

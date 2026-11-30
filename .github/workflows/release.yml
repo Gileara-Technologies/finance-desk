@@ -1,7 +1,13 @@
 name: release
 
-# Push a tag like v0.3.0 to build, sign and publish a release. Installed apps pick it up
-# through latest.json on the latest release.
+# Push a tag like v0.8.0 to build, sign and publish Centra for Windows, macOS and Linux.
+#
+#   prepare  tests pass, the tag matches the app version and the changelog; a draft release
+#            is opened with notes written from apps/desktop/ui/changelog.json
+#   build    Windows (NSIS), macOS (universal .app and .dmg), Linux (.deb, .rpm, AppImage),
+#            each signed with the update key and uploaded to the draft
+#   publish  writes latest.json once from every platform's signature, attaches the Arch
+#            PKGBUILD, and publishes the release. Installed copies find it through latest.json.
 on:
   push:
     tags: ["v*"]
@@ -9,9 +15,75 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  windows:
-    runs-on: windows-latest
+  prepare:
+    name: Check and draft
+    runs-on: ubuntu-22.04
+    outputs:
+      release_id: ${{ steps.draft.outputs.result }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Company-data scan
+        run: node scripts/scan-company-data.mjs
+        env:
+          FINANCE_DESK_SCAN: ${{ secrets.FINANCE_DESK_SCAN }}
+      - run: pnpm test
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+      - name: Tag, versions and changelog agree
+        run: node scripts/release.mjs check "${{ steps.version.outputs.version }}"
+      - name: Release notes from the changelog
+        run: node scripts/release.mjs notes "${{ steps.version.outputs.version }}" > release-notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+      - name: Draft the release
+        id: draft
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const tag = process.env.GITHUB_REF_NAME;
+            const { data } = await github.rest.repos.createRelease({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag_name: tag,
+              name: `Centra ${tag}`,
+              body: fs.readFileSync("release-notes.md", "utf8"),
+              draft: true,
+              prerelease: false,
+            });
+            return data.id;
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: windows-latest
+            args: --bundles nsis
+          - name: macOS
+            runner: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+          - name: Linux
+            runner: ubuntu-22.04
+            args: --bundles deb,rpm,appimage
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -20,16 +92,21 @@ jobs:
           node-version: 22
           cache: pnpm
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          # The universal macOS app is built for both chips.
+          targets: ${{ matrix.name == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: apps/desktop/src-tauri -> target
+          key: ${{ matrix.name }}
+      - name: Linux build packages
+        if: matrix.name == 'Linux'
+        # Ubuntu 22.04 keeps the .deb and AppImage working on older glibc as well as new.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev
       - run: pnpm install --frozen-lockfile
-      - name: Company-data scan
-        run: node scripts/scan-company-data.mjs
-        env:
-          FINANCE_DESK_SCAN: ${{ secrets.FINANCE_DESK_SCAN }}
-      - run: pnpm test
-      - name: Build, sign and publish
+      - name: Build, sign and upload
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -38,9 +115,65 @@ jobs:
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: Centra ${{ github.ref_name }}
-          releaseBody: Install Centra_*_x64-setup.exe once. Later versions install themselves. What changed is in the app under What's new.
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          args: ${{ matrix.args }}
+          # latest.json is written once, in the publish job, so parallel builds cannot overwrite each other.
+          includeUpdaterJson: false
+
+  publish:
+    name: Publish
+    needs: [prepare, build]
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      # The release is still a draft, and drafts cannot be looked up by tag, so assets are
+      # read and written through the release id.
+      - name: Fetch signatures and the .deb from the draft
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const release_id = Number("${{ needs.prepare.outputs.release_id }}");
+            const deb = `Centra_${process.env.VERSION}_amd64.deb`;
+            fs.mkdirSync("sigs", { recursive: true });
+            fs.mkdirSync("deb", { recursive: true });
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, { owner: context.repo.owner, repo: context.repo.repo, release_id });
+            for (const asset of assets) {
+              const wanted = asset.name.endsWith(".sig") ? `sigs/${asset.name}` : asset.name === deb ? `deb/${asset.name}` : null;
+              if (!wanted) continue;
+              const { data } = await github.rest.repos.getReleaseAsset({ owner: context.repo.owner, repo: context.repo.repo, asset_id: asset.id, headers: { accept: "application/octet-stream" } });
+              fs.writeFileSync(wanted, Buffer.from(data));
+              core.info(`fetched ${asset.name}`);
+            }
+      - name: Write latest.json and the Arch PKGBUILD
+        run: |
+          awk '/^## Download/{exit} {print}' release-notes.md > app-notes.md
+          node scripts/release.mjs updater "$VERSION" sigs "$GITHUB_REPOSITORY" app-notes.md > latest.json
+          sha=$(sha256sum deb/*.deb | cut -d' ' -f1)
+          sed -e "s|@VERSION@|$VERSION|g" -e "s|@SHA256@|$sha|g" -e "s|@REPO@|$GITHUB_REPOSITORY|g" packaging/arch/PKGBUILD.in > PKGBUILD
+          cat latest.json
+      - name: Upload them and publish the release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const release_id = Number("${{ needs.prepare.outputs.release_id }}");
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, { owner, repo, release_id });
+            for (const name of ["latest.json", "PKGBUILD"]) {
+              const old = assets.find((a) => a.name === name);
+              if (old) await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: old.id });
+              await github.rest.repos.uploadReleaseAsset({ owner, repo, release_id, name, data: fs.readFileSync(name) });
+            }
+            await github.rest.repos.updateRelease({ owner, repo, release_id, draft: false, make_latest: "true" });

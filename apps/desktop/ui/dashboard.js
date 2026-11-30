@@ -33,6 +33,8 @@ window.startDesk = async () => {
   byId("dash-title").textContent = unit.name;
   byId("dash-lead").textContent = unit.legalName && unit.legalName !== unit.name ? `A service of ${unit.legalName}` : "What needs you today.";
 
+  window.DeskNews.renderLatest(byId("news-card"), shell().email);
+
   const role = shell().role();
   const [invoices, expenses, group] = await Promise.all([
     shell().call("GET", "/api/invoices").catch(() => ({ invoices: [] })),

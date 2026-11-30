@@ -7,6 +7,7 @@
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="theme.css">
 </head>
 <body data-page="home">
   <section id="signin" class="signin" aria-labelledby="signin-title">
@@ -77,6 +78,8 @@
         <ul class="dash-list" id="wait-list"></ul>
       </section>
 
+      <section class="cx-card cx-news-card" id="news-card" hidden aria-label="Latest update"></section>
+
       <section class="dash-note" id="vat-panel" hidden aria-labelledby="vat-title">
         <h2 id="vat-title">VAT to remit</h2>
         <p id="vat-figures"></p>
@@ -99,6 +102,7 @@
   <script src="config.js"></script>
   <script src="logic.js"></script>
   <script src="shell.js"></script>
+  <script src="news.js"></script>
   <script src="signin.js"></script>
   <script src="dashboard.js"></script>
 </body>

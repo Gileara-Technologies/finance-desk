@@ -1,10 +1,85 @@
-// Shared by every page: the unit the person is working in, the unit switcher, the page
-// navigation, role checks, unit images, and where PDFs are saved.
+// Shared by every page: the app frame (sidebar, top bar, one scrolling content area), the
+// unit the person is working in, role checks, unit images, dialogs, and where PDFs are saved.
+//
+// Each page's HTML keeps its own content. On load the shell lifts the page's old header
+// controls (unit picker, sign out, page actions) into the frame and moves everything else
+// into the content area, so every page has the same frame and nothing spills outside the window.
 (function () {
   const RANK = { viewer: 1, staff: 2, approver: 3, finance: 4, admin: 5 };
   const KEY = "financeDesk.unit";
+  const COLLAPSED_KEY = "centra.sidebarCollapsed";
+  const RATES_WAIT_MS = 2500;
   const byId = (id) => document.getElementById(id);
   const imageCache = new Map();
+
+  const ICONS = {
+    home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+    tracker: "M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2",
+    request: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 11v6M9 14h6",
+    invoices: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h4",
+    expenditure: "M3 7a2 2 0 0 1 2-2h14v4M3 7v10a2 2 0 0 0 2 2h16V9H5a2 2 0 0 1-2-2zM17 14h.01",
+    insights: "M4 20V10M10 20V4M16 20v-7M22 20H2",
+    budget: "M12 3a9 9 0 1 0 9 9h-9zM15 3.5A9 9 0 0 1 20.5 9H15z",
+    group: "M4 21V7l8-4 8 4v14M9 21v-5h6v5M8 10h.01M12 10h.01M16 10h.01M8 13h.01M12 13h.01M16 13h.01",
+    profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
+    settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
+    changes: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z",
+    bell: "M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 0 0 3.4 0",
+    collapse: "M15 6l-6 6 6 6",
+    signout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
+  };
+
+  const SECTIONS = [
+    ["Overview", [
+      ["dashboard.html", "home", "Home"],
+      ["tracker.html", "tracker", "Tracker"],
+      ["insights.html", "insights", "Insights"],
+      ["group.html", "group", "Group"],
+    ]],
+    ["Work", [
+      ["request.html", "request", "Requests"],
+      ["index.html", "invoices", "Invoices"],
+      ["expenditure.html", "expenditure", "Expenditure"],
+      ["budget.html", "budget", "Budget"],
+    ]],
+    ["Account", [
+      ["profile.html", "profile", "Profile"],
+      ["settings.html", "settings", "Settings"],
+    ]],
+  ];
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function icon(name) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "cx-icon");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", ICONS[name] || ICONS.home);
+    svg.append(path);
+    return svg;
+  }
+
+  function store(fn) {
+    try {
+      return fn(localStorage);
+    } catch {
+      return null;
+    }
+  }
+
+  function withTimeout(promise, ms) {
+    return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
+  }
+
+  let modalChain = Promise.resolve();
 
   const shell = {
     units: [],
@@ -53,76 +128,77 @@
       return data;
     },
 
-    /** Load the units this person can see and pick the one to work in. */
+    /**
+     * Load the units this person can see and pick the one to work in. Exchange rates load
+     * alongside; if they are slow the page opens in cedis rather than waiting.
+     */
     async load() {
-      const me = await shell.call("GET", "/api/me", undefined, "");
+      const [me] = await Promise.all([
+        shell.call("GET", "/api/me", undefined, ""),
+        withTimeout(shell.loadRates(), RATES_WAIT_MS),
+      ]);
       shell.units = me.units || [];
       shell.email = me.email || "";
-      const saved = localStorage.getItem(KEY);
+      const saved = store((s) => s.getItem(KEY));
       shell.current =
         shell.units.find((u) => u.id === saved) ||
         shell.units.find((u) => u.kind === "component" && RANK[u.role] >= RANK.staff) ||
         shell.units.find((u) => u.kind !== "holding") ||
         shell.units[0] ||
         null;
-      if (shell.current) localStorage.setItem(KEY, shell.current.id);
-      await shell.loadRates();
+      if (shell.current) store((s) => s.setItem(KEY, shell.current.id));
       shell.render(me.email);
       return shell.current;
     },
 
     boot(message) {
-      let screen = document.getElementById("fd-boot");
+      let screen = byId("fd-boot");
       if (!screen) {
-        screen = document.createElement("div");
+        screen = el("div");
         screen.id = "fd-boot";
         screen.setAttribute("role", "status");
         screen.setAttribute("aria-live", "polite");
-        screen.innerHTML = '<img src="logo.png" alt=""><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div>';
+        const logo = el("img");
+        logo.src = "logo.png";
+        logo.alt = "";
+        const text = el("p");
+        text.id = "fd-boot-text";
+        const bar = el("div", "fd-boot-bar");
+        const actions = el("div", "fd-boot-actions");
+        actions.id = "fd-boot-actions";
+        screen.append(logo, bar, text, actions);
         document.body.append(screen);
       }
       screen.hidden = false;
-      const text = document.getElementById("fd-boot-text");
+      const text = byId("fd-boot-text");
       if (text) text.textContent = message || "";
       return screen;
     },
 
-    /** Once per version: show the changelog lines, then remember that this version was seen. */
-    async notesIfNew() {
-      const version = window.FINANCE_DESK_CONFIG && window.FINANCE_DESK_CONFIG.version;
-      if (!version || localStorage.getItem("centra.seenVersion") === version) return;
-      let notes = [];
-      try {
-        notes = await fetch("changelog.json").then((res) => res.json());
-      } catch {
-        return;
-      }
-      const current = notes.find((note) => note.version === version) || notes[0];
-      if (!current) return;
-      shell.boot(current.items.map((item) => item.text).join(" "));
-      const actions = document.getElementById("fd-boot-actions");
-      actions.replaceChildren();
-      await new Promise((resolve) => {
-        const stay = document.createElement("button");
-        stay.type = "button";
-        stay.className = "fd-btn";
-        stay.textContent = "Continue";
-        stay.onclick = () => {
-          localStorage.setItem("centra.seenVersion", version);
-          resolve();
-        };
-        const open = document.createElement("a");
-        open.className = "fd-btn quiet";
-        open.href = "changes.html";
-        open.textContent = "What's new";
-        open.onclick = () => localStorage.setItem("centra.seenVersion", version);
-        actions.append(stay, open);
-      });
+    hideBoot() {
+      const screen = byId("fd-boot");
+      if (screen) screen.hidden = true;
     },
 
-    hideBoot() {
-      const screen = document.getElementById("fd-boot");
-      if (screen) screen.hidden = true;
+    /** Run dialogs one after another, so an update offer never lands on top of What's new. */
+    queueModal(open) {
+      modalChain = modalChain.then(() => open()).catch(() => undefined);
+      return modalChain;
+    },
+
+    /** A short message at the bottom of the window that goes away by itself. */
+    toast(message, tone = "info") {
+      let host = byId("cx-toasts");
+      if (!host) {
+        host = el("div", "cx-toasts");
+        host.id = "cx-toasts";
+        host.setAttribute("role", "status");
+        host.setAttribute("aria-live", "polite");
+        document.body.append(host);
+      }
+      const note = el("p", `cx-toast ${tone}`, message);
+      host.append(note);
+      setTimeout(() => note.remove(), 8000);
     },
 
     /** Ask the release feed. Returns the result instead of hiding a failure. */
@@ -135,38 +211,50 @@
       }
     },
 
-    /** Show an available update or a failed check on the loading screen. Resolves when the person continues. */
+    /** Offer an available update in a dialog, with what it changes. Resolves when it closes. */
     offerUpdate(info) {
-      shell.boot(info.available
-        ? `Centra ${info.available} is available. You have ${info.current}.`
-        : info.error || "Could not check for updates.");
-      const actions = document.getElementById("fd-boot-actions");
-      actions.replaceChildren();
-      return new Promise((resolve) => {
-        const later = document.createElement("button");
+      return shell.queueModal(() => new Promise((resolve) => {
+        const dialog = el("dialog", "cx-dialog cx-update");
+        dialog.setAttribute("aria-labelledby", "cx-update-title");
+        const title = el("h2", "", `Centra ${info.available} is ready to install`);
+        title.id = "cx-update-title";
+        const lead = el("p", "cx-muted", `You have ${info.current}. Installing closes Centra and opens the new version. Your work is saved on the server.`);
+        const notes = el("div", "cx-update-notes");
+        // The release notes end with a Download section for the website; the app stops before it.
+        for (const line of String(info.notes || "").split("\n")) {
+          if (/^#+\s*(download|install)/i.test(line)) break;
+          const text = line.replace(/^#+\s*/, "").replace(/^[-*]\s+/, "").trim();
+          if (!text) continue;
+          notes.append(el(/^#/.test(line) ? "h3" : "p", "", text));
+        }
+        const status = el("p", "cx-status-line");
+        const actions = el("div", "cx-dialog-actions");
+        const later = el("button", "cx-btn cx-btn-secondary", "Later");
         later.type = "button";
-        later.className = "fd-btn quiet";
-        later.textContent = info.available ? "Not now" : "Continue";
-        later.onclick = () => resolve();
-        actions.append(later);
-        if (!info.available) return;
-        const install = document.createElement("button");
+        later.onclick = () => dialog.close();
+        const install = el("button", "cx-btn cx-btn-primary", "Install and restart");
         install.type = "button";
-        install.className = "fd-btn";
-        install.textContent = "Install and restart";
         install.onclick = async () => {
           install.disabled = true;
           later.disabled = true;
-          shell.boot(`Downloading Centra ${info.available}. Windows may ask to allow the installer.`);
+          status.textContent = `Downloading Centra ${info.available}. Your system may ask you to allow the installer.`;
           try {
             await window.__TAURI__.core.invoke("install_update");
           } catch (err) {
-            shell.boot(String(err && err.message ? err.message : err));
+            status.textContent = String(err && err.message ? err.message : err);
             later.disabled = false;
+            install.disabled = false;
           }
         };
-        actions.prepend(install);
-      });
+        actions.append(later, install);
+        dialog.append(title, lead);
+        if (notes.children.length) dialog.append(notes);
+        dialog.append(status, actions);
+        dialog.addEventListener("close", () => { dialog.remove(); resolve(); }, { once: true });
+        document.body.append(dialog);
+        dialog.showModal();
+        install.focus();
+      }));
     },
 
     depth(unit) {
@@ -229,10 +317,6 @@
         if (!src) return;
         document.querySelectorAll(".paper-logo, .empty-logo").forEach((img) => { img.src = src; });
       });
-      document.querySelectorAll(".topbar > .brand img, .fd-topbar .brand img, #unit-icon").forEach((img) => {
-        img.src = "icon.png";
-        img.alt = "";
-      });
     },
 
     /** Ask which part of the group this request belongs to. Returns the unit id, or null if cancelled. */
@@ -243,51 +327,37 @@
         ["component", "Components"],
       ];
       return new Promise((resolve) => {
-        const dialog = document.createElement("dialog");
-        dialog.className = "part-dialog";
+        const dialog = el("dialog", "part-dialog cx-dialog");
         dialog.setAttribute("aria-labelledby", "part-title");
-        const title = document.createElement("h2");
+        const title = el("h2", "", "Which part is this for?");
         title.id = "part-title";
-        title.textContent = "Which part is this for?";
-        const lead = document.createElement("p");
-        lead.textContent = "The request and its form use that part's name and design. A Marketing request is not a Technologies form.";
+        const lead = el("p", "cx-muted", "The request and its form use that part's name and design. A Marketing request is not a Technologies form.");
         dialog.append(title, lead);
         let chosen = "";
+        const go = el("button", "cx-btn cx-btn-primary", "Use this part");
+        go.type = "button";
+        go.disabled = true;
         for (const [kind, heading] of groups) {
           const units = shell.ordered().filter((u) => u.kind === kind);
           if (!units.length) continue;
-          const h = document.createElement("h3");
-          h.textContent = heading;
-          dialog.append(h);
-          const list = document.createElement("div");
-          list.className = "part-list";
+          dialog.append(el("h3", "", heading));
+          const list = el("div", "part-list");
           for (const unit of units) {
-            const button = document.createElement("button");
+            const button = el("button", "part-choice", `${unit.name} · ${unit.prefix}`);
             button.type = "button";
-            button.className = "part-choice";
-            button.textContent = `${unit.name} · ${unit.prefix}`;
             button.setAttribute("aria-pressed", "false");
             button.onclick = () => {
               chosen = unit.id;
-              list.parentElement.querySelectorAll(".part-choice").forEach((el) => el.setAttribute("aria-pressed", "false"));
-              dialog.querySelectorAll(".part-choice").forEach((el) => el.setAttribute("aria-pressed", el === button ? "true" : "false"));
+              dialog.querySelectorAll(".part-choice").forEach((b) => b.setAttribute("aria-pressed", b === button ? "true" : "false"));
               go.disabled = false;
             };
             list.append(button);
           }
           dialog.append(list);
         }
-        const actions = document.createElement("div");
-        actions.className = "part-actions";
-        const cancel = document.createElement("button");
+        const actions = el("div", "part-actions cx-dialog-actions");
+        const cancel = el("button", "cx-btn cx-btn-secondary", "Cancel");
         cancel.type = "button";
-        cancel.className = "fd-btn quiet";
-        cancel.textContent = "Cancel";
-        const go = document.createElement("button");
-        go.type = "button";
-        go.className = "fd-btn";
-        go.textContent = "Use this part";
-        go.disabled = true;
         cancel.onclick = () => { dialog.close(); resolve(null); };
         go.onclick = () => { dialog.close(); resolve(chosen || null); };
         actions.append(cancel, go);
@@ -298,33 +368,178 @@
       });
     },
 
+    /** The page's own name, from the section list. */
+    pageLabel() {
+      const page = document.body.dataset.page || "home";
+      if (page === "changes") return "What's new";
+      for (const [, items] of SECTIONS) for (const [, id, label] of items) if (id === page) return label;
+      return "Centra";
+    },
+
+    /**
+     * Build the frame once: sidebar | (top bar / content). The page's old header is removed
+     * after its controls are moved, so their ids and event handlers keep working.
+     */
+    mountLayout() {
+      const app = byId("app");
+      if (!app || app.dataset.cx) return;
+      app.dataset.cx = "1";
+      document.body.classList.add("cx");
+      if (store((s) => s.getItem(COLLAPSED_KEY)) === "1") document.body.classList.add("cx-collapsed");
+      const page = document.body.dataset.page || "home";
+
+      const oldHeaders = [...app.children].filter((n) => n.matches("header.topbar, header.fd-topbar"));
+      let unitSelect = byId("unit-switch");
+      if (!unitSelect) {
+        unitSelect = el("select");
+        unitSelect.id = "unit-switch";
+      }
+      unitSelect.setAttribute("aria-label", "Unit you are working in");
+      let signOut = byId("sign-out");
+      if (!signOut) {
+        signOut = el("button");
+        signOut.type = "button";
+        signOut.id = "sign-out";
+      }
+      const pageActions = [byId("open-settings")].filter(Boolean);
+
+      // Sidebar
+      const side = el("aside", "cx-side");
+      side.setAttribute("aria-label", "Centra");
+      const brand = el("a", "cx-brand");
+      brand.href = "dashboard.html";
+      const mark = el("img");
+      mark.src = "icon.png";
+      mark.alt = "";
+      const words = el("span", "cx-brand-words");
+      words.append(el("span", "cx-brand-name", "Centra"), el("span", "cx-brand-sub", "Holdings Finance"));
+      brand.append(mark, words);
+      const collapse = el("button", "cx-collapse");
+      collapse.type = "button";
+      collapse.title = "Collapse the sidebar";
+      collapse.setAttribute("aria-label", "Collapse the sidebar");
+      collapse.append(icon("collapse"));
+      collapse.onclick = () => {
+        const on = document.body.classList.toggle("cx-collapsed");
+        store((s) => s.setItem(COLLAPSED_KEY, on ? "1" : "0"));
+      };
+      const brandRow = el("div", "cx-brand-row");
+      brandRow.append(brand, collapse);
+
+      const unitBox = el("label", "cx-unit");
+      unitBox.append(el("span", "cx-unit-label", "Working in"), unitSelect);
+
+      const nav = el("nav", "cx-nav");
+      nav.setAttribute("aria-label", "Sections");
+      for (const [heading, items] of SECTIONS) {
+        nav.append(el("p", "cx-nav-heading", heading));
+        for (const [href, id, label] of items) {
+          const link = el("a", id === page ? "cx-nav-link on" : "cx-nav-link");
+          link.href = href;
+          link.title = label;
+          if (id === page) link.setAttribute("aria-current", "page");
+          link.append(icon(id), el("span", "cx-nav-text", label));
+          nav.append(link);
+        }
+      }
+      const foot = el("div", "cx-side-foot");
+      const news = el("a", page === "changes" ? "cx-nav-link on" : "cx-nav-link");
+      news.href = "changes.html";
+      news.title = "What's new";
+      news.append(icon("changes"), el("span", "cx-nav-text", "What's new"));
+      const version = window.FINANCE_DESK_CONFIG && window.FINANCE_DESK_CONFIG.version;
+      foot.append(news, el("p", "cx-version", version ? `Version ${version}` : ""));
+      side.append(brandRow, unitBox, nav, foot);
+
+      // Top bar
+      const top = el("header", "cx-top");
+      const titles = el("div", "cx-top-titles");
+      const crumbs = el("p", "cx-crumbs");
+      crumbs.id = "cx-crumbs";
+      titles.append(crumbs, el("h1", "cx-page-title", shell.pageLabel()));
+      const actions = el("div", "cx-top-actions");
+      actions.id = "cx-actions";
+      // A second unit picker, shown in the top bar only while the sidebar is collapsed.
+      const topUnit = el("label", "cx-top-unit");
+      const topSelect = el("select");
+      topSelect.id = "unit-switch-top";
+      topSelect.setAttribute("aria-label", "Unit you are working in");
+      topUnit.append(topSelect);
+      actions.append(topUnit);
+      for (const button of pageActions) {
+        button.className = "cx-btn cx-btn-secondary cx-btn-sm";
+        actions.append(button);
+      }
+      const newsButton = el("a", "cx-icon-btn");
+      newsButton.id = "cx-news-button";
+      newsButton.href = "changes.html";
+      newsButton.title = "What's new";
+      newsButton.setAttribute("aria-label", "What's new");
+      newsButton.append(icon("bell"), el("span", "cx-dot"));
+      const user = el("details", "cx-user");
+      const summary = el("summary", "cx-user-chip");
+      summary.append(el("span", "cx-avatar"), el("span", "cx-user-text"));
+      const menu = el("div", "cx-user-menu");
+      menu.append(el("p", "cx-user-email"), el("p", "cx-user-role"));
+      signOut.className = "cx-menu-item";
+      signOut.replaceChildren(icon("signout"), document.createTextNode("Sign out"));
+      menu.append(signOut);
+      user.append(summary, menu);
+      document.addEventListener("click", (event) => {
+        if (user.open && !user.contains(event.target)) user.open = false;
+      });
+      actions.append(newsButton, user);
+      top.append(titles, actions);
+
+      // Content: everything the page brought, minus its old header.
+      const main = el("div", "cx-main");
+      const content = el("div", "cx-content");
+      content.id = "cx-content";
+      // Old headers are kept out of sight, not deleted: page scripts still write to elements
+      // in them (brand line, signed-in text), and a missing element would stop the page.
+      const parked = el("div", "cx-parked");
+      parked.hidden = true;
+      oldHeaders.forEach((h) => parked.append(h));
+      while (app.firstChild) content.append(app.firstChild);
+      content.append(parked);
+      if (content.querySelector(":scope > .workspace")) document.body.dataset.layout = "split";
+      main.append(top, content);
+      app.append(side, main);
+    },
+
     render(email) {
-      const select = byId("unit-switch");
-      if (select) {
+      shell.mountLayout();
+      for (const select of document.querySelectorAll("#unit-switch, #unit-switch-top")) {
         select.replaceChildren();
         const minDepth = Math.min(...shell.units.map((u) => shell.depth(u)));
         for (const u of shell.ordered()) {
-          const option = document.createElement("option");
+          const option = el("option", "", `${" ".repeat(Math.max(0, shell.depth(u) - minDepth))}${u.name} (${u.prefix})`);
           option.value = u.id;
-          option.textContent = `${"\u2003".repeat(Math.max(0, shell.depth(u) - minDepth))}${u.name} (${u.prefix})`;
-          option.selected = shell.current && u.id === shell.current.id;
+          option.selected = Boolean(shell.current && u.id === shell.current.id);
           select.append(option);
         }
         select.disabled = shell.units.length < 2;
         select.onchange = () => {
-          localStorage.setItem(KEY, select.value);
+          store((s) => s.setItem(KEY, select.value));
           location.reload();
         };
       }
+      const unit = shell.current;
+      const crumbs = byId("cx-crumbs");
+      if (crumbs) crumbs.textContent = unit ? (unit.path && unit.path.length ? unit.path.join("  /  ") : unit.name) : "";
+      const shown = email || shell.email;
+      const initials = String(shown || "?").split("@")[0].split(/[._-]/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "?";
+      document.querySelectorAll(".cx-avatar").forEach((n) => { n.textContent = initials; });
+      document.querySelectorAll(".cx-user-text").forEach((n) => { n.textContent = unit ? unit.role : ""; });
+      document.querySelectorAll(".cx-user-email").forEach((n) => { n.textContent = shown || ""; });
+      document.querySelectorAll(".cx-user-role").forEach((n) => { n.textContent = unit ? `${unit.role} · ${unit.name}` : "No unit"; });
       const who = byId("signed-in-as");
-      if (who && email) who.textContent = shell.current ? `${email} · ${shell.current.role}` : email;
-      const page = document.body.dataset.page;
-      document.querySelectorAll("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === page));
+      if (who && shown) who.textContent = unit ? `${shown} · ${unit.role}` : shown;
       const noUnits = byId("no-units");
-      if (noUnits) noUnits.hidden = Boolean(shell.current);
+      if (noUnits) noUnits.hidden = Boolean(unit);
       shell.applyBrand();
-      shell.dock();
       shell.mountCurrency();
+      if (window.DeskNews) window.DeskNews.paintBadge(shown);
     },
 
     async loadRates() {
@@ -337,7 +552,7 @@
     },
 
     currency() {
-      const saved = localStorage.getItem("centra.currency") || "GHS";
+      const saved = store((s) => s.getItem("centra.currency")) || "GHS";
       return shell.rates && shell.rates.rates && shell.rates.rates[saved] ? saved : "GHS";
     },
 
@@ -350,68 +565,29 @@
     },
 
     mountCurrency() {
-      const actions = document.querySelector(".topbar-actions, .fd-topbar");
-      if (!actions || document.getElementById("currency-switch")) return;
-      const label = document.createElement("label");
-      label.className = "unit-switch";
+      const actions = byId("cx-actions");
+      if (!actions || byId("currency-switch")) return;
+      const label = el("label", "cx-currency");
       label.id = "currency-switch";
-      label.append(document.createTextNode("Show as "));
-      const select = document.createElement("select");
-      select.setAttribute("aria-label", "Display currency");
+      label.title = "Show figures in another currency. Invoices and requests stay in cedis.";
+      const select = el("select");
+      select.setAttribute("aria-label", "Show figures in");
       for (const code of ["GHS", "USD", "EUR", "GBP"]) {
-        const option = document.createElement("option");
+        const option = el("option", "", code);
         option.value = code;
-        option.textContent = code;
         option.selected = code === shell.currency();
         select.append(option);
       }
       select.onchange = () => {
-        localStorage.setItem("centra.currency", select.value);
+        store((s) => s.setItem("centra.currency", select.value));
         location.reload();
       };
       label.append(select);
-      actions.append(label);
+      actions.prepend(label);
       if (shell.currency() !== "GHS" && shell.rates) {
-        const note = document.createElement("p");
-        note.className = "fx-note";
-        note.textContent = `${shell.rates.source}, ${shell.rates.date}. Figures on screen only. Invoices and requests stay in cedis.`;
-        const sections = document.getElementById("cfs-sections");
-        if (sections) sections.after(note);
-      }
-    },
-
-    dock() {
-      const sections = [
-        ["dashboard.html", "home", "Home"],
-        ["tracker.html", "tracker", "Tracker"],
-        ["request.html", "request", "Request"],
-        ["index.html", "invoices", "Invoices"],
-        ["expenditure.html", "expenditure", "Expenditure"],
-        ["insights.html", "insights", "Insights"],
-        ["budget.html", "budget", "Budget"],
-        ["group.html", "group", "Group"],
-        ["profile.html", "profile", "Profile"],
-        ["settings.html", "settings", "Settings"],
-        ["changes.html", "changes", "What's new"],
-      ];
-      const page = document.body.dataset.page || "home";
-      let bar = document.getElementById("cfs-sections");
-      if (!bar) {
-        bar = document.createElement("nav");
-        bar.id = "cfs-sections";
-        bar.setAttribute("aria-label", "Sections");
-      }
-      const header = document.querySelector(".fd-topbar, .topbar");
-      if (header) header.after(bar);
-      else document.body.append(bar);
-      bar.replaceChildren();
-      for (const [href, id, label] of sections) {
-        const tab = document.createElement("a");
-        tab.href = href;
-        tab.className = id === page ? "on" : "";
-        tab.textContent = label;
-        if (id === page) tab.setAttribute("aria-current", "page");
-        bar.append(tab);
+        const note = el("p", "fx-note", `Shown in ${shell.currency()} at the ${shell.rates.source}, ${shell.rates.date}. On screen only; invoices and requests stay in cedis.`);
+        const content = byId("cx-content");
+        if (content) content.prepend(note);
       }
     },
 
@@ -440,7 +616,8 @@
     folder(kind, unit = shell.current) {
       const path = unit && unit.path && unit.path.length ? unit.path : [unit ? unit.name : "Unassigned"];
       return window.DeskLogic.folderPath(path, kind);
-    },  };
+    },
+  };
 
   window.DeskShell = shell;
 })();

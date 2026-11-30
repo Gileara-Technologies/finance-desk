@@ -121,3 +121,107 @@ test("Every page script parses", async () => {
     assert.doesNotThrow(() => new Script(readFileSync(new URL(file, ui), "utf8"), { filename: file }), file);
   }
 });
+
+// ---- What's new ---------------------------------------------------------------------
+
+const notes = [
+  { version: "0.9.0", date: "2026-12-10", items: [{ kind: "added", text: "Future" }] },
+  { version: "0.8.0", date: "2026-11-30", items: [{ kind: "fixed", text: "B" }, { kind: "added", text: "A" }] },
+  { version: "0.7.0", date: "2026-11-30", items: [{ kind: "changed", text: "C" }] },
+  { version: "0.6.1", date: "2026-11-29", items: [{ kind: "added", text: "D" }] },
+];
+
+test("What's new: versions compare as numbers", () => {
+  assert.equal(logic.compareVersions("0.10.0", "0.9.9"), 1);
+  assert.equal(logic.compareVersions("1.0", "1.0.0"), 0);
+  assert.equal(logic.compareVersions("0.6.1", "0.7.0"), -1);
+  assert.equal(logic.compareVersions("", "0.1.0"), -1);
+});
+
+test("What's new: shows everything missed since the last version seen, never a future one", () => {
+  assert.deepEqual(logic.unseenReleases(notes, "0.6.1", "0.8.0").map((r) => r.version), ["0.8.0", "0.7.0"]);
+  assert.deepEqual(logic.unseenReleases(notes, "0.8.0", "0.8.0"), []);
+  // A first-time user sees the current release only, not the whole history.
+  assert.deepEqual(logic.unseenReleases(notes, "", "0.8.0").map((r) => r.version), ["0.8.0"]);
+  // Someone who saw a newer version on a test build is not shown older ones.
+  assert.deepEqual(logic.unseenReleases(notes, "0.9.0", "0.8.0"), []);
+});
+
+test("What's new: items group as New, Improved, Fixed, in that order", () => {
+  const groups = logic.groupItems(notes[1]);
+  assert.deepEqual(groups.map((g) => g.label), ["New", "Fixed"]);
+  assert.deepEqual(groups[0].items.map((i) => i.text), ["A"]);
+});
+
+test("Changelog: problems are spelled out", () => {
+  assert.deepEqual(logic.changelogProblems(notes, "0.9.0"), []);
+  assert.match(logic.changelogProblems(notes, "1.0.0").join(" "), /Add 1\.0\.0 at the top/);
+  const bad = [{ version: "0.8.0", date: "30/11/2026", items: [{ kind: "new", text: "" }] }, { version: "0.8.0", date: "2026-11-29", items: [] }];
+  const text = logic.changelogProblems(bad, "0.8.0").join(" ");
+  for (const expected of [/date must look like/, /not added, changed or fixed/, /listed twice/, /at least one item/, /newest first/]) assert.match(text, expected);
+});
+
+test("Changelog: the shipped changelog is valid for the version being built", () => {
+  const changelog = JSON.parse(readFileSync(new URL("changelog.json", ui), "utf8"));
+  const version = JSON.parse(readFileSync(new URL("../src-tauri/tauri.conf.json", import.meta.url), "utf8")).version;
+  assert.deepEqual(logic.changelogProblems(changelog, version), []);
+});
+
+// ---- Release ------------------------------------------------------------------------
+
+const release = await import("../../../scripts/release.mjs");
+
+test("Release: the tag must match every version and the changelog", () => {
+  const found = { "a/package.json": "0.8.0", "b/tauri.conf.json": "0.8.0", "c/Cargo.toml": "0.7.0" };
+  const problems = release.releaseProblems("0.8.0", notes.slice(1), found);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /Cargo\.toml says 0\.7\.0/);
+  assert.deepEqual(release.releaseProblems("0.8.0", notes.slice(1), { x: "0.8.0" }), []);
+});
+
+test("Release: notes come from the changelog and end with downloads for every system", () => {
+  const text = release.releaseNotes("0.8.0", [{ version: "0.8.0", date: "2026-11-30", title: "Big one", items: [{ kind: "added", text: "Mac" }, { kind: "fixed", text: "Bug" }] }]);
+  assert.match(text, /^## Big one/);
+  assert.ok(text.indexOf("### New") < text.indexOf("### Fixed"));
+  for (const file of ["x64-setup.exe", "universal.dmg", "amd64.deb", "x86_64.rpm", "amd64.AppImage"]) assert.ok(text.includes(file), file);
+  // The app's update dialog stops at this heading.
+  assert.ok(text.includes("\n## Download\n"));
+});
+
+test("Release: latest.json covers Windows, both Macs and Linux, with installer-specific keys", () => {
+  const feed = release.updaterJson("0.8.0", {
+    "Centra_0.8.0_x64-setup.exe.sig": "sigW\n",
+    "Centra_universal.app.tar.gz.sig": "sigM",
+    "Centra_0.8.0_amd64.AppImage.sig": "sigA",
+    "Centra_0.8.0_amd64.deb.sig": "sigD",
+    "Centra-0.8.0-1.x86_64.rpm.sig": "sigR",
+  }, "acme/centra", "Notes", "2026-11-30T00:00:00Z");
+  assert.equal(feed.version, "0.8.0");
+  assert.equal(feed.platforms["windows-x86_64"].signature, "sigW");
+  assert.equal(feed.platforms["windows-x86_64"].url, "https://github.com/acme/centra/releases/download/v0.8.0/Centra_0.8.0_x64-setup.exe");
+  assert.equal(feed.platforms["darwin-aarch64"].url, feed.platforms["darwin-x86_64"].url);
+  assert.equal(feed.platforms["linux-x86_64"].signature, "sigA");
+  assert.equal(feed.platforms["linux-x86_64-deb"].signature, "sigD");
+  assert.equal(feed.platforms["linux-x86_64-rpm"].signature, "sigR");
+  assert.throws(() => release.updaterJson("0.8.0", { "Centra_0.8.0_x64-setup.exe.sig": "s" }, "a/b", ""), /darwin-aarch64/);
+});
+
+// ---- Page wiring --------------------------------------------------------------------
+
+test("Every element a page script looks up by id is on that page, or made by the shell", () => {
+  const shared = new Set(["config.js", "core.js", "logic.js", "shell.js", "news.js", "signin.js"]);
+  const fromShell = ["cx-content", "cx-actions", "cx-crumbs", "cx-news-button", "unit-switch", "unit-switch-top", "sign-out", "currency-switch", "cx-toasts", "fd-boot", "fd-boot-text", "fd-boot-actions"];
+  const missing = [];
+  for (const page of readdirSync(ui).filter((f) => f.endsWith(".html"))) {
+    const html = readFileSync(new URL(page, ui), "utf8");
+    const ids = new Set([...html.matchAll(/\bid="([\w-]+)"/g)].map((m) => m[1]).concat(fromShell));
+    const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]).filter((s) => !shared.has(s));
+    for (const src of scripts) {
+      const code = readFileSync(new URL(src, ui), "utf8");
+      for (const m of code.matchAll(/\.id = "([\w-]+)"/g)) ids.add(m[1]);
+      const used = [...code.matchAll(/(?:getElementById|\bbyId|(?<![\w.])\$)\(\s*"#?([\w-]+)"\s*\)/g)].map((m) => m[1]);
+      for (const id of new Set(used)) if (!ids.has(id)) missing.push(`${page} → ${src} looks up #${id}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});

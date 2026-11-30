@@ -1,0 +1,23 @@
+# Centra for Arch Linux and its derivatives (Manjaro, EndeavourOS).
+# The release workflow fills in the version and checksum and attaches this file to each
+# GitHub release. Build and install with:  makepkg -si
+pkgname=centra-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Centra, holdings finance for the AFH group"
+arch=('x86_64')
+url="https://github.com/@REPO@"
+license=('Apache-2.0')
+depends=('webkit2gtk-4.1' 'gtk3' 'hicolor-icon-theme')
+optdepends=('gnome-keyring: keep the sign-in in the system keyring'
+            'kwallet: keep the sign-in in KWallet')
+provides=('centra')
+conflicts=('centra')
+options=('!strip' '!debug')
+source=("https://github.com/@REPO@/releases/download/v${pkgver}/Centra_${pkgver}_amd64.deb")
+sha256sums=('@SHA256@')
+
+package() {
+  # The .deb is unpacked by makepkg; its files are in data.tar.*.
+  bsdtar -xf data.tar.* -C "$pkgdir"
+}

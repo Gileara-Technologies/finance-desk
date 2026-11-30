@@ -1,66 +1,170 @@
 [
   {
+    "version": "0.8.0",
+    "date": "2026-11-30",
+    "title": "A new look, a proper What's new, and Centra on Mac and Linux",
+    "items": [
+      {
+        "kind": "changed",
+        "text": "Centra has a new layout. Sections sit in a sidebar with the unit picker at the top, and every page now fits inside the window at any size."
+      },
+      {
+        "kind": "added",
+        "text": "What's new opens after you sign in, once for each new version, and lists anything you missed. A button in the top bar shows a dot until you have read it."
+      },
+      {
+        "kind": "added",
+        "text": "Home shows the latest update. The What's new page lists every version as a timeline."
+      },
+      {
+        "kind": "added",
+        "text": "Centra runs on macOS, Ubuntu and other Debian-based Linux, Fedora, and Arch and other Linux through the AppImage."
+      },
+      {
+        "kind": "changed",
+        "text": "An available update is offered in a window with its notes, and checking for one no longer delays opening the app."
+      },
+      {
+        "kind": "fixed",
+        "text": "The app opens faster. It no longer waits for exchange rates before showing your desk."
+      }
+    ]
+  },
+  {
     "version": "0.7.0",
     "date": "2026-11-30",
+    "title": "Saved clients on requests, and requests you can correct",
     "items": [
-      { "kind": "added", "text": "When you ask for an invoice, pick the client from your saved clients. The invoice then carries their TIN, address and withholding status." },
-      { "kind": "added", "text": "Change a request that is still a draft, or one finance sent back. Finance's reason shows above the form, and the reference stays the same when you send it again." },
-      { "kind": "added", "text": "Finance can send an invoice request back with a reason, or decline it." },
-      { "kind": "added", "text": "Budget lists its lines. Each line can be changed or removed." },
-      { "kind": "fixed", "text": "An expenditure request sent back for correction is checked again before it goes back for approval." },
-      { "kind": "fixed", "text": "Clicking Issue twice on an invoice request no longer makes two invoices. An invoice made from a request is due on your usual payment terms." },
-      { "kind": "fixed", "text": "Insights counts part payments and unpaid invoices from earlier years. The group view counts what finance approved and paid, not what was asked for." },
-      { "kind": "fixed", "text": "A short server problem at startup no longer signs you out. If a page cannot load, it says so and offers Try again." },
-      { "kind": "fixed", "text": "Choosing another part of the group on the request page keeps what you typed." },
-      { "kind": "fixed", "text": "Home counts only your own drafts. A VAT payment cannot be recorded twice by a double click." }
+      {
+        "kind": "added",
+        "text": "When you ask for an invoice, pick the client from your saved clients. The invoice then carries their TIN, address and withholding status."
+      },
+      {
+        "kind": "added",
+        "text": "Change a request that is still a draft, or one finance sent back. Finance's reason shows above the form, and the reference stays the same when you send it again."
+      },
+      {
+        "kind": "added",
+        "text": "Finance can send an invoice request back with a reason, or decline it."
+      },
+      {
+        "kind": "added",
+        "text": "Budget lists its lines. Each line can be changed or removed."
+      },
+      {
+        "kind": "fixed",
+        "text": "An expenditure request sent back for correction is checked again before it goes back for approval."
+      },
+      {
+        "kind": "fixed",
+        "text": "Clicking Issue twice on an invoice request no longer makes two invoices. An invoice made from a request is due on your usual payment terms."
+      },
+      {
+        "kind": "fixed",
+        "text": "Insights counts part payments and unpaid invoices from earlier years. The group view counts what finance approved and paid, not what was asked for."
+      },
+      {
+        "kind": "fixed",
+        "text": "A short server problem at startup no longer signs you out. If a page cannot load, it says so and offers Try again."
+      },
+      {
+        "kind": "fixed",
+        "text": "Choosing another part of the group on the request page keeps what you typed."
+      },
+      {
+        "kind": "fixed",
+        "text": "Home counts only your own drafts. A VAT payment cannot be recorded twice by a double click."
+      }
     ]
   },
   {
     "version": "0.6.1",
     "date": "2026-11-29",
+    "title": "Figures in dollars, euros or pounds",
     "items": [
-      { "kind": "added", "text": "Show figures in cedis, dollars, euros, or pounds. The rate is the Bank of Ghana interbank middle rate. Invoices and requests stay in cedis." }
+      {
+        "kind": "added",
+        "text": "Show figures in cedis, dollars, euros, or pounds. The rate is the Bank of Ghana interbank middle rate. Invoices and requests stay in cedis."
+      }
     ]
   },
   {
     "version": "0.6.0",
     "date": "2026-11-29",
+    "title": "Invoice ageing and an annual budget",
     "items": [
-      { "kind": "added", "text": "Insights shows how late unpaid invoices are, where expenditure requests sit, and the tax on issued invoices. This is not a GRA filing." },
-      { "kind": "added", "text": "A unit can keep an annual budget. Going over it warns. It does not stop an invoice or a payment." }
+      {
+        "kind": "added",
+        "text": "Insights shows how late unpaid invoices are, where expenditure requests sit, and the tax on issued invoices. This is not a GRA filing."
+      },
+      {
+        "kind": "added",
+        "text": "A unit can keep an annual budget. Going over it warns. It does not stop an invoice or a payment."
+      }
     ]
   },
   {
     "version": "0.5.1",
     "date": "2026-11-29",
+    "title": "A lighter top bar and clean marks",
     "items": [
-      { "kind": "changed", "text": "The mark and the lockup have no background. They are the files supplied for Centra." },
-      { "kind": "changed", "text": "The top bar is light. Sections sit under it. Holdings has a gold line. A company has a teal line." }
+      {
+        "kind": "changed",
+        "text": "The mark and the lockup have no background. They are the files supplied for Centra."
+      },
+      {
+        "kind": "changed",
+        "text": "The top bar is light. Sections sit under it. Holdings has a gold line. A company has a teal line."
+      }
     ]
   },
   {
     "version": "0.5.0",
     "date": "2026-11-29",
+    "title": "Finance Desk is now Centra",
     "items": [
-      { "kind": "changed", "text": "The app is now Centra. The mark is the faceted C. Holdings Finance is the line under the name." },
-      { "kind": "added", "text": "What's new lists each version in plain language. It opens once when you first start a version, and it stays in the section bar." },
-      { "kind": "changed", "text": "Sign-in emails and waiting notices say Centra." }
+      {
+        "kind": "changed",
+        "text": "The app is now Centra. The mark is the faceted C. Holdings Finance is the line under the name."
+      },
+      {
+        "kind": "added",
+        "text": "What's new lists each version in plain language. It opens once when you first start a version, and it stays in the section bar."
+      },
+      {
+        "kind": "changed",
+        "text": "Sign-in emails and waiting notices say Centra."
+      }
     ]
   },
   {
     "version": "0.4.1",
     "date": "2026-11-29",
+    "title": "Update checks that say when they fail",
     "items": [
-      { "kind": "fixed", "text": "The update check no longer fails in silence. A newer version is offered on the loading screen." }
+      {
+        "kind": "fixed",
+        "text": "The update check no longer fails in silence. A newer version is offered on the loading screen."
+      }
     ]
   },
   {
     "version": "0.4.0",
     "date": "2026-11-28",
+    "title": "Expenditure approvals and invoice requests",
     "items": [
-      { "kind": "added", "text": "Expenditure requests move one step at a time, with evidence and a signature." },
-      { "kind": "added", "text": "Staff request an invoice. Finance issues a proforma or the official invoice." },
-      { "kind": "added", "text": "A new request asks which part of the group it is for, and the form uses that part's mark." }
+      {
+        "kind": "added",
+        "text": "Expenditure requests move one step at a time, with evidence and a signature."
+      },
+      {
+        "kind": "added",
+        "text": "Staff request an invoice. Finance issues a proforma or the official invoice."
+      },
+      {
+        "kind": "added",
+        "text": "A new request asks which part of the group it is for, and the form uses that part's mark."
+      }
     ]
   }
 ]

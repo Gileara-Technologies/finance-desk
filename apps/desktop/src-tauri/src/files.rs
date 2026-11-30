@@ -1,4 +1,5 @@
-// Saves a PDF under Documents\FinanceDesk\<Subsidiary>\<Unit>\<Invoices|Expenditure>\ and opens it.
+// Saves a PDF under Documents/FinanceDesk/<Subsidiary>/<Unit>/<Invoices|Expenditure>/ and opens it
+// in the default PDF viewer, on Windows, macOS and Linux.
 use std::path::PathBuf;
 use tauri_plugin_opener::OpenerExt;
 
@@ -26,7 +27,10 @@ pub fn target_dir(folder: &[String]) -> Result<PathBuf, String> {
     if folder.is_empty() || folder.len() > 4 {
         return Err("The folder path is not allowed".into());
     }
-    let docs = dirs::document_dir().ok_or("Could not find your Documents folder")?;
+    // Some Linux setups define no Documents folder; use ~/Documents there.
+    let docs = dirs::document_dir()
+        .or_else(|| dirs::home_dir().map(|home| home.join("Documents")))
+        .ok_or("Could not find your Documents folder")?;
     let mut dir = docs.join("FinanceDesk");
     for seg in folder {
         dir = dir.join(safe_segment(seg)?);
@@ -67,7 +71,9 @@ mod tests {
     #[test]
     fn folders_are_checked() {
         let ok = target_dir(&["Gileara".into(), "Gileara Marketing".into(), "Invoices".into()]).unwrap();
-        assert!(ok.ends_with("FinanceDesk\\Gileara\\Gileara Marketing\\Invoices"));
+        // Path::ends_with compares whole parts, so this holds on Windows, macOS and Linux.
+        let tail: std::path::PathBuf = ["FinanceDesk", "Gileara", "Gileara Marketing", "Invoices"].iter().collect();
+        assert!(ok.ends_with(tail));
         assert!(target_dir(&["..".into()]).is_err());
         assert!(target_dir(&["a\\b".into()]).is_err());
         assert!(target_dir(&["C:".into()]).is_err());

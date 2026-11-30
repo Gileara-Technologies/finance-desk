@@ -100,7 +100,70 @@
     return Boolean(isFinance) || lower(request.requestedBy) === lower(email);
   }
 
-  const api = { dashboardQueues, budgetAmount, budgetLine, putLine, removeLine, folderPath, matchClient, formFromRequest, requestFromForm, canEditRequest };
+  // ---- What's new ----------------------------------------------------------------
+
+  const KINDS = ["added", "changed", "fixed"];
+  const KIND_LABEL = { added: "New", changed: "Improved", fixed: "Fixed" };
+
+  /** -1, 0 or 1, comparing "0.10.2" and "0.9.9" as numbers, part by part. Anything unreadable sorts first. */
+  function compareVersions(a, b) {
+    const parse = (v) => (/^\d+(\.\d+)*$/.test(String(v || "")) ? String(v).split(".").map(Number) : null);
+    const x = parse(a);
+    const y = parse(b);
+    if (!x || !y) return x ? 1 : y ? -1 : 0;
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const d = (x[i] || 0) - (y[i] || 0);
+      if (d) return d < 0 ? -1 : 1;
+    }
+    return 0;
+  }
+
+  /**
+   * The releases a person has not seen yet: newer than the last one they saw, and no newer
+   * than the version they are running. Someone who has never seen any gets only the
+   * current release, not the whole history. Newest first.
+   */
+  function unseenReleases(notes, lastSeen, current) {
+    const shipped = (notes || []).filter((r) => compareVersions(r.version, current) <= 0).sort((a, b) => compareVersions(b.version, a.version));
+    if (!shipped.length) return [];
+    if (!lastSeen) return shipped.slice(0, 1);
+    return shipped.filter((r) => compareVersions(r.version, lastSeen) > 0);
+  }
+
+  /** A release's items as [{ kind, label, items }] in the order New, Improved, Fixed; empty groups left out. */
+  function groupItems(release) {
+    return KINDS.map((kind) => ({ kind, label: KIND_LABEL[kind], items: (release.items || []).filter((i) => i.kind === kind) })).filter((g) => g.items.length);
+  }
+
+  /** Problems with changelog.json, as sentences. Empty when it is fit to ship with `version`. */
+  function changelogProblems(notes, version) {
+    const problems = [];
+    if (!Array.isArray(notes) || !notes.length) return ["The changelog is empty."];
+    if (notes[0].version !== version) problems.push(`The newest entry is ${notes[0].version}, but the app is ${version}. Add ${version} at the top.`);
+    const seen = new Set();
+    notes.forEach((r, i) => {
+      const where = `Entry ${i + 1} (${r.version || "no version"})`;
+      if (!/^\d+\.\d+\.\d+$/.test(String(r.version || ""))) problems.push(`${where}: the version must look like 1.2.3.`);
+      if (seen.has(r.version)) problems.push(`${where}: this version is listed twice.`);
+      seen.add(r.version);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(r.date || ""))) problems.push(`${where}: the date must look like 2026-11-30.`);
+      if (r.title !== undefined && (typeof r.title !== "string" || !r.title.trim() || r.title.length > 90)) problems.push(`${where}: the title must be a short sentence (up to 90 characters).`);
+      if (!Array.isArray(r.items) || !r.items.length) problems.push(`${where}: it needs at least one item.`);
+      for (const item of r.items || []) {
+        if (!KINDS.includes(item.kind)) problems.push(`${where}: "${item.kind}" is not added, changed or fixed.`);
+        if (typeof item.text !== "string" || !item.text.trim() || item.text.length > 300) problems.push(`${where}: each item needs a sentence of up to 300 characters.`);
+      }
+      const next = notes[i + 1];
+      if (next && compareVersions(r.version, next.version) <= 0) problems.push(`${where}: versions must go newest first.`);
+      if (next && String(r.date) < String(next.date)) problems.push(`${where}: dates must go newest first.`);
+    });
+    return problems;
+  }
+
+  const api = {
+    dashboardQueues, budgetAmount, budgetLine, putLine, removeLine, folderPath, matchClient, formFromRequest, requestFromForm, canEditRequest,
+    compareVersions, unseenReleases, groupItems, changelogProblems, KIND_LABEL,
+  };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.DeskLogic = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

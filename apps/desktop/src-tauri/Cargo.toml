@@ -1,6 +1,6 @@
 [package]
 name = "finance-desk"
-version = "0.7.0"
+version = "0.8.0"
 description = "Centra, holdings finance for the AFH group"
 authors = ["AFH Global Holdings"]
 license = "Apache-2.0"
@@ -20,10 +20,21 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-keyring = { version = "3", features = ["windows-native"] }
 dirs = "5"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+
+# The session token goes to the operating system's own credential store:
+# Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux
+# (GNOME Keyring, KWallet). The Linux store is pure Rust, so no system libraries are needed to build.
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["async-secret-service", "tokio", "crypto-rust"] }
 
 [profile.release]
 codegen-units = 1
