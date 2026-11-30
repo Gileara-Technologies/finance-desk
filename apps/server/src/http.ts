@@ -25,6 +25,25 @@ export async function body(request: Request): Promise<Record<string, unknown>> {
   return data as Record<string, unknown>;
 }
 
+/**
+ * Two people editing the same record: the app sends the updatedAt it last saw. If the record
+ * has been saved since, the save is refused instead of quietly overwriting the other person.
+ */
+export function checkNotStale(expected: unknown, current: string | undefined, what: string): void {
+  if (expected === undefined || expected === null || expected === "") return;
+  if (String(expected) === String(current || "")) return;
+  const at = String(current || "").slice(11, 16);
+  throw new InvoiceError(`Someone else saved this ${what}${at ? ` at ${at} GMT` : ""}. Reload it to see their changes, then make yours again.`, 409);
+}
+
 export function nowIso(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/**
+ * A record's "last saved" stamp, to the millisecond, so two saves in the same second still
+ * differ and the stale-save check can tell them apart.
+ */
+export function savedAt(): string {
+  return new Date().toISOString();
 }

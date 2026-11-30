@@ -1,5 +1,56 @@
 [
   {
+    "version": "0.9.0",
+    "date": "2026-11-30",
+    "title": "Centra in the browser, a real tracker and insights, and people with names",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Use Centra in a web browser at centra.gileara.org, with the same sign-in, the same register and the same pages as the desktop app."
+      },
+      {
+        "kind": "added",
+        "text": "Add your name and job title in Your profile. Colleagues see them on requests, approvals, notices and the activity log."
+      },
+      {
+        "kind": "added",
+        "text": "Admins have a People and access page: add people, set their job title and their role on each unit, remove a role, or switch someone off."
+      },
+      {
+        "kind": "added",
+        "text": "Notifications: a bell in the top bar shows what needs you, and the same notice arrives by email with a button that opens Centra."
+      },
+      {
+        "kind": "added",
+        "text": "The tracker shows every expenditure and invoice request you can see, across your units: what needs your action, what you raised, the stage it is at and how long it has waited."
+      },
+      {
+        "kind": "added",
+        "text": "Insights shows what was invoiced, received and spent month by month, who owes what and for how long, the overdue invoices, where money went, tax still to pay, and each unit side by side. Choose the whole group or one unit, and the year."
+      },
+      {
+        "kind": "added",
+        "text": "Home shows recent activity: who did what, and when."
+      },
+      {
+        "kind": "changed",
+        "text": "Choosing the unit you work in is a searchable list showing each unit's place in the group and your role there."
+      },
+      {
+        "kind": "changed",
+        "text": "The sign-in code email and notice emails have a cleaner design. Notices never include amounts, clients or account numbers."
+      },
+      {
+        "kind": "changed",
+        "text": "The installer, the desktop shortcut and the taskbar use the Centra mark."
+      },
+      {
+        "kind": "fixed",
+        "text": "When two people edit the same draft, the second save is refused with a clear message instead of quietly replacing the first person's changes."
+      }
+    ]
+  },
+  {
     "version": "0.8.0",
     "date": "2026-11-30",
     "title": "A new look, a proper What's new, and Centra on Mac and Linux",

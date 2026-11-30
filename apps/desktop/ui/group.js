@@ -69,41 +69,6 @@ function fillUnitSelect(select, units, filter = () => true) {
   }
 }
 
-async function renderPeople() {
-  const list = byId("people-list");
-  list.replaceChildren();
-  const { people } = await shell().call("GET", "/api/people", undefined, "");
-  const names = new Map(shell().units.map((u) => [u.id, u.name]));
-  if (!people.length) {
-    const li = document.createElement("li");
-    li.textContent = "No one yet.";
-    list.append(li);
-  }
-  for (const p of people) {
-    for (const r of p.roles) {
-      const li = document.createElement("li");
-      const who = document.createElement("span");
-      who.textContent = `${p.name ? `${p.name} · ` : ""}${p.email} — ${r.role} on ${names.get(r.unitId) || r.unitId}`;
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "fd-btn danger";
-      remove.textContent = "Remove";
-      remove.addEventListener("click", async () => {
-        if (!confirm(`Remove ${p.email}'s ${r.role} role on ${names.get(r.unitId) || r.unitId}?`)) return;
-        try {
-          const res = await shell().call("POST", "/api/people/revoke", { email: p.email, unitId: r.unitId }, "");
-          status("person-status", res.remainingRoles ? "Role removed." : "Role removed. They have no roles left, so their sessions ended.", "ok");
-          await renderPeople();
-        } catch (err) {
-          status("person-status", err.message, "error");
-        }
-      });
-      li.append(who, remove);
-      list.append(li);
-    }
-  }
-}
-
 /** Shrink an image so it fits D1's per-statement limit: PNG up to 600 px, then JPEG if still large. */
 async function shrink(file) {
   const url = URL.createObjectURL(file);
@@ -133,7 +98,6 @@ function wireAdmin() {
   const adminUnits = shell().ordered().filter((u) => u.role === "admin");
   fillUnitSelect(byId("unit-parent"), adminUnits);
   fillUnitSelect(byId("asset-unit"), adminUnits);
-  fillUnitSelect(byId("person-unit"), adminUnits);
   const legalToggle = () => {
     const parent = shell().units.find((u) => u.id === byId("unit-parent").value);
     byId("unit-legal-label").hidden = !(parent && parent.kind === "holding");
@@ -175,28 +139,11 @@ function wireAdmin() {
     }
   });
 
-  byId("person-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try {
-      await shell().call("PUT", "/api/people", {
-        email: byId("person-email").value,
-        name: byId("person-name").value,
-        unitId: byId("person-unit").value,
-        role: byId("person-role").value,
-      }, "");
-      status("person-status", "Saved. They can sign in with an emailed code now.", "ok");
-      e.target.reset();
-      byId("person-role").value = "staff";
-      await renderPeople();
-    } catch (err) {
-      status("person-status", err.message, "error");
-    }
-  });
 }
 
 function wireLists() {
   const adminUnits = shell().ordered().filter((u) => u.role === "admin");
-  for (const id of ["unit-parent", "asset-unit", "person-unit"]) fillUnitSelect(byId(id), adminUnits);
+  for (const id of ["unit-parent", "asset-unit"]) fillUnitSelect(byId(id), adminUnits);
 }
 
 window.startDesk = async () => {
@@ -208,7 +155,6 @@ window.startDesk = async () => {
     if (shell().isAdminAnywhere()) {
       byId("admin").hidden = false;
       wireAdmin();
-      await renderPeople();
     }
   } catch (err) {
     status("group-status", err.message, "error");

@@ -91,34 +91,11 @@
         </div>
 
         <div class="admin-card">
-          <h3>Give someone a role</h3>
-          <form id="person-form">
-            <label>Email (name.company@gmail.com)
-              <input id="person-email" type="email" required placeholder="amos.gileara@gmail.com">
-            </label>
-            <label>Name
-              <input id="person-name" maxlength="120">
-            </label>
-            <label>Unit (the role covers every unit beneath it)
-              <select id="person-unit" required></select>
-            </label>
-            <label>Role
-              <select id="person-role">
-                <option value="viewer">Viewer: reads only</option>
-                <option value="staff" selected>Staff: raises invoices and requests</option>
-                <option value="approver">Approver: approves or rejects requests</option>
-                <option value="finance">Finance: payments, voids, legal details</option>
-                <option value="admin">Admin: units and people</option>
-              </select>
-            </label>
-            <button type="submit" class="fd-btn">Save role</button>
-            <p class="status-line" id="person-status"></p>
-          </form>
+          <h3>People and access</h3>
+          <p class="muted">Add people, set their job title and their role on each unit, or switch someone off.</p>
+          <a class="fd-btn" href="people.html">Open People and access</a>
         </div>
       </div>
-
-      <h2>People</h2>
-      <ul class="admin-list" id="people-list"></ul>
     </section>
   </main>
  </div>

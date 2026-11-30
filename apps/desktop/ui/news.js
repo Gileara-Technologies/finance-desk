@@ -35,12 +35,12 @@
   }
 
   const news = {
-    async load() {
-      if (notes) return notes;
-      try {
-        notes = await fetch("changelog.json", { cache: "no-store" }).then((res) => res.json());
-      } catch {
-        notes = [];
+    /** Fetched once per page, even when several parts ask at the same moment. */
+    load() {
+      if (!notes) {
+        notes = fetch("changelog.json", { cache: "no-store" })
+          .then((res) => res.json())
+          .catch(() => []);
       }
       return notes;
     },

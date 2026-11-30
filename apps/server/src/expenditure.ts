@@ -16,7 +16,7 @@ import {
   type FlowRole,
 } from "@finance-desk/core";
 import type { Env } from "./env";
-import { nowIso } from "./http";
+import { checkNotStale, nowIso, savedAt } from "./http";
 import { type Role, type Tree } from "./units";
 
 interface Row {
@@ -117,8 +117,9 @@ export class Expenses {
       }
       throw new InvoiceError("Page 1 is locked after submitting. Send it back to change it.", 409);
     }
+    checkNotStale(body.expectedUpdatedAt, current.updatedAt, "request");
     next = applyRequestFields(next, body);
-    next.updatedAt = nowIso();
+    next.updatedAt = savedAt();
     const r = await this.db
       .prepare("UPDATE expenditures SET data = ?, updated_at = ? WHERE id = ? AND entity_id = ? AND status = ?")
       .bind(toData(next), next.updatedAt, id, this.unitId, current.status)
@@ -198,7 +199,7 @@ export class Expenses {
     // Submitting numbers the request and checks it is complete. It never goes through here.
     if (action === "submit") return this.submit(id, { opsRequired: Boolean(body.opsRequired) });
     const next = applyExpenseAction(current, action, this.actor(), body, isoToday());
-    next.updatedAt = nowIso();
+    next.updatedAt = savedAt();
     const r = await this.db
       .prepare("UPDATE expenditures SET status = ?, data = ?, updated_at = ? WHERE id = ? AND entity_id = ? AND status = ?")
       .bind(next.status, toData(next), next.updatedAt, id, this.unitId, current.status)

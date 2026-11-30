@@ -216,6 +216,7 @@ async function send(button) {
   let id = editing ? editing.id : null;
   try {
     const payload = window.DeskLogic.requestFromForm(readForm(), clients, editing ? editing.lines : []);
+    if (editing && editing.updatedAt) payload.expectedUpdatedAt = editing.updatedAt;
     if (!id) id = (await window.DeskShell.call("POST", "/api/invoice-requests")).id;
     await window.DeskShell.call("PUT", `/api/invoice-requests/${id}`, payload);
     const sent = await window.DeskShell.call("POST", `/api/invoice-requests/${id}/submit`);

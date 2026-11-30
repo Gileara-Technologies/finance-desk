@@ -2,7 +2,7 @@
 // Only the official issue consumes the unit's invoice series.
 import { InvoiceError, addDays, isoToday, parseClient, parseLines, sameClient, type Client } from "@finance-desk/core";
 import type { Env } from "./env";
-import { nowIso } from "./http";
+import { checkNotStale, nowIso, savedAt } from "./http";
 import { Store } from "./store";
 import type { Tree } from "./units";
 
@@ -21,6 +21,7 @@ interface RequestRow {
   data: string;
   requested_by: string;
   document_number: string | null;
+  updated_at?: string;
 }
 
 function text(value: unknown, label: string, max = 500): string {
@@ -62,7 +63,7 @@ export class InvoiceRequests {
   }
 
   async get(id: string) {
-    const row = await this.db.prepare("SELECT id, number, status, data, requested_by, document_number FROM invoice_requests WHERE id = ? AND entity_id = ?").bind(id, this.unitId).first<RequestRow>();
+    const row = await this.db.prepare("SELECT id, number, status, data, requested_by, document_number, updated_at FROM invoice_requests WHERE id = ? AND entity_id = ?").bind(id, this.unitId).first<RequestRow>();
     if (!row) throw new InvoiceError("No invoice request with that id on this unit", 404);
     return this.present(row);
   }
@@ -70,6 +71,7 @@ export class InvoiceRequests {
   async update(id: string, body: Record<string, unknown>) {
     const current = await this.get(id);
     if (current.status !== "draft" && current.status !== "returned") throw new InvoiceError("This request can no longer be edited", 409);
+    checkNotStale(body.expectedUpdatedAt, current.updatedAt, "request");
     const next = {
       ...current,
       clientName: text(body.clientName ?? current.clientName, "Client"),
@@ -206,11 +208,11 @@ export class InvoiceRequests {
 
   private present(row: RequestRow) {
     const data = JSON.parse(row.data || "{}");
-    return { id: row.id, number: row.number, status: row.status, requestedBy: row.requested_by, documentNumber: row.document_number, ...data };
+    return { id: row.id, number: row.number, status: row.status, requestedBy: row.requested_by, documentNumber: row.document_number, updatedAt: row.updated_at || "", ...data };
   }
 
   private async save(id: string, status: Status, data: Record<string, unknown>, _number: string | null, documentNumber: string | null) {
     const stored = { clientName: data.clientName || "", clientId: data.clientId || "", description: data.description || "", neededBy: data.neededBy || "", wanted: data.wanted || "official", notes: data.notes || "", lines: data.lines || [] };
-    await this.db.prepare("UPDATE invoice_requests SET status = ?, data = ?, document_number = ?, updated_at = ? WHERE id = ? AND entity_id = ?").bind(status, JSON.stringify(stored), documentNumber, nowIso(), id, this.unitId).run();
+    await this.db.prepare("UPDATE invoice_requests SET status = ?, data = ?, document_number = ?, updated_at = ? WHERE id = ? AND entity_id = ?").bind(status, JSON.stringify(stored), documentNumber, savedAt(), id, this.unitId).run();
   }
 }

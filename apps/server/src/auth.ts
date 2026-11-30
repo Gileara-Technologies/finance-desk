@@ -15,6 +15,25 @@ export interface Session {
   email: string;
 }
 
+/** The web app keeps its session in this cookie; the desktop app sends a Bearer token instead. */
+export const SESSION_COOKIE = "centra_session";
+
+function sessionCookie(token: string, maxAgeSeconds: number): string {
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAgeSeconds}`;
+}
+
+function cookieToken(request: Request): string | null {
+  const header = request.headers.get("Cookie") || "";
+  for (const part of header.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === SESSION_COOKIE) {
+      const value = rest.join("=");
+      return /^[A-Za-z0-9_-]{20,100}$/.test(value) ? value : null;
+    }
+  }
+  return null;
+}
+
 const NOT_APPROVED = "This email is not approved for Centra";
 
 async function sha256Hex(text: string): Promise<string> {
@@ -68,7 +87,7 @@ async function logSignIn(env: Env, email: string, result: "allowed" | "refused",
     .run();
 }
 
-async function startSession(env: Env, email: string, appVersion: unknown): Promise<Response> {
+async function startSession(env: Env, email: string, appVersion: unknown, web = false): Promise<Response> {
   const token = randomToken();
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_HOURS * 3600_000);
@@ -81,6 +100,8 @@ async function startSession(env: Env, email: string, appVersion: unknown): Promi
     ),
     env.DB.prepare("INSERT INTO sign_ins (email, at, result, app_version) VALUES (?, ?, 'allowed', ?)").bind(email, nowIso(), String(appVersion ?? "").slice(0, 32) || null),
   ]);
+  // The web app gets the session as an HttpOnly cookie and never sees the token itself.
+  if (web) return json({ email, expiresAt: expires.toISOString(), web: true }, 200, { "Set-Cookie": sessionCookie(token, SESSION_HOURS * 3600) });
   return json({ token, email, expiresAt: expires.toISOString() });
 }
 
@@ -132,7 +153,7 @@ export async function requestCode(request: Request, env: Env): Promise<Response>
       // Local development without a Resend key: print the code to the wrangler console.
       console.log(`[dev] sign-in code for ${address}: ${code}`);
     } else {
-      await sendCode(env, address, code);
+      await sendCode(env, address, code, CODE_MINUTES);
     }
   } catch (error) {
     await env.DB.prepare("DELETE FROM login_codes WHERE id = ?").bind(id).run();
@@ -178,7 +199,7 @@ export async function verifyCode(request: Request, env: Env): Promise<Response> 
   }
   const used = await env.DB.prepare("UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, row.id).run();
   if (!used.meta.changes) return json({ error: "That code was already used. Ask for a new one." }, 401);
-  return startSession(env, address, p.appVersion);
+  return startSession(env, address, p.appVersion, p.web === true);
 }
 
 function isLocal(request: Request): boolean {
@@ -196,7 +217,7 @@ export async function devSignIn(request: Request, env: Env): Promise<Response> {
     await logSignIn(env, email, "refused", p.appVersion);
     return json({ error: NOT_APPROVED }, 403);
   }
-  return startSession(env, address, p.appVersion);
+  return startSession(env, address, p.appVersion, p.web === true);
 }
 
 function bearer(request: Request): string | null {
@@ -204,8 +225,20 @@ function bearer(request: Request): string | null {
   return m ? m[1] : null;
 }
 
+/**
+ * The signed-in person, from a Bearer token (desktop) or the session cookie (web).
+ * A cookie may only change data when the request comes from the app's own page, so another
+ * site cannot use it (SameSite=Strict already blocks that in browsers; this is a second lock).
+ */
 export async function sessionOf(request: Request, env: Env): Promise<Session | null> {
-  const token = bearer(request);
+  let token = bearer(request);
+  if (!token) {
+    token = cookieToken(request);
+    if (token && !["GET", "HEAD"].includes(request.method)) {
+      const origin = request.headers.get("Origin");
+      if (origin && origin !== new URL(request.url).origin) return null;
+    }
+  }
   if (!token) return null;
   const row = await env.DB.prepare("SELECT email, expires_at FROM sessions WHERE token_hash = ?")
     .bind(await sha256Hex(token))
@@ -217,7 +250,7 @@ export async function sessionOf(request: Request, env: Env): Promise<Session | n
 }
 
 export async function signOut(request: Request, env: Env): Promise<Response> {
-  const token = bearer(request);
+  const token = bearer(request) || cookieToken(request);
   if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).run();
-  return json({ signedOut: true });
+  return json({ signedOut: true }, 200, cookieToken(request) ? { "Set-Cookie": sessionCookie("", 0) } : {});
 }

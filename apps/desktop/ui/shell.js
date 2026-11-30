@@ -27,6 +27,13 @@
     bell: "M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10.3 21a1.9 1.9 0 0 0 3.4 0",
     collapse: "M15 6l-6 6 6 6",
     signout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
+    people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+    chevrons: "M7 9l5-5 5 5M7 15l5 5 5-5",
+    check: "M5 12l5 5L20 7",
+    search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3",
+    holding: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6",
+    subsidiary: "M4 21V9l8-6 8 6v12M9 21v-5h6v5",
+    component: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
   };
 
   const SECTIONS = [
@@ -44,9 +51,12 @@
     ]],
     ["Account", [
       ["profile.html", "profile", "Profile"],
+      ["people.html", "people", "People", "admin"],
       ["settings.html", "settings", "Settings"],
     ]],
   ];
+  const KIND_LABEL = { holding: "Holding company", subsidiary: "Subsidiary", component: "Component" };
+  const ROLE_LABEL = { viewer: "Viewer", staff: "Staff", approver: "Approver", finance: "Finance", admin: "Admin" };
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -84,6 +94,9 @@
   const shell = {
     units: [],
     email: "",
+    /** The person's display name and job title (their role in the company). */
+    name: "",
+    title: "",
     current: null,
     rates: null,
 
@@ -111,7 +124,7 @@
           method,
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${window.DeskAuth.token()}`,
+            ...window.DeskAuth.headers(),
             ...(unitId ? { "X-Unit": unitId } : {}),
           },
           body: body === undefined ? undefined : JSON.stringify(body),
@@ -139,6 +152,8 @@
       ]);
       shell.units = me.units || [];
       shell.email = me.email || "";
+      shell.name = me.name || "";
+      shell.title = me.title || "";
       const saved = store((s) => s.getItem(KEY));
       shell.current =
         shell.units.find((u) => u.id === saved) ||
@@ -426,14 +441,20 @@
       const brandRow = el("div", "cx-brand-row");
       brandRow.append(brand, collapse);
 
-      const unitBox = el("label", "cx-unit");
-      unitBox.append(el("span", "cx-unit-label", "Working in"), unitSelect);
+      // The unit picker: a button showing where you are working, opening a searchable list.
+      // The plain select stays in the page (hidden) for anything that still reads it.
+      const unitBox = el("div", "cx-unit");
+      unitBox.append(el("span", "cx-unit-label", "Working in"), shell.unitButton("cx-unit-btn"));
+      unitSelect.hidden = true;
+      unitBox.append(unitSelect);
 
       const nav = el("nav", "cx-nav");
       nav.setAttribute("aria-label", "Sections");
       for (const [heading, items] of SECTIONS) {
+        const visible = items.filter(([, , , only]) => !only || (only === "admin" && shell.isAdminAnywhere()));
+        if (!visible.length) continue;
         nav.append(el("p", "cx-nav-heading", heading));
-        for (const [href, id, label] of items) {
+        for (const [href, id, label] of visible) {
           const link = el("a", id === page ? "cx-nav-link on" : "cx-nav-link");
           link.href = href;
           link.title = label;
@@ -459,12 +480,9 @@
       titles.append(crumbs, el("h1", "cx-page-title", shell.pageLabel()));
       const actions = el("div", "cx-top-actions");
       actions.id = "cx-actions";
-      // A second unit picker, shown in the top bar only while the sidebar is collapsed.
-      const topUnit = el("label", "cx-top-unit");
-      const topSelect = el("select");
-      topSelect.id = "unit-switch-top";
-      topSelect.setAttribute("aria-label", "Unit you are working in");
-      topUnit.append(topSelect);
+      // A compact unit picker, shown in the top bar only while the sidebar is collapsed.
+      const topUnit = el("div", "cx-top-unit");
+      topUnit.append(shell.unitButton("cx-unit-btn compact"));
       actions.append(topUnit);
       for (const button of pageActions) {
         button.className = "cx-btn cx-btn-secondary cx-btn-sm";
@@ -473,22 +491,56 @@
       const newsButton = el("a", "cx-icon-btn");
       newsButton.id = "cx-news-button";
       newsButton.href = "changes.html";
-      newsButton.title = "What's new";
+      newsButton.title = "What's new in Centra";
       newsButton.setAttribute("aria-label", "What's new");
-      newsButton.append(icon("bell"), el("span", "cx-dot"));
+      newsButton.append(icon("changes"), el("span", "cx-dot"));
+
+      // Notifications: things that need you, with a count.
+      const inbox = el("div", "cx-inbox");
+      const inboxButton = el("button", "cx-icon-btn");
+      inboxButton.type = "button";
+      inboxButton.id = "cx-inbox-button";
+      inboxButton.title = "Notifications";
+      inboxButton.setAttribute("aria-label", "Notifications");
+      inboxButton.setAttribute("aria-haspopup", "dialog");
+      inboxButton.setAttribute("aria-expanded", "false");
+      inboxButton.append(icon("bell"), el("span", "cx-count"));
+      const inboxPanel = el("div", "cx-pop cx-inbox-panel");
+      inboxPanel.hidden = true;
+      inboxPanel.setAttribute("role", "dialog");
+      inboxPanel.setAttribute("aria-label", "Notifications");
+      inboxButton.onclick = () => (inboxPanel.hidden ? shell.openInbox() : shell.closeInbox());
+      inbox.append(inboxButton, inboxPanel);
+
+      // The account menu: who you are, your job title, your roles here.
       const user = el("details", "cx-user");
       const summary = el("summary", "cx-user-chip");
-      summary.append(el("span", "cx-avatar"), el("span", "cx-user-text"));
+      const chipText = el("span", "cx-user-text");
+      chipText.append(el("span", "cx-user-name"), el("span", "cx-user-job"));
+      summary.append(el("span", "cx-avatar"), chipText);
       const menu = el("div", "cx-user-menu");
-      menu.append(el("p", "cx-user-email"), el("p", "cx-user-role"));
-      signOut.className = "cx-menu-item";
+      const head = el("div", "cx-user-head");
+      head.append(el("span", "cx-avatar lg"), el("div", "cx-user-ident"));
+      menu.append(head);
+      const profile = el("a", "cx-menu-item");
+      profile.href = "profile.html";
+      profile.append(icon("profile"), document.createTextNode("Your profile"));
+      menu.append(profile);
+      if (shell.isAdminAnywhere()) {
+        const people = el("a", "cx-menu-item");
+        people.href = "people.html";
+        people.append(icon("people"), document.createTextNode("People and access"));
+        menu.append(people);
+      }
+      signOut.className = "cx-menu-item danger-item";
       signOut.replaceChildren(icon("signout"), document.createTextNode("Sign out"));
       menu.append(signOut);
       user.append(summary, menu);
       document.addEventListener("click", (event) => {
         if (user.open && !user.contains(event.target)) user.open = false;
+        if (!inboxPanel.hidden && !inbox.contains(event.target)) shell.closeInbox();
       });
-      actions.append(newsButton, user);
+      actions.append(newsButton, inbox, user);
       top.append(titles, actions);
 
       // Content: everything the page brought, minus its old header.
@@ -509,37 +561,263 @@
 
     render(email) {
       shell.mountLayout();
-      for (const select of document.querySelectorAll("#unit-switch, #unit-switch-top")) {
-        select.replaceChildren();
-        const minDepth = Math.min(...shell.units.map((u) => shell.depth(u)));
-        for (const u of shell.ordered()) {
-          const option = el("option", "", `${" ".repeat(Math.max(0, shell.depth(u) - minDepth))}${u.name} (${u.prefix})`);
-          option.value = u.id;
-          option.selected = Boolean(shell.current && u.id === shell.current.id);
-          select.append(option);
-        }
-        select.disabled = shell.units.length < 2;
-        select.onchange = () => {
-          store((s) => s.setItem(KEY, select.value));
-          location.reload();
-        };
-      }
       const unit = shell.current;
       const crumbs = byId("cx-crumbs");
       if (crumbs) crumbs.textContent = unit ? (unit.path && unit.path.length ? unit.path.join("  /  ") : unit.name) : "";
+      shell.paintUnitButtons();
+      shell.paintAccount();
       const shown = email || shell.email;
-      const initials = String(shown || "?").split("@")[0].split(/[._-]/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "?";
-      document.querySelectorAll(".cx-avatar").forEach((n) => { n.textContent = initials; });
-      document.querySelectorAll(".cx-user-text").forEach((n) => { n.textContent = unit ? unit.role : ""; });
-      document.querySelectorAll(".cx-user-email").forEach((n) => { n.textContent = shown || ""; });
-      document.querySelectorAll(".cx-user-role").forEach((n) => { n.textContent = unit ? `${unit.role} · ${unit.name}` : "No unit"; });
       const who = byId("signed-in-as");
-      if (who && shown) who.textContent = unit ? `${shown} · ${unit.role}` : shown;
+      if (who && shown) who.textContent = unit ? `${shell.displayName()} · ${unit.role}` : shell.displayName();
       const noUnits = byId("no-units");
       if (noUnits) noUnits.hidden = Boolean(unit);
       shell.applyBrand();
       shell.mountCurrency();
       if (window.DeskNews) window.DeskNews.paintBadge(shown);
+      shell.watchInbox();
+    },
+
+    /** The name colleagues know: the saved name, or the email until one is set. */
+    displayName() {
+      return shell.name || shell.email || "";
+    },
+
+    initials() {
+      const source = shell.name || String(shell.email || "").split("@")[0];
+      return source.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "?";
+    },
+
+    paintAccount() {
+      const unit = shell.current;
+      const role = unit ? ROLE_LABEL[unit.role] || unit.role : "";
+      document.querySelectorAll(".cx-avatar").forEach((n) => { n.textContent = shell.initials(); });
+      document.querySelectorAll(".cx-user-name").forEach((n) => { n.textContent = shell.name || String(shell.email || "").split("@")[0]; });
+      document.querySelectorAll(".cx-user-job").forEach((n) => { n.textContent = shell.title || role; });
+      document.querySelectorAll(".cx-user-ident").forEach((box) => {
+        const lines = [
+          el("strong", "", shell.displayName()),
+          el("span", "", shell.title || "Add your job title in your profile"),
+          el("span", "cx-muted", shell.email),
+        ];
+        if (unit) lines.push(el("span", "cx-pill cx-pill-info", `${role} · ${unit.name}`));
+        box.replaceChildren(...lines);
+      });
+      // Nudge once, on Home, if the account has no name yet.
+      if (!shell.name && document.body.dataset.page === "home" && store((s) => s.getItem("centra.askedName")) !== "1") {
+        store((s) => s.setItem("centra.askedName", "1"));
+        shell.toast("Add your name and job title in Your profile, so colleagues see who did what.");
+      }
+    },
+
+    /** A button showing the unit you are working in. Clicking it opens the picker. */
+    unitButton(className) {
+      const button = el("button", className);
+      button.type = "button";
+      button.setAttribute("aria-haspopup", "listbox");
+      button.setAttribute("aria-expanded", "false");
+      const badge = el("span", "cx-unit-mark");
+      const text = el("span", "cx-unit-text");
+      text.append(el("span", "cx-unit-name"), el("span", "cx-unit-meta"));
+      button.append(badge, text, icon("chevrons"));
+      button.onclick = (event) => {
+        event.stopPropagation();
+        shell.openUnitPicker(button);
+      };
+      return button;
+    },
+
+    paintUnitButtons() {
+      const unit = shell.current;
+      document.querySelectorAll(".cx-unit-btn").forEach((button) => {
+        button.disabled = shell.units.length < 2;
+        button.querySelector(".cx-unit-mark").textContent = unit ? unit.prefix.slice(0, 3) : "–";
+        button.querySelector(".cx-unit-name").textContent = unit ? unit.name : "No unit";
+        button.querySelector(".cx-unit-meta").textContent = unit ? `${KIND_LABEL[unit.kind] || unit.kind} · ${ROLE_LABEL[unit.role] || unit.role}` : "";
+        button.title = unit ? `${unit.path && unit.path.length ? unit.path.join(" / ") : unit.name} (${ROLE_LABEL[unit.role]})` : "";
+      });
+      // The plain select, for anything that still reads it.
+      const select = byId("unit-switch");
+      if (select) {
+        select.replaceChildren(...shell.ordered().map((u) => {
+          const option = el("option", "", `${u.name} (${u.prefix})`);
+          option.value = u.id;
+          option.selected = Boolean(unit && u.id === unit.id);
+          return option;
+        }));
+      }
+    },
+
+    switchUnit(id) {
+      if (!id || (shell.current && id === shell.current.id)) return;
+      store((s) => s.setItem(KEY, id));
+      location.reload();
+    },
+
+    /** The unit picker: every unit you can see, as a tree, with a search box and your role on each. */
+    openUnitPicker(anchor) {
+      const existing = byId("cx-unit-pop");
+      if (existing) {
+        existing.remove();
+        return;
+      }
+      const pop = el("div", "cx-pop cx-unit-pop");
+      pop.id = "cx-unit-pop";
+      const searchRow = el("label", "cx-pop-search");
+      const search = el("input");
+      search.type = "search";
+      search.placeholder = "Find a unit";
+      search.setAttribute("aria-label", "Find a unit");
+      searchRow.append(icon("search"), search);
+      const list = el("div", "cx-unit-list");
+      list.setAttribute("role", "listbox");
+      list.setAttribute("aria-label", "Units");
+      pop.append(searchRow, list);
+      const minDepth = Math.min(...shell.units.map((u) => shell.depth(u)));
+      const rows = shell.ordered().map((u) => {
+        const row = el("button", "cx-unit-row");
+        row.type = "button";
+        row.setAttribute("role", "option");
+        const current = Boolean(shell.current && u.id === shell.current.id);
+        row.setAttribute("aria-selected", current ? "true" : "false");
+        row.style.paddingLeft = `${10 + Math.max(0, shell.depth(u) - minDepth) * 16}px`;
+        const name = el("span", "cx-unit-row-name");
+        name.append(icon(u.kind), el("span", "", u.name), el("span", "cx-unit-prefix", u.prefix));
+        row.append(name, el("span", `cx-role-chip ${u.role}`, ROLE_LABEL[u.role] || u.role));
+        if (current) row.append(icon("check"));
+        row.onclick = () => shell.switchUnit(u.id);
+        row.dataset.search = `${u.name} ${u.prefix} ${(u.path || []).join(" ")}`.toLowerCase();
+        list.append(row);
+        return row;
+      });
+      const visible = () => rows.filter((r) => !r.hidden);
+      search.oninput = () => {
+        const q = search.value.trim().toLowerCase();
+        rows.forEach((r) => { r.hidden = Boolean(q) && !r.dataset.search.includes(q); });
+      };
+      pop.onkeydown = (event) => {
+        const items = visible();
+        const at = items.indexOf(document.activeElement);
+        if (event.key === "ArrowDown") { event.preventDefault(); (items[at + 1] || items[0])?.focus(); }
+        if (event.key === "ArrowUp") { event.preventDefault(); (at <= 0 ? search : items[at - 1]).focus(); }
+        if (event.key === "Enter" && document.activeElement === search && items.length === 1) items[0].click();
+        if (event.key === "Escape") close();
+      };
+      const place = () => {
+        const box = anchor.getBoundingClientRect();
+        const width = Math.min(Math.max(340, box.width), innerWidth - 16);
+        pop.style.width = `${width}px`;
+        pop.style.left = `${Math.min(Math.max(8, box.left), innerWidth - width - 8)}px`;
+        pop.style.top = `${box.bottom + 6}px`;
+        pop.style.maxHeight = `${Math.max(200, innerHeight - box.bottom - 24)}px`;
+      };
+      const close = () => {
+        pop.remove();
+        anchor.setAttribute("aria-expanded", "false");
+        document.removeEventListener("click", outside, true);
+        removeEventListener("resize", place);
+        anchor.focus();
+      };
+      const outside = (event) => {
+        if (!pop.contains(event.target) && !anchor.contains(event.target)) close();
+      };
+      document.body.append(pop);
+      place();
+      anchor.setAttribute("aria-expanded", "true");
+      addEventListener("resize", place);
+      setTimeout(() => document.addEventListener("click", outside, true));
+      search.focus();
+    },
+
+    // ---- Notifications --------------------------------------------------------------
+
+    inbox: { unread: 0, notifications: [] },
+
+    async refreshInbox() {
+      try {
+        shell.inbox = await shell.call("GET", "/api/notifications", undefined, "");
+      } catch {
+        return;
+      }
+      const count = document.querySelector("#cx-inbox-button .cx-count");
+      const button = byId("cx-inbox-button");
+      if (count) count.textContent = shell.inbox.unread > 99 ? "99+" : shell.inbox.unread ? String(shell.inbox.unread) : "";
+      if (button) {
+        button.classList.toggle("has-count", shell.inbox.unread > 0);
+        button.setAttribute("aria-label", shell.inbox.unread ? `Notifications: ${shell.inbox.unread} unread` : "Notifications");
+      }
+      const panel = document.querySelector(".cx-inbox-panel");
+      if (panel && !panel.hidden) shell.paintInbox(panel);
+    },
+
+    /** Check for new notices now and every minute while the window is in front. */
+    watchInbox() {
+      if (shell.inboxTimer) return;
+      shell.refreshInbox();
+      shell.inboxTimer = setInterval(() => {
+        if (document.visibilityState === "visible") shell.refreshInbox();
+      }, 60_000);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") shell.refreshInbox();
+      });
+    },
+
+    openInbox() {
+      const panel = document.querySelector(".cx-inbox-panel");
+      const button = byId("cx-inbox-button");
+      if (!panel) return;
+      panel.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      shell.paintInbox(panel);
+      shell.refreshInbox();
+    },
+
+    closeInbox() {
+      const panel = document.querySelector(".cx-inbox-panel");
+      if (panel) panel.hidden = true;
+      const button = byId("cx-inbox-button");
+      if (button) button.setAttribute("aria-expanded", "false");
+    },
+
+    paintInbox(panel) {
+      const head = el("div", "cx-pop-head");
+      head.append(el("strong", "", "Notifications"));
+      if (shell.inbox.unread) {
+        const all = el("button", "cx-link-btn", "Mark all read");
+        all.type = "button";
+        all.onclick = async () => {
+          shell.inbox = await shell.call("POST", "/api/notifications/read", {}, "");
+          shell.refreshInbox();
+        };
+        head.append(all);
+      }
+      const list = el("div", "cx-inbox-list");
+      if (!shell.inbox.notifications.length) list.append(el("p", "cx-empty-note", "Nothing yet. When something needs you, it shows here and in your email."));
+      for (const n of shell.inbox.notifications) {
+        const item = el("button", `cx-inbox-item${n.read ? "" : " unread"}`);
+        item.type = "button";
+        const unitName = (shell.units.find((u) => u.id === n.unitId) || {}).name || "";
+        item.append(el("span", "cx-inbox-title", n.title), el("span", "cx-inbox-meta", [unitName, shell.ago(n.createdAt)].filter(Boolean).join(" · ")));
+        item.onclick = async () => {
+          if (!n.read) await shell.call("POST", "/api/notifications/read", { ids: [n.id] }, "").catch(() => undefined);
+          // Open it in the unit it belongs to.
+          if (n.unitId && shell.units.some((u) => u.id === n.unitId)) store((s) => s.setItem(KEY, n.unitId));
+          location.href = n.link || "dashboard.html";
+        };
+        list.append(item);
+      }
+      panel.replaceChildren(head, list);
+    },
+
+    /** "just now", "5 minutes ago", "3 days ago". */
+    ago(iso) {
+      const seconds = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+      if (!Number.isFinite(seconds)) return "";
+      if (seconds < 60) return "just now";
+      const steps = [[60, "minute"], [3600, "hour"], [86400, "day"], [604800, "week"]];
+      let unit = steps[0];
+      for (const step of steps) if (seconds >= step[0]) unit = step;
+      const n = Math.floor(seconds / unit[0]);
+      return `${n} ${unit[1]}${n === 1 ? "" : "s"} ago`;
     },
 
     async loadRates() {
@@ -598,7 +876,7 @@
       let bytes = null;
       try {
         const res = await fetch(`${window.DeskAuth.server}/api/units/${encodeURIComponent(unitId)}/assets/${name}`, {
-          headers: { Authorization: `Bearer ${window.DeskAuth.token()}` },
+          headers: window.DeskAuth.headers(),
         });
         if (res.ok) bytes = new Uint8Array(await res.arrayBuffer());
       } catch {

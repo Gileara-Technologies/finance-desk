@@ -1,11 +1,48 @@
-// Sign-in in front of the invoice desk: an approved email gets a 6-digit code by mail,
-// and the code opens a 12-hour session kept in Windows Credential Manager.
+// Sign-in in front of the desk: an approved email gets a 6-digit code by mail, and the code
+// opens a 12-hour session.
+//
+// Two platforms, one set of pages:
+//   desktop  the token is kept in the system's credential store through Tauri and sent as a
+//            Bearer header; PDFs are saved under Documents/FinanceDesk and opened.
+//   web      (centra.gileara.org) the server keeps the session in an HttpOnly cookie that page
+//            scripts never see; PDFs are downloaded by the browser.
 (function () {
   const config = window.FINANCE_DESK_CONFIG;
-  const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
   const $ = (id) => document.getElementById(id);
   let token = "";
   let pendingEmail = "";
+
+  const isWeb = config.platform === "web" || !window.__TAURI__;
+  const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
+
+  const platform = isWeb
+    ? {
+        web: true,
+        savedSession: async () => "cookie",
+        keep: async () => undefined,
+        forget: async () => undefined,
+        headers: () => ({}),
+        /** The browser saves it to Downloads. */
+        savePdf: async (_folder, name, bytes) => {
+          const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = name;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 60_000);
+          return `Downloads/${name}`;
+        },
+      }
+    : {
+        web: false,
+        savedSession: () => invoke("session_get").catch(() => null),
+        keep: (value) => invoke("session_set", { token: value }),
+        forget: () => invoke("session_clear").catch(() => undefined),
+        headers: () => (token ? { Authorization: `Bearer ${token}` } : {}),
+        savePdf: (folder, name, bytes) => invoke("save_pdf", { folder, name, bytes: Array.from(bytes) }),
+      };
 
   function status(text) {
     $("signin-status").textContent = text || "";
@@ -30,7 +67,7 @@
   function showSignIn(message) {
     token = "";
     if (!$("signin")) {
-      // Only the first page carries the sign-in form.
+      // Only the Home page carries the sign-in form.
       location.href = "dashboard.html";
       return;
     }
@@ -71,7 +108,7 @@
       res = await fetch(config.server + path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, web: platform.web }),
       });
     } catch {
       throw new Error("Can't reach the server. Check the internet connection and try again.");
@@ -82,8 +119,8 @@
   }
 
   async function accept(session) {
-    token = session.token;
-    await invoke("session_set", { token });
+    token = session.token || "";
+    if (token) await platform.keep(token);
     await showDesk();
   }
 
@@ -132,32 +169,38 @@
 
   async function signOut() {
     try {
-      await fetch(config.server + "/auth/signout", { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      await fetch(config.server + "/auth/signout", { method: "POST", headers: platform.headers() });
     } catch {
       /* offline: the local session is still removed */
     }
-    await invoke("session_clear");
+    await platform.forget();
     showSignIn("Signed out.");
   }
 
   window.DeskAuth = {
     server: config.server,
+    web: platform.web,
     token: () => token,
+    /** Headers that prove who is asking: a Bearer token on desktop, nothing on the web (the cookie does it). */
+    headers: () => platform.headers(),
     expired: () => {
-      invoke("session_clear");
+      platform.forget();
       showSignIn("Your session has ended. Sign in again.");
     },
-    savePdf: (folder, name, bytes) => invoke("save_pdf", { folder, name, bytes: Array.from(bytes) }),
+    savePdf: (folder, name, bytes) => platform.savePdf(folder, name, bytes),
   };
 
   async function start() {
     window.DeskShell.boot("");
     // The update check runs alongside sign-in instead of holding up the window. An update is
-    // offered in a dialog when the answer comes; a failed check is said, not hidden.
-    window.DeskShell.checkForUpdate().then((update) => {
-      if (update.available) window.DeskShell.offerUpdate(update);
-      else if (update.error) window.DeskShell.toast(update.error, "warn");
-    });
+    // offered in a dialog when the answer comes; a failed check is said, not hidden. The web
+    // app is always the latest version, so it skips this.
+    if (!platform.web) {
+      window.DeskShell.checkForUpdate().then((update) => {
+        if (update.available) window.DeskShell.offerUpdate(update);
+        else if (update.error) window.DeskShell.toast(update.error, "warn");
+      });
+    }
     if ($("signin")) {
       $("signin-email-form").addEventListener("submit", sendCode);
       $("signin-code-form").addEventListener("submit", verify);
@@ -170,17 +213,18 @@
     document.addEventListener("click", (event) => {
       if (event.target.closest && event.target.closest("#sign-out")) signOut();
     });
-    const saved = await invoke("session_get").catch(() => null);
+    const saved = await platform.savedSession();
     if (saved) {
       try {
-        const res = await fetch(config.server + "/auth/me", { headers: { Authorization: `Bearer ${saved}` } });
+        const headers = platform.web ? {} : { Authorization: `Bearer ${saved}` };
+        const res = await fetch(config.server + "/auth/me", { headers });
         if (res.ok) {
-          token = saved;
+          token = platform.web ? "" : saved;
           await showDesk();
           return;
         }
         // Only a refused session is thrown away. A server hiccup keeps it for the next try.
-        if (res.status === 401) await invoke("session_clear");
+        if (res.status === 401) await platform.forget();
         else {
           showSignIn("The server is not answering properly right now. Try again in a minute, or sign in.");
           return;

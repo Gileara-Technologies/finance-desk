@@ -18,10 +18,21 @@
     <main class="dash-main">
       <header class="dash-hello">
         <p class="eyebrow">Account</p>
-        <h1 id="profile-email">Profile</h1>
-        <p class="muted">The parts of the group this account can open, and the role on each.</p>
+        <h1>Your profile</h1>
+        <p class="muted">How colleagues see you in Centra: on requests, approvals, the activity log and notices.</p>
       </header>
-      <section class="dash-panel"><ul class="dash-list" id="profile-units"></ul></section>
+      <form id="profile-form" class="dash-panel">
+        <label class="field">Your name <input id="profile-name" required maxlength="120" autocomplete="name" placeholder="Amos Mensah"></label>
+        <label class="field">Job title <input id="profile-title" maxlength="80" autocomplete="organization-title" placeholder="Finance Manager"></label>
+        <label class="field">Email <input id="profile-email" readonly></label>
+        <button type="submit" class="fd-btn" id="profile-save">Save</button>
+        <p class="status-line" id="profile-status"></p>
+      </form>
+      <section class="dash-panel">
+        <h2>Your access</h2>
+        <p class="muted" id="profile-access-lead">Each role covers the unit and every unit beneath it. An admin changes these.</p>
+        <div class="table-scroll"><table class="group-table" id="profile-units"><thead><tr><th>Unit</th><th>Kind</th><th>Your role</th><th>You can</th></tr></thead><tbody></tbody></table></div>
+      </section>
     </main>
   </div>
   <script src="config.js"></script>

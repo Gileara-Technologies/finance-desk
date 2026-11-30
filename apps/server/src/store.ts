@@ -21,7 +21,7 @@ import {
   type Invoice,
 } from "@finance-desk/core";
 import type { Env } from "./env";
-import { nowIso } from "./http";
+import { checkNotStale, nowIso, savedAt } from "./http";
 import { effectiveSettings, resolveCatalogue, saveUnitSettings, type EffectiveSettings, type Tree } from "./units";
 
 interface InvoiceRow {
@@ -152,6 +152,7 @@ export class Store {
   async update(id: string, payload: unknown) {
     const current = await this.row(id);
     if (current.status !== "draft") throw new InvoiceError("An issued invoice cannot be edited. Void it and issue a new one.", 409);
+    checkNotStale((payload as Record<string, unknown> | null)?.expectedUpdatedAt, current.updatedAt, "draft");
     const settings = await this.settings();
     const e = parseEditable(payload, settings.vatRegistered);
     const next: Invoice = {
@@ -166,7 +167,7 @@ export class Store {
       paymentTermsDays: e.paymentTermsDays,
       notes: e.notes,
       amountReceived: e.amountReceived,
-      updatedAt: nowIso(),
+      updatedAt: savedAt(),
     };
     const result = await this.db
       .prepare("UPDATE invoices SET data = ?, updated_at = ? WHERE id = ? AND entity_id = ? AND status = 'draft'")
@@ -224,7 +225,7 @@ export class Store {
     const paid = parseDate(paidOn, "Date paid");
     const invoice = await this.row(id);
     if (invoice.status !== "issued") throw new InvoiceError("Only an issued invoice can be marked paid", 409);
-    const next: Invoice = { ...invoice, paidOn: paid, amountReceived: invoice.totals?.gross || invoice.amountReceived || "0.00", updatedAt: nowIso() };
+    const next: Invoice = { ...invoice, paidOn: paid, amountReceived: invoice.totals?.gross || invoice.amountReceived || "0.00", updatedAt: savedAt() };
     await this.setStatus(next, "paid", "issued");
     return this.get(id);
   }
@@ -232,7 +233,7 @@ export class Store {
   async void(id: string) {
     const invoice = await this.row(id);
     if (invoice.status !== "issued" && invoice.status !== "paid") throw new InvoiceError("Only an issued or paid invoice can be voided", 409);
-    const next: Invoice = { ...invoice, voidedOn: this.today(), updatedAt: nowIso() };
+    const next: Invoice = { ...invoice, voidedOn: this.today(), updatedAt: savedAt() };
     await this.setStatus(next, "void", invoice.status);
     return this.get(id);
   }
@@ -268,7 +269,7 @@ export class Store {
     const invoice = await this.row(id);
     if (invoice.status !== "issued" && invoice.status !== "paid") throw new InvoiceError("Save the draft to record a receipt on it. This is for an issued invoice.", 409);
     const gross = Dec.parse(String(invoice.totals?.gross || "0")) ?? Dec.zero();
-    const next: Invoice = { ...invoice, amountReceived: parseReceived(amount, gross), updatedAt: nowIso() };
+    const next: Invoice = { ...invoice, amountReceived: parseReceived(amount, gross), updatedAt: savedAt() };
     await this.setStatus(next, invoice.status, invoice.status);
     return this.get(id);
   }

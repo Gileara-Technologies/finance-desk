@@ -74,6 +74,29 @@ To remove someone: `node scripts/seed.mjs --remote --remove name.gileara@gmail.c
 
 Apache-2.0. See `LICENSE`.
 
+## Web app (centra.gileara.org)
+
+The same pages run in a browser. One Worker serves both: `storage.gileara.org` for the desktop app's API, and `centra.gileara.org` for the web app, whose pages and API share one origin.
+
+- **Sign-in** is the same emailed code. The web session is an HttpOnly, Secure, SameSite=Strict cookie that page scripts cannot read; changes made with it must come from Centra's own pages. The desktop app keeps its Bearer token in the system credential store.
+- **PDFs** download through the browser instead of saving under Documents.
+- **Updates** need nothing: the web app is always the latest deploy. What's new still opens after sign-in.
+- **Security headers** (a strict Content-Security-Policy, HSTS, no framing) are written to `_headers` by the build.
+
+Deploy (one time: `npx wrangler login`):
+
+```powershell
+cd apps/server
+npx wrangler d1 migrations apply finance-desk --remote
+pnpm deploy                      # builds the web app into ./public, then wrangler deploy
+```
+
+The deploy attaches `centra.gileara.org` as a custom domain (the zone must be on Cloudflare). Email links point at `APP_URL` in `wrangler.toml`. Locally, `pnpm --filter @finance-desk/server dev` serves the web app at http://localhost:8787.
+
+## Roadmap
+
+`docs/ROADMAP.md` lists what Centra does, and what a group finance system should do next, in the order it is worth building.
+
 ## Changelog and What's new
 
 `apps/desktop/ui/changelog.json` is the one record of what changed. Each release is:

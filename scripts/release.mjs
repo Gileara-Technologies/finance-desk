@@ -23,10 +23,12 @@ export function readChangelog() {
 /** The version written in each place that must agree. */
 export function versions() {
   const cargo = /^version\s*=\s*"([^"]+)"/m.exec(readFileSync(`${desktop}src-tauri/Cargo.toml`, "utf8"));
+  const lock = /\[\[package\]\]\r?\nname = "finance-desk"\r?\nversion = "([^"]+)"/.exec(readFileSync(`${desktop}src-tauri/Cargo.lock`, "utf8"));
   return {
     "apps/desktop/package.json": JSON.parse(readFileSync(`${desktop}package.json`, "utf8")).version,
     "apps/desktop/src-tauri/tauri.conf.json": JSON.parse(readFileSync(`${desktop}src-tauri/tauri.conf.json`, "utf8")).version,
     "apps/desktop/src-tauri/Cargo.toml": cargo ? cargo[1] : "",
+    "apps/desktop/src-tauri/Cargo.lock": lock ? lock[1] : "",
   };
 }
 
@@ -68,7 +70,9 @@ export function releaseNotes(version, notes = readChangelog()) {
     "| --- | --- |",
     ...downloads(version).map(([system, file]) => `| ${system} | \`${file}\` |`),
     "",
-    "**macOS:** the app is not yet notarised by Apple. The first time, right-click Centra in Applications and choose Open.",
+    "**In a browser:** open https://centra.gileara.org. Nothing to install.",
+    "",
+    "**macOS:** the app is not yet notarised by Apple. The first time, open Centra, then go to System Settings → Privacy & Security and click Open Anyway.",
     "",
     "**Arch Linux:** use the AppImage, or build a native package with the attached `PKGBUILD` (`makepkg -si`).",
     "",

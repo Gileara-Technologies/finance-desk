@@ -19,11 +19,21 @@
       <header class="dash-hello">
         <p class="eyebrow">Requests</p>
         <h1>Tracker</h1>
-        <p class="muted">Expenditure and invoice requests you can see, including the ones you raised.</p>
+        <p class="muted">Every expenditure and invoice request you can see, across your units: where each one is, how long it has waited, and what needs you.</p>
       </header>
-      <div class="dash-grid" id="track-filters"></div>
+      <div class="dash-grid" id="track-stats"></div>
       <section class="dash-panel">
-        <ul class="dash-list" id="track-list"></ul>
+        <div class="cx-card-head">
+          <div class="cx-tabs" role="tablist" id="track-tabs"></div>
+          <div class="cx-toolbar">
+            <input id="track-search" type="search" placeholder="Search reference, name or payee" aria-label="Search requests">
+            <select id="track-type" aria-label="Kind of request"><option value="">All requests</option><option value="expense">Expenditure</option><option value="request">Invoice requests</option></select>
+            <select id="track-unit" aria-label="Unit"><option value="">All units</option></select>
+            <label class="cx-check"><input type="checkbox" id="track-closed"> Show closed</label>
+          </div>
+        </div>
+        <div class="table-scroll"><table class="group-table track-table" id="track-table"><thead><tr><th>Request</th><th>Unit</th><th>Stage</th><th>Next step</th><th class="num">Amount</th><th class="num">Waiting</th></tr></thead><tbody></tbody></table></div>
+        <p class="cx-empty-note" id="track-empty" hidden></p>
       </section>
     </main>
   </div>

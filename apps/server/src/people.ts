@@ -76,31 +76,67 @@ interface MemberRow {
   email_norm: string;
   email: string;
   name: string;
+  title: string;
   active: number;
   entity_id: string;
   role: Role;
 }
 
-/** People who hold a role on any unit the caller administers, with those roles. */
-export async function listPeople(env: Env, access: Map<string, Role>) {
-  const adminUnits = [...access].filter(([, r]) => r === "admin").map(([id]) => id);
-  if (!adminUnits.length) throw new InvoiceError("This needs the admin role", 403);
+function cleanName(raw: unknown): string {
+  return String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
+function cleanTitle(raw: unknown): string {
+  return String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+/** Units this person administers (a role covers the units beneath it, so this is already the whole reach). */
+function adminUnits(access: Map<string, Role>): string[] {
+  return [...access].filter(([, r]) => r === "admin").map(([id]) => id);
+}
+
+/** What each Centra role may do, for the admin screen. A role covers the unit and every unit beneath it. */
+export const ROLE_GUIDE: { role: Role; label: string; can: string[] }[] = [
+  { role: "viewer", label: "Viewer", can: ["See invoices, requests, budgets and reports"] },
+  { role: "staff", label: "Staff", can: ["Everything a viewer can", "Draft invoices", "Raise expenditure and invoice requests", "Save clients"] },
+  { role: "approver", label: "Approver", can: ["Everything staff can", "Endorse, review, send back or reject other people's expenditure requests"] },
+  { role: "finance", label: "Finance", can: ["Everything an approver can", "Issue, void and mark invoices paid", "Verify, authorise and pay expenditure", "Answer invoice requests", "Set budgets, VAT and legal details"] },
+  { role: "admin", label: "Admin", can: ["Everything finance can", "Add units and logos", "Add people, set their roles, deactivate them"] },
+];
+
+async function lastSignIns(env: Env, emails: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!emails.length) return out;
   const { results } = await env.DB.prepare(
-    `SELECT u.email_norm, u.email, u.name, u.active, m.entity_id, m.role FROM memberships m JOIN users u ON u.email_norm = m.email_norm
-     WHERE m.entity_id IN (${adminUnits.map(() => "?").join(",")}) ORDER BY u.email`,
+    `SELECT lower(email) AS email, MAX(at) AS at FROM sign_ins WHERE result = 'allowed' AND lower(email) IN (${emails.map(() => "?").join(",")}) GROUP BY lower(email)`,
   )
-    .bind(...adminUnits)
+    .bind(...emails.map((e) => e.toLowerCase()))
+    .all<{ email: string; at: string }>();
+  for (const r of results) out.set(r.email, r.at);
+  return out;
+}
+
+/** People who hold a role on any unit the caller administers, with those roles, their job title and last sign-in. */
+export async function listPeople(env: Env, access: Map<string, Role>) {
+  const units = adminUnits(access);
+  if (!units.length) throw new InvoiceError("This needs the admin role", 403);
+  const { results } = await env.DB.prepare(
+    `SELECT u.email_norm, u.email, u.name, u.title, u.active, m.entity_id, m.role FROM memberships m JOIN users u ON u.email_norm = m.email_norm
+     WHERE m.entity_id IN (${units.map(() => "?").join(",")}) ORDER BY lower(CASE WHEN u.name <> '' THEN u.name ELSE u.email END)`,
+  )
+    .bind(...units)
     .all<MemberRow>();
-  const people = new Map<string, { email: string; name: string; active: boolean; roles: { unitId: string; role: Role }[] }>();
+  const last = await lastSignIns(env, [...new Set(results.map((r) => r.email))]);
+  const people = new Map<string, { email: string; name: string; title: string; active: boolean; lastSignIn: string | null; roles: { unitId: string; role: Role }[] }>();
   for (const r of results) {
-    const p = people.get(r.email_norm) ?? { email: r.email, name: r.name, active: Boolean(r.active), roles: [] };
+    const p = people.get(r.email_norm) ?? { email: r.email, name: r.name, title: r.title || "", active: Boolean(r.active), lastSignIn: last.get(r.email.toLowerCase()) ?? null, roles: [] };
     p.roles.push({ unitId: r.entity_id, role: r.role });
     people.set(r.email_norm, p);
   }
-  return { people: [...people.values()] };
+  return { people: [...people.values()], roles: ROLE_GUIDE };
 }
 
-/** Add a person, or give them a role on a unit. */
+/** Add a person, or give them a role on a unit. Name and job title are saved when given. */
 export async function grant(env: Env, access: Map<string, Role>, body: Record<string, unknown>) {
   const unitId = String(body.unitId || "");
   requireRole(access, unitId, "admin");
@@ -108,18 +144,76 @@ export async function grant(env: Env, access: Map<string, Role>, body: Record<st
   if (!isApprovedFormat(email)) throw new InvoiceError("Use an address in the name.company@gmail.com form, e.g. amos.gileara@gmail.com");
   const role = String(body.role || "") as Role;
   if (!ROLES.includes(role)) throw new InvoiceError("Choose a role: viewer, staff, approver, finance or admin");
-  const name = String(body.name || "").trim().slice(0, 120);
+  const name = cleanName(body.name);
+  const title = cleanTitle(body.title);
   const norm = normaliseEmail(email);
+  const now = nowIso();
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO users (email_norm, email, name, active, created_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT (email_norm) DO UPDATE SET name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE users.name END, active = 1").bind(
-      norm,
-      email,
-      name,
-      nowIso(),
-    ),
+    env.DB.prepare(
+      `INSERT INTO users (email_norm, email, name, title, active, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)
+       ON CONFLICT (email_norm) DO UPDATE SET
+         name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE users.name END,
+         title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE users.title END,
+         active = 1, updated_at = excluded.updated_at`,
+    ).bind(norm, email, name, title, now, now),
     env.DB.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES (?, ?, ?) ON CONFLICT (email_norm, entity_id) DO UPDATE SET role = excluded.role").bind(norm, unitId, role),
   ]);
-  return { granted: { email, unitId, role } };
+  return { granted: { email, unitId, role, name, title } };
+}
+
+/**
+ * An admin changes a person's name, job title, or whether they can sign in. Switching someone
+ * off is allowed only when every role they hold sits on units this admin manages, so one
+ * company's admin cannot lock out a person who also works elsewhere in the group.
+ */
+export async function updatePerson(env: Env, access: Map<string, Role>, callerEmail: string, body: Record<string, unknown>) {
+  const norm = normaliseEmail(String(body.email || ""));
+  const user = await env.DB.prepare("SELECT email, name, title, active FROM users WHERE email_norm = ?").bind(norm).first<{ email: string; name: string; title: string; active: number }>();
+  if (!user) throw new InvoiceError("No one with that email", 404);
+  const roles = (await env.DB.prepare("SELECT entity_id, role FROM memberships WHERE email_norm = ?").bind(norm).all<{ entity_id: string; role: Role }>()).results;
+  const managed = roles.filter((r) => access.get(r.entity_id) === "admin");
+  if (!managed.length) throw new InvoiceError("That person has no role on a unit you administer", 404);
+  const name = body.name === undefined ? user.name : cleanName(body.name);
+  const title = body.title === undefined ? user.title : cleanTitle(body.title);
+  let active = Boolean(user.active);
+  if (body.active !== undefined && Boolean(body.active) !== active) {
+    if (managed.length !== roles.length) throw new InvoiceError("That person also has roles on units you do not administer. Remove their roles here instead, or ask an admin above you.", 403);
+    if (norm === normaliseEmail(callerEmail)) throw new InvoiceError("You cannot deactivate yourself. Ask another admin.", 409);
+    active = Boolean(body.active);
+  }
+  const statements = [env.DB.prepare("UPDATE users SET name = ?, title = ?, active = ?, updated_at = ? WHERE email_norm = ?").bind(name, title, active ? 1 : 0, nowIso(), norm)];
+  // Switching someone off ends their sessions at once.
+  if (!active) statements.push(env.DB.prepare("DELETE FROM sessions WHERE email = ?").bind(user.email));
+  await env.DB.batch(statements);
+  return { person: { email: user.email, name, title, active } };
+}
+
+/** The signed-in person's own name and job title. */
+export async function profileOf(env: Env, email: string) {
+  const row = await env.DB.prepare("SELECT email, name, title FROM users WHERE email_norm = ?").bind(normaliseEmail(email)).first<{ email: string; name: string; title: string }>();
+  return { email: row?.email ?? email, name: row?.name ?? "", title: row?.title ?? "" };
+}
+
+/** A person updates their own display name and job title. */
+export async function updateProfile(env: Env, email: string, body: Record<string, unknown>) {
+  const current = await profileOf(env, email);
+  const name = body.name === undefined ? current.name : cleanName(body.name);
+  const title = body.title === undefined ? current.title : cleanTitle(body.title);
+  if (!name) throw new InvoiceError("Enter your name as colleagues know it");
+  await env.DB.prepare("UPDATE users SET name = ?, title = ?, updated_at = ? WHERE email_norm = ?").bind(name, title, nowIso(), normaliseEmail(email)).run();
+  return { ...current, name, title };
+}
+
+/** Display names for a set of emails, for showing who raised or did something. */
+export async function namesFor(env: Env, emails: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const list = [...new Set(emails.filter(Boolean).map((e) => normaliseEmail(e)))];
+  if (!list.length) return out;
+  const { results } = await env.DB.prepare(`SELECT email_norm, name FROM users WHERE email_norm IN (${list.map(() => "?").join(",")})`)
+    .bind(...list)
+    .all<{ email_norm: string; name: string }>();
+  for (const r of results) if (r.name) out.set(r.email_norm, r.name);
+  return out;
 }
 
 /** Remove a person's role on a unit. With no roles left, their sessions end. */

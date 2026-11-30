@@ -44,7 +44,7 @@ async function api(path, options = {}) {
       ...options,
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${window.DeskAuth.token()}`,
+        ...window.DeskAuth.headers(),
         "X-Unit": window.DeskShell.unitId(),
         ...(options.headers || {}),
       },
@@ -719,6 +719,8 @@ function readLines() {
 
 function readPayload() {
   return {
+    // Lets the server refuse this save if someone else saved the draft after it was opened.
+    expectedUpdatedAt: state.current ? state.current.updatedAt : undefined,
     client: {
       name: $("client-name").value.trim(),
       address: $("client-address").value.trim(),

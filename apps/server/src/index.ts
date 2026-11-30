@@ -6,17 +6,73 @@ import { Expenses } from "./expenditure";
 import { InvoiceRequests } from "./requests";
 import { groupSummary } from "./group";
 import { body, json } from "./http";
-import { addUnit, grant, listPeople, listUnits, putAsset, renameUnit, revoke } from "./people";
+import { addUnit, grant, listPeople, listUnits, profileOf, putAsset, renameUnit, revoke, updatePerson, updateProfile } from "./people";
 import { Store } from "./store";
 import { Tree, accessFor, requireRole, resolveAsset, type Role } from "./units";
 import { recordVatPayment, vatPosition } from "./vat";
 import { insights } from "./insights";
 import { readBudget, saveBudget } from "./budget";
 import { latestRates } from "./fx";
-import { sendNotice } from "./mail";
-import { waitingEmail } from "@finance-desk/core";
+import { listActivity, logActivity, type ActivityInput } from "./activity";
+import { listNotifications, markRead, notify, peopleWithRoles } from "./notify";
+import { tracker } from "./tracker";
 
 const DEFAULT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
+
+/** Record what happened. Never undoes or fails the step it describes. */
+async function record(env: Env, input: ActivityInput): Promise<void> {
+  await logActivity(env, input);
+}
+
+/** Step names as a notice says them. */
+const EXPENSE_STEP: Record<string, string> = {
+  endorsement: "endorsement",
+  ops: "operational review",
+  verification: "finance verification",
+  authorisation: "authorisation",
+  payment: "payment",
+};
+
+/** Who hears about an expenditure request now, and what they are told. No amounts or names of payees. */
+async function expenseNotices(env: Env, tree: Tree, unitId: string, saved: { id: string; number?: string | null; status: string; requestedBy?: string }, actor: string) {
+  const ref = saved.number || "An expenditure request";
+  const base = { unitId, kind: "expense", recordId: saved.id, link: "expenditure.html" };
+  const step = EXPENSE_STEP[saved.status];
+  if (step) {
+    const roles: Role[] = saved.status === "endorsement" || saved.status === "ops" ? ["approver", "finance", "admin"] : ["finance", "admin"];
+    // The requester is never asked to endorse their own request.
+    const people = (await peopleWithRoles(env, tree, unitId, roles)).filter((p) => p.toLowerCase() !== String(saved.requestedBy || "").toLowerCase());
+    await notify(env, people, { ...base, title: `${ref} is waiting for ${step}`, body: "It needs someone with your role to take the next step." }, actor);
+    return;
+  }
+  const toRequester: Record<string, string> = {
+    returned: `${ref} was sent back to you`,
+    rejected: `${ref} was rejected`,
+    paid: `${ref} has been paid`,
+    cancelled: `${ref} was cancelled`,
+  };
+  if (toRequester[saved.status] && saved.requestedBy) {
+    const body = saved.status === "returned" ? "Open it to see what needs correcting, then submit it again. The reference stays the same." : "";
+    await notify(env, [saved.requestedBy], { ...base, title: toRequester[saved.status], body }, actor);
+  }
+}
+
+/** Who hears about an invoice request now. */
+async function requestNotices(env: Env, tree: Tree, unitId: string, saved: { id: string; number?: string | null; status: string; requestedBy?: string; documentNumber?: string | null }, actor: string) {
+  const ref = saved.number || "An invoice request";
+  const base = { unitId, kind: "request", recordId: saved.id, link: "request.html" };
+  if (saved.status === "waiting") {
+    await notify(env, await peopleWithRoles(env, tree, unitId, ["finance", "admin"]), { ...base, title: `${ref} is waiting for finance`, body: "Prepare a proforma, issue the invoice, or send it back." }, actor);
+    return;
+  }
+  const toRequester: Record<string, string> = {
+    returned: `${ref} was sent back to you`,
+    declined: `${ref} was declined`,
+    proforma: `Proforma ${saved.documentNumber || ""} is ready for ${ref}`.replace("  ", " "),
+    issued: `Invoice ${saved.documentNumber || ""} was issued for ${ref}`.replace("  ", " "),
+  };
+  if (toRequester[saved.status] && saved.requestedBy) await notify(env, [saved.requestedBy], { ...base, title: toRequester[saved.status] }, actor);
+}
 
 function cors(request: Request, env: Env): Record<string, string> {
   const origin = request.headers.get("Origin") || "";
@@ -49,9 +105,20 @@ interface Ctx {
 async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<Response | null> {
   const { request, env, tree, access, email } = ctx;
   const [, area, id, sub, name] = parts;
-  if (area === "me" && method === "GET") return json({ email, units: listUnits(tree, access) });
+  const query = new URL(request.url).searchParams;
+  if (area === "me" && !id && method === "GET") return json({ ...(await profileOf(env, email)), units: listUnits(tree, access) });
+  if (area === "me" && !id && method === "PUT") return json({ ...(await updateProfile(env, email, await body(request))), units: listUnits(tree, access) });
   if (area === "group" && method === "GET") return json(await groupSummary(env, tree, access));
-  if (area === "insights" && method === "GET") return json(await insights(env, tree, access));
+  if (area === "insights" && method === "GET") {
+    const unitId = query.get("unit") || request.headers.get("X-Unit") || "";
+    return json(await insights(env, tree, access, { scope: query.get("scope") === "unit" ? "unit" : "all", unitId, year: Number(query.get("year")) || undefined }));
+  }
+  if (area === "tracker" && method === "GET") return json(await tracker(env, tree, access, email));
+  if (area === "activity" && method === "GET") {
+    return json(await listActivity(env, tree, access, { unitId: query.get("unit") || undefined, recordId: query.get("record") || undefined, limit: Number(query.get("limit")) || 30 }));
+  }
+  if (area === "notifications" && !id && method === "GET") return json(await listNotifications(env, email));
+  if (area === "notifications" && id === "read" && method === "POST") return json(await markRead(env, email, (await body(request)).ids));
   if (area === "rates" && method === "GET") return json(await latestRates(env));
   if (area === "units") {
     if (!id && method === "GET") return json({ units: listUnits(tree, access) });
@@ -65,8 +132,24 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
   }
   if (area === "people") {
     if (!id && method === "GET") return json(await listPeople(env, access));
-    if (!id && method === "PUT") return json(await grant(env, access, await body(request)));
-    if (id === "revoke" && method === "POST") return json(await revoke(env, access, email, await body(request)));
+    if (!id && method === "PUT") {
+      const done = await grant(env, access, await body(request));
+      await record(env, { unitId: done.granted.unitId, kind: "people", action: "grant", summary: `Gave ${done.granted.name || done.granted.email} the ${done.granted.role} role`, actor: email });
+      await notify(env, [done.granted.email], { unitId: done.granted.unitId, kind: "people", title: `You now have the ${done.granted.role} role on ${tree.get(done.granted.unitId).name}`, link: "dashboard.html" }, email);
+      return json(done);
+    }
+    if (id === "revoke" && method === "POST") {
+      const payload = await body(request);
+      const done = await revoke(env, access, email, payload);
+      await record(env, { unitId: done.revoked.unitId, kind: "people", action: "revoke", summary: `Removed a role from ${String(payload.email || "")}`, actor: email });
+      return json(done);
+    }
+    if (id === "update" && method === "POST") {
+      const done = await updatePerson(env, access, email, await body(request));
+      const scope = [...access].find(([, r]) => r === "admin")?.[0] ?? null;
+      await record(env, { unitId: scope, kind: "people", action: "update", summary: `Updated ${done.person.name || done.person.email}${done.person.active ? "" : " (switched off)"}`, actor: email });
+      return json(done);
+    }
   }
   return null;
 }
@@ -98,7 +181,9 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     if (area === "settings" && method === "GET") return json(await store.settings());
     if (area === "settings" && method === "PUT") {
       need("finance");
-      return json(await store.saveSettings(await body(request)));
+      const saved = await store.saveSettings(await body(request));
+      await record(env, { unitId, kind: "settings", action: "save", summary: "Changed the unit's details", actor: email });
+      return json(saved);
     }
     if (area === "quote" && method === "POST") return json(await store.preview(await body(request)));
     if (area === "invoices" && method === "GET") return json(await store.listInvoices());
@@ -127,7 +212,9 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     if (area === "budget" && method === "GET") return json(await readBudget(env, tree, unitId));
     if (area === "budget" && method === "PUT") {
       need("finance");
-      return json(await saveBudget(env, unitId, email, await body(request)));
+      const saved = await saveBudget(env, unitId, email, await body(request));
+      await record(env, { unitId, kind: "budget", action: "save", summary: `Changed the ${saved.year} budget`, actor: email });
+      return json(saved);
     }
     if (area === "expenses" && method === "GET") return json(await new Expenses(env, tree, unitId, email, role).list());
     if (area === "expenses" && method === "POST") {
@@ -165,7 +252,9 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     } else if (method === "POST") {
       if (action === "issue") {
         need("finance");
-        return json(await store.issue(id, email));
+        const issued = await store.issue(id, email);
+        await record(env, { unitId, kind: "invoice", recordId: id, action: "issue", summary: `Issued ${issued.number}`, actor: email });
+        return json(issued);
       }
       if (action === "copy") {
         need("staff");
@@ -173,15 +262,21 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       }
       if (action === "pay") {
         need("finance");
-        return json(await store.markPaid(id, (await body(request)).paidOn));
+        const paid = await store.markPaid(id, (await body(request)).paidOn);
+        await record(env, { unitId, kind: "invoice", recordId: id, action: "pay", summary: `Marked ${paid.number} paid`, actor: email });
+        return json(paid);
       }
       if (action === "void") {
         need("finance");
-        return json(await store.void(id));
+        const voided = await store.void(id);
+        await record(env, { unitId, kind: "invoice", recordId: id, action: "void", summary: `Voided ${voided.number}`, actor: email });
+        return json(voided);
       }
       if (action === "receipt") {
         need("finance");
-        return json(await store.recordReceipt(id, (await body(request)).amountReceived));
+        const got = await store.recordReceipt(id, (await body(request)).amountReceived);
+        await record(env, { unitId, kind: "invoice", recordId: id, action: "receipt", summary: `Recorded a receipt on ${got.number}`, actor: email });
+        return json(got);
       }
     }
   }
@@ -195,12 +290,19 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     }
     if (method === "POST" && action === "submit") {
       need("staff");
-      return json(await requests.submit(id));
+      const saved = await requests.submit(id);
+      await record(env, { unitId, kind: "request", recordId: id, action: "submit", summary: `Sent ${saved.number} to finance`, actor: email });
+      await requestNotices(env, tree, unitId, saved, email);
+      return json(saved);
     }
     if (method === "POST" && action === "act") {
       need("finance");
       const payload = await body(request);
-      return json(await requests.act(id, String(payload.action || ""), payload));
+      const saved = await requests.act(id, String(payload.action || ""), payload);
+      const said: Record<string, string> = { return: "Sent back", decline: "Declined", proforma: "Prepared a proforma for", issue: "Issued an invoice for" };
+      await record(env, { unitId, kind: "request", recordId: id, action: String(payload.action || ""), summary: `${said[String(payload.action)] || "Answered"} ${saved.number}`, actor: email });
+      await requestNotices(env, tree, unitId, saved, email);
+      return json(saved);
     }
   }
   if (parts.length >= 3 && parts[1] === "expenses") {
@@ -222,7 +324,8 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       if (action === "submit") {
         need("staff");
         const saved = await expenses.submit(id, { opsRequired: Boolean((await body(request)).opsRequired) });
-        await notifyExpense(env, tree, unitId, saved);
+        await record(env, { unitId, kind: "expense", recordId: id, action: "submit", summary: `Submitted ${saved.number}`, actor: email });
+        await expenseNotices(env, tree, unitId, saved, email);
         return json(saved);
       }
       if (action === "duplicate") {
@@ -231,8 +334,11 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       }
       if (action === "act") {
         need("staff");
-        const saved = await expenses.act(id, await body(request));
-        await notifyExpense(env, tree, unitId, saved);
+        const payload = await body(request);
+        const saved = await expenses.act(id, payload);
+        const said: Record<string, string> = { submit: "Submitted", endorse: "Endorsed", review: "Reviewed", verify: "Verified", authorise: "Authorised", pay: "Paid", reconcile: "Reconciled", sendBack: "Sent back", reject: "Rejected", cancel: "Cancelled", addEvidence: "Added evidence to", fileEvidence: "Filed evidence on", awaitingEvidence: "Asked for evidence on" };
+        await record(env, { unitId, kind: "expense", recordId: id, action: String(payload.action || ""), summary: `${said[String(payload.action)] || "Updated"} ${saved.number || "a draft"}`, actor: email });
+        if (!["addEvidence", "fileEvidence"].includes(String(payload.action))) await expenseNotices(env, tree, unitId, saved, email);
         return json(saved);
       }
       if (action === "status") {
@@ -244,35 +350,13 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
   return json({ error: "That address is not part of Centra" }, 404);
 }
 
-/** The step is already saved. A notice that cannot be sent must not turn it into an error. */
-async function notifyExpense(env: Env, tree: Tree, unitId: string, record: { number?: string | null; status: string; requestedBy?: string }) {
-  try {
-    await sendExpenseNotices(env, tree, unitId, record);
-  } catch (error) {
-    console.error("expense notice failed", error);
-  }
-}
-
-async function sendExpenseNotices(env: Env, tree: Tree, unitId: string, record: { number?: string | null; status: string; requestedBy?: string }) {
-  const text = waitingEmail(record.number || null, record as { status: "endorsement" });
-  if (!text) return;
-  const waiting = record.status;
-  const roles = waiting === "returned" ? [] : waiting === "endorsement" || waiting === "ops" ? ["approver", "finance", "admin"] : ["finance", "admin"];
-  const chain = tree.chain(unitId).map((u) => u.id);
-  const marks = chain.map(() => "?").join(",");
-  const people = waiting === "returned"
-    ? [{ email: record.requestedBy || "" }]
-    : (await env.DB.prepare(`SELECT DISTINCT u.email FROM memberships m JOIN users u ON u.email_norm = m.email_norm WHERE m.entity_id IN (${marks}) AND m.role IN (${roles.map(() => "?").join(",")}) AND u.active = 1`)
-        .bind(...chain, ...roles)
-        .all<{ email: string }>()).results.filter((p) => p.email !== record.requestedBy);
-  await Promise.all(people.filter((p) => p.email).slice(0, 8).map((p) => sendNotice(env, p.email, text)));
-}
-
 async function route(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   try {
     if (path === "/health" && request.method === "GET") return json({ ok: true });
+    // The web app (centra.gileara.org): its home is the Home page; every other file is a static asset.
+    if (env.ASSETS && path === "/" && request.method === "GET") return Response.redirect(new URL("/dashboard.html", request.url).toString(), 302);
     if (path === "/auth/code" && request.method === "POST") return await requestCode(request, env);
     if (path === "/auth/verify" && request.method === "POST") return await verifyCode(request, env);
     if (path === "/auth/dev" && request.method === "POST") return await devSignIn(request, env);
@@ -293,6 +377,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       if (grouped) return grouped;
       return await unitRoutes(ctx, parts, method);
     }
+    if (env.ASSETS && (request.method === "GET" || request.method === "HEAD")) return env.ASSETS.fetch(request);
     return json({ error: "Not found" }, 404);
   } catch (error) {
     if (error instanceof InvoiceError) return json({ error: error.message }, error.status);

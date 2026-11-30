@@ -3,9 +3,19 @@ main = "src/index.ts"
 compatibility_date = "2025-11-01"
 workers_dev = false
 
+# storage.gileara.org: the API the desktop app calls.
+# centra.gileara.org: the web app (same Worker, same register), with the API on the same origin.
 routes = [
-  { pattern = "storage.gileara.org", custom_domain = true }
+  { pattern = "storage.gileara.org", custom_domain = true },
+  { pattern = "centra.gileara.org", custom_domain = true }
 ]
+
+# The web app's pages. Built into ./public by `pnpm build:web` (deploy does this first).
+# API, sign-in and the bare home address go to the Worker; everything else is a static file.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/auth/*", "/health", "/"]
 
 [[d1_databases]]
 binding = "DB"
@@ -18,7 +28,9 @@ migrations_dir = "migrations"
 crons = ["17 3 * * *"]
 
 [vars]
-ALLOWED_ORIGINS = "http://tauri.localhost,https://tauri.localhost,tauri://localhost"
+ALLOWED_ORIGINS = "http://tauri.localhost,https://tauri.localhost,tauri://localhost,https://centra.gileara.org"
+# Links in emails open the web app.
+APP_URL = "https://centra.gileara.org"
 # Must be an address on a domain verified in Resend.
 MAIL_FROM = "Centra <no-reply@gileara.org>"
 

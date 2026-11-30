@@ -17,11 +17,47 @@
     </header>
     <main class="dash-main">
       <header class="dash-hello">
-        <p class="eyebrow">This year</p>
+        <p class="eyebrow">Reporting</p>
         <h1>Insights</h1>
-        <p class="muted">What has been invoiced, received, and spent in the units you can see. A bar is never the only label.</p>
+        <p class="muted">Figures from the register: what was invoiced, received and spent, what is owed and for how long, and where money goes. Nothing here is a GRA filing.</p>
       </header>
-      <section class="dash-panel" id="chart"></section>
+      <div class="cx-toolbar insights-toolbar">
+        <div class="cx-tabs" role="tablist" id="ins-scope"></div>
+        <select id="ins-year" aria-label="Year"></select>
+      </div>
+      <div class="dash-grid kpi-grid" id="ins-kpis"></div>
+      <section class="dash-panel">
+        <div class="cx-card-head"><h2>Month by month</h2><div class="chart-legend" id="ins-legend"></div></div>
+        <div id="ins-trend" class="chart-box"></div>
+      </section>
+      <div class="ins-two">
+        <section class="dash-panel">
+          <h2>Who owes what, and for how long</h2>
+          <div id="ins-ageing"></div>
+        </section>
+        <section class="dash-panel">
+          <h2>Largest balances</h2>
+          <div id="ins-debtors"></div>
+        </section>
+      </div>
+      <section class="dash-panel">
+        <h2>Overdue invoices</h2>
+        <div id="ins-overdue"></div>
+      </section>
+      <div class="ins-two">
+        <section class="dash-panel">
+          <h2>Where the money went</h2>
+          <div id="ins-spend"></div>
+        </section>
+        <section class="dash-panel">
+          <h2>Tax and approvals</h2>
+          <div id="ins-tax"></div>
+        </section>
+      </div>
+      <section class="dash-panel">
+        <h2>By unit</h2>
+        <div id="ins-units"></div>
+      </section>
     </main>
   </div>
   <script src="config.js"></script>

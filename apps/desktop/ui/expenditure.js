@@ -175,6 +175,8 @@ function fillForm(record) {
 function collect() {
   const form = $("#sheet");
   const body = { types: $$("input[name=types]:checked", form).map((el) => el.value) };
+  // Lets the server refuse this save if someone else saved the request after it was opened.
+  if (state.current && state.current.updatedAt) body.expectedUpdatedAt = state.current.updatedAt;
   for (const el of $$("input[name], textarea[name]", form)) {
     if (el.name === "types") continue;
     if (el.type === "radio") { if (el.checked) body[el.name] = el.value; continue; }

@@ -36,21 +36,26 @@ window.startDesk = async () => {
   window.DeskNews.renderLatest(byId("news-card"), shell().email);
 
   const role = shell().role();
-  const [invoices, expenses, group] = await Promise.all([
+  const [invoices, expenses, group, track, activity] = await Promise.all([
     shell().call("GET", "/api/invoices").catch(() => ({ invoices: [] })),
     shell().call("GET", "/api/expenses").catch(() => ({ requests: [] })),
     shell().call("GET", "/api/group", undefined, "").catch(() => null),
+    shell().call("GET", "/api/tracker", undefined, "").catch(() => null),
+    shell().call("GET", `/api/activity?unit=${encodeURIComponent(unit.id)}&limit=8`, undefined, "").catch(() => null),
   ]);
+  renderActivity(activity ? activity.activity : []);
   const mine = group && group.units ? group.units.find((u) => u.id === unit.id) : null;
   const outstanding = mine ? mine.total.outstanding : "0.00";
   const requests = expenses.requests || [];
-  const { moving, waiting } = window.DeskLogic.dashboardQueues(requests, role, window.DeskShell.email);
+  const { moving, waiting: localWaiting } = window.DeskLogic.dashboardQueues(requests, role, window.DeskShell.email);
+  // Across every unit the person can see, when the tracker answered; this unit only otherwise.
+  const waiting = track ? track.items.filter((i) => i.actionable) : localWaiting;
   const cards = byId("dash-cards");
   cards.replaceChildren(
     card("Outstanding", window.DeskShell.money(outstanding), "Issued invoices not yet received", "group.html"),
     card("Invoices", String((invoices.invoices || []).length), "In this unit", "index.html"),
     card("Expenditure", String(moving.length), "Still moving through approval", "expenditure.html"),
-    card("Your step", String(waiting.length), waiting.length ? "Open the queue" : "Nothing waiting", "expenditure.html"),
+    card("Your step", String(waiting.length), waiting.length ? "Requests waiting for you, in every unit" : "Nothing waiting on you", "tracker.html"),
   );
 
   const vat = await shell().call("GET", "/api/vat").catch(() => null);
@@ -85,13 +90,51 @@ window.startDesk = async () => {
   const list = byId("wait-list");
   list.replaceChildren();
   const rows = waiting.slice(0, 8);
-  if (!rows.length) empty(list, "Nothing is waiting on you in this unit.");
+  if (!rows.length) empty(list, "Nothing is waiting on you.");
   for (const row of rows) {
     const li = document.createElement("li");
     const a = document.createElement("a");
-    a.href = "expenditure.html";
-    a.textContent = `${row.number || "Draft"} · ${row.payee || "No payee"} · ${row.status}`;
+    a.href = row.link || "expenditure.html";
+    if (row.unitId) a.onclick = () => { try { localStorage.setItem("financeDesk.unit", row.unitId); } catch { /* still opens */ } };
+    const title = row.title || row.payee || "No payee";
+    a.textContent = row.nextStep
+      ? `${row.number || "Draft"} · ${title} · ${row.unitName} · ${row.nextStep}`
+      : `${row.number || "Draft"} · ${title} · ${row.status}`;
     li.append(a);
     list.append(li);
   }
+  if (waiting.length > rows.length) {
+    const li = document.createElement("li");
+    const more = document.createElement("a");
+    more.href = "tracker.html";
+    more.textContent = `See all ${waiting.length} in the tracker`;
+    li.append(more);
+    list.append(li);
+  }
 };
+
+/** Who did what in this unit and the units beneath it, most recent first. */
+function renderActivity(items) {
+  const list = byId("activity-list");
+  if (!list) return;
+  list.replaceChildren();
+  if (!items.length) {
+    empty(list, "Nothing has happened here yet.");
+    return;
+  }
+  for (const a of items) {
+    const li = document.createElement("li");
+    li.className = "activity-item";
+    const who = document.createElement("strong");
+    who.textContent = a.actorName || a.actor;
+    const what = document.createElement("span");
+    what.textContent = ` ${a.summary.charAt(0).toLowerCase()}${a.summary.slice(1)}`;
+    const when = document.createElement("span");
+    when.className = "muted small";
+    when.textContent = [a.unitName, window.DeskShell.ago(a.at)].filter(Boolean).join(" · ");
+    const line = document.createElement("span");
+    line.append(who, what);
+    li.append(line, when);
+    list.append(li);
+  }
+}

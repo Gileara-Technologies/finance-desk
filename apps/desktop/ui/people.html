@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Centra · People and access</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="people">
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <button type="button" class="fd-btn quiet" id="sign-out">Sign out</button>
+    </header>
+    <main class="dash-main">
+      <header class="dash-hello">
+        <p class="eyebrow">Admin</p>
+        <h1>People and access</h1>
+        <p class="muted">Who can sign in to Centra, their job title, and what they can do on each unit. A role covers the unit and every unit beneath it.</p>
+      </header>
+      <div class="dash-grid" id="people-stats"></div>
+      <section class="dash-panel">
+        <div class="cx-card-head">
+          <h2>People</h2>
+          <div class="cx-toolbar">
+            <input id="people-search" type="search" placeholder="Search name, title or email" aria-label="Search people">
+            <button type="button" class="fd-btn" id="people-add">Add a person</button>
+          </div>
+        </div>
+        <div class="table-scroll"><table class="group-table people-table" id="people-table"><thead><tr><th>Person</th><th>Job title</th><th>Access</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
+        <p class="status-line" id="people-status"></p>
+      </section>
+      <section class="dash-panel">
+        <h2>What each role can do</h2>
+        <div class="role-guide" id="role-guide"></div>
+      </section>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="logic.js"></script>
+  <script src="shell.js"></script>
+  <script src="news.js"></script>
+  <script src="signin.js"></script>
+  <script src="people.js"></script>
+</body>
+</html>

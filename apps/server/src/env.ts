@@ -8,6 +8,10 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   /** "1" only in local .dev.vars. Never set in production. */
   DEV_AUTH?: string;
+  /** Where the web app lives; links in emails point here. Default https://centra.gileara.org. */
+  APP_URL?: string;
+  /** Static web app files (Workers static assets), when deployed with them. */
+  ASSETS?: Fetcher;
   /** Overridable for tests. */
   RESEND_API_URL?: string;
 }

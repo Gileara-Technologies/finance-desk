@@ -12,3 +12,5 @@ apps/desktop/src-tauri/gen/
 apps/desktop/ui/core.js
 apps/desktop/ui/config.js
 apps/desktop/ui/expenditure-form.pdf
+# Built web app (pnpm --filter @finance-desk/server build:web)
+apps/server/public/
