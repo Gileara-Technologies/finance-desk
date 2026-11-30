@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.10.0",
+    "date": "2026-11-30",
+    "title": "Centra on your phone",
+    "items": [
+      {
+        "kind": "added",
+        "text": "The web app works on a phone: a menu that slides in, tabs along the bottom for Home, Tracker, Requests and Spend, and lists that read as cards."
+      },
+      {
+        "kind": "added",
+        "text": "Add Centra to your phone's home screen from the browser, and it opens like an app."
+      },
+      {
+        "kind": "changed",
+        "text": "On a phone, invoices and expenditure requests open full screen from their list, with a Back button, and choices open as sheets from the bottom of the screen."
+      },
+      {
+        "kind": "fixed",
+        "text": "In the web app, the Invoices page opens. It used to send you to Home instead."
+      }
+    ]
+  },
+  {
     "version": "0.9.0",
     "date": "2026-11-30",
     "title": "Centra in the browser, a real tracker and insights, and people with names",

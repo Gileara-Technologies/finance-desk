@@ -1,0 +1,21 @@
+{
+  "name": "Centra",
+  "short_name": "Centra",
+  "description": "Holdings finance for the AFH group",
+  "id": "/dashboard.html",
+  "start_url": "/dashboard.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f9",
+  "theme_color": "#0c1d31",
+  "icons": [
+    { "src": "app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "app-icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Tracker", "short_name": "Tracker", "url": "/tracker.html", "icons": [{ "src": "app-icon-192.png", "sizes": "192x192" }] },
+    { "name": "Request an invoice", "short_name": "Request", "url": "/request.html", "icons": [{ "src": "app-icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -28,6 +28,7 @@
     collapse: "M15 6l-6 6 6 6",
     signout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
     people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8",
+    menu: "M4 6h16M4 12h16M4 18h16",
     chevrons: "M7 9l5-5 5 5M7 15l5 5 5-5",
     check: "M5 12l5 5L20 7",
     search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3",
@@ -541,7 +542,19 @@
         if (!inboxPanel.hidden && !inbox.contains(event.target)) shell.closeInbox();
       });
       actions.append(newsButton, inbox, user);
-      top.append(titles, actions);
+      // Phones: a menu button opens the sidebar as a drawer; Back returns from a document to its list.
+      const menuButton = el("button", "cx-icon-btn cx-menu-btn");
+      menuButton.type = "button";
+      menuButton.setAttribute("aria-label", "Open the menu");
+      menuButton.setAttribute("aria-expanded", "false");
+      menuButton.append(icon("menu"));
+      menuButton.onclick = () => shell.toggleDrawer(true);
+      const backButton = el("button", "cx-icon-btn cx-back-btn");
+      backButton.type = "button";
+      backButton.setAttribute("aria-label", "Back to the list");
+      backButton.append(icon("collapse"));
+      backButton.onclick = () => shell.showPane("list");
+      top.append(menuButton, backButton, titles, actions);
 
       // Content: everything the page brought, minus its old header.
       const main = el("div", "cx-main");
@@ -557,6 +570,85 @@
       if (content.querySelector(":scope > .workspace")) document.body.dataset.layout = "split";
       main.append(top, content);
       app.append(side, main);
+      shell.mountMobile(side, page);
+    },
+
+    /**
+     * The phone layout (below 760 px, see theme.css): the sidebar slides in as a drawer over a
+     * backdrop, a tab bar at the bottom reaches the everyday sections in one tap, and pages with
+     * a list and a document show one at a time.
+     */
+    mountMobile(side, page) {
+      side.id = "cx-side";
+      const backdrop = el("div", "cx-backdrop");
+      backdrop.onclick = () => shell.toggleDrawer(false);
+      document.body.append(backdrop);
+      side.addEventListener("click", (event) => {
+        if (event.target.closest("a")) shell.toggleDrawer(false);
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && document.body.classList.contains("cx-drawer-open")) shell.toggleDrawer(false);
+      });
+
+      const tabs = el("nav", "cx-tabbar");
+      tabs.setAttribute("aria-label", "Main sections");
+      for (const [href, id, label] of [["dashboard.html", "home", "Home"], ["tracker.html", "tracker", "Tracker"], ["request.html", "request", "Requests"], ["expenditure.html", "expenditure", "Spend"]]) {
+        const link = el("a", id === page ? "cx-tab-link on" : "cx-tab-link");
+        link.href = href;
+        if (id === page) link.setAttribute("aria-current", "page");
+        link.append(icon(id), el("span", "", label));
+        tabs.append(link);
+      }
+      const more = el("button", "cx-tab-link");
+      more.type = "button";
+      more.append(icon("menu"), el("span", "", "Menu"));
+      more.onclick = () => shell.toggleDrawer(true);
+      tabs.append(more);
+      byId("app").append(tabs);
+
+      // List or document: tapping a record in the list opens it full screen.
+      if (document.body.dataset.layout === "split") {
+        shell.showPane("list");
+        const rail = document.querySelector(".workspace > .rail");
+        if (rail) {
+          rail.addEventListener("click", (event) => {
+            if (event.target.closest("button")) setTimeout(() => shell.showPane("desk"), 0);
+          });
+        }
+        for (const id of ["empty-new"]) {
+          const button = byId(id);
+          if (button) button.addEventListener("click", () => shell.showPane("desk"));
+        }
+      }
+    },
+
+    toggleDrawer(open) {
+      document.body.classList.toggle("cx-drawer-open", open);
+      const button = document.querySelector(".cx-menu-btn");
+      if (button) button.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) {
+        const first = document.querySelector("#cx-side .cx-unit-btn, #cx-side a");
+        if (first) first.focus();
+      }
+    },
+
+    /** "list" or "desk", for pages with both. Only changes what a phone shows. */
+    showPane(pane) {
+      document.body.dataset.pane = pane;
+      const content = byId("cx-content");
+      if (content) content.scrollTop = 0;
+      document.querySelectorAll(".workspace > .rail, .workspace > main").forEach((n) => { n.scrollTop = 0; });
+    },
+
+    /** Copy each column heading onto its cells, so a table can show as cards on a phone. */
+    labelCells(table) {
+      if (!table) return;
+      const heads = [...table.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+      for (const row of table.querySelectorAll("tbody tr")) {
+        [...row.children].forEach((cell, i) => {
+          if (heads[i]) cell.dataset.label = heads[i];
+        });
+      }
     },
 
     render(email) {
@@ -862,6 +954,20 @@
       };
       label.append(select);
       actions.prepend(label);
+      // Phones: the same choice in the drawer, since the top bar has no room for it.
+      const foot = document.querySelector("#cx-side .cx-side-foot");
+      if (foot) {
+        const sideLabel = el("label", "cx-currency cx-side-currency");
+        sideLabel.append(el("span", "", "Show figures in"));
+        const sideSelect = select.cloneNode(true);
+        sideSelect.value = select.value;
+        sideSelect.onchange = () => {
+          store((s) => s.setItem("centra.currency", sideSelect.value));
+          location.reload();
+        };
+        sideLabel.append(sideSelect);
+        foot.prepend(sideLabel);
+      }
       if (shell.currency() !== "GHS" && shell.rates) {
         const note = el("p", "fx-note", `Shown in ${shell.currency()} at the ${shell.rates.source}, ${shell.rates.date}. On screen only; invoices and requests stay in cedis.`);
         const content = byId("cx-content");

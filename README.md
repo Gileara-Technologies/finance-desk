@@ -126,8 +126,8 @@ Centra ships for:
 | --- | --- | --- |
 | Windows 10 and 11 | `Centra_X.Y.Z_x64-setup.exe` | yes |
 | macOS 11+ (Apple silicon and Intel) | `Centra_X.Y.Z_universal.dmg` | yes |
-| Ubuntu, Debian, Mint, Pop!_OS | `Centra_X.Y.Z_amd64.deb` | yes, asking for the admin password (when the build signs the package) |
-| Fedora, RHEL, openSUSE | `Centra-X.Y.Z-1.x86_64.rpm` | yes, asking for the admin password (when the build signs the package) |
+| Ubuntu, Debian, Mint, Pop!_OS | `Centra_X.Y.Z_amd64.deb` | yes, asking for the admin password |
+| Fedora, RHEL, openSUSE | `Centra-X.Y.Z-1.x86_64.rpm` | yes, asking for the admin password |
 | Arch, Manjaro, EndeavourOS, any Linux | `Centra_X.Y.Z_amd64.AppImage`, or the attached `PKGBUILD` (`makepkg -si`) | AppImage yes |
 
 To publish a release:

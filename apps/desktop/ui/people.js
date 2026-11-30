@@ -75,6 +75,7 @@ function paint() {
     tr.append(who, title, access, last, state, actions);
     body.append(tr);
   }
+  S().labelCells(byId("people-table"));
   if (!people.length) {
     const tr = el("tr");
     const td = el("td", "muted", q ? "No one matches that search." : "No one yet.");

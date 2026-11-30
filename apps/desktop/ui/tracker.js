@@ -126,6 +126,7 @@ function paint() {
     tr.append(what, unitCell, stage, next, amount, wait);
     body.append(tr);
   }
+  window.DeskShell.labelCells(byId("track-table"));
   const empty = byId("track-empty");
   empty.hidden = rows.length > 0;
   empty.textContent = tab === "needs" ? "Nothing needs you right now. When a request reaches your step, it appears here and in your notifications." : "No requests match.";

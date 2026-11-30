@@ -71,8 +71,11 @@ function trend(monthly) {
     host.append(empty("Nothing invoiced, received or spent in this year yet."));
     return;
   }
-  const W = 960, H = 280, padL = 56, padB = 28, padT = 12;
-  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Invoiced, received and spent, by month", class: "trend-svg", preserveAspectRatio: "none" });
+  // Drawn at the box's real width, so labels stay readable on a phone.
+  const W = Math.max(300, Math.round(host.clientWidth || 960));
+  const narrow = W < 560;
+  const H = narrow ? 220 : 280, padL = narrow ? 40 : 56, padB = 28, padT = 12;
+  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "img", "aria-label": "Invoiced, received and spent, by month", class: "trend-svg" });
   const innerW = W - padL - 8;
   const innerH = H - padB - padT;
   const ticks = 4;
@@ -97,7 +100,8 @@ function trend(monthly) {
       chart.append(rect);
     });
     const label = svg("text", { x: padL + i * group + group / 2, y: H - 8, class: "axis", "text-anchor": "middle" });
-    label.textContent = monthName(m.month, true);
+    // On a phone, a letter per month (J F M ...).
+    label.textContent = narrow ? monthName(m.month, true).charAt(0) : monthName(m.month, true);
     chart.append(label);
   });
   host.append(chart);
@@ -131,8 +135,16 @@ function bars(rows, tone) {
   return wrap;
 }
 
+let lastMonthly = null;
+let resizeTimer = 0;
+addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (lastMonthly) trend(lastMonthly); }, 150);
+});
+
 function render(d) {
   const k = d.kpis;
+  lastMonthly = d.monthly;
   byId("ins-kpis").replaceChildren(
     kpi("Invoiced", money(k.invoiced), `${k.invoiceCount} invoices · ${money(k.revenue)} before tax`),
     kpi("Received", money(k.received), `${k.collectionRate}% of what was invoiced`, "good"),
