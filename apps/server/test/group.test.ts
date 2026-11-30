@@ -393,6 +393,38 @@ describe("fixes", () => {
     expect(reqs.find((x: any) => x.id === created.data.id).status).toBe("waiting");
   });
 
+  it("issuing from a request uses the saved client's TIN, address and withholding", async () => {
+    const saved = await call("PUT", "/api/clients", {
+      as: "mark.staff@gmail.com",
+      unit,
+      body: { name: "Saved Client Ltd", address: "Ring Road, Accra", tin: "X0000000099", withholdingAgent: true },
+    });
+    expect(saved.status).toBe(200);
+    const issueFor = async (body: Record<string, unknown>) => {
+      const created = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
+      await call("PUT", `/api/invoice-requests/${created.data.id}`, {
+        as: "mark.staff@gmail.com",
+        unit,
+        body: { description: "Work", lines: [{ description: "Work", quantity: "1", unitPrice: "100" }], ...body },
+      });
+      await call("POST", `/api/invoice-requests/${created.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+      const issued = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } });
+      expect(issued.status).toBe(200);
+      return (await call("GET", `/api/invoices/${issued.data.invoiceId}`, { as: "group.finance@gmail.com", unit })).data;
+    };
+    // Picked from the list, by id.
+    const byId = await issueFor({ clientName: "Saved Client Ltd", clientId: saved.data.saved });
+    expect(byId.client).toMatchObject({ name: "Saved Client Ltd", tin: "X0000000099", address: "Ring Road, Accra" });
+    expect(byId.withholdingAgent).toBe(true);
+    // Typed by hand, in a different case.
+    const byName = await issueFor({ clientName: "saved client ltd" });
+    expect(byName.client.tin).toBe("X0000000099");
+    // Not a saved client: only the typed name.
+    const unknown = await issueFor({ clientName: "Walk-in Buyer" });
+    expect(unknown.client).toMatchObject({ name: "Walk-in Buyer", tin: "" });
+    expect(unknown.withholdingAgent).toBe(false);
+  });
+
   it("ageing counts what is still owed after a part payment", async () => {
     const issued = await issue("mark.staff@gmail.com", unit, "Part Payer", "1000");
     const before = (await call("GET", "/api/insights", { as: "group.finance@gmail.com", unit })).data.ageing;

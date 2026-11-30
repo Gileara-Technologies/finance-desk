@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.7.0",
+    "date": "2026-11-30",
+    "items": [
+      { "kind": "added", "text": "When you ask for an invoice, pick the client from your saved clients. The invoice then carries their TIN, address and withholding status." },
+      { "kind": "added", "text": "Change a request that is still a draft, or one finance sent back. Finance's reason shows above the form, and the reference stays the same when you send it again." },
+      { "kind": "added", "text": "Finance can send an invoice request back with a reason, or decline it." },
+      { "kind": "added", "text": "Budget lists its lines. Each line can be changed or removed." },
+      { "kind": "fixed", "text": "An expenditure request sent back for correction is checked again before it goes back for approval." },
+      { "kind": "fixed", "text": "Clicking Issue twice on an invoice request no longer makes two invoices. An invoice made from a request is due on your usual payment terms." },
+      { "kind": "fixed", "text": "Insights counts part payments and unpaid invoices from earlier years. The group view counts what finance approved and paid, not what was asked for." },
+      { "kind": "fixed", "text": "A short server problem at startup no longer signs you out. If a page cannot load, it says so and offers Try again." },
+      { "kind": "fixed", "text": "Choosing another part of the group on the request page keeps what you typed." },
+      { "kind": "fixed", "text": "Home counts only your own drafts. A VAT payment cannot be recorded twice by a double click." }
+    ]
+  },
+  {
     "version": "0.6.1",
     "date": "2026-11-29",
     "items": [

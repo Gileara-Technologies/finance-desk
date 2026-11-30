@@ -1,6 +1,6 @@
 {
   "name": "@finance-desk/desktop",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -9,7 +9,8 @@
     "tauri": "tauri",
     "dev": "cargo tauri dev",
     "build": "cargo tauri build",
-    "check": "cargo check --manifest-path src-tauri/Cargo.toml"
+    "check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "test": "node --test test/logic.test.mjs"
   },
   "dependencies": {
     "@finance-desk/core": "workspace:*"

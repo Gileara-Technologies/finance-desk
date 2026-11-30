@@ -1,6 +1,6 @@
 // Staff ask for an invoice. Finance answers with a proforma or an official invoice.
 // Only the official issue consumes the unit's invoice series.
-import { InvoiceError, addDays, isoToday, parseLines } from "@finance-desk/core";
+import { InvoiceError, addDays, isoToday, parseClient, parseLines, sameClient, type Client } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { Store } from "./store";
@@ -56,7 +56,7 @@ export class InvoiceRequests {
   async create() {
     const id = crypto.randomUUID();
     const now = nowIso();
-    const data = JSON.stringify({ clientName: "", description: "", neededBy: "", wanted: "official", notes: "", lines: [{ description: "", quantity: "1", unitPrice: "" }] });
+    const data = JSON.stringify({ clientName: "", clientId: "", description: "", neededBy: "", wanted: "official", notes: "", lines: [{ description: "", quantity: "1", unitPrice: "" }] });
     await this.db.prepare("INSERT INTO invoice_requests (id, entity_id, number, status, data, requested_by, created_at, updated_at) VALUES (?, ?, NULL, 'draft', ?, ?, ?, ?)").bind(id, this.unitId, data, this.email, now, now).run();
     return this.get(id);
   }
@@ -73,6 +73,7 @@ export class InvoiceRequests {
     const next = {
       ...current,
       clientName: text(body.clientName ?? current.clientName, "Client"),
+      clientId: text(body.clientId ?? current.clientId, "Saved client", 64),
       description: text(body.description ?? current.description, "What was done", 2000),
       neededBy: text(body.neededBy ?? current.neededBy, "Needed by", 10),
       wanted: body.wanted === "proforma" ? "proforma" : "official",
@@ -155,14 +156,15 @@ export class InvoiceRequests {
     let issuedNumber: string | null = null;
     try {
       const terms = Number((await store.settings()).paymentTermsDays || 14);
+      const saved = await this.savedClient(store, current.clientId, current.clientName);
       const draft = await store.create();
       draftId = draft.id;
       const today = isoToday();
       await store.update(draft.id, {
-        client: { name: current.clientName, address: "", tin: "", email: "", phone: "" },
+        client: saved.client,
         lines,
         discountRate: "0",
-        withholdingAgent: false,
+        withholdingAgent: saved.withholdingAgent,
         supplyDate: today,
         supplyTime: "09:00",
         dueDate: addDays(today, terms),
@@ -189,13 +191,26 @@ export class InvoiceRequests {
     }
   }
 
+  /**
+   * The unit's saved client for this request: the one picked by id, or else one with the
+   * same name. The invoice then carries their address, TIN and withholding status.
+   * With no match, only the name the requester typed is used.
+   */
+  private async savedClient(store: Store, clientId: unknown, name: unknown): Promise<{ client: Client; withholdingAgent: boolean }> {
+    const typed = String(name || "");
+    const clients = (await store.listClients()) as (Partial<Client> & { id: string; withholdingAgent?: boolean })[];
+    const match = clients.find((c) => clientId && c.id === clientId) ?? clients.find((c) => sameClient(c, { name: typed }));
+    if (!match) return { client: { name: typed, address: "", tin: "", email: "", phone: "" }, withholdingAgent: false };
+    return { client: parseClient(match), withholdingAgent: Boolean(match.withholdingAgent) };
+  }
+
   private present(row: RequestRow) {
     const data = JSON.parse(row.data || "{}");
     return { id: row.id, number: row.number, status: row.status, requestedBy: row.requested_by, documentNumber: row.document_number, ...data };
   }
 
   private async save(id: string, status: Status, data: Record<string, unknown>, _number: string | null, documentNumber: string | null) {
-    const stored = { clientName: data.clientName || "", description: data.description || "", neededBy: data.neededBy || "", wanted: data.wanted || "official", notes: data.notes || "", lines: data.lines || [] };
+    const stored = { clientName: data.clientName || "", clientId: data.clientId || "", description: data.description || "", neededBy: data.neededBy || "", wanted: data.wanted || "official", notes: data.notes || "", lines: data.lines || [] };
     await this.db.prepare("UPDATE invoice_requests SET status = ?, data = ?, document_number = ?, updated_at = ? WHERE id = ? AND entity_id = ?").bind(status, JSON.stringify(stored), documentNumber, nowIso(), id, this.unitId).run();
   }
 }

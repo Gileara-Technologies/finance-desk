@@ -2,15 +2,47 @@
 
 let lines = [];
 let year = null;
+/** The line being changed in the form, or -1 when adding a new one. */
+let editing = -1;
+
+const byId = (id) => document.getElementById(id);
 
 function status(text) {
-  document.getElementById("budget-status").textContent = text || "";
+  byId("budget-status").textContent = text || "";
+}
+
+function startEditing(index) {
+  const line = lines[index];
+  editing = index;
+  byId("line-name").value = line.name;
+  byId("line-kind").value = line.kind;
+  byId("line-amount").value = line.amount;
+  byId("line-save").textContent = "Save line";
+  byId("line-cancel").hidden = false;
+  status(`Changing ${line.name}.`);
+  byId("line-name").focus();
+}
+
+function stopEditing() {
+  editing = -1;
+  byId("budget-form").reset();
+  byId("line-save").textContent = "Add line and save";
+  byId("line-cancel").hidden = true;
+}
+
+function smallButton(label, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "fd-btn quiet";
+  button.textContent = label;
+  button.onclick = () => onClick(button);
+  return button;
 }
 
 function paint(data) {
   year = data.year;
-  document.getElementById("budget-note").textContent = data.assumption;
-  const host = document.getElementById("budget-figures");
+  byId("budget-note").textContent = data.assumption;
+  const host = byId("budget-figures");
   const overIncome = Number(data.variance.income) < 0;
   const overSpend = Number(data.variance.spend) < 0;
   const show = (value) => window.DeskShell.money(value);
@@ -26,12 +58,10 @@ function paint(data) {
     text.textContent = `${line.name} · ${line.kind === "income" ? "Income" : "Spend"} · ${show(line.amount)}`;
     li.append(text);
     if (canEdit) {
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "fd-btn quiet";
-      remove.textContent = "Remove";
-      remove.onclick = () => save(lines.filter((_, i) => i !== index), remove, `${line.name} removed.`);
-      li.append(remove);
+      li.append(
+        smallButton("Edit", () => startEditing(index)),
+        smallButton("Remove", (button) => save(window.DeskLogic.removeLine(lines, index), button, `${line.name} removed.`)),
+      );
     }
     list.append(li);
   });
@@ -47,6 +77,7 @@ async function save(next, button, done) {
   button.disabled = true;
   try {
     await window.DeskShell.call("PUT", "/api/budget", { year, lines: next });
+    stopEditing();
     paint(await window.DeskShell.call("GET", "/api/budget"));
     status(`${done} This does not block an invoice or a payment.`);
     return true;
@@ -62,20 +93,20 @@ window.startDesk = async () => {
   const unit = await window.DeskShell.load();
   if (!unit) return;
   paint(await window.DeskShell.call("GET", "/api/budget"));
-  const form = document.getElementById("budget-form");
+  const form = byId("budget-form");
   form.hidden = !window.DeskShell.atLeast("finance");
+  byId("line-cancel").onclick = () => {
+    stopEditing();
+    status("");
+  };
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const line = {
-      name: document.getElementById("line-name").value.trim(),
-      kind: document.getElementById("line-kind").value,
-      amount: document.getElementById("line-amount").value.replaceAll(",", "").trim(),
-    };
-    if (!/^\d+(\.\d{1,2})?$/.test(line.amount)) {
-      status("Enter the amount as a number, e.g. 12500 or 12500.50.");
+    const checked = window.DeskLogic.budgetLine(byId("line-name").value, byId("line-kind").value, byId("line-amount").value);
+    if (checked.error) {
+      status(checked.error);
       return;
     }
-    const button = form.querySelector('button[type="submit"]');
-    if (await save([...lines, line], button, "Saved.")) form.reset();
+    const done = editing >= 0 ? `${checked.line.name} changed.` : "Saved.";
+    await save(window.DeskLogic.putLine(lines, editing, checked.line), byId("line-save"), done);
   };
 };

@@ -28,7 +28,10 @@
       <h1>Request an invoice</h1>
       <p class="muted">This asks finance. It does not take an official invoice number. Finance can send a proforma or issue the invoice.</p>
       <form id="request-form" class="dash-panel">
-        <label class="field">Client <input id="req-client" required></label>
+        <p id="req-editing" class="status-line" hidden></p>
+        <label class="field">Client <input id="req-client" required list="req-clients" autocomplete="off"></label>
+        <datalist id="req-clients"></datalist>
+        <p id="req-client-hint" class="muted"></p>
         <label class="field">What was done <textarea id="req-what" required rows="3"></textarea></label>
         <label class="field">Needed by <input id="req-by" type="date"></label>
         <label class="field">Ask for
@@ -36,7 +39,8 @@
         </label>
         <label class="field">Line description <input id="req-line" required></label>
         <label class="field">Price (GHS) <input id="req-price" inputmode="decimal" required></label>
-        <button type="submit" class="fd-btn">Send to finance</button>
+        <button type="submit" class="fd-btn" id="req-send">Send to finance</button>
+        <button type="button" class="fd-btn quiet" id="req-cancel" hidden>Cancel changes</button>
         <p id="req-status" class="status-line"></p>
       </form>
       <section class="dash-panel">
@@ -46,6 +50,7 @@
     </main>
   </div>
   <script src="config.js"></script>
+  <script src="logic.js"></script>
   <script src="shell.js"></script>
   <script src="signin.js"></script>
   <script src="request.js"></script>

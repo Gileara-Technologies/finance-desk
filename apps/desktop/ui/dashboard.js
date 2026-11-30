@@ -42,17 +42,7 @@ window.startDesk = async () => {
   const mine = group && group.units ? group.units.find((u) => u.id === unit.id) : null;
   const outstanding = mine ? mine.total.outstanding : "0.00";
   const requests = expenses.requests || [];
-  const me = String(window.DeskShell.email || "").toLowerCase();
-  const isMine = (r) => String(r.requestedBy || "").toLowerCase() === me;
-  const moving = requests.filter((r) => ["endorsement", "ops", "submitted", "verification", "authorisation", "payment"].includes(r.status));
-  // Your own drafts and returns are always yours to finish. Approvers never endorse their own request.
-  const own = requests.filter((r) => isMine(r) && (r.status === "returned" || r.status === "draft"));
-  const queue = requests.filter((r) => {
-    if (role === "finance" || role === "admin") return ["endorsement", "ops", "submitted", "verification", "authorisation", "payment"].includes(r.status);
-    if (role === "approver") return !isMine(r) && (r.status === "endorsement" || r.status === "ops" || r.status === "submitted");
-    return false;
-  });
-  const waiting = [...own, ...queue];
+  const { moving, waiting } = window.DeskLogic.dashboardQueues(requests, role, window.DeskShell.email);
   const cards = byId("dash-cards");
   cards.replaceChildren(
     card("Outstanding", window.DeskShell.money(outstanding), "Issued invoices not yet received", "group.html"),

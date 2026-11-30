@@ -26,12 +26,14 @@
           <select id="line-kind"><option value="income">Income</option><option value="spend">Spend</option></select>
         </label>
         <label class="field">Amount (GHS) <input id="line-amount" inputmode="decimal" required></label>
-        <button type="submit" class="fd-btn">Add line and save</button>
+        <button type="submit" class="fd-btn" id="line-save">Add line and save</button>
+        <button type="button" class="fd-btn quiet" id="line-cancel" hidden>Cancel changes</button>
         <p id="budget-status" class="status-line"></p>
       </form>
     </main>
   </div>
   <script src="config.js"></script>
+  <script src="logic.js"></script>
   <script src="shell.js"></script>
   <script src="signin.js"></script>
   <script src="budget.js"></script>
