@@ -19,6 +19,7 @@ const issuer: Settings = {
   momoName: "SAMPLE PERSON",
   paymentTermsDays: 14,
   vatRegistered: false,
+  onlineVatPayments: false,
 };
 
 function invoice(overrides: Partial<Invoice> = {}, vat = false, withholding = false): Invoice {

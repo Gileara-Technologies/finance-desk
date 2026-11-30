@@ -325,3 +325,100 @@ describe("group view", () => {
     expect(staff.units.map((u: any) => u.id)).toEqual(["gileara-marketing"]);
   });
 });
+
+// These run last so they do not move the group totals checked above.
+describe("fixes", () => {
+  const unit = "gileara-marketing";
+
+  it("a request sent back can be submitted again, keeps its number, and is checked again", async () => {
+    const r = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: expenseBody });
+    const submitted = await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    const number = submitted.data.number;
+    expect(number).toMatch(/^EXP-GMK-/);
+    const back = await call("POST", `/api/expenses/${r.data.id}/act`, { as: "mark.approver@gmail.com", unit, body: { action: "sendBack", decision: "Add the quote" } });
+    expect(back.data.status).toBe("returned");
+    // Emptying a required field is caught on the second submit too.
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: { ...expenseBody, payee: "" } });
+    expect((await call("POST", `/api/expenses/${r.data.id}/act`, { as: "mark.staff@gmail.com", unit, body: { action: "submit" } })).status).toBe(400);
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: expenseBody });
+    const again = await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    expect(again.status).toBe(200);
+    expect(again.data.status).toBe("endorsement");
+    expect(again.data.number).toBe(number);
+  });
+
+  it("submitting a draft through act still numbers it", async () => {
+    const r = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: expenseBody });
+    const sent = await call("POST", `/api/expenses/${r.data.id}/act`, { as: "mark.staff@gmail.com", unit, body: { action: "submit" } });
+    expect(sent.data.status).toBe("endorsement");
+    expect(sent.data.number).toMatch(/^EXP-GMK-/);
+  });
+
+  it("an invoice request is issued once even if finance clicks twice, and is due on the unit's terms", async () => {
+    const created = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/invoice-requests/${created.data.id}`, {
+      as: "mark.staff@gmail.com",
+      unit,
+      body: { clientName: "Twice Ltd", description: "Design", lines: [{ description: "Design", quantity: "1", unitPrice: "500" }] },
+    });
+    await call("POST", `/api/invoice-requests/${created.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    const before = (await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.invoices.length;
+    const [a, b] = await Promise.all([
+      call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } }),
+      call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const after = (await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.invoices.length;
+    expect(after).toBe(before + 1);
+    const ok = a.status === 200 ? a : b;
+    const invoice = (await call("GET", `/api/invoices/${ok.data.invoiceId}`, { as: "group.finance@gmail.com", unit })).data;
+    expect(invoice.dueDate > invoice.issuedOn).toBe(true);
+  });
+
+  it("an invoice request with a bad price leaves no stray draft and can be issued after correcting", async () => {
+    const created = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/invoice-requests/${created.data.id}`, {
+      as: "mark.staff@gmail.com",
+      unit,
+      body: { clientName: "Typo Ltd", description: "Print", lines: [{ description: "Print", quantity: "1", unitPrice: "abc" }] },
+    });
+    await call("POST", `/api/invoice-requests/${created.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    const before = (await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.invoices.length;
+    const refused = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } });
+    expect(refused.status).toBe(400);
+    expect((await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.invoices.length).toBe(before);
+    const reqs = (await call("GET", "/api/invoice-requests", { as: "group.finance@gmail.com", unit })).data.requests;
+    expect(reqs.find((x: any) => x.id === created.data.id).status).toBe("waiting");
+  });
+
+  it("ageing counts what is still owed after a part payment", async () => {
+    const issued = await issue("mark.staff@gmail.com", unit, "Part Payer", "1000");
+    const before = (await call("GET", "/api/insights", { as: "group.finance@gmail.com", unit })).data.ageing;
+    const owedBefore = Object.values(before).reduce((s: number, v) => s + Number(v), 0);
+    await call("POST", `/api/invoices/${issued.data.id}/receipt`, { as: "group.finance@gmail.com", unit, body: { amountReceived: "400" } });
+    const after = (await call("GET", "/api/insights", { as: "group.finance@gmail.com", unit })).data.ageing;
+    const owedAfter = Object.values(after).reduce((s: number, v) => s + Number(v), 0);
+    expect(owedBefore - owedAfter).toBeCloseTo(400, 2);
+  });
+
+  it("group spend uses what finance authorised and paid, not what was asked", async () => {
+    const before = (await call("GET", "/api/group", { as: "boss.afh@gmail.com" })).data.units.find((u: any) => u.id === unit).own;
+    const r = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: expenseBody });
+    await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    await call("POST", `/api/expenses/${r.data.id}/act`, { as: "mark.approver@gmail.com", unit, body: { action: "endorse", decision: "Ok" } });
+    await call("POST", `/api/expenses/${r.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "verify", decision: "Ok" } });
+    await call("POST", `/api/expenses/${r.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "authorise", decision: "Ok", approvedAmount: "300" } });
+    const paid = await call("POST", `/api/expenses/${r.data.id}/act`, {
+      as: "group.finance@gmail.com",
+      unit,
+      body: { action: "pay", payment: { recipient: "Print Shop", method: "Bank", date: "2026-11-28", amount: "250" } },
+    });
+    expect(paid.data.status).toBe("paid");
+    const after = (await call("GET", "/api/group", { as: "boss.afh@gmail.com" })).data.units.find((u: any) => u.id === unit).own;
+    expect(Number(after.expenditureApproved) - Number(before.expenditureApproved)).toBeCloseTo(300, 2);
+    expect(Number(after.expenditurePaid) - Number(before.expenditurePaid)).toBeCloseTo(250, 2);
+  });
+});

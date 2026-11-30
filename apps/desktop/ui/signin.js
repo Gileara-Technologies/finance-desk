@@ -46,9 +46,21 @@
     window.DeskShell.boot("Opening your desk");
     try {
       await window.startDesk();
-    } finally {
-      window.DeskShell.hideBoot();
+    } catch (err) {
+      // Leave a message instead of a blank window.
+      window.DeskShell.boot(err && err.message ? err.message : "Centra could not open this page.");
+      const actions = document.getElementById("fd-boot-actions");
+      if (actions) {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "fd-btn";
+        retry.textContent = "Try again";
+        retry.onclick = () => location.reload();
+        actions.replaceChildren(retry);
+      }
+      return;
     }
+    window.DeskShell.hideBoot();
   }
 
   async function post(path, body) {
@@ -158,7 +170,12 @@
           await showDesk();
           return;
         }
-        await invoke("session_clear");
+        // Only a refused session is thrown away. A server hiccup keeps it for the next try.
+        if (res.status === 401) await invoke("session_clear");
+        else {
+          showSignIn("The server is not answering properly right now. Try again in a minute, or sign in.");
+          return;
+        }
       } catch {
         showSignIn("Can't reach the server. Check the internet connection, then sign in.");
         return;

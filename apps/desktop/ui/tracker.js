@@ -16,25 +16,28 @@ function row(kind, item, unit) {
 window.startDesk = async () => {
   const unit = await window.DeskShell.load();
   if (!unit) return;
-  const me = await window.DeskShell.call("GET", "/api/me", undefined, "");
+  const email = String(window.DeskShell.email || "").toLowerCase();
   const mine = [];
   const all = [];
-  for (const u of me.units || []) {
-    const [expenses, requests] = await Promise.all([
-      window.DeskShell.call("GET", "/api/expenses", undefined, u.id).catch(() => ({ requests: [] })),
-      window.DeskShell.call("GET", "/api/invoice-requests", undefined, u.id).catch(() => ({ requests: [] })),
-    ]);
+  // Ask every unit at once instead of one after another.
+  const units = window.DeskShell.units || [];
+  const answers = await Promise.all(units.map((u) => Promise.all([
+    window.DeskShell.call("GET", "/api/expenses", undefined, u.id).catch(() => ({ requests: [] })),
+    window.DeskShell.call("GET", "/api/invoice-requests", undefined, u.id).catch(() => ({ requests: [] })),
+  ])));
+  units.forEach((u, i) => {
+    const [expenses, requests] = answers[i];
     for (const item of expenses.requests || []) {
       const entry = row("Expenditure", item, u);
       all.push(entry);
-      if (String(item.requestedBy || "").toLowerCase() === String(me.email).toLowerCase()) mine.push(entry);
+      if (String(item.requestedBy || "").toLowerCase() === email) mine.push(entry);
     }
     for (const item of requests.requests || []) {
       const entry = row("Invoice", item, u);
       all.push(entry);
-      if (String(item.requestedBy || "").toLowerCase() === String(me.email).toLowerCase()) mine.push(entry);
+      if (String(item.requestedBy || "").toLowerCase() === email) mine.push(entry);
     }
-  }
+  });
   const list = byId("track-list");
   const show = (items, empty) => {
     list.replaceChildren();

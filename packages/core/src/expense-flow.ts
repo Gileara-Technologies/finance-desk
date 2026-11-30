@@ -105,7 +105,7 @@ export interface FlowRecord extends ExpenseRequest {
     voucher: string;
     amount: string;
   };
-  steps: { step: string; by: string; on: string; decision: string }[];
+  steps: { step: string; by: string; on: string; decision: string; signature?: string }[];
   /** The same packet every later step sees. It is not copied off the request. */
   evidence: EvidenceItem[];
   evidenceFiledAt: string;

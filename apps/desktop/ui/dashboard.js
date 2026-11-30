@@ -42,16 +42,22 @@ window.startDesk = async () => {
   const mine = group && group.units ? group.units.find((u) => u.id === unit.id) : null;
   const outstanding = mine ? mine.total.outstanding : "0.00";
   const requests = expenses.requests || [];
-  const waiting = requests.filter((r) => {
+  const me = String(window.DeskShell.email || "").toLowerCase();
+  const isMine = (r) => String(r.requestedBy || "").toLowerCase() === me;
+  const moving = requests.filter((r) => ["endorsement", "ops", "submitted", "verification", "authorisation", "payment"].includes(r.status));
+  // Your own drafts and returns are always yours to finish. Approvers never endorse their own request.
+  const own = requests.filter((r) => isMine(r) && (r.status === "returned" || r.status === "draft"));
+  const queue = requests.filter((r) => {
     if (role === "finance" || role === "admin") return ["endorsement", "ops", "submitted", "verification", "authorisation", "payment"].includes(r.status);
-    if (role === "approver") return r.status === "endorsement" || r.status === "ops" || r.status === "submitted";
-    return r.status === "returned" || r.status === "draft";
+    if (role === "approver") return !isMine(r) && (r.status === "endorsement" || r.status === "ops" || r.status === "submitted");
+    return false;
   });
+  const waiting = [...own, ...queue];
   const cards = byId("dash-cards");
   cards.replaceChildren(
     card("Outstanding", window.DeskShell.money(outstanding), "Issued invoices not yet received", "group.html"),
     card("Invoices", String((invoices.invoices || []).length), "In this unit", "index.html"),
-    card("Expenditure", String(waiting.length), "Still moving through approval", "expenditure.html"),
+    card("Expenditure", String(moving.length), "Still moving through approval", "expenditure.html"),
     card("Your step", String(waiting.length), waiting.length ? "Open the queue" : "Nothing waiting", "expenditure.html"),
   );
 
@@ -63,6 +69,9 @@ window.startDesk = async () => {
     byId("vat-date").value = new Date().toISOString().slice(0, 10);
     byId("vat-form").onsubmit = async (event) => {
       event.preventDefault();
+      const button = byId("vat-form").querySelector('button[type="submit"], button:not([type])');
+      if (button && button.disabled) return;
+      if (button) button.disabled = true;
       try {
         const next = await shell().call("POST", "/api/vat/payments", {
           amount: byId("vat-amount").value,
@@ -71,8 +80,12 @@ window.startDesk = async () => {
         });
         byId("vat-figures").textContent = `Collected ${window.DeskShell.money(next.collected)}. Remitted ${window.DeskShell.money(next.remitted)}. Still to pay ${window.DeskShell.money(next.balance)}.`;
         byId("vat-status").textContent = "Payment recorded. It was not sent to GRA.";
+        byId("vat-amount").value = "";
+        byId("vat-ref").value = "";
       } catch (err) {
         byId("vat-status").textContent = err.message;
+      } finally {
+        if (button) button.disabled = false;
       }
     };
   } else panel.hidden = true;

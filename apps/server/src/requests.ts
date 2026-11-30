@@ -1,12 +1,18 @@
 // Staff ask for an invoice. Finance answers with a proforma or an official invoice.
 // Only the official issue consumes the unit's invoice series.
-import { InvoiceError, isoToday } from "@finance-desk/core";
+import { InvoiceError, addDays, isoToday, parseLines } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { Store } from "./store";
 import type { Tree } from "./units";
 
 type Status = "draft" | "waiting" | "returned" | "declined" | "proforma" | "issued";
+
+interface RequestLine {
+  description?: string;
+  quantity?: string;
+  unitPrice?: string;
+}
 
 interface RequestRow {
   id: string;
@@ -21,6 +27,18 @@ function text(value: unknown, label: string, max = 500): string {
   const t = String(value ?? "").trim();
   if ([...t].length > max) throw new InvoiceError(`${label} is too long`);
   return t;
+}
+
+function cleanLines(raw: unknown[]): RequestLine[] {
+  return raw.slice(0, 40).flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as Record<string, unknown>;
+    return [{
+      description: text(row.description, "Line description", 300),
+      quantity: text(row.quantity ?? "1", "Line quantity", 20) || "1",
+      unitPrice: text(row.unitPrice, "Line price", 20),
+    }];
+  });
 }
 
 export class InvoiceRequests {
@@ -59,7 +77,7 @@ export class InvoiceRequests {
       neededBy: text(body.neededBy ?? current.neededBy, "Needed by", 10),
       wanted: body.wanted === "proforma" ? "proforma" : "official",
       notes: text(body.notes ?? current.notes, "Notes", 2000),
-      lines: Array.isArray(body.lines) ? body.lines.slice(0, 40) : current.lines,
+      lines: Array.isArray(body.lines) ? cleanLines(body.lines) : current.lines,
     };
     await this.save(id, current.status, next, current.number, current.documentNumber);
     return this.get(id);
@@ -111,8 +129,8 @@ export class InvoiceRequests {
     const prefix = this.tree.get(this.unitId).prefix;
     const results = await this.db.batch([
       this.db.prepare("INSERT INTO series (entity_id, kind, year, last) VALUES (?, 'proforma', ?, 0) ON CONFLICT (entity_id, kind, year) DO NOTHING").bind(this.unitId, year),
-      this.db.prepare("UPDATE series SET last = last + 1 WHERE entity_id = ? AND kind = 'proforma' AND year = ?").bind(this.unitId, year),
-      this.db.prepare("UPDATE invoice_requests SET status = 'proforma', document_number = 'PF-' || ? || '-' || ? || '-' || printf('%03d', (SELECT last FROM series WHERE entity_id = ? AND kind = 'proforma' AND year = ?)), updated_at = ? WHERE id = ? AND status = ?").bind(prefix, String(year), this.unitId, year, nowIso(), current.id, current.status),
+      this.db.prepare("UPDATE series SET last = last + 1 WHERE entity_id = ? AND kind = 'proforma' AND year = ? AND EXISTS (SELECT 1 FROM invoice_requests WHERE id = ? AND entity_id = ? AND status = ?)").bind(this.unitId, year, current.id, this.unitId, current.status),
+      this.db.prepare("UPDATE invoice_requests SET status = 'proforma', document_number = 'PF-' || ? || '-' || ? || '-' || printf('%03d', (SELECT last FROM series WHERE entity_id = ? AND kind = 'proforma' AND year = ?)), updated_at = ? WHERE id = ? AND entity_id = ? AND status = ?").bind(prefix, String(year), this.unitId, year, nowIso(), current.id, this.unitId, current.status),
     ]);
     if (!results[2].meta.changes) throw new InvoiceError("This request was already answered", 409);
     return this.get(current.id);
@@ -120,25 +138,55 @@ export class InvoiceRequests {
 
   private async issueOfficial(current: Awaited<ReturnType<InvoiceRequests["get"]>>) {
     if (current.status !== "waiting" && current.status !== "proforma") throw new InvoiceError("Only a waiting request or a proforma can be issued", 409);
-    const priced = (current.lines || []).filter((item) => item && item.description && item.unitPrice);
+    const priced = ((current.lines || []) as RequestLine[]).filter((item) => item && item.description && item.unitPrice);
     if (!priced.length) throw new InvoiceError("Add at least one line with a price before issuing");
+    const lines = priced.map((item, i) => ({ id: `line-${i + 1}`, description: item.description, quantity: item.quantity || "1", unitPrice: item.unitPrice, unit: "each" }));
+    // Check the lines before anything is written, so a bad price leaves no stray draft behind.
+    parseLines(lines);
+    // Claim the request first. A second click, or a second finance user, gets a 409 instead
+    // of a second invoice.
+    const claim = await this.db
+      .prepare("UPDATE invoice_requests SET status = 'issued', updated_at = ? WHERE id = ? AND entity_id = ? AND status = ?")
+      .bind(nowIso(), current.id, this.unitId, current.status)
+      .run();
+    if (!claim.meta.changes) throw new InvoiceError("This request was already answered", 409);
     const store = new Store(this.env, this.tree, this.unitId);
-    const draft = await store.create();
-    const today = isoToday();
-    await store.update(draft.id, {
-      client: { name: current.clientName, address: "", tin: "", email: "", phone: "" },
-      lines: priced.map((item, i) => ({ id: `line-${i + 1}`, description: item.description, quantity: item.quantity || "1", unitPrice: item.unitPrice, unit: "each" })),
-      discountRate: "0",
-      withholdingAgent: false,
-      supplyDate: today,
-      supplyTime: "09:00",
-      dueDate: today,
-      paymentTermsDays: 14,
-      notes: current.description,
-    });
-    const issued = await store.issue(draft.id, this.email);
-    await this.save(current.id, "issued", current, current.number, issued.number);
-    return { ...(await this.get(current.id)), invoiceId: issued.id };
+    let draftId = "";
+    let issuedNumber: string | null = null;
+    try {
+      const terms = Number((await store.settings()).paymentTermsDays || 14);
+      const draft = await store.create();
+      draftId = draft.id;
+      const today = isoToday();
+      await store.update(draft.id, {
+        client: { name: current.clientName, address: "", tin: "", email: "", phone: "" },
+        lines,
+        discountRate: "0",
+        withholdingAgent: false,
+        supplyDate: today,
+        supplyTime: "09:00",
+        dueDate: addDays(today, terms),
+        paymentTermsDays: terms,
+        notes: current.description,
+      });
+      const issued = await store.issue(draft.id, this.email);
+      issuedNumber = issued.number;
+      await this.save(current.id, "issued", current, current.number, issued.number);
+      return { ...(await this.get(current.id)), invoiceId: issued.id };
+    } catch (error) {
+      // Once a number is used the invoice exists; keep the request issued and linked to it.
+      if (issuedNumber) {
+        await this.save(current.id, "issued", current, current.number, issuedNumber).catch(() => undefined);
+        throw error;
+      }
+      // Put the request back and remove a draft that never got a number.
+      if (draftId) await store.delete(draftId).catch(() => undefined);
+      await this.db
+        .prepare("UPDATE invoice_requests SET status = ?, updated_at = ? WHERE id = ? AND entity_id = ? AND status = 'issued' AND document_number IS ?")
+        .bind(current.status, nowIso(), current.id, this.unitId, current.documentNumber ?? null)
+        .run();
+      throw error;
+    }
   }
 
   private present(row: RequestRow) {

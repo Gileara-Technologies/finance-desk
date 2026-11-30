@@ -8,6 +8,7 @@
 
   const shell = {
     units: [],
+    email: "",
     current: null,
     rates: null,
 
@@ -56,6 +57,7 @@
     async load() {
       const me = await shell.call("GET", "/api/me", undefined, "");
       shell.units = me.units || [];
+      shell.email = me.email || "";
       const saved = localStorage.getItem(KEY);
       shell.current =
         shell.units.find((u) => u.id === saved) ||
@@ -438,7 +440,8 @@
     folder(kind, unit = shell.current) {
       const path = unit && unit.path && unit.path.length ? unit.path : [unit ? unit.name : "Unassigned"];
       const below = path.length > 1 ? path.slice(1) : path; // drop the holding company
-      const clean = below.map((n) => n.replace(/[^\p{L}\p{N} &\-_,'()]/gu, "").trim() || "Unit");
+      // The desktop shell refuses folder names over 60 characters.
+      const clean = below.map((n) => n.replace(/[^\p{L}\p{N} &\-_,'()]/gu, "").slice(0, 60).trim() || "Unit");
       return [...clean.slice(-3), kind];
     },  };
 

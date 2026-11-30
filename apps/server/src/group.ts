@@ -60,18 +60,21 @@ export async function groupSummary(env: Env, tree: Tree, access: Map<string, Rol
       f.received = f.received.add(r.status === "paid" ? num(r.gross) : num(r.received));
     }
     const exp = await env.DB.prepare(
-      `SELECT entity_id, status, json_extract(data, '$.totals.requested') AS total FROM expenditures WHERE year = ? AND status IN ('endorsement', 'ops', 'verification', 'authorisation', 'payment', 'paid', 'reconciled', 'submitted', 'approved') AND entity_id IN (${marks})`,
+      `SELECT entity_id, status, json_extract(data, '$.totals.requested') AS total, json_extract(data, '$.approvedAmount') AS approved, json_extract(data, '$.payment.amount') AS paid FROM expenditures WHERE year = ? AND status IN ('endorsement', 'ops', 'verification', 'authorisation', 'payment', 'paid', 'reconciled', 'submitted', 'approved') AND entity_id IN (${marks})`,
     )
       .bind(year, ...visible)
-      .all<{ entity_id: string; status: string; total: string }>();
+      .all<{ entity_id: string; status: string; total: string; approved: string | null; paid: string | null }>();
     for (const r of exp.results) {
       const f = own.get(r.entity_id)!;
       f.requests += 1;
       const pending = r.status === "endorsement" || r.status === "ops" || r.status === "verification" || r.status === "authorisation" || r.status === "submitted";
       const authorised = r.status === "payment" || r.status === "approved" || r.status === "paid" || r.status === "reconciled";
+      // Finance may authorise less than was asked, and pay less than was authorised.
+      const approved = r.approved ? num(r.approved) : num(r.total);
+      const paid = r.paid ? num(r.paid) : approved;
       if (pending) f.expPending = f.expPending.add(num(r.total));
-      if (authorised) f.expApproved = f.expApproved.add(num(r.total));
-      if (r.status === "paid" || r.status === "reconciled") f.expPaid = f.expPaid.add(num(r.total));
+      if (authorised) f.expApproved = f.expApproved.add(approved);
+      if (r.status === "paid" || r.status === "reconciled") f.expPaid = f.expPaid.add(paid);
     }
   }
   const units = visible

@@ -23,19 +23,31 @@ export async function insights(env: Env, _tree: Tree, access: Map<string, Role>)
   let tax = Dec.zero();
   if (!ids.length) return { year, ageing, pipeline, taxToRemit: "0.00" };
   const marks = ids.map(() => "?").join(",");
+  // Every unpaid invoice, whatever year it was issued in: a December invoice is still owed in January.
   const invoices = await env.DB.prepare(
-    `SELECT status, data FROM invoices WHERE year = ? AND status = 'issued' AND entity_id IN (${marks})`,
+    `SELECT data FROM invoices WHERE status = 'issued' AND entity_id IN (${marks})`,
   )
-    .bind(year, ...ids)
-    .all<{ status: string; data: string }>();
+    .bind(...ids)
+    .all<{ data: string }>();
   const buckets = { current: Dec.zero(), d30: Dec.zero(), d60: Dec.zero(), d90: Dec.zero(), older: Dec.zero() };
   for (const row of invoices.results) {
     const data = JSON.parse(row.data || "{}");
     const due = String(data.dueDate || data.issuedOn || today);
-    const balance = num(data.totals?.balanceDue ?? data.totals?.gross);
+    // The stored balanceDue is frozen at issue; receipts recorded later only change amountReceived.
+    const balance = num(data.totals?.gross).sub(num(data.amountReceived));
+    if (balance.cmp(Dec.zero()) <= 0) continue;
     const late = daysPast(due, today);
     const key = late <= 0 ? "current" : late <= 30 ? "d30" : late <= 60 ? "d60" : late <= 90 ? "d90" : "older";
     buckets[key] = buckets[key].add(balance);
+  }
+  // Tax is owed on what was invoiced this year, paid or not.
+  const taxed = await env.DB.prepare(
+    `SELECT data FROM invoices WHERE year = ? AND status IN ('issued', 'paid') AND entity_id IN (${marks})`,
+  )
+    .bind(year, ...ids)
+    .all<{ data: string }>();
+  for (const row of taxed.results) {
+    const data = JSON.parse(row.data || "{}");
     if (data.totals?.vatRegistered) {
       tax = tax.add(num(data.totals.nhil)).add(num(data.totals.getfund)).add(num(data.totals.vat));
     }

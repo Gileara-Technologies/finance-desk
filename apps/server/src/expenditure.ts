@@ -7,9 +7,11 @@ import {
   blankExpense,
   isoToday,
   missingForSubmit,
+  normalise,
   pageOneEditable,
   waitingOn,
   type ExpenseRequest,
+  type ExpenseStatus,
   type FlowAction,
   type FlowRole,
 } from "@finance-desk/core";
@@ -142,18 +144,30 @@ export class Expenses {
     return this.update(copy.id, copy as unknown as Record<string, unknown>);
   }
 
-  /** draft -> submitted, with a number from the unit's expense series. */
-  async submit(id: string) {
+  /**
+   * draft -> endorsement, with a number from the unit's expense series.
+   * returned -> endorsement again, keeping the number it already has.
+   * Both go through the same completeness check.
+   */
+  async submit(id: string, input: { opsRequired?: boolean } = {}) {
     const current = await this.row(id);
-    if (current.status !== "draft") throw new InvoiceError("Only a draft can be submitted", 409);
+    if (current.status !== "draft" && current.status !== "returned") throw new InvoiceError("Only a draft can be submitted", 409);
     const missing = missingForSubmit(current);
     if (missing.length) throw new InvoiceError(`Fill these in before submitting: ${missing.join("; ")}`);
     const today = isoToday();
+    const now = nowIso();
+    const stepped = applyExpenseAction(current, "submit", this.actor(), { opsRequired: Boolean(input.opsRequired) }, today);
+    const next: ExpenseRequest = { ...stepped, updatedAt: now };
+    if (current.status === "returned") {
+      const r = await this.db
+        .prepare("UPDATE expenditures SET status = 'endorsement', data = ?, updated_at = ? WHERE id = ? AND entity_id = ? AND status = 'returned'")
+        .bind(toData(next), now, id, this.unitId)
+        .run();
+      if (!r.meta.changes) throw new InvoiceError("Someone else changed this request. Reload it.", 409);
+      return this.present(await this.row(id));
+    }
     const year = Number(today.slice(0, 4));
     const prefix = this.tree.get(this.unitId).prefix;
-    const now = nowIso();
-    const stepped = applyExpenseAction(current, "submit", this.actor(), {}, today);
-    const next: ExpenseRequest = { ...stepped, updatedAt: now };
     const results = await this.db.batch([
       this.db.prepare("INSERT INTO series (entity_id, kind, year, last) VALUES (?, 'expense', ?, 0) ON CONFLICT (entity_id, kind, year) DO NOTHING").bind(this.unitId, year),
       this.db
@@ -181,6 +195,8 @@ export class Expenses {
   async act(id: string, body: Record<string, unknown>) {
     const current = await this.row(id);
     const action = String(body.action || "") as FlowAction;
+    // Submitting numbers the request and checks it is complete. It never goes through here.
+    if (action === "submit") return this.submit(id, { opsRequired: Boolean(body.opsRequired) });
     const next = applyExpenseAction(current, action, this.actor(), body, isoToday());
     next.updatedAt = nowIso();
     const r = await this.db
@@ -198,6 +214,6 @@ export class Expenses {
   }
 
   private present(record: ExpenseRequest) {
-    return { ...record, waiting: waitingOn(record as ExpenseRequest & { status: ExpenseRequest["status"] }) };
+    return { ...record, waiting: waitingOn(normalise(record)) };
   }
 }

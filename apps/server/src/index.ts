@@ -221,7 +221,7 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     } else if (method === "POST") {
       if (action === "submit") {
         need("staff");
-        const saved = await expenses.submit(id);
+        const saved = await expenses.submit(id, { opsRequired: Boolean((await body(request)).opsRequired) });
         await notifyExpense(env, tree, unitId, saved);
         return json(saved);
       }
@@ -244,7 +244,16 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
   return json({ error: "That address is not part of Centra" }, 404);
 }
 
+/** The step is already saved. A notice that cannot be sent must not turn it into an error. */
 async function notifyExpense(env: Env, tree: Tree, unitId: string, record: { number?: string | null; status: string; requestedBy?: string }) {
+  try {
+    await sendExpenseNotices(env, tree, unitId, record);
+  } catch (error) {
+    console.error("expense notice failed", error);
+  }
+}
+
+async function sendExpenseNotices(env: Env, tree: Tree, unitId: string, record: { number?: string | null; status: string; requestedBy?: string }) {
   const text = waitingEmail(record.number || null, record as { status: "endorsement" });
   if (!text) return;
   const waiting = record.status;
