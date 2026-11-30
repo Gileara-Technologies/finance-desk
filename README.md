@@ -88,7 +88,8 @@ Deploy (one time: `npx wrangler login`):
 ```powershell
 cd apps/server
 npx wrangler d1 migrations apply finance-desk --remote
-pnpm deploy                      # builds the web app into ./public, then wrangler deploy
+pnpm run deploy                  # builds the web app into ./public, then wrangler deploy
+                                 # ("pnpm deploy" without "run" is a different, built-in pnpm command)
 ```
 
 The deploy attaches `centra.gileara.org` as a custom domain (the zone must be on Cloudflare). Email links point at `APP_URL` in `wrangler.toml`. Locally, `pnpm --filter @finance-desk/server dev` serves the web app at http://localhost:8787.
