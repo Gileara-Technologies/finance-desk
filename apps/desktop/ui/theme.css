@@ -1000,3 +1000,12 @@ body[data-scope="holding"] .cx-unit-mark { background: #b8902a; }
 .cash-bar.neg { background: #c0392b; }
 .kpi-value.over { color: #a12a2a; }
 .project-pick { margin-left: auto; }
+
+/* 0.14: button rows in panels and tables, the duties report, credit notes on an invoice. */
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+td .row-actions { margin: 0; }
+.away-list li > label { flex: 1 1 260px; }
+.sod-unit { border: 1px solid var(--cx-line, #e3e8ef); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.sod-unit > summary { cursor: pointer; font-weight: 600; }
+.warn-row td { background: rgba(214, 140, 31, 0.08); }
+#credits-panel { margin-top: 16px; }

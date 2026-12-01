@@ -25,7 +25,7 @@
       <header class="dash-hello">
         <p class="eyebrow" id="books-company">Books</p>
         <h1>Books</h1>
-        <p class="muted">Double-entry books posted from Centra's own records: invoices, payments received, paid requests, VAT payments, bank lines and journals. Close a month to freeze everything dated in it.</p>
+        <p class="muted">Double-entry books posted from Centra's own records: invoices, payments received, credit notes, paid requests, tax payments, bank lines and journals. Close a month to freeze everything dated in it.</p>
       </header>
       <section class="dash-panel">
         <div class="panel-head">
@@ -36,6 +36,7 @@
             <button type="button" role="tab" data-tab="ledger">Ledger</button>
             <button type="button" role="tab" data-tab="journals">Journals</button>
             <button type="button" role="tab" data-tab="assets">Fixed assets</button>
+            <button type="button" role="tab" data-tab="adjust">Accruals</button>
             <button type="button" role="tab" data-tab="close">Close months</button>
           </div>
         </div>
@@ -53,6 +54,7 @@
           <button type="button" class="fd-btn" id="books-journal" hidden>New journal</button>
           <button type="button" class="quiet" id="books-depreciate" hidden>Charge depreciation</button>
           <button type="button" class="fd-btn" id="books-asset" hidden>Add asset</button>
+          <button type="button" class="fd-btn" id="books-adjust" hidden>New accrual or prepayment</button>
         </div>
         <div id="books-view"></div>
         <p class="status-line" id="books-status"></p>

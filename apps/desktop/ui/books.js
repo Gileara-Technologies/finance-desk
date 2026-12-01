@@ -48,6 +48,7 @@ function showControls() {
   $k("books-journal").hidden = t !== "journals";
   $k("books-asset").hidden = t !== "assets";
   $k("books-depreciate").hidden = t !== "assets";
+  $k("books-adjust").hidden = t !== "adjust";
 }
 
 /** Statement lines (with their accounts underneath) as table rows. */
@@ -174,6 +175,39 @@ async function load() {
     const wrap = el("div", "table-scroll");
     wrap.append(t);
     view.replaceChildren(el("p", "muted small", `${d.company}. Straight-line depreciation from the month after each asset was acquired. ${d.lastRun ? `Last charged for ${d.lastRun}.` : "Not charged yet."}`), wrap);
+  } else if (bk.tab === "adjust") {
+    const d = await window.DeskShell.call("GET", "/api/books/adjustments");
+    bk.adjust = d;
+    const t = el("table", "group-table");
+    const head = el("thead");
+    head.append(row(["What for", "Kind", "Account", "Dated", "Amount", "Released", "Left", ""], "", 4));
+    const body = el("tbody");
+    for (const a of d.adjustments) {
+      const name = el("div");
+      name.append(el("strong", "", a.memo), el("div", "muted small", a.journals.map((j) => `${j.number} (${day(j.date)})`).join(" · ")));
+      const kind = a.kind === "accrual" ? "Accrual, reverses on the 1st" : `Prepayment over ${a.months} months`;
+      const act = el("div");
+      if (a.kind === "prepayment" && !a.stopped && !a.finished) {
+        const b = el("button", "quiet", "Stop");
+        b.type = "button";
+        b.onclick = () => stopAdjustment(a);
+        act.append(b);
+      }
+      if (a.behind) act.append(el("span", "chip warn", `${a.behind} release${a.behind === 1 ? "" : "s"} waiting`));
+      if (a.stopped) act.append(el("span", "chip", "Stopped"));
+      else if (a.finished) act.append(el("span", "chip ok", "Done"));
+      body.append(row([name, kind, `${a.account} ${a.accountName}`, day(a.date), amount(a.amount), amount(a.released), a.kind === "prepayment" ? amount(a.remaining) : "", act], a.finished || a.stopped ? "muted" : "", 4));
+    }
+    if (!d.adjustments.length) {
+      const tr = row(["None yet. Accrue a cost that belongs to this month but has no bill yet, or spread a payment made in advance (rent, insurance) over the months it covers."]);
+      tr.firstChild.colSpan = 8;
+      tr.firstChild.className = "muted";
+      body.append(tr);
+    }
+    t.append(head, body);
+    const wrap = el("div", "table-scroll");
+    wrap.append(t);
+    view.replaceChildren(el("p", "muted small", `${d.company}. An accrual books the cost now (Dr the expense, Cr accruals) and reverses itself on the first day of next month, so the real bill is not counted twice. A prepayment moves an advance payment to Prepayments and releases an equal part back to the expense at each month end. Each step is an ordinary journal.`), wrap);
   } else if (bk.tab === "close") {
     const d = await window.DeskShell.call("GET", `/api/books/periods?year=${$k("books-year").value}`);
     bk.periods = d;
@@ -360,6 +394,7 @@ window.startDesk = async () => {
   $k("books-audit").onclick = () => downloadAuditPack().catch((e) => say(e.message));
   $k("books-asset").onclick = () => addAsset().catch((e) => say(e.message));
   $k("books-depreciate").onclick = () => depreciate().catch((e) => say(e.message));
+  $k("books-adjust").onclick = () => newAdjustment().catch((e) => say(e.message));
   await load();
   window.DeskShell.addExport([
     {
@@ -509,4 +544,30 @@ async function boardPack() {
     signatures: ["Prepared by", "Reviewed by"],
   });
   say(window.DeskAuth.isWeb() ? `Downloaded ${name}.` : `Saved and opened ${where}.`);
+}
+
+/** A new accrual (reverses next month) or prepayment (released month by month). */
+async function newAdjustment() {
+  const accounts = (bk.adjust && bk.adjust.accounts) || (await window.DeskShell.call("GET", "/api/books/adjustments")).accounts;
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const [y, m] = today.split("-").map(Number);
+  const monthEnd = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const made = await window.DeskShell.formDialog("New accrual or prepayment", "An accrual is a cost of this month with no bill yet. A prepayment is a payment made in advance for several months; record it after the payment itself.", [
+    { name: "kind", label: "Kind", options: [["accrual", "Accrual: book a cost now, reverse it next month"], ["prepayment", "Prepayment: spread a payment over the months it covers"]] },
+    { name: "memo", label: "What for", attrs: { required: "", maxlength: "150", placeholder: "e.g. November electricity, or office rent for 2027" }, focus: true },
+    { name: "account", label: "Expense account", options: accounts.map((a) => [a.code, `${a.code} ${a.name}`]), value: "5400" },
+    { name: "amount", label: "Amount (GHS)", attrs: { required: "", inputmode: "decimal" } },
+    { name: "date", label: "Date", type: "date", value: today > monthEnd ? today : today, hint: "For an accrual, the last day of the month it belongs to (or today). For a prepayment, the day it was paid." },
+    { name: "months", label: "Months it covers (prepayments only)", type: "number", value: "12", attrs: { min: "2", max: "36" } },
+  ], "Post it", (v) => window.DeskShell.call("POST", "/api/books/adjustments", { ...v, months: Number(v.months) }));
+  if (!made) return;
+  say(made.kind === "accrual" ? `Accrued ${amount(made.amount)}; it reverses on ${day(made.journals[1] ? made.journals[1].date : "")}.` : `Prepayment posted; ${made.journals.length - 1} of ${made.months} releases posted so far.`);
+  await load();
+}
+
+async function stopAdjustment(a) {
+  const ok = await window.DeskShell.formDialog(`Stop "${a.memo}"?`, `What is left (${amount(a.remaining)}) is released to ${a.accountName} today, and nothing more after. Use this when the contract ends early.`, [], "Stop and release the rest", () => window.DeskShell.call("POST", `/api/books/adjustments/${a.id}/stop`));
+  if (!ok) return;
+  say(`Stopped. ${amount(a.remaining)} released today.`);
+  await load();
 }

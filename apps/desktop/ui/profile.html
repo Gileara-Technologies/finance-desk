@@ -64,6 +64,21 @@
         <ul class="away-list" id="sessions-list"></ul>
         <p class="status-line" id="sessions-status"></p>
       </section>
+      <section class="dash-panel" id="factor-panel">
+        <h2>Authenticator app</h2>
+        <p class="muted small" id="factor-lead">Add a second step at sign-in: after the emailed code, a code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password and others). Someone who gets into your email still cannot sign in as you.</p>
+        <div class="row-actions">
+          <button type="button" class="fd-btn" id="factor-start">Set up an authenticator app</button>
+          <button type="button" class="quiet" id="factor-remove" hidden>Remove it</button>
+        </div>
+        <p class="status-line" id="factor-status"></p>
+      </section>
+      <section class="dash-panel" id="reports-panel" hidden>
+        <h2>Reports by email</h2>
+        <p class="muted small" id="reports-lead">Reports with figures, sent to you with a PDF. Only people with the finance role on the company can have them.</p>
+        <ul class="away-list" id="reports-list"></ul>
+        <p class="status-line" id="reports-status"></p>
+      </section>
       <section class="dash-panel">
         <h2>Your access</h2>
         <p class="muted" id="profile-access-lead">Each role covers the unit and every unit beneath it. An admin changes these.</p>

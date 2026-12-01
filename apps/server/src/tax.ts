@@ -3,6 +3,7 @@
 // month, and what is left to pay. It prepares the figures for the GRA portal; it does not file.
 import { InvoiceError } from "@finance-desk/core";
 import type { Env } from "./env";
+import { creditsForUnits } from "./credits";
 import { companyUnits, getSupplier, paidExpenses } from "./payables";
 import { fromPesewas, toPesewas } from "./receipts";
 import type { Tree } from "./units";
@@ -54,6 +55,12 @@ export async function vatReturn(env: Env, tree: Tree, unitId: string, month: str
     });
   }
   sales.sort((a, b) => a.issuedOn.localeCompare(b.issuedOn) || a.number.localeCompare(b.number));
+  // Credit notes dated in the month take their tax off this month's output tax.
+  const numbers = new Map(results.map((r) => [r.id, { number: r.number || "", client: JSON.parse(r.data).client?.name || "", tin: JSON.parse(r.data).client?.tin || "" }]));
+  const credits = (await creditsForUnits(env, unitIds, last))
+    .filter((c) => c.issued_on >= `${month}-01`)
+    .map((c) => ({ id: c.id, number: c.number, issuedOn: c.issued_on, invoiceNumber: numbers.get(c.invoice_id)?.number || "", client: numbers.get(c.invoice_id)?.client || "", clientTin: numbers.get(c.invoice_id)?.tin || "", reason: c.reason, taxable: fromPesewas(c.taxable_pesewas), nhil: fromPesewas(c.nhil_pesewas), getfund: fromPesewas(c.getfund_pesewas), vat: fromPesewas(c.vat_pesewas), amount: fromPesewas(c.amount_pesewas), vatCharged: c.vat_pesewas > 0 }))
+    .sort((a, b) => a.issuedOn.localeCompare(b.issuedOn) || a.number.localeCompare(b.number));
   const paid = await paidExpenses(env, tree, unitId, `${month}-01`, last);
   const purchases = [];
   for (const p of paid.filter((x) => toPesewas(x.inputVat || "0") > 0)) {
@@ -63,9 +70,10 @@ export async function vatReturn(env: Env, tree: Tree, unitId: string, month: str
   const sum = (rows: Record<string, unknown>[], field: string) => rows.reduce((acc, r) => acc + toPesewas(String(r[field] || "0")), 0);
   const standard = sales.filter((s) => s.vatCharged);
   const other = sales.filter((s) => !s.vatCharged);
-  const nhil = sum(standard, "nhil");
-  const getfund = sum(standard, "getfund");
-  const vat = sum(standard, "vat");
+  const creditStd = credits.filter((c) => c.vatCharged);
+  const nhil = sum(standard, "nhil") - sum(creditStd, "nhil");
+  const getfund = sum(standard, "getfund") - sum(creditStd, "getfund");
+  const vat = sum(standard, "vat") - sum(creditStd, "vat");
   const input = sum(purchases, "inputVat");
   const output = nhil + getfund + vat;
   const due = vatDueDate(month);
@@ -78,10 +86,12 @@ export async function vatReturn(env: Env, tree: Tree, unitId: string, month: str
     company: tree.get(legalId).legalName || tree.get(legalId).name,
     dueOn: due,
     sales,
+    credits,
     purchases,
     summary: {
-      standardSales: fromPesewas(sum(standard, "taxable")),
-      otherSales: fromPesewas(sum(other, "gross")),
+      standardSales: fromPesewas(sum(standard, "taxable") - sum(creditStd, "taxable")),
+      otherSales: fromPesewas(sum(other, "gross") - sum(credits.filter((c) => !c.vatCharged), "amount")),
+      credited: fromPesewas(sum(credits, "amount")),
       nhil: fromPesewas(nhil),
       getfund: fromPesewas(getfund),
       vat: fromPesewas(vat),

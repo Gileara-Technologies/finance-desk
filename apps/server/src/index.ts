@@ -1,4 +1,4 @@
-import { InvoiceError } from "@finance-desk/core";
+import { InvoiceError, normaliseEmail } from "@finance-desk/core";
 import { devSignIn, requestCode, sessionOf, signOut, verifyCode } from "./auth";
 import { cleanup } from "./cleanup";
 import type { Env } from "./env";
@@ -32,6 +32,16 @@ import { addAsset, disposeAsset, listAssets, runDepreciation } from "./assets";
 import { addComment, listComments, mentionable, parseCommentKind, removeComment } from "./comments";
 import { endAllOfPerson, endMine, listSessions, sessionsOfPerson } from "./sessions";
 import { addStandIn, cancelStandIn, colleagues, listStandIns, readRules, saveRules, sendDigests } from "./controls";
+import { addCreditNote, creditNotesFor, listCreditNotes } from "./credits";
+import { addRecurring, listRecurring, runDueRecurring, runRecurringNow, updateRecurring } from "./recurring";
+import { batchFile, cancelBatch, createBatch, getBatch, listBatches, markBatchPaid } from "./batches";
+import { recordWhtPayment, whtReturn } from "./wht";
+import { addAdjustment, listAdjustments, postDueReleases, stopPrepayment } from "./adjustments";
+import { listScenarios, parseWhatIf, removeScenario, saveScenario } from "./cash";
+import { dutiesReport } from "./sod";
+import { confirmFactor, factorState, factorsOf, removeFactorFor, removeOwnFactor, startFactor } from "./totp";
+import { sendStaleReminders } from "./stale";
+import { mySubscriptions, sendReportNow, sendScheduledReports, setSubscription } from "./reports";
 
 const DIGEST_CRON = "0 6 * * *";
 const DEFAULT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
@@ -148,6 +158,27 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
   if (area === "activity" && method === "GET") {
     return json(await listActivity(env, tree, access, { unitId: query.get("unit") || undefined, recordId: query.get("record") || undefined, limit: Number(query.get("limit")) || 30 }));
   }
+  if (area === "me" && id === "second-factor") {
+    if (!sub && method === "GET") return json(await factorState(env, email));
+    if (sub === "start" && method === "POST") return json(await startFactor(env, email));
+    if (sub === "confirm" && method === "POST") {
+      const done = await confirmFactor(env, email, (await body(request)).code);
+      await record(env, { unitId: null, kind: "people", action: "secondFactor", summary: "Turned on an authenticator app for signing in", actor: email });
+      return json(done);
+    }
+    if (sub === "remove" && method === "POST") {
+      const done = await removeOwnFactor(env, email, (await body(request)).code);
+      await record(env, { unitId: null, kind: "people", action: "secondFactor", summary: "Removed their authenticator app", actor: email });
+      return json(done);
+    }
+  }
+  if (area === "people" && id === "second-factor" && sub === "remove" && method === "POST") {
+    const target = String((await body(request)).email || "");
+    const done = await removeFactorFor(env, access, email, target);
+    await record(env, { unitId: null, kind: "people", action: "secondFactor", summary: `Removed the authenticator app of ${target}`, actor: email });
+    if (done.removed) await notify(env, [target], { unitId: null, kind: "people", title: "Your authenticator app was removed from Centra", body: "An admin removed it, for example after a lost phone. Sign in with the emailed code, then set it up again under Profile.", link: "profile.html" }, email);
+    return json(done);
+  }
   if (area === "notifications" && !id && method === "GET") return json(await listNotifications(env, email));
   if (area === "notifications" && id === "read" && method === "POST") return json(await markRead(env, email, (await body(request)).ids));
   if (area === "rates" && method === "GET") return json(await latestRates(env));
@@ -190,7 +221,11 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
     }
   }
   if (area === "people") {
-    if (!id && method === "GET") return json(await listPeople(env, access));
+    if (!id && method === "GET") {
+      const listed = await listPeople(env, access);
+      const on = await factorsOf(env, listed.people.map((p: { email: string }) => p.email));
+      return json({ ...listed, people: listed.people.map((p: { email: string }) => ({ ...p, secondFactor: on.has(normaliseEmail(p.email)) })) });
+    }
     if (!id && method === "PUT") {
       const done = await grant(env, access, await body(request));
       await record(env, { unitId: done.granted.unitId, kind: "people", action: "grant", summary: `Gave ${done.granted.name || done.granted.email} the ${done.granted.role} role`, actor: email });
@@ -299,6 +334,105 @@ async function payablesRoutes(ctx: Ctx, unitId: string, role: Role, parts: strin
     }
     if (a && b === "remove" && method === "POST") return json(await removeComment(env, unitId, a, email));
   }
+  if (area === "invoices" && a && b === "credit-notes") {
+    if (method === "GET") return json(await creditNotesFor(env, unitId, a));
+    if (method === "POST") {
+      need("finance");
+      const made = await addCreditNote(env, tree, unitId, a, await body(request), email);
+      await record(env, { unitId, kind: "invoice", recordId: a, action: "credit", summary: `Raised credit note ${made.number} on ${made.invoiceNumber}${Number(made.refund) > 0 ? `, with a refund to the client` : ""}`, actor: email });
+      return json(made, 201);
+    }
+  }
+  if (area === "credit-notes" && !a && method === "GET") {
+    const year = new Date().getUTCFullYear();
+    const iso = (v: string | null, f: string) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : f);
+    return json(await listCreditNotes(env, unitId, iso(q.get("from"), `${year}-01-01`), iso(q.get("to"), `${year}-12-31`)));
+  }
+  if (area === "recurring") {
+    if (!a && method === "GET") return json(await listRecurring(env, unitId));
+    need("finance");
+    if (!a && method === "POST") {
+      const made = await addRecurring(env, unitId, await body(request), email);
+      await record(env, { unitId, kind: "invoice", recordId: made.sourceInvoiceId, action: "recurring", summary: `Set ${made.sourceNumber || "an invoice"} to repeat ${made.everyLabel.toLowerCase()}${made.autoIssue ? ", issued automatically" : ", as drafts"}`, actor: email });
+      return json(made, 201);
+    }
+    if (a && !b && method === "PUT") {
+      const saved = await updateRecurring(env, unitId, a, await body(request));
+      await record(env, { unitId, kind: "invoice", recordId: saved.sourceInvoiceId, action: "recurring", summary: `${saved.active ? "Changed" : "Stopped"} the repeat of ${saved.sourceNumber || "an invoice"}`, actor: email });
+      return json(saved);
+    }
+    if (a && b === "run" && method === "POST") {
+      const done = await runRecurringNow(env, tree, unitId, a);
+      await record(env, { unitId, kind: "invoice", recordId: done.schedule.sourceInvoiceId, action: "recurring", summary: `Made the next invoice from the repeat of ${done.schedule.sourceNumber}${done.numbers.length ? ` (${done.numbers.join(", ")})` : " as a draft"}`, actor: email });
+      return json(done);
+    }
+  }
+  if (area === "batches") {
+    need("finance");
+    if (!a && method === "GET") return json(await listBatches(env, tree, access, unitId));
+    if (!a && method === "POST") {
+      const made = await createBatch(env, tree, access, unitId, await body(request), email);
+      await record(env, { unitId, kind: "expense", recordId: made.id, action: "batch", summary: `Prepared payment batch ${made.number}: ${made.count} payment(s)`, actor: email });
+      return json(made, 201);
+    }
+    if (a && !b && method === "GET") return json(await getBatch(env, tree, unitId, a));
+    if (a && b === "file" && method === "GET") {
+      const f = await batchFile(env, tree, unitId, a);
+      await record(env, { unitId, kind: "expense", recordId: a, action: "batch", summary: `Downloaded the upload file for ${f.name.replace(/\.csv$/, "")}`, actor: email });
+      return new Response(f.text, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${f.name}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
+    }
+    if (a && b === "paid" && method === "POST") {
+      const done = await markBatchPaid(env, tree, access, unitId, a, email);
+      await record(env, { unitId, kind: "expense", recordId: a, action: "batch", summary: `Marked payment batch ${done.number} paid: ${done.paid} paid${done.failed.length ? `, ${done.failed.length} could not be` : ""}`, actor: email });
+      for (const item of done.items.filter((i) => i.result === "paid")) {
+        const row = await env.DB.prepare("SELECT entity_id, number, requested_by FROM expenditures WHERE id = ?").bind(item.expenseId).first<{ entity_id: string; number: string | null; requested_by: string }>();
+        if (!row) continue;
+        await record(env, { unitId: row.entity_id, kind: "expense", recordId: item.expenseId, action: "pay", summary: `Paid ${row.number} in batch ${done.number}`, actor: email });
+        await expenseNotices(env, tree, row.entity_id, { id: item.expenseId, number: row.number, status: "paid", requestedBy: row.requested_by }, email);
+      }
+      return json(done);
+    }
+    if (a && b === "cancel" && method === "POST") {
+      const done = await cancelBatch(env, tree, unitId, a, email);
+      await record(env, { unitId, kind: "expense", recordId: a, action: "batch", summary: `Cancelled payment batch ${done.number}`, actor: email });
+      return json(done);
+    }
+  }
+  if (area === "tax" && a === "wht-return" && method === "GET") {
+    need("finance");
+    return json(await whtReturn(env, tree, unitId, q.get("month") || new Date().toISOString().slice(0, 7)));
+  }
+  if (area === "tax" && a === "wht-payments" && method === "POST") {
+    need("finance");
+    const payload = await body(request);
+    const done = await recordWhtPayment(env, tree, unitId, payload, email);
+    await record(env, { unitId: tree.legalUnit(unitId).id, kind: "ledger", action: "wht", summary: `Recorded withholding tax paid to the GRA for ${done.month} (${String(payload.reference || "")})`, actor: email });
+    return json(done, 201);
+  }
+  if (area === "cash" && a === "what-if" && method === "POST") {
+    need("finance");
+    const payload = await body(request);
+    return json(await cashView(env, tree, access, unitId, payload.scope === "group" ? "group" : "company", parseWhatIf(payload.items)));
+  }
+  if (area === "scenarios") {
+    need("finance");
+    if (!a && method === "GET") return json(await listScenarios(env, tree, unitId));
+    if ((!a && method === "POST") || (a && method === "PUT")) return json(await saveScenario(env, tree, unitId, await body(request), email, a || ""), a ? 200 : 201);
+    if (a && method === "DELETE") return json(await removeScenario(env, tree, unitId, a));
+  }
+  if (area === "duties" && method === "GET") {
+    const year = new Date().getUTCFullYear();
+    return json(await dutiesReport(env, tree, access, unitId, q.get("from") || `${year}-01-01`, q.get("to") || new Date().toISOString().slice(0, 10)));
+  }
+  if (area === "reports" && a === "subscriptions") {
+    if (method === "GET") return json(await mySubscriptions(env, tree, access, email, unitId));
+    if (method === "PUT") return json(await setSubscription(env, tree, access, email, unitId, await body(request)));
+  }
+  if (area === "reports" && a === "send" && method === "POST") {
+    const done = await sendReportNow(env, tree, access, email, unitId, (await body(request)).report);
+    await record(env, { unitId: tree.legalUnit(unitId).id, kind: "ledger", action: "report", summary: `Sent themselves the ${String(done.report).replace("_", " ")} report`, actor: email });
+    return json(done);
+  }
   if (area === "books") {
     need("finance");
     const legalId = tree.legalUnit(unitId).id;
@@ -350,6 +484,17 @@ async function payablesRoutes(ctx: Ctx, unitId: string, role: Role, parts: strin
       const pack = await auditPack(env, tree, unitId, dateOr(q.get("from"), `${today.slice(0, 4)}-01-01`), dateOr(q.get("to"), today), email);
       await record(env, { unitId: legalId, kind: "ledger", action: "auditPack", summary: `Downloaded the audit pack ${pack.name}`, actor: email });
       return new Response(pack.bytes, { headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${pack.name}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
+    }
+    if (a === "adjustments" && !b && method === "GET") return json(await listAdjustments(env, tree, unitId));
+    if (a === "adjustments" && !b && method === "POST") {
+      const made = await addAdjustment(env, tree, unitId, await body(request), email);
+      await record(env, { unitId: legalId, kind: "ledger", recordId: made.id, action: made.kind, summary: `Added ${made.kind === "accrual" ? "an accrual" : `a prepayment over ${made.months} months`}: ${made.memo}`, actor: email });
+      return json(made, 201);
+    }
+    if (a === "adjustments" && b && c === "stop" && method === "POST") {
+      const done = await stopPrepayment(env, tree, unitId, b, email);
+      await record(env, { unitId: legalId, kind: "ledger", recordId: b, action: "prepayment", summary: `Stopped the prepayment ${done.memo} and released the rest`, actor: email });
+      return json(done);
     }
     if (a === "assets" && !b && method === "GET") return json(await listAssets(env, tree, unitId));
     if (a === "assets" && !b && method === "POST") {
@@ -749,10 +894,15 @@ export default {
   async scheduled(event: ScheduledController, env: Env): Promise<void> {
     // 06:00 in Accra (GMT): the daily digest. The other trigger is the nightly housekeeping.
     if (event.cron === DIGEST_CRON) {
+      // Reminders first, so they are in this morning's digest; then the reports by email.
+      await sendStaleReminders(env).catch((e) => console.error("stale reminders failed", e));
+      await sendScheduledReports(env).catch((e) => console.error("scheduled reports failed", e));
       await sendDigests(env);
       return;
     }
     await cleanup(env);
     await latestRates(env).catch(() => undefined);
+    await runDueRecurring(env).catch((e) => console.error("recurring invoices failed", e));
+    await postDueReleases(env, await Tree.load(env), null).catch((e) => console.error("prepayment releases failed", e));
   },
 } satisfies ExportedHandler<Env>;

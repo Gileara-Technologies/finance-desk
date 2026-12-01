@@ -39,6 +39,25 @@
         </table></div>
         <p class="status-line" id="sup-status"></p>
       </section>
+      <section class="dash-panel" id="pb-panel" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>Payment batches</h2>
+            <p class="muted small">Pay several authorised requests in one bank or mobile money upload. Tick them, make the batch, download the file for the bank's portal, and mark it paid when the bank confirms. Centra never sends money itself.</p>
+          </div>
+          <button type="button" class="fd-btn" id="pb-make">Make a batch</button>
+        </div>
+        <div class="table-scroll"><table class="group-table" id="pb-ready">
+          <thead><tr><th></th><th>Request</th><th>Payee</th><th>Needed</th><th>Bank</th><th>MoMo</th><th class="num">WHT</th><th class="num">Amount</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <h3>Batches</h3>
+        <div class="table-scroll"><table class="group-table" id="pb-batches">
+          <thead><tr><th>Batch</th><th>Way</th><th>Pay on</th><th class="num">Payments</th><th class="num">To send</th><th>State</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="status-line" id="pb-status"></p>
+      </section>
       <section class="dash-panel" id="adv-panel" hidden>
         <h2>Staff advances</h2>
         <p class="muted small" id="adv-lead">Advances paid to staff, until they are accounted for with receipts or cash returned.</p>

@@ -44,7 +44,8 @@ async function load() {
   const sales = $t("tax-sales");
   sales.tBodies[0].replaceChildren(...d.sales.map((s) => tr([s.issuedOn, s.number, s.client, s.clientTin || (s.vatCharged ? "Missing" : ""), fmt(s.taxable), fmt(s.nhil), fmt(s.getfund), fmt(s.vat)], ["", "", "wrap", "", "num", "num", "num", "num"])));
   if (!d.sales.length) sales.tBodies[0].append(tr(["No invoices were issued this month."]));
-  sales.tFoot.replaceChildren(tr(["Total", "", "", "", fmt(d.summary.standardSales), fmt(d.summary.nhil), fmt(d.summary.getfund), fmt(d.summary.vat)], ["", "", "", "", "num", "num", "num", "num"]));
+  paintVatCredits(d);
+  sales.tFoot.replaceChildren(tr([d.credits && d.credits.length ? "Net of credit notes" : "Total", "", "", "", fmt(d.summary.standardSales), fmt(d.summary.nhil), fmt(d.summary.getfund), fmt(d.summary.vat)], ["", "", "", "", "num", "num", "num", "num"]));
   const buys = $t("tax-purchases");
   buys.tBodies[0].replaceChildren(...d.purchases.map((p) => tr([p.paidOn, p.number, p.supplier, p.supplierTin || "Missing", fmt(p.gross), fmt(p.inputVat)], ["", "", "wrap", "", "num", "num"])));
   if (!d.purchases.length) buys.tBodies[0].append(tr(["No input VAT was recorded on payments this month. Finance enters it when paying a VAT-registered supplier."]));
@@ -115,7 +116,16 @@ window.startDesk = async () => {
   $t("tax-pay").hidden = !(settings.onlineVatPayments && settings.vatRegistered);
   $t("tax-pay").onclick = () => recordPayment().catch((e) => { $t("tax-status").textContent = e.message; });
   await load();
+  $t("whtr-month").value = $t("tax-month").value;
+  $t("whtr-month").onchange = () => loadWht().catch((e) => { $t("whtr-status").textContent = e.message; });
+  $t("whtr-pay").onclick = () => payWht().catch((e) => { $t("whtr-status").textContent = e.message; });
+  $t("whtr-pdf").onclick = () => whtPdf().catch((e) => { $t("whtr-status").textContent = e.message; });
+  await loadWht().catch((e) => { $t("whtr-status").textContent = e.message; });
   window.DeskShell.addExport([
+    {
+      label: "WHT return: schedule of payees",
+      run: async () => ({ name: `WHT-schedule-${whtData.month}`, headers: ["Date paid", "Certificate", "Request", "Unit", "Supplier", "Supplier TIN", "Gross (GHS)", "Rate (%)", "Withheld (GHS)"], rows: whtData.schedule.map((s) => [s.paidOn, s.certificateNumber, s.number, s.unitName, s.supplier, s.supplierTin, Number(s.gross), Number(s.rate), Number(s.withheld)]) }),
+    },
     {
       label: "VAT worksheet: sales",
       run: async () => ({ name: `VAT-sales-${vatData.month}`, headers: ["Issued", "Invoice", "Unit", "Client", "Client TIN", "Taxable (GHS)", "NHIL (GHS)", "GETFund (GHS)", "VAT (GHS)", "Total (GHS)"], rows: vatData.sales.map((s) => [s.issuedOn, s.number, s.unitName, s.client, s.clientTin, Number(s.taxable), Number(s.nhil), Number(s.getfund), Number(s.vat), Number(s.gross)]) }),
@@ -126,3 +136,70 @@ window.startDesk = async () => {
     },
   ]);
 };
+
+// ---- Credit notes on the VAT worksheet ----
+function paintVatCredits(d) {
+  const credits = d.credits || [];
+  $t("tax-credits-wrap").hidden = !credits.length;
+  const body = $t("tax-credits").querySelector("tbody");
+  body.replaceChildren();
+  for (const c of credits) body.append(tr([c.issuedOn, c.number, c.invoiceNumber, c.client, fmt(c.taxable), fmt(c.nhil), fmt(c.getfund), fmt(c.vat)], ["", "", "", "wrap", "num", "num", "num", "num"]));
+}
+
+// ---- The withholding tax return ----
+let whtData = null;
+
+async function loadWht() {
+  const d = await window.DeskShell.call("GET", `/api/tax/wht-return?month=${$t("whtr-month").value}`);
+  whtData = d;
+  $t("whtr-lead").textContent = `${monthName(d.month)}: file and pay by ${nice(d.dueOn)}.${d.overdue ? " This is now late." : ""}${d.missingTin ? ` ${d.missingTin} payee${d.missingTin === 1 ? " has" : "s have"} no TIN; add them on Suppliers before filing.` : ""}`;
+  const kpis = $t("whtr-kpis");
+  kpis.replaceChildren();
+  for (const [label, value, sub] of [
+    ["Withheld", d.totals.withheld, `from ${d.schedule.length} payment${d.schedule.length === 1 ? "" : "s"}`],
+    ["Paid to the GRA", d.totals.remitted, d.remittances.map((r) => r.reference).join(", ") || "nothing yet"],
+    ["Left to pay", d.totals.left, Number(d.totals.left) > 0 ? `by ${nice(d.dueOn)}` : "settled"],
+  ]) {
+    const k = document.createElement("div");
+    k.className = "kpi";
+    k.innerHTML = '<div class="kpi-label"></div><div class="kpi-value"></div><div class="kpi-sub"></div>';
+    k.children[0].textContent = label;
+    k.children[1].textContent = `GHS ${fmt(value)}`;
+    k.children[2].textContent = sub;
+    kpis.append(k);
+  }
+  const rates = $t("whtr-rates");
+  rates.querySelector("tbody").replaceChildren(...d.byRate.map((r) => tr([r.label, String(r.payments), fmt(r.gross), fmt(r.withheld)], ["wrap", "num", "num", "num"])));
+  rates.querySelector("tfoot").replaceChildren(tr(["Total", String(d.schedule.length), fmt(d.totals.gross), fmt(d.totals.withheld)], ["", "num", "num", "num"]));
+  if (!d.byRate.length) rates.querySelector("tbody").append(tr(["Nothing was withheld this month."], ["muted"]));
+  $t("whtr-schedule").querySelector("tbody").replaceChildren(...d.schedule.map((s) => tr([s.paidOn, s.certificateNumber, s.supplier, s.supplierTin || "Missing", fmt(s.gross), `${Number(s.rate)}%`, fmt(s.withheld)], ["", "", "wrap", "", "num", "num", "num"])));
+  $t("whtr-pay").hidden = !(Number(d.totals.left) > 0);
+}
+
+async function payWht() {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const done = await window.DeskShell.formDialog("Record withholding paid to the GRA", `For ${monthName(whtData.month)}. GHS ${fmt(whtData.totals.left)} is left to pay. It is posted to the books as withholding paid out of cash.`, [
+    { name: "paidOn", label: "Date paid", type: "date", value: today },
+    { name: "amount", label: "Amount (GHS)", value: whtData.totals.left, attrs: { required: "", inputmode: "decimal" } },
+    { name: "reference", label: "GRA payment reference", attrs: { required: "", maxlength: "80" }, focus: true },
+  ], "Record payment", (v) => window.DeskShell.call("POST", "/api/tax/wht-payments", { ...v, month: whtData.month }));
+  if (!done) return;
+  $t("whtr-status").textContent = "Payment recorded.";
+  await loadWht();
+}
+
+async function whtPdf() {
+  const d = whtData;
+  const where = await window.DeskShell.saveDocPdf("Tax", `WHT-return-${d.month}.pdf`, {
+    title: "Withholding tax return",
+    subtitle: `${d.company} · ${monthName(d.month)}`,
+    facts: [["Month", monthName(d.month)], ["Due", nice(d.dueOn)], ["Withheld", `GHS ${fmt(d.totals.withheld)}`], ["Paid to the GRA", `GHS ${fmt(d.totals.remitted)}`], ["Left to pay", `GHS ${fmt(d.totals.left)}`]],
+    tables: [
+      { title: "By type", headers: ["Type", "Payments", "Gross paid", "Withheld"], align: ["l", "r", "r", "r"], widths: [3, 1, 1.2, 1.2], rows: d.byRate.map((r) => [r.label, String(r.payments), fmt(r.gross), fmt(r.withheld)]), footer: [["Total", String(d.schedule.length), fmt(d.totals.gross), fmt(d.totals.withheld)]] },
+      { title: "Schedule of payees", headers: ["Paid", "Certificate", "Supplier", "TIN", "Gross", "Rate", "Withheld"], align: ["l", "l", "l", "l", "r", "r", "r"], widths: [1.1, 1.6, 2.2, 1.3, 1.1, 0.7, 1.1], rows: d.schedule.map((s) => [s.paidOn, s.certificateNumber, s.supplier, s.supplierTin || "-", fmt(s.gross), `${Number(s.rate)}%`, fmt(s.withheld)]) },
+    ],
+    notes: ["Prepared by Centra from paid expenditure requests. File it on the GRA portal; Centra does not file."],
+    signatures: ["Prepared by", "Reviewed by"],
+  });
+  $t("whtr-status").textContent = window.DeskAuth.isWeb() ? "Downloaded the return." : `Saved and opened ${where}.`;
+}

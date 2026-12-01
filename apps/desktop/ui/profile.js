@@ -20,6 +20,8 @@ window.startDesk = async () => {
   for (const radio of document.querySelectorAll('input[name="digest"]')) radio.checked = radio.value === (me.digest || "instant");
   await paintAway(me);
   await paintSessions();
+  await paintFactor().catch((e) => { byId("factor-status").textContent = e.message; });
+  await paintReports().catch(() => undefined);
 
   const body = byId("profile-units").querySelector("tbody");
   body.replaceChildren();
@@ -172,4 +174,90 @@ async function paintSessions() {
     say(`Signed out of ${done.ended} other session${done.ended === 1 ? "" : "s"}.`);
     await paintSessions();
   };
+}
+
+// ---- Authenticator app ----
+async function paintFactor() {
+  const $p = (id) => document.getElementById(id);
+  const state = await window.DeskShell.call("GET", "/api/me/second-factor", undefined, "");
+  $p("factor-start").hidden = state.enabled;
+  $p("factor-remove").hidden = !state.enabled;
+  $p("factor-status").textContent = state.enabled ? `On since ${String(state.since).slice(0, 10)}. Signing in asks for a code from the app after the emailed code.` : "";
+  $p("factor-start").onclick = () => setUpFactor().catch((e) => { $p("factor-status").textContent = e.message; });
+  $p("factor-remove").onclick = async () => {
+    const done = await window.DeskShell.formDialog("Remove the authenticator app?", "Signing in will need only the emailed code again.", [
+      { name: "code", label: "Code from the app now", attrs: { required: "", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7" }, focus: true },
+    ], "Remove it", (v) => window.DeskShell.call("POST", "/api/me/second-factor/remove", v, ""));
+    if (done) await paintFactor();
+  };
+}
+
+async function setUpFactor() {
+  const start = await window.DeskShell.call("POST", "/api/me/second-factor/start", {}, "");
+  const lead = `1. In your authenticator app, add an account. On this phone you can open the link instead. 2. If asked, type this key: ${start.secret}. 3. Type the 6-digit code the app now shows for Centra.`;
+  const box = document.getElementById("factor-status");
+  box.replaceChildren();
+  const link = document.createElement("a");
+  link.href = start.uri;
+  link.textContent = "Open in my authenticator app (on a phone)";
+  box.append(link);
+  const done = await window.DeskShell.formDialog("Set up an authenticator app", lead, [
+    { name: "code", label: "Code from the app", attrs: { required: "", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", placeholder: "123456" }, focus: true },
+  ], "Turn it on", (v) => window.DeskShell.call("POST", "/api/me/second-factor/confirm", v, ""));
+  if (done) window.DeskShell.toast("Authenticator app is on. Keep the phone safe; if it is lost, an admin can remove it.");
+  await paintFactor();
+}
+
+// ---- Reports by email ----
+async function paintReports() {
+  const $p = (id) => document.getElementById(id);
+  const data = await window.DeskShell.call("GET", "/api/reports/subscriptions");
+  $p("reports-panel").hidden = !data.allowed && !data.elsewhere.length;
+  $p("reports-lead").textContent = data.allowed
+    ? `For ${data.company}, sent to you with a PDF. Only people with the finance role on the company can have them; they stop by themselves if that changes.`
+    : `You do not have the finance role on ${data.company}, so its reports cannot be sent to you.`;
+  const list = $p("reports-list");
+  list.replaceChildren();
+  for (const r of data.reports) {
+    if (!data.allowed) break;
+    const li = document.createElement("li");
+    const label = document.createElement("label");
+    label.className = "withhold";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = r.on;
+    box.onchange = async () => {
+      try {
+        await window.DeskShell.call("PUT", "/api/reports/subscriptions", { report: r.report, on: box.checked });
+        $p("reports-status").textContent = box.checked ? `${r.label} will come ${r.when}.` : `${r.label} turned off.`;
+      } catch (e) {
+        box.checked = !box.checked;
+        $p("reports-status").textContent = e.message;
+      }
+    };
+    label.append(box, document.createTextNode(` ${r.label}, ${r.when}${r.lastSentAt ? ` (last sent ${String(r.lastSentAt).slice(0, 10)})` : ""}`));
+    const now = document.createElement("button");
+    now.type = "button";
+    now.className = "quiet cx-btn-sm";
+    now.textContent = "Send me one now";
+    now.onclick = async () => {
+      now.disabled = true;
+      try {
+        await window.DeskShell.call("POST", "/api/reports/send", { report: r.report });
+        $p("reports-status").textContent = `${r.label} sent to your email.`;
+      } catch (e) {
+        $p("reports-status").textContent = e.message;
+      } finally {
+        now.disabled = false;
+      }
+    };
+    li.append(label, now);
+    list.append(li);
+  }
+  for (const e of data.elsewhere) {
+    const li = document.createElement("li");
+    li.className = "muted";
+    li.textContent = `${e.label} for ${e.company} (switch to that company to change it)`;
+    list.append(li);
+  }
 }

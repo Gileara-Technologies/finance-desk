@@ -1,5 +1,52 @@
 [
   {
+    "version": "0.14.0",
+    "date": "2026-12-01",
+    "title": "Credit notes, payment batches, the WHT return, reports by email and more",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Credit notes: take back all or part of an issued invoice with its own number, instead of voiding it. What was already paid is refunded and recorded. Each takes its tax off that month's VAT return, and has its own PDF."
+      },
+      {
+        "kind": "added",
+        "text": "Recurring invoices: press Repeat on an issued invoice to make a new one every month, quarter or year, as a draft to check or issued straight away. Listed under Client statements."
+      },
+      {
+        "kind": "added",
+        "text": "Payment batches under Suppliers: tick authorised requests, get one bank or mobile money upload file with withholding worked out, and mark the batch paid when the bank confirms. Centra never sends money itself."
+      },
+      {
+        "kind": "added",
+        "text": "The withholding tax return under Tax: what was withheld in the month by rate, the schedule of payees with TINs, a PDF, and recording what was paid to the GRA."
+      },
+      {
+        "kind": "added",
+        "text": "Accruals and prepayments under Books: an accrual reverses itself on the first of next month; a prepayment is released to the expense month by month and can be stopped early."
+      },
+      {
+        "kind": "added",
+        "text": "What if? on the Bank page: try a client paying late, new spending or extra income on the 13-week forecast, compare it week by week, and save the scenario."
+      },
+      {
+        "kind": "added",
+        "text": "An authenticator app as a second step at sign-in, set up under Profile. An admin can remove it from People if a phone is lost."
+      },
+      {
+        "kind": "added",
+        "text": "Who can do more than one step, under People: who can raise a request and also approve or pay it, unit by unit, and the requests where one person did."
+      },
+      {
+        "kind": "added",
+        "text": "Reminders when a request has waited too long: the people at that step after 3 working days, the unit's admins after 7. Invoice requests waiting for finance too."
+      },
+      {
+        "kind": "added",
+        "text": "Reports by email: weekly cash, monthly profit and loss and the monthly board pack, with a PDF, for people with the finance role. Choose them under Profile."
+      }
+    ]
+  },
+  {
     "version": "0.13.0",
     "date": "2026-12-01",
     "title": "Email invoices, chase late payers, comments, assets, cash forecast and more",

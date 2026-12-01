@@ -14,7 +14,8 @@ import { Dec, InvoiceError, normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { companyUnits, paidExpenses } from "./payables";
-import { fromPesewas, toPesewas } from "./receipts";
+import { creditsForUnits } from "./credits";
+import { fromPesewas, settledPesewas, toPesewas } from "./receipts";
 import { atLeast, type Role, type Tree } from "./units";
 
 export type AccountType = "asset" | "liability" | "equity" | "income" | "expense";
@@ -66,7 +67,7 @@ export interface Posting {
 export interface Entry {
   id: string;
   date: string;
-  kind: "invoice" | "receipt" | "expense" | "vat" | "bank" | "opening" | "journal" | "elimination";
+  kind: "invoice" | "receipt" | "credit" | "expense" | "vat" | "wht" | "bank" | "opening" | "journal" | "elimination";
   ref: string;
   memo: string;
   unitId: string | null;
@@ -159,6 +160,28 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
       id: `receipt:${r.id}`, date: r.received_on, kind: "receipt", ref: info.number, memo: `Payment from ${info.client}${r.reference ? ` (${r.reference})` : ""}`, unitId: r.entity_id,
       postings: [{ code: bank, debit: r.amount_pesewas, credit: 0 }, { code: "1200", debit: 0, credit: r.amount_pesewas }],
     });
+  }
+
+  // Credit notes: sales and taxes taken back; any refund paid out of cash.
+  for (const c of await creditsForUnits(env, unitIds, to)) {
+    const info = invoiceInfo.get(c.invoice_id);
+    if (!info) continue;
+    const tax = c.nhil_pesewas + c.getfund_pesewas + c.vat_pesewas;
+    const postings: Posting[] = [{ code: "4000", debit: c.amount_pesewas - tax, credit: 0 }];
+    if (tax) postings.push({ code: "2100", debit: tax, credit: 0 });
+    postings.push({ code: "1200", debit: 0, credit: c.amount_pesewas });
+    entries.push({ id: `credit:${c.id}`, date: c.issued_on, kind: "credit", ref: c.number, memo: `Credit note on ${info.number} to ${info.client}: ${c.reason}`, unitId: c.entity_id, postings });
+    if (c.refund_pesewas) {
+      const bank = matchedTo.get(`refund:${c.id}`) || "1090";
+      entries.push({ id: `refund:${c.id}`, date: c.issued_on, kind: "credit", ref: c.number, memo: `Refund to ${info.client}${c.refund_reference ? ` (${c.refund_reference})` : ""}`, unitId: c.entity_id, postings: [{ code: "1200", debit: c.refund_pesewas, credit: 0 }, { code: bank, debit: 0, credit: c.refund_pesewas }] });
+    }
+  }
+
+  // Withholding tax paid over to the GRA.
+  const { results: wht } = await env.DB.prepare("SELECT id, month, paid_on, amount_pesewas, reference FROM wht_remittances WHERE entity_id = ? AND paid_on <= ?").bind(legalId, to).all<{ id: string; month: string; paid_on: string; amount_pesewas: number; reference: string }>();
+  for (const w of wht) {
+    const bank = matchedTo.get(`wht:${w.id}`) || "1090";
+    entries.push({ id: `wht:${w.id}`, date: w.paid_on, kind: "wht", ref: w.reference, memo: `Withholding tax for ${w.month} paid to the GRA`, unitId: null, postings: [{ code: "2150", debit: w.amount_pesewas, credit: 0 }, { code: bank, debit: 0, credit: w.amount_pesewas }] });
   }
 
   // Paid expenditure requests.
@@ -351,10 +374,10 @@ export async function groupEntries(env: Env, tree: Tree, companies: string[], to
       const other = tins.get(tinKey(d.client?.tin));
       if (!other || other === id || !d.issuedOn || d.issuedOn > to) continue;
       const t = d.totals || {};
-      const net = p(t.gross) - p(t.nhil) - p(t.getfund) - p(t.vat);
+      const cr = await env.DB.prepare("SELECT COALESCE(SUM(taxable_pesewas), 0) AS t FROM credit_notes WHERE invoice_id = ? AND issued_on <= ?").bind(r.id, to).first<{ t: number }>();
+      const net = p(t.gross) - p(t.nhil) - p(t.getfund) - p(t.vat) - Number(cr?.t || 0);
       all.push({ id: `elim-sale:${r.id}`, date: d.issuedOn, kind: "elimination", ref: r.number || "", memo: `Sale between group companies removed (${name} to ${tree.get(other).legalName})`, unitId: null, postings: [{ code: "4000", debit: net, credit: 0 }, { code: "2900", debit: 0, credit: net }] });
-      const { results: got } = await env.DB.prepare("SELECT COALESCE(SUM(amount_pesewas), 0) AS t FROM receipts WHERE invoice_id = ? AND reversed_at IS NULL AND received_on <= ?").bind(r.id, to).all<{ t: number }>();
-      const owed = p(t.gross) - Number(got[0]?.t || 0);
+      const owed = p(t.gross) - (await settledPesewas(env, r.id, to));
       if (owed > 0) all.push({ id: `elim-owed:${r.id}`, date: to, kind: "elimination", ref: r.number || "", memo: `Amount owed between group companies removed`, unitId: null, postings: [{ code: "2900", debit: owed, credit: 0 }, { code: "1200", debit: 0, credit: owed }] });
     }
     // Purchases from another group company.
@@ -433,6 +456,8 @@ export async function reverseJournal(env: Env, tree: Tree, unitId: string, id: s
   if (j.reverses) throw new InvoiceError("This journal is itself a reversal", 409);
   const owned = await env.DB.prepare("SELECT 1 FROM fixed_assets WHERE journal_id = ?1 OR disposal_journal_id = ?1 UNION SELECT 1 FROM asset_runs WHERE journal_id = ?1").bind(id).first();
   if (owned) throw new InvoiceError("This journal belongs to the fixed asset register. Change the asset there instead.", 409);
+  const adjusted = await env.DB.prepare("SELECT 1 FROM adjustment_posts WHERE journal_id = ?").bind(id).first();
+  if (adjusted) throw new InvoiceError("This journal belongs to an accrual or prepayment. Stop it under Accruals instead.", 409);
   const lines = (JSON.parse(j.lines) as { code: string; debit: string; credit: string; note: string }[]).map((l) => ({ ...l, debit: l.credit, credit: l.debit }));
   const made = await addJournal(env, tree, unitId, { date: body.date, memo: `Reversal of ${j.number}: ${j.memo}`.slice(0, 200), lines }, by, j.id);
   const r = await env.DB.prepare("UPDATE journals SET reversed_by = ? WHERE id = ? AND reversed_by IS NULL").bind(made.id, j.id).run();

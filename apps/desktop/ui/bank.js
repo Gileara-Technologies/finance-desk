@@ -275,6 +275,7 @@ window.startDesk = async () => {
   await loadAccounts();
   $b("cash-scope").onchange = () => loadCash().catch((e) => say("bank-status", e.message));
   await loadCash().catch((e) => say("bank-status", e.message));
+  await setUpWhatIf().catch((e) => say("wi-status", e.message));
   if (bank.accounts.length) await openAccount(bank.accounts.find((a) => a.active)?.id || bank.accounts[0].id);
   window.DeskShell.addExport([{
     label: "Statement lines of this account",
@@ -332,4 +333,129 @@ async function loadCash() {
     body.append(tr);
   }
   $b("cash-note").textContent = d.assumptions;
+}
+
+// ---- What if? ----
+const wi = { items: [], saved: [], current: "" };
+
+function describeChange(c) {
+  if (c.type === "late") return `${c.client || "Every client"} pays ${c.days} day${Math.abs(c.days) === 1 ? "" : "s"} ${c.days < 0 ? "early" : "late"}`;
+  const how = c.repeat === "weekly" ? "every week" : c.repeat === "monthly" ? "every month" : "once";
+  return `${c.type === "spend" ? "Spend" : "Receive"} GHS ${money(c.amount)} ${how} from ${c.start}${c.until ? ` to ${c.until}` : ""}: ${c.label}`;
+}
+
+function paintChanges() {
+  const list = $b("wi-items");
+  list.replaceChildren();
+  wi.items.forEach((c, i) => {
+    const li = document.createElement("li");
+    li.append(document.createTextNode(describeChange(c)), btn("Remove", () => { wi.items.splice(i, 1); paintChanges(); }));
+    list.append(li);
+  });
+  if (!wi.items.length) {
+    const li = document.createElement("li");
+    li.className = "muted";
+    li.textContent = "No changes yet. Add one above.";
+    list.append(li);
+  }
+  $b("wi-delete").hidden = !wi.current;
+}
+
+async function loadScenarios() {
+  wi.saved = (await window.DeskShell.call("GET", "/api/scenarios")).scenarios;
+  const pick = $b("wi-saved");
+  pick.replaceChildren(new Option("New scenario", ""), ...wi.saved.map((s) => new Option(s.name, s.id)));
+  pick.value = wi.current;
+}
+
+async function setUpWhatIf() {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const clients = () => (bank.cash && bank.cash.clients) || [];
+  $b("wi-late").onclick = async () => {
+    const c = await window.DeskShell.formDialog("A client pays late", "Their open invoices are moved later by this many days.", [
+      { name: "client", label: "Client", options: [["", "Every client"], ...clients().map((n) => [n, n])] },
+      { name: "days", label: "Days late", type: "number", value: "30", attrs: { min: "-60", max: "180" } },
+    ], "Add", (v) => ({ type: "late", client: v.client, days: Number(v.days) }));
+    if (c) { wi.items.push(c); paintChanges(); }
+  };
+  const money1 = (type, title) => async () => {
+    const c = await window.DeskShell.formDialog(title, "", [
+      { name: "label", label: "What for", attrs: { maxlength: "80", placeholder: type === "spend" ? "e.g. Two new hires" : "e.g. New retainer" }, focus: true },
+      { name: "amount", label: "Amount each time (GHS)", attrs: { required: "", inputmode: "decimal" } },
+      { name: "repeat", label: "How often", options: [["once", "Once"], ["weekly", "Every week"], ["monthly", "Every month"]] },
+      { name: "start", label: "From", type: "date", value: today },
+      { name: "until", label: "Until (optional)", type: "date" },
+    ], "Add", (v) => ({ type, ...v }));
+    if (c) { wi.items.push(c); paintChanges(); }
+  };
+  $b("wi-spend").onclick = money1("spend", "Extra spending");
+  $b("wi-income").onclick = money1("income", "Extra income");
+  $b("wi-run").onclick = () => runWhatIf().catch((e) => say("wi-status", e.message));
+  $b("wi-saved").onchange = () => {
+    wi.current = $b("wi-saved").value;
+    const s = wi.saved.find((x) => x.id === wi.current);
+    wi.items = s ? s.items.map((x) => ({ ...x })) : [];
+    paintChanges();
+    if (s) runWhatIf().catch((e) => say("wi-status", e.message));
+  };
+  $b("wi-save").onclick = async () => {
+    if (!wi.items.length) return say("wi-status", "Add a change first.");
+    const current = wi.saved.find((x) => x.id === wi.current);
+    const saved = await window.DeskShell.formDialog("Save scenario", "", [{ name: "name", label: "Name", value: current ? current.name : "", attrs: { required: "", maxlength: "60" }, focus: true }], "Save",
+      (v) => window.DeskShell.call(current ? "PUT" : "POST", current ? `/api/scenarios/${current.id}` : "/api/scenarios", { name: v.name, items: wi.items }));
+    if (!saved) return;
+    wi.current = saved.id;
+    await loadScenarios();
+    paintChanges();
+    say("wi-status", `Saved "${saved.name}".`);
+  };
+  $b("wi-delete").onclick = async () => {
+    await window.DeskShell.call("DELETE", `/api/scenarios/${wi.current}`);
+    wi.current = "";
+    wi.items = [];
+    await loadScenarios();
+    paintChanges();
+    $b("wi-table").hidden = true;
+    $b("wi-kpis").replaceChildren();
+  };
+  await loadScenarios();
+  paintChanges();
+}
+
+async function runWhatIf() {
+  if (!wi.items.length) throw new Error("Add a change first.");
+  const d = await window.DeskShell.call("POST", "/api/cash/what-if", { scope: $b("cash-scope").value, items: wi.items });
+  const kpis = $b("wi-kpis");
+  kpis.replaceChildren();
+  const lastBase = d.weeks[d.weeks.length - 1].closing;
+  const lastNew = d.scenario.weeks[d.scenario.weeks.length - 1].closing;
+  for (const [label, value, sub] of [
+    ["Lowest point, as now", d.lowest.amount, `Week of ${d.lowest.week}, if requests in approval are paid`],
+    ["Lowest point, with the changes", d.scenario.lowest.amount, `Week of ${d.scenario.lowest.week}, if requests in approval are paid`],
+    ["Cash in 13 weeks, with the changes", lastNew, `${Number(lastNew) - Number(lastBase) >= 0 ? "+" : ""}${money(Number(lastNew) - Number(lastBase))} against now`],
+  ]) {
+    const box = document.createElement("div");
+    box.className = "kpi";
+    box.innerHTML = '<div class="kpi-label"></div><div class="kpi-value"></div><div class="kpi-sub"></div>';
+    box.children[0].textContent = label;
+    box.children[1].textContent = `GHS ${money(value)}`;
+    box.children[2].textContent = sub;
+    if (Number(value) < 0) box.children[1].classList.add("over");
+    kpis.append(box);
+  }
+  const body = $b("wi-table").querySelector("tbody");
+  body.replaceChildren();
+  d.weeks.forEach((w, i) => {
+    const s = d.scenario.weeks[i];
+    const tr = document.createElement("tr");
+    td(tr, w.start);
+    td(tr, money(w.closing), "num");
+    const n = td(tr, money(s.closing), "num");
+    if (Number(s.closing) < 0) n.classList.add("over");
+    const diff = Number(s.closing) - Number(w.closing);
+    td(tr, diff ? `${diff > 0 ? "+" : ""}${money(diff)}` : "-", "num");
+    body.append(tr);
+  });
+  $b("wi-table").hidden = false;
+  say("wi-status", "");
 }

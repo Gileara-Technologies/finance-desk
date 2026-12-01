@@ -200,6 +200,7 @@ function fillForm(invoice) {
   setLocked(locked);
   if (invoice.totals) renderTotals(invoice.totals, invoice.pending);
   renderReceipts(invoice);
+  paintCredits(invoice).catch(() => undefined);
   invoiceFiles().show("invoice", invoice.id);
   invoiceComments().show("invoice", invoice.id);
   paintInvoiceProject(invoice.id).catch(() => undefined);
@@ -231,6 +232,8 @@ function setLocked(locked) {
   $("paid-button").hidden = state.current.status !== "issued";
   $("email-button").hidden = !((state.current.status === "issued" || state.current.status === "paid") && window.DeskShell.atLeast("finance"));
   $("void-button").hidden = !["issued", "paid"].includes(state.current.status);
+  $("credit-button").hidden = !(["issued", "paid"].includes(state.current.status) && window.DeskShell.atLeast("finance"));
+  $("repeat-button").hidden = !(["issued", "paid"].includes(state.current.status) && window.DeskShell.atLeast("finance"));
   sheet.querySelectorAll(".remove, .prepaid, .line-group, .include-add, .include-remove").forEach((control) => {
     control.disabled = locked;
   });
@@ -1421,6 +1424,7 @@ function renderReceipts(invoice) {
     : balance <= 0
       ? `Paid in full: ${ghs(got)} in ${live.length === 1 ? "one payment" : `${live.length} payments`}.`
       : `${ghs(got)} received of ${ghs(gross)}. Balance due ${ghs(balance)}.`;
+  if (Number(invoice.amountCredited || 0) > 0 && invoice.status !== "void") $("receipts-summary").textContent += ` Credit notes took off ${ghs(invoice.amountCredited)}.`;
   $("receipts-meter-fill").style.width = `${gross > 0 ? Math.min(100, (got / gross) * 100) : 0}%`;
   $("record-payment").hidden = !(invoice.status === "issued" && window.DeskShell.atLeast("finance"));
   $("pay-link").hidden = $("record-payment").hidden;
@@ -1667,3 +1671,91 @@ function addInvoiceExports() {
     },
   ]);
 }
+
+// ---- Credit notes and repeating invoices ----
+// A credit note takes back all or part of an issued invoice (instead of voiding it). What was
+// already paid is refunded, and finance says how. Repeat makes the invoice a recurring one.
+
+async function paintCredits(invoice) {
+  const panel = $("credits-panel");
+  if (!["issued", "paid", "void"].includes(invoice.status)) {
+    panel.hidden = true;
+    return;
+  }
+  const data = await api(`/api/invoices/${invoice.id}/credit-notes`);
+  if (state.current?.id !== invoice.id) return;
+  panel.hidden = !data.creditNotes.length;
+  const body = $("credits-table").querySelector("tbody");
+  body.replaceChildren();
+  for (const c of data.creditNotes) {
+    const pdf = node("button", "quiet cx-btn-sm", "PDF");
+    pdf.type = "button";
+    pdf.onclick = () => creditPdf(c).catch((error) => say(error.message));
+    const refund = Number(c.refund) > 0 ? `${ghs(c.refund)} (${(PAY_METHODS.find(([k]) => k === c.refundMethod) || [, c.refundMethod])[1]}${c.refundReference ? `, ${c.refundReference}` : ""})` : "-";
+    const tr = node("tr");
+    const d = node("td", "nowrap", longDate(c.issuedOn));
+    tr.append(node("td", "", c.number), d, node("td", "wrap", c.reason), node("td", "num", ghs(c.amount)), node("td", "num wrap", refund));
+    const act = node("td", "num");
+    act.append(pdf);
+    tr.append(act);
+    body.append(tr);
+  }
+  $("credits-summary").textContent = data.creditNotes.length
+    ? `${data.creditNotes.length === 1 ? "One credit note" : `${data.creditNotes.length} credit notes`}. ${Number(data.creditable) > 0 ? `Up to ${ghs(data.creditable)} can still be credited.` : "Credited in full."}`
+    : "";
+  window.DeskShell.labelCells($("credits-table"));
+}
+
+async function creditNote() {
+  const data = await api(`/api/invoices/${state.current.id}/credit-notes`);
+  const lead = `Takes back all or part of ${state.current.number} with its own number, instead of voiding it. Up to ${ghs(data.creditable)} can be credited; the client still owes ${ghs(data.outstanding)}. Anything credited above what they owe is refunded to them.`;
+  const made = await window.DeskShell.formDialog("Raise a credit note", lead, [
+    { name: "full", label: `Credit everything that is left (${ghs(data.creditable)})`, type: "checkbox" },
+    { name: "amount", label: "Or the amount to credit, tax included (GHS)", attrs: { inputmode: "decimal" }, focus: true },
+    { name: "reason", label: "Why", attrs: { required: "", maxlength: "300", placeholder: "e.g. two days of work not delivered" } },
+    { name: "date", label: "Date", type: "date", value: todayLocal() },
+    { heading: "If part of it was already paid" },
+    { name: "refundMethod", label: "How the refund was paid back", options: [["", "Not refunded yet / nothing to refund"], ...PAY_METHODS] },
+    { name: "refundReference", label: "Refund reference", attrs: { maxlength: "80" } },
+  ], "Raise credit note", (v) => api(`/api/invoices/${state.current.id}/credit-notes`, { method: "POST", body: JSON.stringify(v) }));
+  if (!made) return;
+  const fresh = await api(`/api/invoices/${state.current.id}`);
+  await refreshList();
+  showInvoice(fresh);
+  say(`${made.number} raised for ${ghs(made.amount)}${Number(made.refund) > 0 ? `, with ${ghs(made.refund)} refunded` : ""}.`);
+}
+
+async function creditPdf(c) {
+  const inv = state.current;
+  const rows = [["Value before tax", Number(c.taxable).toFixed(2)]];
+  if (Number(c.tax) > 0) rows.push(["NHIL", c.nhil], ["GETFund levy", c.getfund], ["VAT", c.vat]);
+  const where = await window.DeskShell.saveDocPdf("Invoices", `${c.number}.pdf`, {
+    title: "Credit note",
+    subtitle: `${c.number} · on invoice ${inv.number}`,
+    facts: [["Credit note", c.number], ["Date", longDate(c.issuedOn)], ["Invoice", `${inv.number} of ${longDate(inv.issuedOn)}`], ["Client", inv.client.name], ["Client TIN", inv.client.tin || "-"], ["Reason", c.reason]],
+    tables: [{ headers: ["", "GHS"], align: ["l", "r"], widths: [4, 1.4], rows, footer: [["Total credited", c.amount]] }],
+    notes: [Number(c.refund) > 0 ? `GHS ${c.refund} of this was refunded to the client${c.refundReference ? ` (${c.refundReference})` : ""}. The rest reduces what is owed on ${inv.number}.` : `This reduces what is owed on ${inv.number}.`],
+    signatures: ["Authorised by"],
+  });
+  say(window.DeskAuth.isWeb() ? `Downloaded ${c.number}.pdf.` : `Saved and opened ${where}.`);
+}
+
+async function repeatInvoice() {
+  const existing = (await api("/api/recurring")).schedules.find((s) => s.sourceInvoiceId === state.current.id && s.active);
+  if (existing) {
+    say(`${state.current.number} already repeats ${existing.everyLabel.toLowerCase()}; the next is on ${longDate(existing.nextOn)}. Change it under Client statements.`);
+    return;
+  }
+  const d = new Date(`${todayLocal()}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  const made = await window.DeskShell.formDialog(`Repeat ${state.current.number}`, "A new invoice with the same client, lines and terms is made on each date, dated that day. Finance is told each time.", [
+    { name: "every", label: "How often", options: [["month", "Every month"], ["quarter", "Every quarter"], ["year", "Every year"]] },
+    { name: "startOn", label: "First new invoice on", type: "date", value: d.toISOString().slice(0, 10) },
+    { name: "endsOn", label: "Last date (optional)", type: "date" },
+    { name: "autoIssue", label: "Issue it straight away (otherwise it waits as a draft for you to check)", type: "checkbox" },
+  ], "Repeat it", (v) => api("/api/recurring", { method: "POST", body: JSON.stringify({ ...v, sourceInvoiceId: state.current.id }) }));
+  if (made) say(`${state.current.number} will repeat ${made.everyLabel.toLowerCase()} from ${longDate(made.startsOn)}${made.autoIssue ? ", issued automatically" : ", as drafts"}.`);
+}
+
+$("credit-button").addEventListener("click", () => creditNote().catch((error) => say(error.message)));
+$("repeat-button").addEventListener("click", () => repeatInvoice().catch((error) => say(error.message)));

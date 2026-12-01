@@ -68,21 +68,32 @@ export function fromPesewas(p: number): string {
   return `${neg ? "-" : ""}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
 
-/** The SQL that rewrites an invoice's amountReceived, status and paidOn from its receipts. */
+/**
+ * The SQL that rewrites an invoice's amountReceived, amountCredited, status and paidOn from its
+ * receipts and credit notes. Only the part of a credit note that reduced what the client owed
+ * counts here; the part refunded to them does not.
+ */
 const RESYNC = `
 WITH s AS (
   SELECT COALESCE(SUM(amount_pesewas), 0) AS t, MAX(received_on) AS last
   FROM receipts WHERE invoice_id = ?1 AND reversed_at IS NULL
+), c AS (
+  SELECT COALESCE(SUM(amount_pesewas - refund_pesewas), 0) AS t, MAX(issued_on) AS last
+  FROM credit_notes WHERE invoice_id = ?1
 )
 UPDATE invoices SET
-  status = CASE WHEN (SELECT t FROM s) >= ?3 AND ?3 > 0 THEN 'paid' ELSE 'issued' END,
-  data = CASE WHEN (SELECT t FROM s) >= ?3 AND ?3 > 0
+  status = CASE WHEN (SELECT t FROM s) + (SELECT t FROM c) >= ?3 AND ?3 > 0 THEN 'paid' ELSE 'issued' END,
+  data = CASE WHEN (SELECT t FROM s) + (SELECT t FROM c) >= ?3 AND ?3 > 0
     THEN json_set(data,
       '$.amountReceived', ((SELECT t FROM s) / 100) || '.' || printf('%02d', (SELECT t FROM s) % 100),
-      '$.paidOn', (SELECT last FROM s),
+      '$.amountCredited', ((SELECT t FROM c) / 100) || '.' || printf('%02d', (SELECT t FROM c) % 100),
+      '$.paidOn', CASE WHEN (SELECT last FROM s) IS NULL THEN (SELECT last FROM c)
+                       WHEN (SELECT last FROM c) IS NULL OR (SELECT last FROM s) >= (SELECT last FROM c) THEN (SELECT last FROM s)
+                       ELSE (SELECT last FROM c) END,
       '$.updatedAt', ?4)
     ELSE json_remove(json_set(data,
       '$.amountReceived', ((SELECT t FROM s) / 100) || '.' || printf('%02d', (SELECT t FROM s) % 100),
+      '$.amountCredited', ((SELECT t FROM c) / 100) || '.' || printf('%02d', (SELECT t FROM c) % 100),
       '$.updatedAt', ?4), '$.paidOn')
   END,
   updated_at = ?4
@@ -124,7 +135,8 @@ export function insertReceipt(env: Env, unitId: string, invoiceId: string, gross
     `INSERT INTO receipts (id, entity_id, invoice_id, received_on, amount_pesewas, method, reference, note, recorded_by, created_at)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
      WHERE EXISTS (SELECT 1 FROM invoices WHERE id = ?3 AND entity_id = ?2 AND status IN ('issued', 'paid'))
-       AND (SELECT COALESCE(SUM(amount_pesewas), 0) FROM receipts WHERE invoice_id = ?3 AND reversed_at IS NULL) + ?5 <= ?11`,
+       AND (SELECT COALESCE(SUM(amount_pesewas), 0) FROM receipts WHERE invoice_id = ?3 AND reversed_at IS NULL)
+         + (SELECT COALESCE(SUM(amount_pesewas - refund_pesewas), 0) FROM credit_notes WHERE invoice_id = ?3) + ?5 <= ?11`,
   ).bind(id, unitId, invoiceId, r.receivedOn, toPesewas(r.amount), r.method, r.reference, r.note, by, nowIso(), grossPesewas);
 }
 
@@ -133,9 +145,24 @@ export async function receivedPesewas(env: Env, invoiceId: string): Promise<numb
   return Number(row?.t || 0);
 }
 
+/** What credit notes took off the amount the client owes (refunded parts are left out). */
+export async function creditedPesewas(env: Env, invoiceId: string, to = "9999-12-31"): Promise<number> {
+  const row = await env.DB.prepare("SELECT COALESCE(SUM(amount_pesewas - refund_pesewas), 0) AS t FROM credit_notes WHERE invoice_id = ? AND issued_on <= ?").bind(invoiceId, to).first<{ t: number }>();
+  return Number(row?.t || 0);
+}
+
+/** Payments received plus credit notes applied: what is no longer owed on the invoice. */
+export async function settledPesewas(env: Env, invoiceId: string, to = "9999-12-31"): Promise<number> {
+  const row = await env.DB.prepare(
+    `SELECT (SELECT COALESCE(SUM(amount_pesewas), 0) FROM receipts WHERE invoice_id = ?1 AND reversed_at IS NULL AND received_on <= ?2)
+          + (SELECT COALESCE(SUM(amount_pesewas - refund_pesewas), 0) FROM credit_notes WHERE invoice_id = ?1 AND issued_on <= ?2) AS t`,
+  ).bind(invoiceId, to).first<{ t: number }>();
+  return Number(row?.t || 0);
+}
+
 /** Record one payment and bring the invoice in line, in one batch. */
 export async function addReceipt(env: Env, unitId: string, invoiceId: string, grossPesewas: number, r: NewReceipt, by: string): Promise<void> {
-  const balance = grossPesewas - (await receivedPesewas(env, invoiceId));
+  const balance = grossPesewas - (await settledPesewas(env, invoiceId));
   if (balance <= 0) throw new InvoiceError("This invoice is already paid in full", 409);
   if (toPesewas(r.amount) > balance) throw new InvoiceError(`That is more than the balance due of GHS ${fromPesewas(balance)}`);
   const [ins] = await env.DB.batch([insertReceipt(env, unitId, invoiceId, grossPesewas, r, by), resync(env, unitId, invoiceId, grossPesewas)]);

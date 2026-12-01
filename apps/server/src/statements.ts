@@ -3,6 +3,7 @@
 // Void invoices and reversed payments are left out; drafts are never on a statement.
 import { InvoiceError, isoToday } from "@finance-desk/core";
 import type { Env } from "./env";
+import { creditsForUnits } from "./credits";
 import { fromPesewas, toPesewas } from "./receipts";
 
 interface InvoiceRow {
@@ -23,10 +24,17 @@ interface ReceiptRow {
 const key = (name: string) => String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
 
 async function load(env: Env, unitId: string) {
-  const [{ results: invoices }, { results: receipts }] = await Promise.all([
+  const [{ results: invoices }, { results: paid }, credits] = await Promise.all([
     env.DB.prepare("SELECT id, number, status, data FROM invoices WHERE entity_id = ? AND status IN ('issued', 'paid')").bind(unitId).all<InvoiceRow>(),
     env.DB.prepare("SELECT invoice_id, received_on, amount_pesewas, method, reference FROM receipts WHERE entity_id = ? AND reversed_at IS NULL").bind(unitId).all<ReceiptRow>(),
+    creditsForUnits(env, [unitId]),
   ]);
+  // A credit note lowers what is owed like a payment; a refund paid back raises it again.
+  const receipts: (ReceiptRow & { credit?: string })[] = [...paid];
+  for (const c of credits) {
+    receipts.push({ invoice_id: c.invoice_id, received_on: c.issued_on, amount_pesewas: c.amount_pesewas, method: "credit", reference: c.number, credit: c.reason });
+    if (c.refund_pesewas) receipts.push({ invoice_id: c.invoice_id, received_on: c.issued_on, amount_pesewas: -c.refund_pesewas, method: "refund", reference: c.number, credit: "Refund" });
+  }
   const shaped = invoices.map((r) => {
     const d = JSON.parse(r.data);
     return {
@@ -50,13 +58,15 @@ function daysBetween(a: string, b: string): number {
 export async function clientBalances(env: Env, unitId: string, today = isoToday()) {
   const { invoices, receipts } = await load(env, unitId);
   const paid = new Map<string, number>();
-  for (const r of receipts) paid.set(r.invoice_id, (paid.get(r.invoice_id) || 0) + r.amount_pesewas);
+  for (const r of receipts) if (r.method !== "credit" && r.method !== "refund") paid.set(r.invoice_id, (paid.get(r.invoice_id) || 0) + r.amount_pesewas);
+  const settled = new Map<string, number>();
+  for (const r of receipts) settled.set(r.invoice_id, (settled.get(r.invoice_id) || 0) + r.amount_pesewas);
   const clients = new Map<string, { name: string; invoiced: number; received: number; owed: number; overdue: number; open: number; oldest: string | null }>();
   for (const inv of invoices) {
     const k = key(inv.client);
     const c = clients.get(k) || { name: inv.client, invoiced: 0, received: 0, owed: 0, overdue: 0, open: 0, oldest: null };
     const got = paid.get(inv.id) || 0;
-    const due = inv.gross - got;
+    const due = inv.gross - (settled.get(inv.id) || 0);
     c.invoiced += inv.gross;
     c.received += got;
     if (due > 0) {
@@ -90,11 +100,11 @@ export async function clientStatement(env: Env, unitId: string, client: string, 
     ...mine.filter((i) => i.issuedOn >= from && i.issuedOn <= to).map((i) => ({ date: i.issuedOn, kind: "invoice" as const, reference: i.number, detail: i.dueDate ? `Due ${i.dueDate}` : "", debit: i.gross, credit: 0 })),
     ...theirs.filter((r) => r.received_on >= from && r.received_on <= to).map((r) => ({
       date: r.received_on,
-      kind: "payment" as const,
+      kind: (r.method === "credit" ? "credit" : r.method === "refund" ? "refund" : "payment") as "payment",
       reference: ids.get(r.invoice_id)!.number,
-      detail: [r.method === "momo" ? "Mobile money" : r.method.charAt(0).toUpperCase() + r.method.slice(1), r.reference].filter(Boolean).join(" · "),
-      debit: 0,
-      credit: r.amount_pesewas,
+      detail: r.method === "credit" ? `Credit note ${r.reference}: ${r.credit}` : r.method === "refund" ? `Refund on credit note ${r.reference}` : [r.method === "momo" ? "Mobile money" : r.method.charAt(0).toUpperCase() + r.method.slice(1), r.reference].filter(Boolean).join(" · "),
+      debit: r.amount_pesewas < 0 ? -r.amount_pesewas : 0,
+      credit: r.amount_pesewas > 0 ? r.amount_pesewas : 0,
     })),
   ].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === b.kind ? a.reference.localeCompare(b.reference) : a.kind === "invoice" ? -1 : 1));
   let running = opening;

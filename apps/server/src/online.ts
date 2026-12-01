@@ -15,7 +15,7 @@ import type { Env } from "./env";
 import { nowIso } from "./http";
 import { appUrl } from "./mail";
 import { notify, peopleWithRoles } from "./notify";
-import { fromPesewas, insertReceipt, resync, toPesewas } from "./receipts";
+import { fromPesewas, insertReceipt, resync, settledPesewas, toPesewas } from "./receipts";
 import type { Tree } from "./units";
 import { logActivity } from "./activity";
 
@@ -60,9 +60,9 @@ async function invoiceRow(env: Env, id: string): Promise<InvoiceRow | null> {
   return env.DB.prepare("SELECT id, entity_id, number, status, data FROM invoices WHERE id = ?").bind(id).first<InvoiceRow>();
 }
 
+/** Received plus credit notes applied: what the client no longer owes. */
 async function received(env: Env, invoiceId: string): Promise<number> {
-  const row = await env.DB.prepare("SELECT COALESCE(SUM(amount_pesewas), 0) AS t FROM receipts WHERE invoice_id = ? AND reversed_at IS NULL").bind(invoiceId).first<{ t: number }>();
-  return Number(row?.t || 0);
+  return settledPesewas(env, invoiceId);
 }
 
 function grossOf(row: InvoiceRow): number {

@@ -196,6 +196,8 @@ window.startDesk = async () => {
     $id("wht-month").onchange = () => loadWithholding().catch((e) => { $id("wht-status").textContent = e.message; });
     await loadWithholding();
     await loadAdvances().catch(() => undefined);
+    await loadBatches().catch((e) => { $id("pb-status").textContent = e.message; });
+    $id("pb-make").onclick = () => makeBatch().catch((e) => { $id("pb-status").textContent = e.message; });
     exports.push({
       label: "Withholding for the month",
       run: async () => ({
@@ -239,4 +241,111 @@ async function loadAdvances() {
     td.className = "muted";
     body.append(tr);
   }
+}
+
+// ---- Payment batches ----
+const pb = { ready: [], batches: [], ticked: new Set() };
+
+async function loadBatches() {
+  const data = await window.DeskShell.call("GET", "/api/batches");
+  pb.ready = data.ready;
+  pb.batches = data.batches;
+  for (const id of [...pb.ticked]) if (!pb.ready.some((r) => r.id === id)) pb.ticked.delete(id);
+  $id("pb-panel").hidden = false;
+  const body = $id("pb-ready").querySelector("tbody");
+  body.replaceChildren();
+  for (const r of pb.ready) {
+    const tr = document.createElement("tr");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = pb.ticked.has(r.id);
+    box.setAttribute("aria-label", `Pay ${r.number}`);
+    box.onchange = () => (box.checked ? pb.ticked.add(r.id) : pb.ticked.delete(r.id));
+    cell(tr, box);
+    cell(tr, `${r.number}${r.unitName ? ` · ${r.unitName}` : ""}`);
+    cell(tr, r.payee + (r.evidenceMissing ? " (awaiting evidence)" : ""), "wrap");
+    cell(tr, r.dateRequired || "-");
+    cell(tr, r.bank || "-", "wrap");
+    cell(tr, r.momo || "-", "wrap");
+    cell(tr, Number(r.whtRate) ? `${r.whtRate}%` : "-", "num");
+    cell(tr, ghsText(r.amount), "num");
+    body.append(tr);
+  }
+  if (!pb.ready.length) {
+    const tr = document.createElement("tr");
+    const td = cell(tr, "Nothing is waiting for payment.");
+    td.colSpan = 8;
+    td.className = "muted";
+    body.append(tr);
+  }
+  const list = $id("pb-batches").querySelector("tbody");
+  list.replaceChildren();
+  for (const b of pb.batches) {
+    const tr = document.createElement("tr");
+    cell(tr, b.number);
+    cell(tr, b.methodLabel);
+    cell(tr, b.payOn);
+    cell(tr, String(b.count), "num");
+    cell(tr, ghsText(b.total), "num");
+    const failed = b.items.filter((i) => i.result && i.result !== "paid").length;
+    cell(tr, b.status === "prepared" ? "Waiting for the bank" : b.status === "paid" ? (failed ? `Paid, ${failed} not` : "Paid") : "Cancelled");
+    const act = document.createElement("div");
+    act.className = "row-actions";
+    act.append(button("File", () => downloadBatch(b).catch((e) => { $id("pb-status").textContent = e.message; })));
+    if (b.status === "prepared") {
+      act.append(button("Mark paid", () => payBatch(b).catch((e) => { $id("pb-status").textContent = e.message; }), "fd-btn"));
+      act.append(button("Cancel", () => cancelBatchUi(b).catch((e) => { $id("pb-status").textContent = e.message; })));
+    }
+    cell(tr, act);
+    list.append(tr);
+  }
+  if (!pb.batches.length) {
+    const tr = document.createElement("tr");
+    const td = cell(tr, "No batches yet.");
+    td.colSpan = 7;
+    td.className = "muted";
+    list.append(tr);
+  }
+}
+
+async function makeBatch() {
+  const ids = [...pb.ticked];
+  if (!ids.length) throw new Error("Tick the requests to pay together first.");
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const total = pb.ready.filter((r) => pb.ticked.has(r.id)).reduce((s, r) => s + Number(r.amount), 0);
+  const made = await window.DeskShell.formDialog("Make a payment batch", `${ids.length} request${ids.length === 1 ? "" : "s"}, GHS ${ghsText(total)} before withholding. Withholding comes from each supplier's details.`, [
+    { name: "method", label: "Pay by", options: [["bank", "Bank transfer (bulk upload)"], ["momo", "Mobile money (bulk disbursement)"]] },
+    { name: "payOn", label: "Payment date", type: "date", value: today },
+    { name: "note", label: "Note (optional)", attrs: { maxlength: "200" } },
+  ], "Make the batch", (v) => window.DeskShell.call("POST", "/api/batches", { ...v, expenseIds: ids }));
+  if (!made) return;
+  pb.ticked.clear();
+  $id("pb-status").textContent = `${made.number} is ready: ${made.count} payment${made.count === 1 ? "" : "s"}, GHS ${ghsText(made.total)} to send. Download the file for the bank.`;
+  await loadBatches();
+}
+
+async function downloadBatch(b) {
+  let res;
+  try {
+    res = await fetch(`${window.DeskAuth.server}/api/batches/${b.id}/file`, { headers: { ...window.DeskAuth.headers(), "X-Unit": window.DeskShell.unitId() } });
+  } catch {
+    throw new Error("Can't reach the server. Check the internet connection and try again.");
+  }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The file could not be made.");
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  const where = await window.DeskAuth.saveFile(window.DeskShell.folder("Exports"), `${b.number}.csv`, bytes, "text/csv");
+  $id("pb-status").textContent = window.DeskAuth.isWeb() ? `Downloaded ${b.number}.csv.` : `Saved and opened ${where}.`;
+}
+
+async function payBatch(b) {
+  const ok = await window.DeskShell.formDialog(`Mark ${b.number} paid?`, `Only once the bank or MoMo portal confirms the payments went out. Each request is marked paid on ${b.payOn} with ${b.number} as its voucher, with its withholding recorded.`, [], "Mark paid", () => window.DeskShell.call("POST", `/api/batches/${b.id}/paid`));
+  if (!ok) return;
+  $id("pb-status").textContent = `${b.number}: ${ok.paid} paid.${ok.failed.length ? ` Not paid: ${ok.failed.map((f) => `${f.number} (${f.reason})`).join("; ")}. Pay those on their own.` : ""}`;
+  await loadBatches();
+  await loadWithholding().catch(() => undefined);
+}
+
+async function cancelBatchUi(b) {
+  const ok = await window.DeskShell.formDialog(`Cancel ${b.number}?`, "Its requests go back to waiting for payment and can go into another batch. Cancel only if the file was not sent to the bank.", [], "Cancel the batch", () => window.DeskShell.call("POST", `/api/batches/${b.id}/cancel`));
+  if (ok) await loadBatches();
 }

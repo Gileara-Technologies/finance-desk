@@ -98,6 +98,8 @@
             <label class="field compact project-pick" id="project-wrap" hidden>Project <select id="invoice-project"><option value="">None</option></select></label>
 
             <button type="button" class="quiet" id="paid-button" hidden>Mark paid</button>
+            <button type="button" class="quiet" id="credit-button" hidden>Credit note</button>
+            <button type="button" class="quiet" id="repeat-button" hidden>Repeat</button>
             <button type="button" class="quiet" id="copy-button">Copy as new draft</button>
             <button type="button" class="danger" id="void-button" hidden>Void</button>
             <button type="button" class="danger" id="delete-button">Delete draft</button>
@@ -228,6 +230,21 @@
               </table>
             </div>
             <p class="muted small" id="receipts-empty" hidden>No payments recorded yet. Record each one as it arrives, with its date and reference, so ageing and cash reports are exact.</p>
+          </section>
+
+          <section class="receipts-panel" id="credits-panel" hidden aria-labelledby="credits-title">
+            <div class="receipts-head">
+              <div>
+                <h2 id="credits-title">Credit notes</h2>
+                <p class="muted" id="credits-summary"></p>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="receipts-table" id="credits-table">
+                <thead><tr><th>Credit note</th><th>Date</th><th>Reason</th><th class="num">Amount</th><th class="num">Refunded</th><th></th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
           </section>
 
           <section id="invoice-files" hidden aria-label="Files on this invoice"></section>

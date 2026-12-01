@@ -10,7 +10,7 @@ import type { Env } from "./env";
 import { nowIso } from "./http";
 import { appUrl, layout } from "./mail";
 import { createLink, secretFor } from "./online";
-import { fromPesewas, toPesewas } from "./receipts";
+import { fromPesewas, settledPesewas, toPesewas } from "./receipts";
 import { effectiveSettings, type Tree } from "./units";
 
 const MAX_PDF = 3_000_000;
@@ -36,9 +36,8 @@ async function invoiceOf(env: Env, unitId: string, id: string) {
   const row = await env.DB.prepare("SELECT id, entity_id, number, status, data FROM invoices WHERE id = ? AND entity_id = ?").bind(id, unitId).first<InvoiceRow>();
   if (!row) throw new InvoiceError("No such invoice", 404);
   const d = JSON.parse(row.data);
-  const got = await env.DB.prepare("SELECT COALESCE(SUM(amount_pesewas), 0) AS t FROM receipts WHERE invoice_id = ? AND reversed_at IS NULL").bind(id).first<{ t: number }>();
   const gross = toPesewas(String(d.totals?.gross || "0"));
-  return { row, d, gross, balance: gross - Number(got?.t || 0) };
+  return { row, d, gross, balance: gross - (await settledPesewas(env, id)) };
 }
 
 export interface Draft {
@@ -164,8 +163,7 @@ export async function overdueForReminders(env: Env, unitId: string) {
     const d = JSON.parse(r.data);
     const due = String(d.dueDate || "");
     if (!due || due >= today) continue;
-    const got = await env.DB.prepare("SELECT COALESCE(SUM(amount_pesewas), 0) AS t FROM receipts WHERE invoice_id = ? AND reversed_at IS NULL").bind(r.id).first<{ t: number }>();
-    const balance = toPesewas(String(d.totals?.gross || "0")) - Number(got?.t || 0);
+    const balance = toPesewas(String(d.totals?.gross || "0")) - (await settledPesewas(env, r.id));
     if (balance <= 0) continue;
     const last = await env.DB.prepare("SELECT sent_at, opened_at FROM invoice_emails WHERE invoice_id = ? AND status = 'sent' ORDER BY sent_at DESC LIMIT 1").bind(r.id).first<{ sent_at: string; opened_at: string | null }>();
     out.push({

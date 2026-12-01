@@ -45,6 +45,23 @@
         </table></div>
         <p class="status-line" id="rem-status"></p>
       </section>
+      <section class="dash-panel" id="rec-panel" hidden>
+        <h2>Recurring invoices</h2>
+        <p class="muted small">Invoices that repeat: retainers and subscriptions. Set one up from an issued invoice with Repeat. Centra makes each new invoice early in the morning of its date and tells finance.</p>
+        <div class="table-scroll"><table class="group-table" id="rec-table">
+          <thead><tr><th>Pattern</th><th>Client</th><th>How often</th><th>Next</th><th>Last made</th><th class="num">Amount</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="status-line" id="rec-status"></p>
+      </section>
+      <section class="dash-panel" id="cn-panel" hidden>
+        <h2>Credit notes this year</h2>
+        <p class="muted small">Raised from an issued invoice with Credit note. Each takes its tax off the VAT return of the month it is dated in.</p>
+        <div class="table-scroll"><table class="group-table" id="cn-table">
+          <thead><tr><th>Credit note</th><th>Date</th><th>Invoice</th><th>Client</th><th>Reason</th><th class="num">Amount</th><th class="num">Refunded</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </section>
       <section class="dash-panel" id="st-panel" hidden>
         <div class="panel-head">
           <div>

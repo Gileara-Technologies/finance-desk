@@ -98,7 +98,9 @@ export function noticeEmail(env: Env, notice: Pick<Notice, "title" | "body" | "l
   return { subject: notice.title.slice(0, 120), text, html };
 }
 
-async function send(env: Env, to: string, message: { subject: string; text: string; html: string }): Promise<Response> {
+export type Attachment = { filename: string; content: string };
+
+async function send(env: Env, to: string, message: { subject: string; text: string; html: string; attachments?: Attachment[] }): Promise<Response> {
   return fetch(env.RESEND_API_URL || "https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
@@ -117,7 +119,7 @@ export async function sendCode(env: Env, to: string, code: string, minutes = 10)
 }
 
 /** Any prepared message. True when Resend took it; failures are logged, never thrown. */
-export async function sendMail(env: Env, to: string, message: { subject: string; text: string; html: string }): Promise<boolean> {
+export async function sendMail(env: Env, to: string, message: { subject: string; text: string; html: string; attachments?: Attachment[] }): Promise<boolean> {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !to) return false;
   try {
     const res = await send(env, to, message);

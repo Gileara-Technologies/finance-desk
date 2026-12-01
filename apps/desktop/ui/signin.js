@@ -81,7 +81,11 @@
     status(message);
   }
 
+  let appStep = false;
+  let emailCode = "";
+
   function codeStep(sentTo) {
+    appStep = false;
     $("signin-email-form").hidden = true;
     $("signin-code-form").hidden = false;
     $("signin-lead").textContent = `We sent a code to ${sentTo}. It works once and expires in 10 minutes.`;
@@ -140,7 +144,7 @@
       throw new Error("Can't reach the server. Check the internet connection and try again.");
     }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || "Sign-in failed."), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.error || "Sign-in failed."), { status: res.status, needTotp: Boolean(data.needTotp) });
     return data;
   }
 
@@ -173,11 +177,26 @@
     button.disabled = true;
     status("Checking…");
     try {
-      const code = $("signin-code").value.replace(/\s+/g, "");
-      const session = await post("/auth/verify", { email: pendingEmail, code, appVersion: config.version });
+      const typed = $("signin-code").value.replace(/\s+/g, "");
+      // With an authenticator app: the emailed code first, then the app's code.
+      const body = appStep ? { email: pendingEmail, code: emailCode, totp: typed } : { email: pendingEmail, code: typed };
+      const session = await post("/auth/verify", { ...body, appVersion: config.version });
+      appStep = false;
       await accept(session);
     } catch (error) {
-      status(error.message);
+      if (error.needTotp && !appStep) {
+        appStep = true;
+        emailCode = $("signin-code").value.replace(/\s+/g, "");
+        $("signin-lead").textContent = "Now type the 6-digit code from your authenticator app for Centra.";
+        $("signin-code").value = "";
+        $("signin-code").focus();
+        status("");
+      } else if (appStep && !error.needTotp) {
+        appStep = false;
+        emailStep(error.message);
+      } else {
+        status(error.message);
+      }
     } finally {
       button.disabled = false;
     }

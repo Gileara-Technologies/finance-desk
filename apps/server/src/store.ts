@@ -22,7 +22,7 @@ import {
 } from "@finance-desk/core";
 import type { Env } from "./env";
 import { checkNotStale, nowIso, savedAt } from "./http";
-import { addReceipt, fromPesewas, insertReceipt, listForInvoice, parseReceipt, receivedPesewas, resync, reverseReceipt, toPesewas } from "./receipts";
+import { addReceipt, fromPesewas, insertReceipt, listForInvoice, parseReceipt, receivedPesewas, resync, reverseReceipt, settledPesewas, toPesewas } from "./receipts";
 import { effectiveSettings, resolveCatalogue, saveUnitSettings, type EffectiveSettings, type Tree } from "./units";
 import { assertOpenFor } from "./ledger";
 
@@ -96,13 +96,16 @@ export class Store {
     return fromRow(row);
   }
 
-  private present(invoice: Invoice, registered: boolean): Invoice & { pending: boolean } {
+  private present(invoice: Invoice, registered: boolean): Invoice & { pending: boolean; amountCredited?: string } {
     if (invoice.totals == null) {
       const priced = quote(invoice.lines, invoice.discountRate, invoice.withholdingAgent, registered, invoice.amountReceived);
       return { ...invoice, totals: priced.totals, pending: priced.pending, amountReceived: priced.totals.amountReceived };
     }
     const totals = withReceipt(invoice.totals, invoice.amountReceived);
-    return { ...invoice, totals, pending: false, amountReceived: totals.amountReceived };
+    // What credit notes took off is no longer owed either.
+    const credited = Dec.parse(String((invoice as Invoice & { amountCredited?: string }).amountCredited || "0")) ?? Dec.zero();
+    if (credited.cmp(Dec.zero()) > 0) totals.balanceDue = dumps((Dec.parse(totals.balanceDue) ?? Dec.zero()).sub(credited));
+    return { ...invoice, totals, pending: false, amountReceived: totals.amountReceived, amountCredited: dumps(credited) };
   }
 
   async nextNumber(): Promise<string> {
@@ -257,7 +260,7 @@ export class Store {
     const invoice = await this.row(id);
     if (invoice.status !== "issued") throw new InvoiceError("Only an issued invoice can be marked paid", 409);
     const gross = this.gross(invoice);
-    const balance = gross - (await receivedPesewas(this.env, id));
+    const balance = gross - (await settledPesewas(this.env, id));
     const receivedOn = payload.receivedOn ?? payload.paidOn;
     if (balance > 0) {
       const r = parseReceipt({ method: "bank", ...payload, receivedOn, amount: fromPesewas(balance) }, this.today());
@@ -272,6 +275,8 @@ export class Store {
   async void(id: string) {
     const invoice = await this.row(id);
     if (invoice.status !== "issued" && invoice.status !== "paid") throw new InvoiceError("Only an issued or paid invoice can be voided", 409);
+    const credited = await this.db.prepare("SELECT 1 FROM credit_notes WHERE invoice_id = ? LIMIT 1").bind(id).first();
+    if (credited) throw new InvoiceError("This invoice has a credit note, so it cannot be voided. Credit what is left instead.", 409);
     await assertOpenFor(this.env, this.tree, this.company, String(invoice.issuedOn || ""), "This invoice");
     const next: Invoice = { ...invoice, voidedOn: this.today(), updatedAt: savedAt() };
     await this.setStatus(next, "void", invoice.status);
@@ -292,10 +297,11 @@ export class Store {
     await this.db.prepare("DELETE FROM invoices WHERE id = ? AND entity_id = ? AND status = 'draft'").bind(id, this.company).run();
   }
 
-  async copy(id: string) {
+  /** A new draft with the same client, lines and terms. `on` is its supply date (default today). */
+  async copy(id: string, on = this.today()) {
     const source = await this.row(id);
     const terms = Number(source.paymentTermsDays || 14);
-    const invoice = blankInvoice(this.company, this.today(), terms, nowIso());
+    const invoice = blankInvoice(this.company, on, terms, nowIso());
     invoice.client = { ...source.client };
     invoice.lines = source.lines.map(({ amount: _a, ...line }) => (void _a, { ...line, id: crypto.randomUUID() }));
     invoice.discountRate = source.discountRate;

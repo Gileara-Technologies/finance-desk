@@ -24,7 +24,7 @@
     <main class="dash-main">
       <header class="dash-hello">
         <p class="eyebrow" id="tax-company">Tax</p>
-        <h1>VAT return worksheet</h1>
+        <h1>Tax returns</h1>
         <p class="muted">The figures for the month's VAT return on the GRA portal: VAT, NHIL and GETFund on invoices issued that month, less input VAT recorded on supplier payments. Centra prepares the figures; filing happens on the portal.</p>
       </header>
       <section class="dash-panel">
@@ -40,12 +40,41 @@
           <thead><tr><th>Issued</th><th>Invoice</th><th>Client</th><th>Client TIN</th><th class="num">Taxable</th><th class="num">NHIL</th><th class="num">GETFund</th><th class="num">VAT</th></tr></thead>
           <tbody></tbody><tfoot></tfoot>
         </table></div>
+        <div id="tax-credits-wrap" hidden>
+          <h2>Less: credit notes dated this month</h2>
+          <div class="table-scroll"><table class="group-table" id="tax-credits">
+            <thead><tr><th>Date</th><th>Credit note</th><th>On invoice</th><th>Client</th><th class="num">Taxable</th><th class="num">NHIL</th><th class="num">GETFund</th><th class="num">VAT</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
         <h2>Input VAT: supplier payments</h2>
         <div class="table-scroll"><table class="group-table" id="tax-purchases">
           <thead><tr><th>Paid</th><th>Request</th><th>Supplier</th><th>Supplier TIN</th><th class="num">Amount paid</th><th class="num">Input VAT</th></tr></thead>
           <tbody></tbody><tfoot></tfoot>
         </table></div>
         <p class="status-line" id="tax-status"></p>
+      </section>
+      <section class="dash-panel" id="wht-return">
+        <div class="panel-head">
+          <div>
+            <h2>Withholding tax return</h2>
+            <p class="muted small" id="whtr-lead">Tax withheld from supplier payments in the month, by rate, with the schedule of payees for the GRA portal. Due by the 15th of the next month.</p>
+          </div>
+          <label class="field compact">Month <input id="whtr-month" type="month"></label>
+          <button type="button" class="quiet" id="whtr-pay">Record payment to the GRA</button>
+          <button type="button" class="fd-btn" id="whtr-pdf">Save as PDF</button>
+        </div>
+        <div class="kpis" id="whtr-kpis"></div>
+        <div class="table-scroll"><table class="group-table" id="whtr-rates">
+          <thead><tr><th>Type</th><th class="num">Payments</th><th class="num">Gross paid</th><th class="num">Withheld</th></tr></thead>
+          <tbody></tbody><tfoot></tfoot>
+        </table></div>
+        <h3>Schedule of payees</h3>
+        <div class="table-scroll"><table class="group-table" id="whtr-schedule">
+          <thead><tr><th>Paid</th><th>Certificate</th><th>Supplier</th><th>TIN</th><th class="num">Gross</th><th class="num">Rate</th><th class="num">Withheld</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="status-line" id="whtr-status"></p>
       </section>
     </main>
   </div>

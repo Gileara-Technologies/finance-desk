@@ -10,6 +10,7 @@ import { InvoiceError, normaliseEmail } from "@finance-desk/core";
 import { CODE_MAX_ATTEMPTS, CODE_MIN_GAP_SECONDS, CODE_MINUTES, CODES_PER_HOUR, SESSION_HOURS, type Env } from "./env";
 import { body, json, nowIso } from "./http";
 import { sendCode } from "./mail";
+import { hasSecondFactor, useCode } from "./totp";
 
 export interface Session {
   email: string;
@@ -211,6 +212,20 @@ export async function verifyCode(request: Request, env: Env): Promise<Response> 
       return json({ error: "Too many wrong codes. Ask for a new one." }, 401);
     }
     return json({ error: `That code is not right. ${CODE_MAX_ATTEMPTS - counted.attempts} tries left.` }, 401);
+  }
+  // A second factor: the emailed code stays unused until the authenticator app's code is right.
+  // A missing or wrong app code has already used up one of the emailed code's tries.
+  if (await hasSecondFactor(env, address)) {
+    const totp = String(p.totp ?? "").replace(/\s+/g, "");
+    if (!totp) return json({ error: "Enter the 6-digit code from your authenticator app", needTotp: true }, 401);
+    if (!(await useCode(env, address, totp))) {
+      if (counted.attempts >= CODE_MAX_ATTEMPTS) {
+        await env.DB.prepare("UPDATE login_codes SET used_at = ? WHERE id = ?").bind(now, row.id).run();
+        await logSignIn(env, address, "refused", p.appVersion);
+        return json({ error: "Too many wrong codes. Ask for a new one." }, 401);
+      }
+      return json({ error: `That authenticator code is not right, or was already used. ${CODE_MAX_ATTEMPTS - counted.attempts} tries left.`, needTotp: true }, 401);
+    }
   }
   const used = await env.DB.prepare("UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, row.id).run();
   if (!used.meta.changes) return json({ error: "That code was already used. Ask for a new one." }, 401);

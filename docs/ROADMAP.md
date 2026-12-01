@@ -6,7 +6,7 @@ without re-entering data.
 
 **Legend:** ✅ done · ▶ next (highest value, builds directly on what exists) · ◻ later
 
-## Where Centra is today (0.13)
+## Where Centra is today (0.14)
 
 - ✅ Invoices with Ghana VAT, NHIL, GETFund and withholding; gap-free numbers per unit; PDF
 - ✅ Receipts ledger: each payment with its date, method and reference; reversals kept with a reason
@@ -32,9 +32,9 @@ without re-entering data.
 - ✅ **Payment links on invoices** (0.12): the client pays by MoMo or card through Paystack and the payment is recorded on the invoice by itself. Each company can have its own Paystack account.
 - ✅ **Client statements** (0.12): balances by client and a statement for any period, with ageing, as a PDF.
 - ✅ **Reminders** (0.13): overdue invoices to chase, and a polite reminder with the payment link that finance reads and sends.
-- ◻ **Credit notes**: reverse all or part of an issued invoice properly instead of voiding it.
+- ✅ **Credit notes** (0.14): all or part of an issued invoice taken back with its own number, refunds recorded, tax off the VAT return.
 - ◻ **Quotes**: a quote that turns into a proforma, then an invoice, keeping the link.
-- ◻ **Recurring invoices**: retainers and subscriptions issued on a schedule.
+- ✅ **Recurring invoices** (0.14): monthly, quarterly or yearly, as drafts or issued automatically.
 - ◻ **Invoices in USD or other currencies**, with the Bank of Ghana rate on the invoice date and the cedi value for tax.
 
 ## 2. Paying (payables)
@@ -44,7 +44,7 @@ without re-entering data.
 - ◻ **Purchase orders** that become expenditure requests and then payments, with the three linked.
 - ◻ **Petty cash and imprest**: float, top-ups, retirement of advances, and count reconciliation.
 - ✅ **Staff advances** (0.13): tracked until retired with receipts or cash returned, and posted to the books.
-- ◻ **Payment batches**: pay several approved requests in one bank or MoMo batch.
+- ✅ **Payment batches** (0.14): one bank or MoMo upload file for several authorised requests, with withholding, marked paid together.
 
 ## 3. Cash and bank
 
@@ -58,14 +58,15 @@ without re-entering data.
 - ✅ **Trial balance, profit and loss, balance sheet** (0.12) per company and **consolidated for the group**, with sales between group companies (matched by TIN) eliminated.
 - ✅ **Period close** (0.12): a closed month cannot change; only an admin reopens it, with a reason.
 - ✅ **Fixed asset register** (0.13) with monthly straight-line depreciation and disposals, posted as journals.
-- ◻ **Accruals and prepayments** that reverse themselves the next month.
+- ✅ **Accruals and prepayments** (0.14): accruals reverse on the 1st; prepayments release month by month.
 - ◻ **Export to accounting software** (QuickBooks, Xero, Sage) for the auditors in the meantime.
 
 ## 5. Tax and compliance (Ghana)
 
 - ✅ **VAT return worksheet** (0.12): VAT, NHIL and GETFund by month less input VAT, ready to file on the GRA portal.
 - ◻ **GRA E-VAT invoice certification** once GRA's integration is available to Centra.
-- ◻ **WHT returns**, **PAYE and SSNIT** (through payroll, or an import from the payroll system).
+- ✅ **WHT return** (0.14): withheld by rate, the schedule of payees, and payments to the GRA posted to the books.
+- ◻ **PAYE and SSNIT** (through payroll, or an import from the payroll system).
 - ✅ **Audit pack** (0.13): a period's invoices, payments, approvals, journals, ledger, bank lines, file fingerprints and activity log in one ZIP.
 
 ## 6. Budgets and planning
@@ -73,15 +74,16 @@ without re-entering data.
 - ✅ **Budget lines on expenditure** (0.12): each request names a budget line, and the line shows requested, committed and spent against plan.
 - ✅ **Monthly phasing** (0.12) of budgets, and a warning (or, if chosen, a block) when a request would go over its budget to date.
 - ✅ **Cost centres and projects** (0.13), with budget, income, spend and margin.
-- ◻ Forecasts and what-if scenarios.
+- ✅ **What-if scenarios** on the cash forecast (0.14): late payers, new spending or income, saved.
 
 ## 7. Controls and security
 
 - ✅ **Approval rules by amount** (0.12): for example, over GHS 10,000 needs a director's sign-off before authorisation.
 - ✅ **Stand-in approvers** (0.12) when someone is away.
 - ✅ **Sessions you can see and end** (0.13), from Profile, and for others from People and access.
-- ◻ **Passkeys or an authenticator app** as a second factor beside the emailed code.
-- ◻ **Segregation-of-duties report**: who can both raise and approve, by unit.
+- ✅ **An authenticator app** as a second factor beside the emailed code (0.14).
+- ◻ **Passkeys**, once the desktop app's window supports them on every platform.
+- ✅ **Segregation-of-duties report** (0.14): who can raise and also approve or pay, by unit, and where one person did.
 - ◻ **Scheduled backups** of the register to separate storage, and a tested restore.
 
 ## 8. Documents
@@ -95,14 +97,14 @@ without re-entering data.
 - ✅ Notifications, activity log, protection against two people overwriting each other
 - ✅ **Daily digest email** (0.12): one email a day at 6:00 instead of one per notice, for those who choose it.
 - ✅ **Comments on a record** (0.13), with mentions that notify the person.
-- ◻ **Reminders** when something has waited too long at one step.
+- ✅ **Reminders** when something has waited too long at one step (0.14), and the admins told when it is stuck.
 - ◻ **"Someone else is editing this"** shown live.
 - ◻ **Approvals on a phone**: the web app installable as an app, with approve and send-back from a notification.
 
 ## 10. Reporting
 
 - ✅ **Export to Excel (CSV)** (0.11) from every list and report: invoices, payments, expenditure, tracker, insights, group, budget, people.
-- ◻ **Scheduled reports by email**: weekly cash, monthly profit and loss, the board pack.
+- ✅ **Scheduled reports by email** (0.14): weekly cash, monthly profit and loss, the board pack, each with a PDF.
 - ✅ **A board pack PDF** (0.13) per company and for the group.
 
 ## Suggested order
@@ -114,4 +116,4 @@ without re-entering data.
 5. ✅ VAT return worksheet, budget lines on expenditure with monthly phasing (0.12).
 6. ✅ The ledger and financial statements, consolidation and period close (0.12).
 
-Next, in order of value: credit notes, payment batches, scheduled reports by email, accruals and prepayments, a second sign-in factor, and receipt scanning.
+Next, in order of value: quotes that become invoices, purchase orders, petty cash, scheduled backups, export to accounting software, and receipt scanning.

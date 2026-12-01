@@ -124,6 +124,8 @@ window.startDesk = async () => {
   $s("st-pdf").onclick = () => savePdf().catch((e) => { $s("st-status").textContent = e.message; });
   await loadClients();
   if (window.DeskShell.atLeast("finance")) await loadReminders().catch((e) => { $s("rem-status").textContent = e.message; });
+  await loadRecurring().catch((e) => { $s("rec-status").textContent = e.message; });
+  await loadCreditNotes().catch(() => undefined);
   window.DeskShell.addExport([
     {
       label: "Client balances",
@@ -131,6 +133,14 @@ window.startDesk = async () => {
         name: "Client-balances",
         headers: ["Client", "Invoiced (GHS)", "Received (GHS)", "Owed (GHS)", "Overdue (GHS)", "Open invoices", "Oldest due date"],
         rows: st.clients.map((c) => [c.name, Number(c.invoiced), Number(c.received), Number(c.owed), Number(c.overdue), c.openInvoices, c.oldestDue || ""]),
+      }),
+    },
+    {
+      label: "Credit notes this year",
+      run: async () => ({
+        name: "Credit-notes",
+        headers: ["Credit note", "Date", "Invoice", "Client", "Reason", "Before tax (GHS)", "NHIL (GHS)", "GETFund (GHS)", "VAT (GHS)", "Amount (GHS)", "Refunded (GHS)", "Refund method", "Refund reference"],
+        rows: (st.credits || []).map((c) => [c.number, c.issuedOn, c.invoiceNumber, c.client, c.reason, Number(c.taxable), Number(c.nhil), Number(c.getfund), Number(c.vat), Number(c.amount), Number(c.refund), c.refundMethod, c.refundReference]),
       }),
     },
     {
@@ -174,4 +184,61 @@ async function loadReminders() {
     tr.firstChild.className = "muted";
     body.append(tr);
   }
+}
+
+/** Recurring invoices on this unit, with Stop, Start and Make it now. */
+async function loadRecurring() {
+  const data = await window.DeskShell.call("GET", "/api/recurring");
+  const finance = window.DeskShell.atLeast("finance");
+  $s("rec-panel").hidden = !data.schedules.length && !finance;
+  const body = $s("rec-table").querySelector("tbody");
+  body.replaceChildren();
+  for (const r of data.schedules) {
+    const act = document.createElement("div");
+    act.className = "row-actions";
+    const btn = (label, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "quiet";
+      b.textContent = label;
+      b.onclick = () => fn().catch((e) => { $s("rec-status").textContent = e.message; });
+      act.append(b);
+    };
+    if (finance && r.active) {
+      btn("Make it now", async () => {
+        const done = await window.DeskShell.call("POST", `/api/recurring/${r.id}/run`);
+        $s("rec-status").textContent = done.numbers.length ? `Issued ${done.numbers.join(", ")}.` : `Made a draft${done.note ? `: ${done.note}` : ". Open Invoices to check and issue it."}`;
+        await loadRecurring();
+      });
+      btn("Stop", async () => {
+        await window.DeskShell.call("PUT", `/api/recurring/${r.id}`, { active: false });
+        $s("rec-status").textContent = `Stopped repeating ${r.sourceNumber}.`;
+        await loadRecurring();
+      });
+    } else if (finance && !r.active && (!r.endsOn || r.endsOn >= new Date().toISOString().slice(0, 10))) {
+      btn("Start again", async () => {
+        await window.DeskShell.call("PUT", `/api/recurring/${r.id}`, { active: true });
+        await loadRecurring();
+      });
+    }
+    const how = `${r.everyLabel}${r.autoIssue ? ", issued" : ", as drafts"}${r.endsOn ? ` until ${longDay(r.endsOn)}` : ""}`;
+    const last = r.lastRunOn ? `${r.lastNumber} on ${longDay(r.lastRunOn)}${r.lastError ? ` (${r.lastError})` : ""}` : "Not yet";
+    body.append(row([r.sourceNumber, r.client, how, r.active ? longDay(r.nextOn) : "Stopped", last, amt(r.amount), act], ["", "wrap", "wrap", "", "wrap", "num", ""]));
+  }
+  if (!data.schedules.length) {
+    const tr = row(["No invoices repeat yet. Open an issued invoice and press Repeat."]);
+    tr.firstChild.colSpan = 7;
+    tr.firstChild.className = "muted";
+    body.append(tr);
+  }
+}
+
+async function loadCreditNotes() {
+  const year = new Date().getFullYear();
+  const data = await window.DeskShell.call("GET", `/api/credit-notes?from=${year}-01-01&to=${year}-12-31`);
+  st.credits = data.creditNotes;
+  $s("cn-panel").hidden = !data.creditNotes.length;
+  const body = $s("cn-table").querySelector("tbody");
+  body.replaceChildren();
+  for (const c of data.creditNotes) body.append(row([c.number, longDay(c.issuedOn), c.invoiceNumber, c.client, c.reason, amt(c.amount), Number(c.refund) ? amt(c.refund) : "-"], ["", "nowrap", "", "wrap", "wrap", "num", "num"]));
 }

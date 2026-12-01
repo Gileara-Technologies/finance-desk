@@ -259,6 +259,28 @@ function personDialog(p) {
   everywhere.hidden = true;
   where.append(el("h3", "", "Signed in on"), whereNote, everywhere);
   form.append(where);
+
+  // The authenticator app: shown, and removable (a lost phone) by an admin.
+  const factor = el("div", "session-box");
+  const factorNote = el("p", "cx-muted small", p.secondFactor ? "On: they sign in with the emailed code and a code from their authenticator app." : "Off: they sign in with the emailed code only. They can turn it on under Profile.");
+  const dropFactor = el("button", "fd-btn quiet cx-btn-sm", "Remove their authenticator app");
+  dropFactor.type = "button";
+  dropFactor.hidden = !p.secondFactor;
+  dropFactor.onclick = async () => {
+    dropFactor.disabled = true;
+    try {
+      await S().call("POST", "/api/people/second-factor/remove", { email: p.email }, "");
+      p.secondFactor = false;
+      factorNote.textContent = "Removed. They sign in with the emailed code, and can set it up again under Profile.";
+      dropFactor.hidden = true;
+    } catch (err) {
+      note.textContent = err.message;
+    } finally {
+      dropFactor.disabled = false;
+    }
+  };
+  factor.append(el("h3", "", "Authenticator app"), factorNote, dropFactor);
+  form.append(factor);
   const paintSessions = async () => {
     try {
       const data = await S().call("GET", `/api/people/sessions?email=${encodeURIComponent(p.email)}`, undefined, "");
@@ -319,6 +341,7 @@ window.startDesk = async () => {
   byId("people-search").oninput = paint;
   byId("people-add").onclick = addDialog;
   await load();
+  await setUpDuties().catch((e) => { byId("sod-status").textContent = e.message; });
   S().addExport([{
     label: "People and access",
     run: () => ({
@@ -336,3 +359,69 @@ window.startDesk = async () => {
     }),
   }]);
 };
+
+// ---- Segregation of duties ----
+async function setUpDuties() {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  byId("sod-from").value = `${today.slice(0, 4)}-01-01`;
+  byId("sod-to").value = today;
+  byId("sod-from").onchange = () => loadDuties().catch((e) => { byId("sod-status").textContent = e.message; });
+  byId("sod-to").onchange = byId("sod-from").onchange;
+  await loadDuties();
+}
+
+async function loadDuties() {
+  const d = await S().call("GET", `/api/duties?from=${byId("sod-from").value}&to=${byId("sod-to").value}`);
+  byId("sod-panel").hidden = false;
+  byId("sod-lead").textContent = `${d.company}: who can raise a request and also approve or pay it, and the requests where one person did more than one step. Centra never lets someone endorse their own request; finance can still verify, authorise and pay one they raised.`;
+  const kpis = byId("sod-kpis");
+  kpis.replaceChildren();
+  for (const [label, value, sub] of [
+    ["People who can do more than one step", d.summary.peopleFlagged, `across ${d.summary.units} unit${d.summary.units === 1 ? "" : "s"}`],
+    ["Requests one person took through two steps", d.summary.requestsWithOnePerson, "in the dates chosen"],
+    ["Raised and paid by the same person", d.summary.raisedAndPaid, d.summary.raisedAndPaid ? "Worth a look" : "None"],
+  ]) {
+    const box = el("div", "kpi");
+    box.append(el("div", "kpi-label", label), el("div", "kpi-value", String(value)), el("div", "kpi-sub", sub));
+    kpis.append(box);
+  }
+  const body = byId("sod-findings").querySelector("tbody");
+  body.replaceChildren();
+  for (const f of d.findings) {
+    const tr = el("tr", f.raisedAndPaid ? "warn-row" : "");
+    for (const [text, cls] of [[f.number, ""], [f.unitName, ""], [f.name, "wrap"], [f.did.join(", "), "wrap"], [f.amount ? Number(f.amount).toLocaleString("en-GH", { minimumFractionDigits: 2 }) : "", "num"], [f.submittedOn, ""]]) tr.append(el("td", cls, text));
+    body.append(tr);
+  }
+  if (!d.findings.length) {
+    const tr = el("tr");
+    const td = el("td", "muted", "None in these dates.");
+    td.colSpan = 6;
+    tr.append(td);
+    body.append(tr);
+  }
+  const units = byId("sod-units");
+  units.replaceChildren();
+  const tick = (b) => (b ? "Yes" : "-");
+  for (const u of d.units) {
+    const box = el("details", "sod-unit");
+    const flagged = u.people.filter((p) => p.flags.length).length;
+    box.append(el("summary", "", `${u.name}: ${u.people.length} ${u.people.length === 1 ? "person" : "people"}, ${flagged} who can do more than one step${u.notes.length ? " (see notes)" : ""}`));
+    for (const n of u.notes) box.append(el("p", "cx-muted small", n));
+    const t = el("table", "group-table");
+    const head = el("thead");
+    const hr = el("tr");
+    for (const h of ["Person", "Role", "Raise", "Endorse", "Verify, authorise, pay", "Sign off by amount", "Why it matters"]) hr.append(el("th", "", h));
+    head.append(hr);
+    const tb = el("tbody");
+    for (const p of u.people) {
+      const tr = el("tr");
+      for (const [text, cls] of [[p.name, "wrap"], [p.role, ""], [tick(p.raise), ""], [tick(p.endorse), ""], [tick(p.pay), ""], [tick(p.signOff), ""], [p.flags.join(" ") || "-", "wrap"]]) tr.append(el("td", cls, text));
+      tb.append(tr);
+    }
+    t.append(head, tb);
+    const wrap = el("div", "table-scroll");
+    wrap.append(t);
+    box.append(wrap);
+    units.append(box);
+  }
+}

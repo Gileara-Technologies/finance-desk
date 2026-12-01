@@ -56,6 +56,32 @@
         </table></div>
         <p class="muted small" id="cash-note"></p>
       </section>
+      <section class="dash-panel" id="whatif-panel">
+        <div class="panel-head">
+          <div>
+            <h2>What if?</h2>
+            <p class="muted small">Try changes on the forecast above: a client paying late, new spending such as a hire, or extra income. Nothing is changed in the books. Save a scenario to come back to it.</p>
+          </div>
+          <label class="field compact">Saved <select id="wi-saved"><option value="">New scenario</option></select></label>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="quiet" id="wi-late">A client pays late</button>
+          <button type="button" class="quiet" id="wi-spend">Extra spending</button>
+          <button type="button" class="quiet" id="wi-income">Extra income</button>
+        </div>
+        <ul class="away-list" id="wi-items"></ul>
+        <div class="row-actions">
+          <button type="button" class="fd-btn" id="wi-run">Show the forecast with these</button>
+          <button type="button" class="quiet" id="wi-save">Save scenario</button>
+          <button type="button" class="quiet" id="wi-delete" hidden>Delete</button>
+        </div>
+        <div class="kpis" id="wi-kpis"></div>
+        <div class="table-scroll"><table class="group-table" id="wi-table" hidden>
+          <thead><tr><th>Week of</th><th class="num">Cash at week end, as now</th><th class="num">With the changes</th><th class="num">Difference</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="status-line" id="wi-status"></p>
+      </section>
       <section class="dash-panel" id="lines-panel" hidden>
         <div class="panel-head">
           <div>

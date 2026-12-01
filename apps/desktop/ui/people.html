@@ -39,6 +39,25 @@
         <div class="table-scroll"><table class="group-table people-table" id="people-table"><thead><tr><th>Person</th><th>Job title</th><th>Access</th><th>Last sign-in</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
         <p class="status-line" id="people-status"></p>
       </section>
+      <section class="dash-panel" id="sod-panel" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>Who can do more than one step</h2>
+            <p class="muted small" id="sod-lead">For the company of the unit you are on: who can raise a request and also approve or pay it, and the requests where one person did more than one step.</p>
+          </div>
+          <label class="field compact">From <input id="sod-from" type="date"></label>
+          <label class="field compact">To <input id="sod-to" type="date"></label>
+        </div>
+        <div class="kpis" id="sod-kpis"></div>
+        <h3>Requests one person took through more than one step</h3>
+        <div class="table-scroll"><table class="group-table" id="sod-findings">
+          <thead><tr><th>Request</th><th>Unit</th><th>Person</th><th>They</th><th class="num">Amount</th><th>Submitted</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <h3>By unit</h3>
+        <div id="sod-units"></div>
+        <p class="status-line" id="sod-status"></p>
+      </section>
       <section class="dash-panel">
         <h2>What each role can do</h2>
         <div class="role-guide" id="role-guide"></div>
