@@ -81,3 +81,77 @@ async function paintRules(unit) {
   };
   paint(await window.DeskShell.call("GET", "/api/approval-rules"));
 }
+
+// ---- Backups (admins of the holding company) ----
+async function paintBackups() {
+  const $b = (id) => document.getElementById(id);
+  let data;
+  try {
+    data = await window.DeskShell.call("GET", "/api/backups", undefined, "");
+  } catch {
+    return;
+  }
+  $b("backup-panel").hidden = false;
+  $b("backup-lead").textContent = `Every night Centra saves the whole register to ${data.separate ? "its own storage bucket, apart from the database" : "storage apart from the database (the files bucket for now; a separate backups bucket is better)"}. The last 35 are kept. Only admins of the holding company see this.`;
+  const body = $b("backup-table").querySelector("tbody");
+  body.replaceChildren();
+  for (const b of data.backups) {
+    const tr = document.createElement("tr");
+    const cells = [new Date(b.at).toLocaleString("en-GB"), String(b.tables), String(b.rows), `${Math.max(1, Math.round(b.bytes / 1024))} KB`, b.status === "ok" ? "Saved" : `Failed: ${b.error}`];
+    cells.forEach((t, i) => {
+      const td = document.createElement("td");
+      td.textContent = t;
+      if (i >= 1 && i <= 3) td.className = "num";
+      tr.append(td);
+    });
+    const td = document.createElement("td");
+    if (b.status === "ok") {
+      const dl = document.createElement("button");
+      dl.type = "button";
+      dl.className = "quiet cx-btn-sm";
+      dl.textContent = "Download";
+      dl.onclick = async () => {
+        try {
+          const res = await fetch(`${window.DeskAuth.server}/api/backups/${b.id}/download`, { headers: window.DeskAuth.headers() });
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The backup could not be downloaded.");
+          const where = await window.DeskAuth.saveFile(window.DeskShell.folder("Backups"), b.name, new Uint8Array(await res.arrayBuffer()), "application/gzip");
+          $b("backup-status").textContent = window.DeskAuth.isWeb() ? `Downloaded ${b.name}. Keep it somewhere safe: it holds every company's records.` : `Saved ${where}. Keep it somewhere safe.`;
+        } catch (e) {
+          $b("backup-status").textContent = e.message;
+        }
+      };
+      td.append(dl);
+    }
+    tr.append(td);
+    body.append(tr);
+  }
+  if (!data.backups.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 6;
+    td.className = "muted";
+    td.textContent = "No backups yet. The first runs tonight, or press Back up now.";
+    tr.append(td);
+    body.append(tr);
+  }
+  $b("backup-run").onclick = async () => {
+    $b("backup-run").disabled = true;
+    $b("backup-status").textContent = "Backing up…";
+    try {
+      const done = await window.DeskShell.call("POST", "/api/backups/run", {}, "");
+      $b("backup-status").textContent = `Saved: ${done.tables} tables, ${done.rows} rows.`;
+      await paintBackups();
+    } catch (e) {
+      $b("backup-status").textContent = e.message;
+    } finally {
+      $b("backup-run").disabled = false;
+    }
+  };
+}
+{
+  const start = window.startDesk;
+  window.startDesk = async (...args) => {
+    await start(...args);
+    await paintBackups();
+  };
+}

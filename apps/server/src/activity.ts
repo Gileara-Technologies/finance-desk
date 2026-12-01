@@ -5,7 +5,7 @@ import type { Env } from "./env";
 import { nowIso } from "./http";
 import type { Role, Tree } from "./units";
 
-export type ActivityKind = "invoice" | "expense" | "request" | "people" | "unit" | "budget" | "settings" | "supplier" | "bank" | "ledger" | "period" | "tax";
+export type ActivityKind = "invoice" | "expense" | "request" | "people" | "unit" | "budget" | "settings" | "supplier" | "bank" | "ledger" | "period" | "tax" | "purchase";
 
 export interface ActivityInput {
   unitId: string | null;

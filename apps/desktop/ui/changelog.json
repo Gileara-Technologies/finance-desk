@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.15.0",
+    "date": "2026-12-01",
+    "title": "Quotes, purchase orders, petty cash, payroll, exports and backups",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Quotes: draft a quote, send it (it takes its number then), mark it accepted or declined, and make the invoice from it with one press. The quote and the invoice stay linked. A PDF for the client."
+      },
+      {
+        "kind": "added",
+        "text": "Purchase orders: draft what is ordered from a supplier, approved by someone other than the person who drafted it. Mark it received, raise the payment request from it, and follow the order, the request and the payment from each other."
+      },
+      {
+        "kind": "added",
+        "text": "Petty cash on the imprest system: a box with a float and a custodian who records each payment with its receipt. Finance tops it back up and counts it; any difference goes straight to the books."
+      },
+      {
+        "kind": "added",
+        "text": "Payroll: import each month's payroll from the payroll system as a CSV. Centra checks it adds up, posts it to the books, and prepares the PAYE return and the SSNIT Tier 1 and Tier 2 schedules, with payments recorded."
+      },
+      {
+        "kind": "added",
+        "text": "Export the books to accounting software under Books: Xero, QuickBooks Online and Sage 50 journal imports, a plain CSV, and the chart of accounts."
+      },
+      {
+        "kind": "added",
+        "text": "Nightly backups of the whole register to separate storage, kept for 35 days, with a tested way to restore. Admins of the holding company see them under Settings and can back up now."
+      },
+      {
+        "kind": "added",
+        "text": "See when someone else has the same invoice, request, quote or order open, or is editing it."
+      },
+      {
+        "kind": "added",
+        "text": "Review a request from the notifications list: endorse, verify or send it back from a phone without opening the full form."
+      },
+      {
+        "kind": "added",
+        "text": "Setting up an authenticator app now shows a QR code to scan."
+      }
+    ]
+  },
+  {
     "version": "0.14.0",
     "date": "2026-12-01",
     "title": "Credit notes, payment batches, the WHT return, reports by email and more",

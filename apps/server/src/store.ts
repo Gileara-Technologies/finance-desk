@@ -311,6 +311,20 @@ export class Store {
     return this.present(invoice, (await this.settings()).vatRegistered);
   }
 
+  /** A new draft filled from another record (an accepted quote). `extra` is kept on the invoice. */
+  async createFrom(fields: Pick<Invoice, "client" | "lines" | "discountRate" | "withholdingAgent" | "notes">, extra: Record<string, string> = {}) {
+    const settings = await this.settings();
+    const invoice = blankInvoice(this.company, this.today(), Number(settings.paymentTermsDays || 14), nowIso());
+    invoice.client = { ...fields.client };
+    invoice.lines = fields.lines.map(({ amount: _a, ...line }) => (void _a, { ...line, id: crypto.randomUUID() }));
+    invoice.discountRate = fields.discountRate;
+    invoice.withholdingAgent = fields.withholdingAgent;
+    invoice.notes = fields.notes;
+    Object.assign(invoice, extra);
+    await this.insert(invoice);
+    return this.present(invoice, settings.vatRegistered);
+  }
+
   /** Record one payment against an issued invoice. */
   async addPayment(id: string, payload: Record<string, unknown>, by: string) {
     const invoice = await this.row(id);

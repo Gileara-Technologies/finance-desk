@@ -15,6 +15,7 @@ import type { Env } from "./env";
 import { nowIso } from "./http";
 import { companyUnits, paidExpenses } from "./payables";
 import { creditsForUnits } from "./credits";
+import { pettyEntries } from "./petty";
 import { fromPesewas, settledPesewas, toPesewas } from "./receipts";
 import { atLeast, type Role, type Tree } from "./units";
 
@@ -32,6 +33,7 @@ export interface Account {
 
 export const CHART: Account[] = [
   { code: "1090", name: "Cash and bank not yet reconciled", type: "asset", line: "Cash and bank" },
+  { code: "1095", name: "Petty cash", type: "asset", line: "Cash and bank" },
   { code: "1200", name: "Trade receivables", type: "asset", line: "Trade receivables" },
   { code: "1300", name: "Input VAT recoverable", type: "asset", line: "Tax recoverable" },
   { code: "1400", name: "Staff advances", type: "asset", line: "Staff advances" },
@@ -41,6 +43,11 @@ export const CHART: Account[] = [
   { code: "2000", name: "Trade payables and accruals", type: "liability", line: "Payables and accruals" },
   { code: "2100", name: "VAT, NHIL and GETFund payable", type: "liability", line: "Taxes payable" },
   { code: "2150", name: "Withholding tax payable", type: "liability", line: "Taxes payable" },
+  { code: "2160", name: "PAYE payable", type: "liability", line: "Taxes payable" },
+  { code: "2170", name: "SSNIT Tier 1 payable", type: "liability", line: "Payroll liabilities" },
+  { code: "2175", name: "Tier 2 pension payable", type: "liability", line: "Payroll liabilities" },
+  { code: "2180", name: "Net salaries payable", type: "liability", line: "Payroll liabilities" },
+  { code: "2190", name: "Other payroll deductions payable", type: "liability", line: "Payroll liabilities" },
   { code: "2200", name: "Loans", type: "liability", line: "Loans" },
   { code: "2900", name: "Intercompany balances", type: "liability", line: "Intercompany balances" },
   { code: "3000", name: "Capital and opening balances", type: "equity", line: "Capital and opening balances" },
@@ -48,6 +55,8 @@ export const CHART: Account[] = [
   { code: "4000", name: "Sales", type: "income", line: "Revenue" },
   { code: "4900", name: "Other income", type: "income", line: "Other income" },
   { code: "5100", name: "Staff allowances", type: "expense", line: "Staff costs" },
+  { code: "5200", name: "Salaries and wages", type: "expense", line: "Staff costs" },
+  { code: "5210", name: "Employer SSNIT", type: "expense", line: "Staff costs" },
   { code: "5300", name: "Reimbursed expenses", type: "expense", line: "Operating expenses" },
   { code: "5400", name: "Operating expenses", type: "expense", line: "Operating expenses" },
   { code: "5800", name: "Depreciation", type: "expense", line: "Depreciation" },
@@ -67,7 +76,7 @@ export interface Posting {
 export interface Entry {
   id: string;
   date: string;
-  kind: "invoice" | "receipt" | "credit" | "expense" | "vat" | "wht" | "bank" | "opening" | "journal" | "elimination";
+  kind: "invoice" | "receipt" | "credit" | "expense" | "vat" | "wht" | "petty" | "bank" | "opening" | "journal" | "elimination";
   ref: string;
   memo: string;
   unitId: string | null;
@@ -214,6 +223,9 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
     const amount = p(v.amount);
     entries.push({ id: `vat:${v.id}`, date: v.paid_on, kind: "vat", ref: v.reference, memo: "VAT, NHIL and GETFund paid to the GRA", unitId: null, postings: [{ code: "2100", debit: amount, credit: 0 }, { code: "1090", debit: 0, credit: amount }] });
   }
+
+  // Petty cash boxes.
+  for (const e of await pettyEntries(env, legalId, to)) entries.push({ ...e, kind: "petty", unitId: null });
 
   // Manual journals.
   const { results: journals } = await env.DB.prepare("SELECT id, number, on_date, memo, lines FROM journals WHERE entity_id = ? AND on_date <= ?").bind(legalId, to).all<{ id: string; number: string; on_date: string; memo: string; lines: string }>();
@@ -456,6 +468,8 @@ export async function reverseJournal(env: Env, tree: Tree, unitId: string, id: s
   if (j.reverses) throw new InvoiceError("This journal is itself a reversal", 409);
   const owned = await env.DB.prepare("SELECT 1 FROM fixed_assets WHERE journal_id = ?1 OR disposal_journal_id = ?1 UNION SELECT 1 FROM asset_runs WHERE journal_id = ?1").bind(id).first();
   if (owned) throw new InvoiceError("This journal belongs to the fixed asset register. Change the asset there instead.", 409);
+  const payroll = await env.DB.prepare("SELECT 1 FROM payroll_runs WHERE journal_id = ?1 OR reversed_journal_id = ?1 UNION SELECT 1 FROM statutory_payments WHERE journal_id = ?1").bind(id).first();
+  if (payroll) throw new InvoiceError("This journal belongs to a payroll. Reverse the payroll under Payroll instead.", 409);
   const adjusted = await env.DB.prepare("SELECT 1 FROM adjustment_posts WHERE journal_id = ?").bind(id).first();
   if (adjusted) throw new InvoiceError("This journal belongs to an accrual or prepayment. Stop it under Accruals instead.", 409);
   const lines = (JSON.parse(j.lines) as { code: string; debit: string; credit: string; note: string }[]).map((l) => ({ ...l, debit: l.credit, credit: l.debit }));

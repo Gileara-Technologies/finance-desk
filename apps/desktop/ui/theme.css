@@ -1009,3 +1009,14 @@ td .row-actions { margin: 0; }
 .sod-unit > summary { cursor: pointer; font-weight: 600; }
 .warn-row td { background: rgba(214, 140, 31, 0.08); }
 #credits-panel { margin-top: 16px; }
+
+/* 0.15: who else has it open, the QR code, review from the inbox, line editors. */
+.presence-note { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: rgba(214, 140, 31, 0.12); color: #7a4b07; font-size: 13px; }
+.qr-figure { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; margin: 8px 0; padding: 10px; background: #fff; border: 1px solid var(--cx-line, #e3e8ef); border-radius: 10px; }
+.qr-figure figcaption { font-size: 12px; color: #44546a; max-width: 220px; text-align: center; }
+.cx-inbox-row { display: flex; align-items: center; gap: 6px; }
+.cx-inbox-row > .cx-inbox-item { flex: 1 1 auto; }
+.wide-form { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); column-gap: 14px; }
+#qt-lines input, #po-lines input { width: 100%; min-width: 70px; }
+#qt-lines .line-desc, #po-lines td:first-child input { min-width: 220px; }
+tr.on td { background: rgba(33, 152, 176, 0.08); }

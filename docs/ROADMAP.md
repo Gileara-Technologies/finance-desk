@@ -6,7 +6,7 @@ without re-entering data.
 
 **Legend:** ✅ done · ▶ next (highest value, builds directly on what exists) · ◻ later
 
-## Where Centra is today (0.14)
+## Where Centra is today (0.15)
 
 - ✅ Invoices with Ghana VAT, NHIL, GETFund and withholding; gap-free numbers per unit; PDF
 - ✅ Receipts ledger: each payment with its date, method and reference; reversals kept with a reason
@@ -33,7 +33,7 @@ without re-entering data.
 - ✅ **Client statements** (0.12): balances by client and a statement for any period, with ageing, as a PDF.
 - ✅ **Reminders** (0.13): overdue invoices to chase, and a polite reminder with the payment link that finance reads and sends.
 - ✅ **Credit notes** (0.14): all or part of an issued invoice taken back with its own number, refunds recorded, tax off the VAT return.
-- ◻ **Quotes**: a quote that turns into a proforma, then an invoice, keeping the link.
+- ✅ **Quotes** (0.15): sent with a number, accepted or declined, and made into a linked invoice.
 - ✅ **Recurring invoices** (0.14): monthly, quarterly or yearly, as drafts or issued automatically.
 - ◻ **Invoices in USD or other currencies**, with the Bank of Ghana rate on the invoice date and the cedi value for tax.
 
@@ -41,8 +41,8 @@ without re-entering data.
 
 - ✅ **Supplier register** (0.12): suppliers with TIN, bank and MoMo details on each company, picked on expenditure requests.
 - ✅ **Withholding on payments** (0.12): finance picks the rate when paying; a monthly register for the GRA and a certificate PDF per payment.
-- ◻ **Purchase orders** that become expenditure requests and then payments, with the three linked.
-- ◻ **Petty cash and imprest**: float, top-ups, retirement of advances, and count reconciliation.
+- ✅ **Purchase orders** (0.15): approved by someone else, received, and paid through a linked request.
+- ✅ **Petty cash and imprest** (0.15): float, custodian, top-ups to the float, counts posted to the books.
 - ✅ **Staff advances** (0.13): tracked until retired with receipts or cash returned, and posted to the books.
 - ✅ **Payment batches** (0.14): one bank or MoMo upload file for several authorised requests, with withholding, marked paid together.
 
@@ -59,14 +59,14 @@ without re-entering data.
 - ✅ **Period close** (0.12): a closed month cannot change; only an admin reopens it, with a reason.
 - ✅ **Fixed asset register** (0.13) with monthly straight-line depreciation and disposals, posted as journals.
 - ✅ **Accruals and prepayments** (0.14): accruals reverse on the 1st; prepayments release month by month.
-- ◻ **Export to accounting software** (QuickBooks, Xero, Sage) for the auditors in the meantime.
+- ✅ **Export to accounting software** (0.15): Xero, QuickBooks Online and Sage 50 journal imports, plain CSV and the chart.
 
 ## 5. Tax and compliance (Ghana)
 
 - ✅ **VAT return worksheet** (0.12): VAT, NHIL and GETFund by month less input VAT, ready to file on the GRA portal.
 - ◻ **GRA E-VAT invoice certification** once GRA's integration is available to Centra.
 - ✅ **WHT return** (0.14): withheld by rate, the schedule of payees, and payments to the GRA posted to the books.
-- ◻ **PAYE and SSNIT** (through payroll, or an import from the payroll system).
+- ✅ **PAYE and SSNIT** (0.15): imported from the payroll system, posted, with the returns and payments.
 - ✅ **Audit pack** (0.13): a period's invoices, payments, approvals, journals, ledger, bank lines, file fingerprints and activity log in one ZIP.
 
 ## 6. Budgets and planning
@@ -84,7 +84,7 @@ without re-entering data.
 - ✅ **An authenticator app** as a second factor beside the emailed code (0.14).
 - ◻ **Passkeys**, once the desktop app's window supports them on every platform.
 - ✅ **Segregation-of-duties report** (0.14): who can raise and also approve or pay, by unit, and where one person did.
-- ◻ **Scheduled backups** of the register to separate storage, and a tested restore.
+- ✅ **Scheduled backups** (0.15): nightly, kept 35 days, with a restore script tested on every build.
 
 ## 8. Documents
 
@@ -98,8 +98,9 @@ without re-entering data.
 - ✅ **Daily digest email** (0.12): one email a day at 6:00 instead of one per notice, for those who choose it.
 - ✅ **Comments on a record** (0.13), with mentions that notify the person.
 - ✅ **Reminders** when something has waited too long at one step (0.14), and the admins told when it is stuck.
-- ◻ **"Someone else is editing this"** shown live.
-- ◻ **Approvals on a phone**: the web app installable as an app, with approve and send-back from a notification.
+- ✅ **"Someone else is editing this"** (0.15) on invoices, requests, quotes and orders.
+- ✅ **Approvals on a phone** (0.15): endorse, verify or send back from the notifications list.
+- ◻ **Notifications on the lock screen** (web push), once push keys are set up.
 
 ## 10. Reporting
 
@@ -116,4 +117,4 @@ without re-entering data.
 5. ✅ VAT return worksheet, budget lines on expenditure with monthly phasing (0.12).
 6. ✅ The ledger and financial statements, consolidation and period close (0.12).
 
-Next, in order of value: quotes that become invoices, purchase orders, petty cash, scheduled backups, export to accounting software, and receipt scanning.
+Next, in order of value: invoices in USD and other currencies, receipt scanning (once an AI service is chosen), lock-screen notifications, passkeys, and GRA E-VAT when GRA opens it.

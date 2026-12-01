@@ -194,14 +194,26 @@ async function paintFactor() {
 
 async function setUpFactor() {
   const start = await window.DeskShell.call("POST", "/api/me/second-factor/start", {}, "");
-  const lead = `1. In your authenticator app, add an account. On this phone you can open the link instead. 2. If asked, type this key: ${start.secret}. 3. Type the 6-digit code the app now shows for Centra.`;
+  const lead = `1. In your authenticator app, add an account and scan the QR code below (or, on this phone, open the link under Authenticator app). 2. If it cannot scan, type this key: ${start.secret}. 3. Type the 6-digit code the app now shows for Centra.`;
   const box = document.getElementById("factor-status");
   box.replaceChildren();
   const link = document.createElement("a");
   link.href = start.uri;
   link.textContent = "Open in my authenticator app (on a phone)";
   box.append(link);
+  let qr = null;
+  if (window.FinanceCore && window.FinanceCore.qrSvg) {
+    // Made here from the link; nothing leaves the app.
+    const svg = new DOMParser().parseFromString(window.FinanceCore.qrSvg(start.uri, 200), "image/svg+xml").documentElement;
+    qr = document.createElement("figure");
+    qr.className = "qr-figure";
+    qr.append(document.importNode(svg, true));
+    const cap = document.createElement("figcaption");
+    cap.textContent = "Scan this with the authenticator app.";
+    qr.append(cap);
+  }
   const done = await window.DeskShell.formDialog("Set up an authenticator app", lead, [
+    ...(qr ? [{ node: qr }] : []),
     { name: "code", label: "Code from the app", attrs: { required: "", inputmode: "numeric", autocomplete: "one-time-code", maxlength: "7", placeholder: "123456" }, focus: true },
   ], "Turn it on", (v) => window.DeskShell.call("POST", "/api/me/second-factor/confirm", v, ""));
   if (done) window.DeskShell.toast("Authenticator app is on. Keep the phone safe; if it is lost, an admin can remove it.");

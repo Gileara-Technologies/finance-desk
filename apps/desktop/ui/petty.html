@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1d31">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Centra">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Centra · Petty cash</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="petty">
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
+    </header>
+    <main class="dash-main">
+      <header class="dash-hello">
+        <p class="eyebrow" id="pc-company">Petty cash</p>
+        <h1>Petty cash</h1>
+        <p class="muted">Each box is kept at a fixed float by its custodian. Record every small payment with its receipt number; finance tops the box back up to the float and counts it. A count that does not match is posted straight away, so the books match the box.</p>
+      </header>
+      <section class="dash-panel">
+        <div class="panel-head">
+          <div class="row-actions" id="pc-boxes"></div>
+          <button type="button" class="fd-btn" id="pc-new" hidden>New box</button>
+        </div>
+        <div id="pc-box" hidden>
+          <div class="kpis" id="pc-kpis"></div>
+          <div class="row-actions" id="pc-actions"></div>
+          <div class="table-scroll"><table class="group-table" id="pc-entries">
+            <thead><tr><th>Date</th><th>What</th><th>Account</th><th>Receipt</th><th class="num">In</th><th class="num">Out</th><th>By</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+        <p class="status-line" id="pc-status"></p>
+      </section>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="logic.js"></script>
+  <script src="core.js"></script>
+  <script src="shell.js"></script>
+  <script src="news.js"></script>
+  <script src="signin.js"></script>
+  <script src="petty.js"></script>
+</body>
+</html>

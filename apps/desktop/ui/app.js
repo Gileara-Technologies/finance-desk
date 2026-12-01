@@ -201,6 +201,7 @@ function fillForm(invoice) {
   if (invoice.totals) renderTotals(invoice.totals, invoice.pending);
   renderReceipts(invoice);
   paintCredits(invoice).catch(() => undefined);
+  window.DeskShell.presence("invoice", invoice.id, $("invoice-presence"), invoice.status === "draft");
   invoiceFiles().show("invoice", invoice.id);
   invoiceComments().show("invoice", invoice.id);
   paintInvoiceProject(invoice.id).catch(() => undefined);

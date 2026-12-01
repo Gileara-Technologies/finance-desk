@@ -42,6 +42,13 @@ import { dutiesReport } from "./sod";
 import { confirmFactor, factorState, factorsOf, removeFactorFor, removeOwnFactor, startFactor } from "./totp";
 import { sendStaleReminders } from "./stale";
 import { mySubscriptions, sendReportNow, sendScheduledReports, setSubscription } from "./reports";
+import { actOnQuote, createQuote, deleteQuote, getQuote, listQuotes, updateQuote } from "./quotes";
+import { actOnOrder, getOrder, listOrders, requestFromOrder, saveOrder } from "./purchase-orders";
+import { addEntry, listBoxes, saveBox } from "./petty";
+import { importPayroll, payrollMonth, recordPayrollPayment, reversePayroll } from "./payroll";
+import { exportBooks } from "./exporting";
+import { downloadBackup, listBackups, requireTopAdmin, runBackup } from "./backups";
+import { clearPresence, heartbeat } from "./presence";
 
 const DIGEST_CRON = "0 6 * * *";
 const DEFAULT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
@@ -178,6 +185,19 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
     await record(env, { unitId: null, kind: "people", action: "secondFactor", summary: `Removed the authenticator app of ${target}`, actor: email });
     if (done.removed) await notify(env, [target], { unitId: null, kind: "people", title: "Your authenticator app was removed from Centra", body: "An admin removed it, for example after a lost phone. Sign in with the emailed code, then set it up again under Profile.", link: "profile.html" }, email);
     return json(done);
+  }
+  if (area === "backups") {
+    requireTopAdmin(tree, access);
+    if (!id && method === "GET") return json(await listBackups(env));
+    if (id === "run" && method === "POST") {
+      const done = await runBackup(env);
+      await record(env, { unitId: null, kind: "settings", action: "backup", summary: `Made a backup now (${done.tables} tables, ${done.rows} rows)`, actor: email });
+      return json(done, 201);
+    }
+    if (id && sub === "download" && method === "GET") {
+      await record(env, { unitId: null, kind: "settings", action: "backup", summary: "Downloaded a backup of the register", actor: email });
+      return downloadBackup(env, id);
+    }
   }
   if (area === "notifications" && !id && method === "GET") return json(await listNotifications(env, email));
   if (area === "notifications" && id === "read" && method === "POST") return json(await markRead(env, email, (await body(request)).ids));
@@ -433,6 +453,75 @@ async function payablesRoutes(ctx: Ctx, unitId: string, role: Role, parts: strin
     await record(env, { unitId: tree.legalUnit(unitId).id, kind: "ledger", action: "report", summary: `Sent themselves the ${String(done.report).replace("_", " ")} report`, actor: email });
     return json(done);
   }
+  if (area === "presence" && method === "POST") return json(await heartbeat(env, email, await body(request)));
+  if (area === "quotes") {
+    if (!a && method === "GET") return json(await listQuotes(env, tree, unitId));
+    need("staff");
+    if (!a && method === "POST") return json(await createQuote(env, tree, unitId, email, await body(request)), 201);
+    if (a && !b && method === "GET") return json(await getQuote(env, tree, unitId, a));
+    if (a && !b && method === "PUT") return json(await updateQuote(env, tree, unitId, a, await body(request)));
+    if (a && !b && method === "DELETE") return json(await deleteQuote(env, unitId, a));
+    if (a && b && method === "POST") {
+      if (b === "invoice") need("staff");
+      const saved = await actOnQuote(env, tree, unitId, a, b, await body(request), email);
+      const said: Record<string, string> = { send: `Sent quote ${saved.number}`, accept: `Marked quote ${saved.number} accepted`, decline: `Marked quote ${saved.number} declined`, invoice: `Made a draft invoice from quote ${saved.number}` };
+      await record(env, { unitId, kind: "invoice", recordId: b === "invoice" && saved.invoice ? saved.invoice.id : a, action: `quote-${b}`, summary: said[b] || "Updated a quote", actor: email });
+      return json(saved);
+    }
+  }
+  if (area === "purchase-orders") {
+    if (!a && method === "GET") return json(await listOrders(env, tree, unitId));
+    need("staff");
+    if (!a && method === "POST") return json(await saveOrder(env, tree, unitId, await body(request), email), 201);
+    if (a && !b && method === "GET") return json(await getOrder(env, tree, unitId, a));
+    if (a && !b && method === "PUT") return json(await saveOrder(env, tree, unitId, await body(request), email, a));
+    if (a && b === "request" && method === "POST") {
+      const done = await requestFromOrder(env, tree, unitId, a, email, role);
+      await record(env, { unitId, kind: "expense", recordId: done.requestId, action: "fromOrder", summary: `Raised a payment request from purchase order ${done.order.number}`, actor: email });
+      return json(done, 201);
+    }
+    if (a && b && method === "POST") {
+      const saved = await actOnOrder(env, tree, access, unitId, a, b, await body(request), email);
+      const said: Record<string, string> = { submit: "Sent a purchase order for approval", approve: `Approved purchase order ${saved.number}`, receive: `Marked ${saved.number} received`, close: `Closed ${saved.number}`, cancel: `Cancelled ${saved.number || "a draft purchase order"}` };
+      await record(env, { unitId, kind: "purchase", recordId: a, action: b, summary: said[b] || "Updated a purchase order", actor: email });
+      return json(saved);
+    }
+  }
+  if (area === "petty") {
+    if (!a && method === "GET") return json(await listBoxes(env, tree, access, unitId, email));
+    if ((!a && method === "POST") || (a && !b && method === "PUT")) {
+      const saved = await saveBox(env, tree, access, unitId, await body(request), email, a || "");
+      await record(env, { unitId: tree.legalUnit(unitId).id, kind: "bank", recordId: saved.id, action: "petty", summary: `${a ? "Changed" : "Set up"} a petty cash box`, actor: email });
+      return json(saved, a ? 200 : 201);
+    }
+    if (a && b === "entries" && method === "POST") {
+      const payload = await body(request);
+      const done = await addEntry(env, tree, access, unitId, a, payload, email);
+      const said: Record<string, string> = { topup: "Topped up petty cash", spend: "Recorded a petty cash payment", count: `Counted petty cash${done.variance && Number(done.variance) ? ` (difference ${done.variance})` : ""}` };
+      await record(env, { unitId: tree.legalUnit(unitId).id, kind: "bank", recordId: a, action: "petty", summary: said[String(payload.kind)] || "Petty cash", actor: email });
+      return json(done, 201);
+    }
+  }
+  if (area === "payroll") {
+    need("finance");
+    if (!a && method === "GET") return json(await payrollMonth(env, tree, unitId, q.get("month") || new Date().toISOString().slice(0, 7)));
+    if (!a && method === "POST") {
+      const done = await importPayroll(env, tree, unitId, await body(request), email);
+      await record(env, { unitId: tree.legalUnit(unitId).id, kind: "ledger", recordId: done.id, action: "payroll", summary: `Imported the payroll for ${done.month}: ${done.totals.employees} employees (${done.journal})`, actor: email });
+      return json(done, 201);
+    }
+    if (a === "payments" && method === "POST") {
+      const payload = await body(request);
+      const done = await recordPayrollPayment(env, tree, unitId, payload, email);
+      await record(env, { unitId: tree.legalUnit(unitId).id, kind: "ledger", action: "payroll", summary: `Recorded ${String(payload.kind).replace("_", " ")} paid for ${done.month} (${String(payload.reference || "")})`, actor: email });
+      return json(done, 201);
+    }
+    if (a && b === "reverse" && method === "POST") {
+      const done = await reversePayroll(env, tree, unitId, a, email);
+      await record(env, { unitId: tree.legalUnit(unitId).id, kind: "ledger", recordId: a, action: "payroll", summary: `Reversed the payroll for ${done.month}`, actor: email });
+      return json(done);
+    }
+  }
   if (area === "books") {
     need("finance");
     const legalId = tree.legalUnit(unitId).id;
@@ -484,6 +573,11 @@ async function payablesRoutes(ctx: Ctx, unitId: string, role: Role, parts: strin
       const pack = await auditPack(env, tree, unitId, dateOr(q.get("from"), `${today.slice(0, 4)}-01-01`), dateOr(q.get("to"), today), email);
       await record(env, { unitId: legalId, kind: "ledger", action: "auditPack", summary: `Downloaded the audit pack ${pack.name}`, actor: email });
       return new Response(pack.bytes, { headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${pack.name}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
+    }
+    if (a === "export" && method === "GET") {
+      const f = await exportBooks(env, tree, legalId, q.get("format") || "generic", dateOr(q.get("from"), `${today.slice(0, 4)}-01-01`), dateOr(q.get("to"), today));
+      await record(env, { unitId: legalId, kind: "ledger", action: "export", summary: `Exported the books for accounting software (${f.name})`, actor: email });
+      return new Response(f.text, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${f.name}"`, "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
     }
     if (a === "adjustments" && !b && method === "GET") return json(await listAdjustments(env, tree, unitId));
     if (a === "adjustments" && !b && method === "POST") {
@@ -903,6 +997,8 @@ export default {
     await cleanup(env);
     await latestRates(env).catch(() => undefined);
     await runDueRecurring(env).catch((e) => console.error("recurring invoices failed", e));
+    await clearPresence(env).catch(() => undefined);
+    await runBackup(env).catch((e) => console.error("backup failed", e));
     await postDueReleases(env, await Tree.load(env), null).catch((e) => console.error("prepayment releases failed", e));
   },
 } satisfies ExportedHandler<Env>;

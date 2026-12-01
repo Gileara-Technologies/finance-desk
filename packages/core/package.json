@@ -9,14 +9,16 @@
     ".": "./src/index.ts",
     "./pdf": "./src/pdf.ts",
     "./expform": "./src/expform.ts",
-    "./docpdf": "./src/docpdf.ts"
+    "./docpdf": "./src/docpdf.ts",
+    "./qr": "./src/qr.ts"
   },
   "scripts": {
     "test": "vitest run",
     "check": "tsc -p ."
   },
   "dependencies": {
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "qrcode-generator": "1.4.4"
   },
   "devDependencies": {
     "pdfjs-dist": "4.10.38",

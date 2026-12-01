@@ -33,6 +33,21 @@
         <button type="submit" class="fd-btn">Save</button>
         <p id="settings-status" class="status-line"></p>
       </form>
+      <section class="dash-panel" id="backup-panel" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>Backups</h2>
+            <p class="muted small" id="backup-lead">Every night Centra saves the whole register to storage kept apart from the database. The last 35 are kept. Only admins of the holding company see this.</p>
+          </div>
+          <button type="button" class="quiet" id="backup-run">Back up now</button>
+        </div>
+        <div class="table-scroll"><table class="group-table" id="backup-table">
+          <thead><tr><th>Taken</th><th class="num">Tables</th><th class="num">Rows</th><th class="num">Size</th><th>State</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="muted small">To restore: download a backup, then run <code>node scripts/restore-backup.mjs &lt;file&gt; &gt; restore.sql</code> and load it into a new database with <code>wrangler d1 execute</code>. Sign-in sessions and authenticator apps are not in backups.</p>
+        <p class="status-line" id="backup-status"></p>
+      </section>
       <section class="dash-panel" id="rules-panel">
         <h2>Approval rules by amount</h2>
         <p class="muted" id="rules-lead">Expenditure requests above an amount need a named person to sign off before finance authorises them. Rules cover this unit and every unit beneath it.</p>

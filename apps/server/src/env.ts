@@ -12,6 +12,11 @@ export interface Env {
   APP_URL?: string;
   /** Attachments (R2 bucket "centra-files"). Optional: without it, file uploads answer 503. */
   FILES?: R2Bucket;
+  /**
+   * Nightly backups (R2 bucket "centra-backups"), kept apart from the files. Optional: without it,
+   * backups go to the files bucket under backups/.
+   */
+  BACKUPS?: R2Bucket;
   /** Static web app files (Workers static assets), when deployed with them. */
   ASSETS?: Fetcher;
   /** Overridable for tests. */

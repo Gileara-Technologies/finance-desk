@@ -392,6 +392,7 @@ function expenseFiles() {
 
 function renderRecord(record) {
   state.current = record;
+  window.DeskShell.presence("expense", record.id, document.getElementById("expense-presence"), ["draft", "returned"].includes(record.status));
   expenseFiles().show("expense", record.id);
   expenseComments().show("expense", record.id);
   $("#empty").hidden = true;

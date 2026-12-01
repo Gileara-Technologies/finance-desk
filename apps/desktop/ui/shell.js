@@ -41,6 +41,10 @@
     tax: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 14l6-6M9.5 8.5h.01M14.5 13.5h.01",
     statements: "M7 3h10l4 4v14H7zM17 3v4h4M10 12h8M10 16h8M3 7v14h4",
     books: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21a2 2 0 0 1 2-2h13v2M8 7h7M8 11h7",
+    quotes: "M7 3h10l4 4v14H3V3zM8 10h8M8 14h8M8 18h5M12 3v4",
+    orders: "M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.3a1 1 0 0 0 1-.8L21 8H6.2M10 20h.01M17 20h.01",
+    petty: "M3 7h18v12H3zM3 11h18M7 15h3M16 4l2 3M8 4 6 7",
+    payroll: "M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0M12 7V3M9 5h6",
   };
 
   const SECTIONS = [
@@ -52,7 +56,9 @@
     ]],
     ["Work", [
       ["request.html", "request", "Requests"],
+      ["quotes.html", "quotes", "Quotes"],
       ["index.html", "invoices", "Invoices"],
+      ["orders.html", "orders", "Purchase orders"],
       ["expenditure.html", "expenditure", "Expenditure"],
       ["budget.html", "budget", "Budget"],
     ]],
@@ -60,6 +66,8 @@
       ["statements.html", "statements", "Client statements"],
       ["payables.html", "suppliers", "Suppliers"],
       ["bank.html", "bank", "Bank", "finance"],
+      ["petty.html", "petty", "Petty cash"],
+      ["payroll.html", "payroll", "Payroll", "finance"],
       ["tax.html", "tax", "Tax", "finance"],
       ["books.html", "books", "Books", "finance"],
     ]],
@@ -908,7 +916,18 @@
           if (n.unitId && shell.units.some((u) => u.id === n.unitId)) store((s) => s.setItem(KEY, n.unitId));
           location.href = n.link || "dashboard.html";
         };
-        list.append(item);
+        if (n.kind === "expense" && n.recordId && n.unitId && /waiting for|Reminder:/.test(n.title)) {
+          const row = el("div", "cx-inbox-row");
+          const review = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Review");
+          review.type = "button";
+          review.onclick = (e) => {
+            e.stopPropagation();
+            shell.closeInbox();
+            shell.reviewExpense(n).catch((err) => shell.toast(err.message, "error"));
+          };
+          row.append(item, review);
+          list.append(row);
+        } else list.append(item);
       }
       panel.replaceChildren(head, list);
     },
@@ -1212,7 +1231,7 @@
 
     /**
      * A dialog with a form. fields: { name, label, type, value, options: [[value, label]],
-     * multiline, hint, attrs, focus } or { heading } for a section title. A checkbox field gives
+     * multiline, hint, attrs, focus } or { heading } for a section title, or { node } to show an element. A checkbox field gives
      * true or false. onSubmit(values) may throw to show the message and keep the dialog open.
      */
     formDialog(title, lead, fields, acceptLabel, onSubmit, { wide = false } = {}) {
@@ -1225,6 +1244,10 @@
         for (const f of fields) {
           if (f.heading) {
             form.append(el("h3", "", f.heading));
+            continue;
+          }
+          if (f.node) {
+            form.append(f.node);
             continue;
           }
           const wrap = el("label", f.type === "checkbox" ? "withhold" : "field");
@@ -1565,4 +1588,74 @@
   };
 
   window.DeskShell = shell;
+})();
+
+// ---- 0.15: who else has a record open, and reviewing a request from a notification ----
+(function () {
+  const S = window.DeskShell;
+  let timer = null;
+  let current = null;
+
+  /**
+   * Tell the server this record is open (every 20 seconds) and show in `host` anyone else who has
+   * it open or is editing it. Call again with another record, or with no id to stop.
+   */
+  S.presence = function presence(kind, id, host, editing = false) {
+    if (timer) clearInterval(timer);
+    timer = null;
+    const leaving = current;
+    current = id ? { kind, id } : null;
+    if (leaving && (!id || leaving.id !== id)) S.call("POST", "/api/presence", { ...leaving, leaving: true }).catch(() => undefined);
+    if (!host) return;
+    host.hidden = true;
+    if (!id) return;
+    const beat = async () => {
+      if (document.hidden) return;
+      try {
+        const r = await S.call("POST", "/api/presence", { kind, id, editing });
+        if (!current || current.id !== id) return;
+        host.hidden = !r.others.length;
+        host.textContent = r.others.map((o) => `${o.name} ${o.editing ? "is editing this now" : "also has this open"}`).join(" · ") + (editing && r.others.some((o) => o.editing) ? ". Agree who changes it, so one of you does not overwrite the other." : "");
+      } catch {
+        /* never get in the way */
+      }
+    };
+    beat();
+    timer = setInterval(beat, 20000);
+  };
+  addEventListener("pagehide", () => {
+    if (current) S.call("POST", "/api/presence", { ...current, leaving: true }).catch(() => undefined);
+  });
+
+  const STEP = { endorsement: ["endorse", "Endorse"], ops: ["review", "Reviewed"], verification: ["verify", "Verify"] };
+
+  /** A short look at a request from a notification, with the step that can be taken from a phone. */
+  S.reviewExpense = async function reviewExpense(n) {
+    const r = await S.call("GET", `/api/expenses/${n.recordId}`, undefined, n.unitId);
+    const amount = Number(r.approvedAmount || r.totals?.requested || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const purpose = (r.items || []).map((i) => i.description).filter(Boolean).join("; ") || r.reason || "";
+    const unitName = (S.units.find((u) => u.id === n.unitId) || {}).name || "";
+    const step = STEP[r.status];
+    const lead = `${r.number || "Request"} · ${unitName}. GHS ${amount} to ${r.payee || "-"}: ${purpose}. Raised by ${r.requester || r.requestedBy}. Needed by ${r.dateRequired || "-"}.`;
+    if (!step) {
+      const SAID = { authorisation: "waiting for authorisation, which needs the full form (approved amount and signature)", payment: "waiting for payment, which needs the full form", paid: "already paid", reconciled: "already paid and reconciled", rejected: "rejected", cancelled: "cancelled", returned: "back with the requester for corrections", draft: "a draft" };
+      const open = await S.formDialog("Open the request", `${lead} It is ${SAID[r.status] || r.status}, so there is nothing to answer from here.`, [], "Open it", () => true);
+      if (open) {
+        try { localStorage.setItem("financeDesk.unit", n.unitId); } catch { /* private window */ }
+        location.href = "expenditure.html";
+      }
+      return;
+    }
+    const done = await S.formDialog(`${step[1]} ${r.number}?`, lead, [
+      { name: "choice", label: "Your answer", options: [[step[0], step[1]], ["sendBack", "Send back to the requester"]] },
+      { name: "decision", label: "Comment (needed to send back)", attrs: { maxlength: "300" }, value: "Ok", focus: true },
+    ], "Save", async (v) => {
+      if (v.choice === "sendBack" && (!v.decision || v.decision === "Ok")) throw new Error("Say what needs correcting before sending it back.");
+      return S.call("POST", `/api/expenses/${n.recordId}/act`, { action: v.choice, decision: v.decision }, n.unitId);
+    });
+    if (done) {
+      S.toast(`${r.number}: ${done.status === "returned" ? "sent back" : "done"}.`);
+      S.refreshInbox();
+    }
+  };
 })();

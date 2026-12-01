@@ -29,7 +29,7 @@ if (web) {
 
 await build({
   stdin: {
-    contents: 'export * from "@finance-desk/core"; export { renderInvoicePdf } from "@finance-desk/core/pdf"; export { renderExpenseForm } from "@finance-desk/core/expform"; export { renderDocPdf } from "@finance-desk/core/docpdf";',
+    contents: 'export * from "@finance-desk/core"; export { renderInvoicePdf } from "@finance-desk/core/pdf"; export { renderExpenseForm } from "@finance-desk/core/expform"; export { renderDocPdf } from "@finance-desk/core/docpdf"; export { qrSvg } from "@finance-desk/core/qr";',
     resolveDir: here,
     loader: "ts",
   },

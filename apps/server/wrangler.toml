@@ -34,6 +34,12 @@ migrations_dir = "migrations"
 binding = "FILES"
 bucket_name = "centra-files"
 
+# Nightly backups. Optional: until this is added, backups go to the files bucket under backups/.
+# Create once with  npx wrangler r2 bucket create centra-backups  and then uncomment:
+# [[r2_buckets]]
+# binding = "BACKUPS"
+# bucket_name = "centra-backups"
+
 [triggers]
 crons = ["17 3 * * *", "0 6 * * *"]
 

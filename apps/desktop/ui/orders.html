@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1d31">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Centra">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Centra · Purchase orders</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="orders">
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
+    </header>
+    <main class="dash-main">
+      <header class="dash-hello">
+        <p class="eyebrow">Payables</p>
+        <h1>Purchase orders</h1>
+        <p class="muted">What is ordered from a supplier, approved before it is placed. Someone other than the person who drafts it approves it. When it arrives, mark it received and raise the payment request from it: the order, the request and the payment stay linked.</p>
+      </header>
+      <section class="dash-panel">
+        <div class="panel-head">
+          <input id="po-search" type="search" placeholder="Find an order by supplier or number" aria-label="Find an order">
+          <button type="button" class="fd-btn" id="po-new">New order</button>
+        </div>
+        <div class="table-scroll"><table class="group-table" id="po-list">
+          <thead><tr><th>Order</th><th>Supplier</th><th>Needed by</th><th>State</th><th class="num">Ordered</th><th class="num">Paid</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </section>
+      <section class="dash-panel" id="po-editor" hidden>
+        <div class="panel-head">
+          <div>
+            <h2 id="po-title">Purchase order</h2>
+            <p class="muted small" id="po-sub"></p>
+            <p class="presence-note" id="po-presence" hidden></p>
+          </div>
+          <div class="row-actions" id="po-actions"></div>
+        </div>
+        <form id="po-form" class="dialog-form wide-form">
+          <label class="field">Supplier <select id="po-supplier"></select></label>
+          <label class="field">Needed by <input id="po-needed" type="date"></label>
+          <label class="field">Deliver to <input id="po-deliver" maxlength="200" placeholder="e.g. Head office, Ring Road"></label>
+        </form>
+        <h3>What is ordered</h3>
+        <div class="table-scroll"><table class="group-table" id="po-lines">
+          <thead><tr><th>Description</th><th class="num">Quantity</th><th class="num">Unit price (GHS)</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="row-actions"><button type="button" class="quiet" id="po-add-line">Add a line</button></div>
+        <label class="field">Notes for the supplier <textarea id="po-notes" rows="3" maxlength="1000"></textarea></label>
+        <div class="kpis" id="po-totals"></div>
+        <div id="po-requests-wrap" hidden>
+          <h3>Payment requests from this order</h3>
+          <div class="table-scroll"><table class="group-table" id="po-requests">
+            <thead><tr><th>Request</th><th>State</th><th class="num">Asked</th><th class="num">Paid</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </div>
+        <p class="status-line" id="po-status"></p>
+      </section>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="logic.js"></script>
+  <script src="core.js"></script>
+  <script src="shell.js"></script>
+  <script src="news.js"></script>
+  <script src="signin.js"></script>
+  <script src="orders.js"></script>
+</body>
+</html>

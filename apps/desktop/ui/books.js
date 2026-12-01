@@ -49,6 +49,7 @@ function showControls() {
   $k("books-asset").hidden = t !== "assets";
   $k("books-depreciate").hidden = t !== "assets";
   $k("books-adjust").hidden = t !== "adjust";
+  $k("books-export").hidden = !["journals", "tb", "close"].includes(t);
 }
 
 /** Statement lines (with their accounts underneath) as table rows. */
@@ -395,6 +396,7 @@ window.startDesk = async () => {
   $k("books-asset").onclick = () => addAsset().catch((e) => say(e.message));
   $k("books-depreciate").onclick = () => depreciate().catch((e) => say(e.message));
   $k("books-adjust").onclick = () => newAdjustment().catch((e) => say(e.message));
+  $k("books-export").onclick = () => exportBooks().catch((e) => say(e.message));
   await load();
   window.DeskShell.addExport([
     {
@@ -570,4 +572,25 @@ async function stopAdjustment(a) {
   if (!ok) return;
   say(`Stopped. ${amount(a.remaining)} released today.`);
   await load();
+}
+
+/** The books as a CSV another accounting system imports: Xero, QuickBooks, Sage or plain. */
+async function exportBooks() {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const v = await window.DeskShell.formDialog("Export to accounting software", "Every entry in the dates chosen, as journals in that system's import format. Set up the same account codes there first (export the chart of accounts).", [
+    { name: "format", label: "For", options: [["xero", "Xero (manual journals)"], ["quickbooks", "QuickBooks Online (journal entries)"], ["sage", "Sage 50 (audit trail import)"], ["generic", "Any other system (plain CSV)"], ["chart", "The chart of accounts"]] },
+    { name: "from", label: "From", type: "date", value: $k("books-from").value || `${today.slice(0, 4)}-01-01` },
+    { name: "to", label: "To", type: "date", value: $k("books-to").value || today },
+  ], "Export", (x) => x);
+  if (!v) return;
+  let res;
+  try {
+    res = await fetch(`${window.DeskAuth.server}/api/books/export?format=${v.format}&from=${v.from}&to=${v.to}`, { headers: { ...window.DeskAuth.headers(), "X-Unit": window.DeskShell.unitId() } });
+  } catch {
+    throw new Error("Can't reach the server. Check the internet connection and try again.");
+  }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The export could not be made.");
+  const name = (/filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "") || [])[1] || `Books-${v.format}.csv`;
+  const where = await window.DeskAuth.saveFile(window.DeskShell.folder("Exports"), name, new Uint8Array(await res.arrayBuffer()), "text/csv");
+  say(`${window.DeskAuth.isWeb() ? `Downloaded ${name}` : `Saved and opened ${where}`}.${v.format === "xero" ? " The tax rate column says Tax Exempt; change it if your Xero uses another name." : ""}`);
 }
