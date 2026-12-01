@@ -357,6 +357,15 @@ describe("register", () => {
     expect(Number(next.data.number.split("-")[2])).toBe(Number(issued.data.number.split("-")[2]) + 1);
   });
 
+  it("without the R2 bucket, file uploads say storage is not set up and lists still answer", async () => {
+    const d = await call(mf, "POST", "/api/invoices", { token });
+    const up = await call(mf, "POST", `/api/attachments?kind=invoice&record=${d.data.id}&name=quote.pdf`, { token, body: "%PDF-1.7" });
+    expect(up.status).toBe(503);
+    expect(up.data.error).toMatch(/File storage is not set up/);
+    const list = await call(mf, "GET", `/api/attachments?kind=invoice&record=${d.data.id}`, { token });
+    expect(list.data).toMatchObject({ attachments: [], storage: false });
+  });
+
   it("receipts and paid keep the amount payable", async () => {
     const d = await call(mf, "POST", "/api/invoices", { token });
     await call(mf, "PUT", `/api/invoices/${d.data.id}`, { token, body: draftBody("Pay Me") });

@@ -60,6 +60,43 @@
     return [...clean.slice(-3), kind];
   }
 
+  /**
+   * Rows to CSV text that Excel opens as-is: commas, quotes and line breaks are quoted, lines
+   * end in CRLF, and a text cell that starts like a formula (=, +, -, @) gets a leading
+   * apostrophe so a spreadsheet shows it instead of running it. Numbers are left as numbers.
+   */
+  function toCsv(headers, rows) {
+    const cell = (value) => {
+      if (value === null || value === undefined) return "";
+      if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+      if (typeof value === "boolean") return value ? "Yes" : "No";
+      let text = String(value);
+      const numeric = /^-?\d+(\.\d+)?$/.test(text);
+      if (!numeric && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return /[",\r\n]/.test(text) || /^\s|\s$/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    return [headers, ...rows].map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+  }
+
+  /**
+   * A downloaded file's name as the desktop shell will write it: letters, digits, dot, dash and
+   * underscore only, at most 80 characters, keeping the extension. "Print Shop quote (2).pdf"
+   * becomes "Print-Shop-quote-2.pdf".
+   */
+  function diskName(name) {
+    const text = String(name || "");
+    const dot = text.lastIndexOf(".");
+    const ext = dot > 0 ? text.slice(dot).toLowerCase().replace(/[^.a-z0-9]/g, "") : "";
+    const stem = (dot > 0 ? text.slice(0, dot) : text).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9_-]+/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "") || "file";
+    return `${stem.slice(0, 80 - ext.length)}${ext}`;
+  }
+
+  /** A file name for an export: Invoices-GMK-2026-11-30.csv. Only letters, digits and dashes. */
+  function exportName(what, prefix, date) {
+    const clean = (t) => String(t || "").replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+    return `${[clean(what) || "Export", clean(prefix), clean(date)].filter(Boolean).join("-").slice(0, 76)}.csv`;
+  }
+
   /** The saved client whose name matches what was typed, ignoring case and spaces at the ends. */
   function matchClient(clients, name) {
     const wanted = lower(name);
@@ -162,7 +199,7 @@
 
   const api = {
     dashboardQueues, budgetAmount, budgetLine, putLine, removeLine, folderPath, matchClient, formFromRequest, requestFromForm, canEditRequest,
-    compareVersions, unseenReleases, groupItems, changelogProblems, KIND_LABEL,
+    compareVersions, unseenReleases, groupItems, changelogProblems, KIND_LABEL, toCsv, exportName, diskName,
   };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.DeskLogic = api;

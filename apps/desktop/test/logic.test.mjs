@@ -225,3 +225,39 @@ test("Every element a page script looks up by id is on that page, or made by the
   }
   assert.deepEqual(missing, []);
 });
+
+test("Export: CSV that Excel opens safely", () => {
+  const csv = logic.toCsv(
+    ["Client", "Note", "Amount"],
+    [
+      ["Osu Hotels, Ltd", 'Said "thanks"', "1200.50"],
+      ["=HYPERLINK(\"x\")", "+ bonus for the team", -12.5],
+      ["@risk", "-3.00", null],
+      ["Two\nlines", true, undefined],
+    ],
+  );
+  const lines = csv.split("\r\n");
+  assert.equal(lines[0], "Client,Note,Amount");
+  assert.equal(lines[1], '"Osu Hotels, Ltd","Said ""thanks""",1200.50');
+  // Formula-like text gets an apostrophe; negative numbers stay numbers.
+  assert.equal(lines[2], `"'=HYPERLINK(""x"")",'+ bonus for the team,-12.5`);
+  assert.equal(lines[3], "'@risk,-3.00,");
+  assert.equal(lines[4], '"Two\nlines",Yes,');
+  assert.ok(csv.endsWith("\r\n"));
+});
+
+test("Export: file names are short and plain", () => {
+  assert.equal(logic.exportName("Invoices", "GMK", "2026-11-30"), "Invoices-GMK-2026-11-30.csv");
+  assert.equal(logic.exportName("Overdue invoices", "", ""), "Overdue-invoices.csv");
+  assert.equal(logic.exportName("../../evil", "A/B", "x"), "evil-A-B-x.csv");
+  assert.ok(logic.exportName("x".repeat(200), "P", "D").length <= 80);
+});
+
+test("Files: names the desktop can save", () => {
+  assert.equal(logic.diskName("Print Shop quote (2).pdf"), "Print-Shop-quote-2.pdf");
+  assert.equal(logic.diskName("Reçu Accra.JPEG"), "Recu-Accra.jpeg");
+  assert.equal(logic.diskName("../../x.docx"), "x.docx");
+  assert.equal(logic.diskName(".pdf"), "pdf");
+  assert.ok(logic.diskName(`${"a".repeat(200)}.xlsx`).length <= 80);
+  assert.ok(logic.diskName(`${"a".repeat(200)}.xlsx`).endsWith(".xlsx"));
+});

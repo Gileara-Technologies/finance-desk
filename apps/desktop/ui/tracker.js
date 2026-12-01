@@ -8,6 +8,8 @@
 const byId = (id) => document.getElementById(id);
 let data = { items: [], counts: {} };
 let tab = "needs";
+/** The rows on screen, for Export. */
+let shown = [];
 
 const TABS = [
   ["needs", "Needs my action", (i) => i.actionable],
@@ -104,6 +106,7 @@ function paint() {
     (!unit || i.unitId === unit) &&
     (!q || `${i.number || ""} ${i.title} ${i.requestedByName} ${i.requestedBy}`.toLowerCase().includes(q)));
 
+  shown = rows;
   const body = byId("track-table").querySelector("tbody");
   body.replaceChildren();
   for (const item of rows) {
@@ -144,4 +147,24 @@ window.startDesk = async () => {
   }
   for (const id of ["track-search", "track-type", "track-unit", "track-closed"]) byId(id).addEventListener("input", paint);
   paint();
+  window.DeskShell.addExport([{
+    label: "Requests in this view",
+    run: () => ({
+      name: "Tracker",
+      groupWide: true,
+      headers: ["Kind", "Number", "Title", "Unit", "Raised by", "Stage", "Next step", "Yours to act on", "Amount (GHS)", "Days waiting"],
+      rows: shown.map((i) => [
+        i.type === "expense" ? "Expenditure" : "Invoice request",
+        i.number || "Draft",
+        i.title,
+        i.unitName,
+        i.requestedByName || i.requestedBy,
+        i.statusLabel,
+        i.nextStep,
+        Boolean(i.actionable),
+        i.amount,
+        i.open ? i.daysWaiting : "",
+      ]),
+    }),
+  }]);
 };

@@ -188,7 +188,7 @@
                   <span>This client is a withholding agent. Show the 7.5% settlement split. The invoice total stays the same.</span>
                 </label>
                 <p id="year-note" class="warning" hidden></p>
-                <label class="field received-field">Amount received
+                <label class="field received-field" id="received-field">Received before issue
                   <input id="received" name="received" inputmode="decimal" value="0">
                 </label>
               </div>
@@ -206,6 +206,26 @@
 
             <p class="legal" id="legal-note">GILEARA TECHNOLOGIES LTD is not registered for VAT. NHIL, the GETFund levy, and VAT are not charged. This is Gileara’s own invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature.</p>
           </article>
+
+          <section class="receipts-panel" id="receipts-panel" hidden aria-labelledby="receipts-title">
+            <div class="receipts-head">
+              <div>
+                <h2 id="receipts-title">Payments received</h2>
+                <p class="muted" id="receipts-summary"></p>
+              </div>
+              <button type="button" class="primary" id="record-payment">Record a payment</button>
+            </div>
+            <div class="receipts-meter" aria-hidden="true"><span id="receipts-meter-fill"></span></div>
+            <div class="table-scroll">
+              <table class="receipts-table" id="receipts-table">
+                <thead><tr><th>Date received</th><th>Method</th><th>Reference</th><th>Recorded by</th><th class="num">Amount</th><th></th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <p class="muted small" id="receipts-empty" hidden>No payments recorded yet. Record each one as it arrives, with its date and reference, so ageing and cash reports are exact.</p>
+          </section>
+
+          <section id="invoice-files" hidden aria-label="Files on this invoice"></section>
 
           <article class="paper paying-sheet" id="paying" hidden aria-label="What you're paying for">
             <header class="paper-head">

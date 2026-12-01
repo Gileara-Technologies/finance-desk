@@ -27,6 +27,13 @@ database_name = "finance-desk"
 database_id = "309bdeba-bf63-4c81-a101-55dda3273b93"
 migrations_dir = "migrations"
 
+# Attachments: receipts, quotes and contracts on each record. Create once with
+#   npx wrangler r2 bucket create centra-files
+# before the first deploy that includes this binding.
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "centra-files"
+
 [triggers]
 crons = ["17 3 * * *"]
 

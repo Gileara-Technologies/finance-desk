@@ -51,10 +51,11 @@ The developer sign-in (`/auth/dev`) only answers when `DEV_AUTH=1` is set **and*
    Put the printed `database_id` into `wrangler.toml`, then:
    ```powershell
    npx wrangler d1 migrations apply finance-desk --remote
+   npx wrangler r2 bucket create centra-files
    npx wrangler secret put RESEND_API_KEY
    npx wrangler deploy
    ```
-   The deploy attaches the custom domain `storage.gileara.org`. The server already limits codes to one a minute and five an hour per address; a Cloudflare rate-limiting rule on `storage.gileara.org/auth/*` adds a per-IP limit.
+   The R2 bucket `centra-files` holds attachments (receipts, quotes, contracts). It is private: files are only served through the Worker, to people with a role on the record's unit. The deploy attaches the custom domain `storage.gileara.org`. The server already limits codes to one a minute and five an hour per address; a Cloudflare rate-limiting rule on `storage.gileara.org/auth/*` adds a per-IP limit.
 3. **Seed:**
    ```powershell
    py seed/export-catalogue.py "C:/path/to/Ideaverse"
@@ -88,6 +89,7 @@ Deploy (one time: `npx wrangler login`):
 ```powershell
 cd apps/server
 npx wrangler d1 migrations apply finance-desk --remote
+npx wrangler r2 bucket create centra-files   # once; the deploy fails if the bucket is missing
 pnpm run deploy                  # builds the web app into ./public, then wrangler deploy
                                  # ("pnpm deploy" without "run" is a different, built-in pnpm command)
 ```

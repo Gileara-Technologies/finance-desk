@@ -71,6 +71,7 @@ beforeAll(async () => {
     scriptPath: `${root}dist/worker.js`,
     compatibilityDate: "2025-11-01",
     d1Databases: { DB: `db-group-${Date.now()}` },
+    r2Buckets: ["FILES"],
     bindings: { DEV_AUTH: "1" },
   });
   db = (await mf.getD1Database("DB")) as unknown as D1Database;
@@ -574,5 +575,216 @@ describe("people, notices, tracker and insights", () => {
     const out = await mf.dispatchFetch("http://localhost/auth/signout", { method: "POST", headers: { Cookie: jar, Origin: "http://localhost" } });
     expect(out.headers.get("Set-Cookie")).toMatch(/Max-Age=0/);
     expect((await mf.dispatchFetch("http://localhost/api/me", { headers: { Cookie: jar } })).status).toBe(401);
+  });
+});
+
+describe("receipts ledger", () => {
+  const unit = "gileara-marketing";
+  const fin = "group.finance@gmail.com";
+  const pay = (id: string, body: Record<string, unknown>, as = fin) => call("POST", `/api/invoices/${id}/payments`, { as, unit, body });
+
+  it("records part payments with their own date, method and reference, then marks the invoice paid on the last one", async () => {
+    const inv = (await issue("mark.staff@gmail.com", unit, "Ledger Client", "1000")).data;
+    const first = await pay(inv.id, { receivedOn: "2026-11-14", amount: "400", method: "momo", reference: "MP2611140001" });
+    expect(first.status).toBe(201);
+    expect(first.data).toMatchObject({ status: "issued", amountReceived: "400.00" });
+    expect(first.data.totals.balanceDue).toBe("600.00");
+    expect(first.data.receipts).toHaveLength(1);
+    expect(first.data.receipts[0]).toMatchObject({ receivedOn: "2026-11-14", amount: "400.00", method: "momo", methodLabel: "Mobile money", reference: "MP2611140001", recordedBy: fin, reversed: false });
+    const second = await pay(inv.id, { receivedOn: "2026-11-20", amount: "600.00", method: "bank" });
+    expect(second.data).toMatchObject({ status: "paid", paidOn: "2026-11-20", amountReceived: "1000.00" });
+    expect(second.data.totals.balanceDue).toBe("0.00");
+    expect((await pay(inv.id, { receivedOn: "2026-11-21", amount: "1" })).status).toBe(409);
+    // The invoice list carries what an export needs without opening each invoice.
+    const listed = (await call("GET", "/api/invoices", { as: fin, unit })).data.invoices.find((i: any) => i.id === inv.id);
+    expect(listed).toMatchObject({ status: "paid", clientTin: "C001", dueDate: "2026-11-26", paidOn: "2026-11-20", received: "1000.00", balance: "0.00", gross: "1000.00" });
+    expect(listed.issuedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const log = (await call("GET", `/api/activity?unit=${unit}&record=${inv.id}`, { as: fin })).data;
+    expect(JSON.stringify(log)).toMatch(/now paid in full/);
+  });
+
+  it("refuses more than the balance, a future date, an unknown method, and staff", async () => {
+    const inv = (await issue("mark.staff@gmail.com", unit, "Careful Client", "500")).data;
+    const over = await pay(inv.id, { receivedOn: "2026-11-14", amount: "500.01" });
+    expect(over.status).toBe(400);
+    expect(over.data.error).toMatch(/balance due of GHS 500.00/);
+    expect((await pay(inv.id, { receivedOn: "2999-01-01", amount: "10" })).status).toBe(400);
+    expect((await pay(inv.id, { receivedOn: "2026-11-14", amount: "10", method: "barter" })).status).toBe(400);
+    expect((await pay(inv.id, { receivedOn: "2026-11-14", amount: "0" })).status).toBe(400);
+    expect((await pay(inv.id, { receivedOn: "2026-11-14", amount: "10" }, "mark.staff@gmail.com")).status).toBe(403);
+    const blank = await call("POST", "/api/invoices", { as: "mark.staff@gmail.com", unit });
+    expect((await pay(blank.data.id, { receivedOn: "2026-11-14", amount: "10" })).status).toBe(409);
+  });
+
+  it("a reversal keeps the row, needs a reason, and takes a paid invoice back to issued", async () => {
+    const inv = (await issue("mark.staff@gmail.com", unit, "Reversal Client", "300")).data;
+    const paid = await pay(inv.id, { receivedOn: "2026-11-15", amount: "300", method: "cheque", reference: "CHQ 104" });
+    expect(paid.data.status).toBe("paid");
+    const rid = paid.data.receipts[0].id;
+    expect((await call("POST", `/api/invoices/${inv.id}/payments/${rid}/reverse`, { as: fin, unit, body: { reason: " " } })).status).toBe(400);
+    const back = await call("POST", `/api/invoices/${inv.id}/payments/${rid}/reverse`, { as: fin, unit, body: { reason: "Cheque bounced" } });
+    expect(back.status).toBe(200);
+    expect(back.data).toMatchObject({ status: "issued", amountReceived: "0.00" });
+    expect(back.data.paidOn).toBeUndefined();
+    expect(back.data.receipts[0]).toMatchObject({ reversed: true, reversalReason: "Cheque bounced", reversedBy: fin });
+    expect((await call("POST", `/api/invoices/${inv.id}/payments/${rid}/reverse`, { as: fin, unit, body: { reason: "Again" } })).status).toBe(409);
+  });
+
+  it("Mark paid records the balance as a payment on that date", async () => {
+    const inv = (await issue("mark.staff@gmail.com", unit, "Mark Paid Client", "800")).data;
+    await pay(inv.id, { receivedOn: "2026-11-13", amount: "200", method: "cash" });
+    const done = await call("POST", `/api/invoices/${inv.id}/pay`, { as: fin, unit, body: { paidOn: "2026-11-18" } });
+    expect(done.data).toMatchObject({ status: "paid", paidOn: "2026-11-18", amountReceived: "800.00" });
+    expect(done.data.receipts.map((r: any) => [r.receivedOn, r.amount, r.method])).toEqual([
+      ["2026-11-13", "200.00", "cash"],
+      ["2026-11-18", "600.00", "bank"],
+    ]);
+  });
+
+  it("the older amount-received box still works: a higher total is the difference, a lower one is refused", async () => {
+    const inv = (await issue("mark.staff@gmail.com", unit, "Older App Client", "1000")).data;
+    const r1 = await call("POST", `/api/invoices/${inv.id}/receipt`, { as: fin, unit, body: { amountReceived: "250" } });
+    expect(r1.data.amountReceived).toBe("250.00");
+    const r2 = await call("POST", `/api/invoices/${inv.id}/receipt`, { as: fin, unit, body: { amountReceived: "400" } });
+    expect(r2.data.receipts.map((r: any) => r.amount)).toEqual(["250.00", "150.00"]);
+    expect((await call("POST", `/api/invoices/${inv.id}/receipt`, { as: fin, unit, body: { amountReceived: "100" } })).status).toBe(409);
+  });
+
+  it("money typed on the draft becomes the first receipt when it is issued", async () => {
+    const d = await call("POST", "/api/invoices", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/invoices/${d.data.id}`, { as: "mark.staff@gmail.com", unit, body: { ...draft("Deposit Client", "900"), amountReceived: "300" } });
+    const issued = await call("POST", `/api/invoices/${d.data.id}/issue`, { as: fin, unit });
+    expect(issued.data).toMatchObject({ status: "issued", amountReceived: "300.00" });
+    expect(issued.data.receipts).toHaveLength(1);
+    expect(issued.data.receipts[0]).toMatchObject({ amount: "300.00", note: "Received before the invoice was issued" });
+  });
+
+  it("lists a unit's receipts with the invoice and a total that leaves out reversals", async () => {
+    const inv = (await issue("mark.staff@gmail.com", unit, "Listing Client", "100")).data;
+    const a = await pay(inv.id, { receivedOn: "2026-10-02", amount: "60", method: "bank", reference: "TRF-1" });
+    await pay(inv.id, { receivedOn: "2026-10-03", amount: "40", method: "momo" });
+    await call("POST", `/api/invoices/${inv.id}/payments/${a.data.receipts[0].id}/reverse`, { as: fin, unit, body: { reason: "Wrong client" } });
+    const list = await call("GET", "/api/receipts?from=2026-10-01&to=2026-10-31", { as: "mark.staff@gmail.com", unit });
+    expect(list.status).toBe(200);
+    expect(list.data.receipts.map((r: any) => [r.receivedOn, r.amount, r.reversed, r.invoiceNumber, r.client])).toEqual([
+      ["2026-10-03", "40.00", false, inv.number, "Listing Client"],
+      ["2026-10-02", "60.00", true, inv.number, "Listing Client"],
+    ]);
+    expect(list.data.total).toBe("40.00");
+  });
+
+  it("insights puts money received in the month it arrived", async () => {
+    const before = (await call("GET", "/api/insights?year=2026", { as: fin, unit })).data.monthly;
+    const inv = (await issue("mark.staff@gmail.com", unit, "Monthly Client", "700")).data;
+    await pay(inv.id, { receivedOn: "2026-03-09", amount: "700" });
+    const after = (await call("GET", "/api/insights?year=2026", { as: fin, unit })).data.monthly;
+    const march = (m: any[]) => Number(m.find((x) => x.month === "2026-03").received);
+    expect(march(after) - march(before)).toBeCloseTo(700, 2);
+  });
+
+  it("brings forward an amount received from before the ledger as one receipt", async () => {
+    const inv = (await issue("mark.staff@gmail.com", unit, "Legacy Client", "1000")).data;
+    // Make it look like a record from before 0.11: a figure on the invoice, no receipts.
+    await db.prepare("UPDATE invoices SET data = json_set(data, '$.amountReceived', '350.00') WHERE id = ?").bind(inv.id).run();
+    const sql = readFileSync(`${root}migrations/0010_receipts.sql`, "utf8").replace(/--.*$/gm, "");
+    const backfill = sql.slice(sql.indexOf("INSERT INTO receipts")).trim().replace(/;$/, "");
+    await db.prepare(`${backfill} AND id = ?`).bind(inv.id).run();
+    const got = await call("GET", `/api/invoices/${inv.id}`, { as: fin, unit });
+    expect(got.data.receipts).toHaveLength(1);
+    expect(got.data.receipts[0]).toMatchObject({ amount: "350.00", method: "other", note: "Brought forward from before the receipts ledger" });
+  });
+});
+
+describe("attachments", () => {
+  const unit = "gileara-marketing";
+  const fin = "group.finance@gmail.com";
+  const PDF = new TextEncoder().encode("%PDF-1.7\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n");
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+
+  async function upload(as: string, kind: string, record: string, name: string, bytes: Uint8Array, at = unit) {
+    const res = await mf.dispatchFetch(`http://localhost/api/attachments?kind=${kind}&record=${record}&name=${encodeURIComponent(name)}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tokens[as]}`, "X-Unit": at, "Content-Type": "application/octet-stream" },
+      body: bytes,
+    });
+    return { status: res.status, data: (await res.json()) as any };
+  }
+
+  async function draftExpense() {
+    const r = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: expenseBody });
+    return r.data.id as string;
+  }
+
+  it("a file on an expenditure request is stored, listed, counts as its evidence, and downloads unchanged", async () => {
+    const id = await draftExpense();
+    const up = await upload("mark.staff@gmail.com", "expense", id, "Print Shop quote.pdf", PDF);
+    expect(up.status).toBe(201);
+    expect(up.data).toMatchObject({ name: "Print Shop quote.pdf", contentType: "application/pdf", size: PDF.length, uploadedBy: "mark.staff@gmail.com", removed: false });
+    expect(up.data.sha256).toMatch(/^[0-9a-f]{64}$/);
+    const list = await call("GET", `/api/attachments?kind=expense&record=${id}`, { as: "mark.approver@gmail.com", unit });
+    expect(list.data).toMatchObject({ storage: true, closed: false });
+    expect(list.data.attachments.map((a: any) => a.name)).toEqual(["Print Shop quote.pdf"]);
+    const expense = (await call("GET", `/api/expenses/${id}`, { as: "mark.staff@gmail.com", unit })).data;
+    expect(expense.documents).toBe("attached");
+    expect(expense.evidence.map((e: any) => e.name)).toContain("Print Shop quote.pdf");
+    const file = await mf.dispatchFetch(`http://localhost/api/attachments/${up.data.id}`, { headers: { Authorization: `Bearer ${tokens[fin]}`, "X-Unit": unit } });
+    expect(file.status).toBe(200);
+    expect(file.headers.get("Content-Type")).toBe("application/pdf");
+    expect(file.headers.get("Content-Disposition")).toMatch(/^attachment; filename="Print Shop quote.pdf"/);
+    expect(file.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(PDF);
+    const log = (await call("GET", `/api/activity?unit=${unit}&record=${id}`, { as: fin })).data;
+    expect(JSON.stringify(log)).toMatch(/Added a file/);
+  });
+
+  it("refuses unknown types, renamed files, empty and oversized files, and folder tricks in the name", async () => {
+    const id = await draftExpense();
+    expect((await upload("mark.staff@gmail.com", "expense", id, "setup.exe", PDF)).status).toBe(400);
+    const fake = await upload("mark.staff@gmail.com", "expense", id, "invoice.pdf", new TextEncoder().encode("MZ not a pdf"));
+    expect(fake.status).toBe(400);
+    expect(fake.data.error).toMatch(/not really a \.pdf/);
+    expect((await upload("mark.staff@gmail.com", "expense", id, "empty.pdf", new Uint8Array())).status).toBe(400);
+    const big = new Uint8Array(10 * 1024 * 1024 + 1);
+    big.set([0x25, 0x50, 0x44, 0x46, 0x2d]);
+    expect((await upload("mark.staff@gmail.com", "expense", id, "big.pdf", big)).status).toBe(413);
+    const odd = await upload("mark.staff@gmail.com", "expense", id, "../../etc/Receipt: March.png", PNG);
+    expect(odd.status).toBe(201);
+    expect(odd.data.name).toBe("Receipt March.png");
+  });
+
+  it("keeps files to their unit and record", async () => {
+    const id = await draftExpense();
+    await upload("mark.staff@gmail.com", "expense", id, "quote.pdf", PDF);
+    // A sibling unit's staff cannot see them (the unit itself is not available to them).
+    expect((await call("GET", `/api/attachments?kind=expense&record=${id}`, { as: "tech.staff@gmail.com", unit })).status).toBe(404);
+    // Naming the record under another unit does not find it.
+    expect((await call("GET", `/api/attachments?kind=expense&record=${id}`, { as: "tech.staff@gmail.com", unit: "gileara-technologies" })).status).toBe(404);
+    expect((await upload("tech.staff@gmail.com", "expense", id, "x.pdf", PDF, "gileara-technologies")).status).toBe(404);
+    expect((await call("GET", `/api/attachments?kind=other&record=${id}`, { as: fin, unit })).status).toBe(400);
+  });
+
+  it("only the person who added a file, or finance, removes it; a removed file is hidden, not destroyed", async () => {
+    const id = await draftExpense();
+    const up = await upload("mark.staff@gmail.com", "expense", id, "wrong.pdf", PDF);
+    expect((await call("POST", `/api/attachments/${up.data.id}/remove`, { as: "mark.approver@gmail.com", unit })).status).toBe(403);
+    const gone = await call("POST", `/api/attachments/${up.data.id}/remove`, { as: fin, unit });
+    expect(gone.data).toMatchObject({ removed: true, removedBy: fin });
+    expect((await call("GET", `/api/attachments?kind=expense&record=${id}`, { as: fin, unit })).data.attachments).toEqual([]);
+    expect((await mf.dispatchFetch(`http://localhost/api/attachments/${up.data.id}`, { headers: { Authorization: `Bearer ${tokens[fin]}`, "X-Unit": unit } })).status).toBe(404);
+    const kept = await db.prepare("SELECT removed_by FROM attachments WHERE id = ?").bind(up.data.id).first<{ removed_by: string }>();
+    expect(kept?.removed_by).toBe(fin);
+  });
+
+  it("invoices and invoice requests take files too, and a void invoice's files are frozen", async () => {
+    const inv = (await issue("mark.staff@gmail.com", unit, "Attach Client", "500")).data;
+    const signed = await upload("mark.staff@gmail.com", "invoice", inv.id, "Signed delivery note.pdf", PDF);
+    expect(signed.status).toBe(201);
+    const req = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
+    expect((await upload("mark.staff@gmail.com", "request", req.data.id, "Purchase order.png", PNG)).status).toBe(201);
+    await call("POST", `/api/invoices/${inv.id}/void`, { as: fin, unit });
+    expect((await upload("mark.staff@gmail.com", "invoice", inv.id, "late.pdf", PDF)).status).toBe(409);
+    expect((await call("POST", `/api/attachments/${signed.data.id}/remove`, { as: fin, unit })).status).toBe(409);
+    expect((await call("GET", `/api/attachments?kind=invoice&record=${inv.id}`, { as: fin, unit })).data).toMatchObject({ closed: true });
   });
 });

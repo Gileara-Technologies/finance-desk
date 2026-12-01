@@ -2,6 +2,8 @@
 
 let lines = [];
 let year = null;
+/** The budget on screen, for Export. */
+let lastBudget = null;
 /** The line being changed in the form, or -1 when adding a new one. */
 let editing = -1;
 
@@ -41,6 +43,7 @@ function smallButton(label, onClick) {
 
 function paint(data) {
   year = data.year;
+  lastBudget = data;
   byId("budget-note").textContent = data.assumption;
   const host = byId("budget-figures");
   const overIncome = Number(data.variance.income) < 0;
@@ -93,6 +96,24 @@ window.startDesk = async () => {
   const unit = await window.DeskShell.load();
   if (!unit) return;
   paint(await window.DeskShell.call("GET", "/api/budget"));
+  window.DeskShell.addExport([{
+    label: "Budget",
+    run: () => {
+      const b = lastBudget;
+      return {
+        name: `Budget-for-${b.year}`,
+        headers: ["Line", "Kind", "Budget (GHS)"],
+        rows: [
+          ...b.lines.map((l) => [l.name, l.kind === "income" ? "Income" : "Spend", l.amount]),
+          [],
+          ["Income: budget", "", b.budget.income],
+          ["Income: actual", "", b.actual.income],
+          ["Spend: budget", "", b.budget.spend],
+          ["Spend: actual", "", b.actual.spend],
+        ],
+      };
+    },
+  }]);
   const form = byId("budget-form");
   form.hidden = !window.DeskShell.atLeast("finance");
   byId("line-cancel").onclick = () => {

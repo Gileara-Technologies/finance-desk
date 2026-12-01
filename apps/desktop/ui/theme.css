@@ -680,6 +680,53 @@ body[data-scope="holding"] .cx-unit-mark { background: #b8902a; }
 .cx-menu-btn, .cx-back-btn, .cx-tabbar, .cx-backdrop, .cx-side-currency { display: none; }
 .cx-back-btn .cx-icon { width: 20px; height: 20px; }
 
+/* Export to Excel (CSV) in the top bar */
+.cx-export { position: relative; display: inline-flex; }
+.cx-export-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; min-width: 230px; background: var(--cx-surface); border: 1px solid var(--cx-border); border-radius: var(--cx-r-lg); box-shadow: var(--cx-shadow-md); padding: 6px; }
+.cx-export-head { margin: 4px 8px 6px; font-size: 11.5px; font-weight: 600; color: var(--cx-text-3); text-transform: uppercase; letter-spacing: .04em; }
+.cx-export-item { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: var(--cx-r-sm); font: inherit; font-size: 13.5px; color: var(--cx-text); cursor: pointer; }
+.cx-export-item:hover, .cx-export-item:focus-visible { background: var(--cx-surface-2); outline: none; }
+
+/* Files on a record (attachments) */
+.files-panel { width: min(860px, 100%); margin: 18px auto 0; background: var(--cx-surface); border: 1px solid var(--cx-border); border-radius: var(--cx-r-lg); box-shadow: var(--cx-shadow-xs); padding: 18px 20px; box-sizing: border-box; transition: border-color .15s, background .15s; }
+.files-dialog .files-panel { width: 100%; margin: 0; border: 0; box-shadow: none; padding: 0; }
+.files-dialog { width: min(560px, calc(100vw - 32px)); }
+.files-dialog .files-title { display: none; }
+.files-panel.dragging { border-color: var(--cx-accent); background: var(--cx-accent-tint); border-style: dashed; }
+.files-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.files-title { margin: 0; font-size: 15px; color: var(--cx-text); }
+.cx-content .files-panel h2.files-title { font-size: 15px; color: var(--cx-text); }
+.files-head > div { flex: 1; min-width: 0; }
+.files-lead { margin: 4px 0 0; }
+.files-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.file-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--cx-border); border-radius: var(--cx-r); background: var(--cx-surface-2); }
+.file-kind { flex: none; min-width: 46px; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .03em; color: var(--cx-primary); background: var(--cx-surface); border: 1px solid var(--cx-border); border-radius: var(--cx-r-sm); padding: 4px 6px; }
+.file-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.file-name { all: unset; cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--cx-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-name:hover, .file-name:focus-visible { color: var(--cx-accent); text-decoration: underline; }
+.file-actions { display: flex; gap: 6px; flex: none; }
+.files-empty { padding: 10px 2px; }
+.files-note:empty { display: none; }
+
+/* Payments received on an invoice (the receipts ledger) */
+.receipts-panel { width: min(860px, 100%); margin: 18px auto 0; background: var(--cx-surface); border: 1px solid var(--cx-border); border-radius: var(--cx-r-lg); box-shadow: var(--cx-shadow-xs); padding: 18px 20px; box-sizing: border-box; }
+.receipts-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.receipts-head h2 { margin: 0; font-size: 15px; color: var(--cx-text); }
+.receipts-head p { margin: 4px 0 0; }
+.receipts-meter { height: 6px; border-radius: 99px; background: var(--cx-surface-2); border: 1px solid var(--cx-border); margin: 14px 0; overflow: hidden; }
+.receipts-meter span { display: block; height: 100%; background: var(--cx-success); border-radius: 99px; transition: width .3s ease; }
+.receipts-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.receipts-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--cx-text-3); padding: 8px 10px; border-bottom: 1px solid var(--cx-border); white-space: nowrap; }
+.receipts-table td { padding: 10px; border-bottom: 1px solid var(--cx-border); vertical-align: top; }
+.receipts-table tr:last-child td { border-bottom: 0; }
+.receipts-table .num { text-align: right; white-space: nowrap; }
+.receipts-table tr.reversed td:not(:last-child) { color: var(--cx-text-3); }
+.receipts-table tr.reversed td:nth-child(5) { text-decoration: line-through; }
+.block { display: block; }
+.nowrap { white-space: nowrap; }
+.receipts-table td:nth-child(2), .receipts-table td:nth-child(4) { white-space: nowrap; }
+.pay-dialog { width: min(460px, calc(100vw - 32px)); }
+
 @media (max-width: 760px) {
   :root { --cx-top-h: 56px; --cx-tab-h: 60px; }
   html { -webkit-text-size-adjust: 100%; }
@@ -791,6 +838,20 @@ body[data-scope="holding"] .cx-unit-mark { background: #b8902a; }
   .track-table .track-title { max-width: none; white-space: normal; }
   .track-table tr.mine-to-do { border-left: 3px solid var(--cx-accent); }
   .track-table tr.mine-to-do td:first-child { box-shadow: none; }
+  .cx-content .table-scroll > .receipts-table { display: block; }
+  .receipts-table thead { display: none; }
+  .receipts-table tbody { display: grid; gap: 8px; }
+  .receipts-table tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--cx-border); }
+  .receipts-table td { display: block; padding: 0; border: 0; }
+  .receipts-table td:nth-child(1) { grid-column: 1; grid-row: 1; font-weight: 600; }
+  .receipts-table td:nth-child(5) { grid-column: 2; grid-row: 1; font-weight: 650; }
+  .receipts-table td:nth-child(2), .receipts-table td:nth-child(3), .receipts-table td:nth-child(4) { grid-column: 1; color: var(--cx-text-2); font-size: 12.5px; }
+  .receipts-table td:nth-child(6) { grid-column: 2; grid-row: 2 / span 3; align-self: end; }
+  .receipts-head .primary { width: 100%; }
+  .files-head { flex-wrap: wrap; }
+  .files-head .cx-btn { display: inline-flex; width: 100%; justify-content: center; }
+  .file-row { flex-wrap: wrap; }
+  .file-actions { width: 100%; justify-content: flex-end; }
   .people-table td:nth-child(1) { grid-column: 1; grid-row: 1; }
   .people-table td:nth-child(6) { grid-column: 2; grid-row: 1; }
   .people-table td:nth-child(2), .people-table td:nth-child(3), .people-table td:nth-child(4), .people-table td:nth-child(5) { grid-column: 1 / -1; }

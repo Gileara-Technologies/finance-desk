@@ -147,6 +147,7 @@ async function loadList() {
     const text = document.createElement("span");
     text.textContent = `${row.number || "Draft"} · ${row.clientName || "No client"} · ${row.status}${row.documentNumber ? " · " + row.documentNumber : ""}`;
     li.append(text);
+    if (row.id) li.append(actionButton("Files", true, async () => window.DeskShell.filesDialog("request", row.id, `Files on ${row.number || "this draft"}`)));
     if (canWrite && window.DeskLogic.canEditRequest(row, window.DeskShell.email, isFinance)) {
       li.append(actionButton(row.status === "returned" ? "Correct" : "Change", true, async () => startEditing(row)));
     }

@@ -10,6 +10,8 @@ export interface Env {
   DEV_AUTH?: string;
   /** Where the web app lives; links in emails point here. Default https://centra.gileara.org. */
   APP_URL?: string;
+  /** Attachments (R2 bucket "centra-files"). Optional: without it, file uploads answer 503. */
+  FILES?: R2Bucket;
   /** Static web app files (Workers static assets), when deployed with them. */
   ASSETS?: Fetcher;
   /** Overridable for tests. */

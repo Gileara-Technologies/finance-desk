@@ -32,6 +32,7 @@
     chevrons: "M7 9l5-5 5 5M7 15l5 5 5-5",
     check: "M5 12l5 5L20 7",
     search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3",
+    download: "M12 4v11M7 10l5 5 5-5M5 20h14",
     holding: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6",
     subsidiary: "M4 21V9l8-6 8 6v12M9 21v-5h6v5",
     component: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
@@ -994,6 +995,290 @@
       }
       imageCache.set(key, bytes);
       return bytes;
+    },
+
+    /**
+     * The files on one record (receipts, quotes, contracts), as a panel inside `host`.
+     * Returns { show(kind, recordId), hide() }. `onChange` runs after a file is added or
+     * removed, for pages whose record changes too (an expenditure request gains evidence);
+     * `beforeUpload` runs first (to save unsaved edits, so the upload does not make them stale).
+     */
+    filesPanel(host, { onChange, beforeUpload } = {}) {
+      const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.csv,.txt";
+      const MAX = 10 * 1024 * 1024;
+      let current = null;
+      host.classList.add("files-panel");
+      const head = el("div", "files-head");
+      const titles = el("div");
+      titles.append(el("h2", "files-title", "Files"), el("p", "muted small files-lead", "Receipts, quotes, contracts and delivery notes. PDF, images, Word, Excel, CSV or text, up to 10 MB each."));
+      const add = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Add files");
+      add.type = "button";
+      const picker = el("input");
+      picker.type = "file";
+      picker.multiple = true;
+      picker.accept = ACCEPT;
+      picker.hidden = true;
+      head.append(titles, add, picker);
+      const note = el("p", "status-line files-note");
+      const list = el("ul", "files-list");
+      host.replaceChildren(head, list, note);
+
+      const say = (text) => { note.textContent = text || ""; };
+      const size = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+      const kindOf = (type) => (type.startsWith("image/") ? "Image" : type === "application/pdf" ? "PDF" : type.includes("word") ? "Word" : type.includes("sheet") ? "Excel" : type === "text/csv" ? "CSV" : "Text");
+
+      async function request(method, path, body, type) {
+        let res;
+        try {
+          res = await fetch(window.DeskAuth.server + path, {
+            method,
+            headers: { ...window.DeskAuth.headers(), "X-Unit": shell.unitId(), ...(type ? { "Content-Type": type } : {}) },
+            body,
+          });
+        } catch {
+          throw new Error("Can't reach the server. Check the internet connection and try again.");
+        }
+        if (res.status === 401) {
+          window.DeskAuth.expired();
+          throw new Error("Your session has ended. Sign in again.");
+        }
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || "Centra could not do that.");
+        }
+        return res;
+      }
+
+      async function download(file) {
+        say(`Downloading ${file.name}…`);
+        const bytes = new Uint8Array(await (await request("GET", `/api/attachments/${file.id}`)).arrayBuffer());
+        const where = await window.DeskAuth.saveFile(shell.folder("Attachments"), file.name, bytes, file.contentType);
+        say(window.DeskAuth.isWeb() ? `Downloaded ${file.name}.` : `Saved and opened ${where}.`);
+      }
+
+      async function remove(file) {
+        if (!(await confirmRemove(file.name))) return;
+        await shell.call("POST", `/api/attachments/${file.id}/remove`);
+        say(`Removed ${file.name}.`);
+        await paint(true);
+        if (onChange) await onChange();
+      }
+
+      function confirmRemove(name) {
+        return new Promise((resolve) => {
+          const box = el("dialog", "cx-dialog");
+          box.append(el("h2", "", "Remove this file?"), el("p", "cx-muted", `${name} leaves this record's list. It is kept, with who removed it, in case it is needed later.`));
+          const row = el("div", "cx-dialog-actions");
+          const no = el("button", "cx-btn cx-btn-secondary", "Cancel");
+          const yes = el("button", "cx-btn cx-btn-primary", "Remove file");
+          no.type = yes.type = "button";
+          no.onclick = () => box.close("no");
+          yes.onclick = () => box.close("yes");
+          row.append(no, yes);
+          box.append(row);
+          box.addEventListener("close", () => {
+            resolve(box.returnValue === "yes");
+            box.remove();
+          }, { once: true });
+          document.body.append(box);
+          box.showModal();
+        });
+      }
+
+      async function upload(files) {
+        if (!current || !files.length) return;
+        const chosen = [...files];
+        if (beforeUpload) await beforeUpload();
+        let done = 0;
+        for (const file of chosen) {
+          if (file.size > MAX) {
+            say(`${file.name} is over 10 MB. Scan it at a lower resolution or split it.`);
+            continue;
+          }
+          say(chosen.length > 1 ? `Uploading ${done + 1} of ${chosen.length}: ${file.name}…` : `Uploading ${file.name}…`);
+          try {
+            const q = `kind=${current.kind}&record=${encodeURIComponent(current.id)}&name=${encodeURIComponent(file.name)}`;
+            await request("POST", `/api/attachments?${q}`, file, file.type || "application/octet-stream");
+            done += 1;
+          } catch (err) {
+            say(`${file.name}: ${err.message}`);
+            await paint(true);
+            return;
+          }
+        }
+        if (done) say(done === 1 ? "File added." : `${done} files added.`);
+        await paint(true);
+        if (done && onChange) await onChange();
+      }
+
+      async function paint(keepNote = false) {
+        if (!current) return;
+        const shown = current;
+        const data = await shell.call("GET", `/api/attachments?kind=${shown.kind}&record=${encodeURIComponent(shown.id)}`);
+        if (current !== shown) return;
+        const canAdd = data.storage && !data.closed && shell.atLeast("staff");
+        add.hidden = !canAdd;
+        host.classList.toggle("can-drop", canAdd);
+        list.replaceChildren();
+        for (const file of data.attachments) {
+          const li = el("li", "file-row");
+          const badge = el("span", "file-kind", kindOf(file.contentType));
+          const text = el("div", "file-text");
+          const name = el("button", "file-name", file.name);
+          name.type = "button";
+          name.title = `Download ${file.name}`;
+          name.onclick = () => download(file).catch((err) => say(err.message));
+          const when = String(file.uploadedAt).slice(0, 10);
+          text.append(name, el("span", "muted small", `${size(file.size)} · added by ${file.uploadedByName || file.uploadedBy} on ${when}`));
+          const actions = el("div", "file-actions");
+          const get = el("button", "quiet cx-btn-sm", "Download");
+          get.type = "button";
+          get.onclick = () => download(file).catch((err) => say(err.message));
+          actions.append(get);
+          const mine = String(file.uploadedBy).toLowerCase() === String(shell.email).toLowerCase();
+          if (!data.closed && (mine || shell.atLeast("finance"))) {
+            const drop = el("button", "quiet cx-btn-sm", "Remove");
+            drop.type = "button";
+            drop.onclick = () => remove(file).catch((err) => say(err.message));
+            actions.append(drop);
+          }
+          li.append(badge, text, actions);
+          list.append(li);
+        }
+        if (!data.attachments.length) list.append(el("li", "muted small files-empty", canAdd ? "No files yet. Add one, or drop it here." : "No files on this record."));
+        if (!keepNote) say(data.storage ? (data.closed ? "This record is closed, so its files cannot change." : "") : "File storage is not set up on the server yet, so files cannot be added.");
+      }
+
+      add.onclick = () => picker.click();
+      picker.onchange = () => {
+        upload(picker.files).catch((err) => say(err.message));
+        picker.value = "";
+      };
+      host.addEventListener("dragover", (event) => {
+        if (!host.classList.contains("can-drop")) return;
+        event.preventDefault();
+        host.classList.add("dragging");
+      });
+      host.addEventListener("dragleave", () => host.classList.remove("dragging"));
+      host.addEventListener("drop", (event) => {
+        host.classList.remove("dragging");
+        if (!host.classList.contains("can-drop")) return;
+        event.preventDefault();
+        upload(event.dataTransfer.files).catch((err) => say(err.message));
+      });
+
+      return {
+        show(kind, id) {
+          // Showing the same record again (after its page reloads it) keeps the last message.
+          const same = current && current.kind === kind && current.id === id;
+          current = { kind, id };
+          host.hidden = false;
+          if (!same) say("");
+          return paint(same).catch((err) => say(err.message));
+        },
+        hide() {
+          current = null;
+          host.hidden = true;
+        },
+      };
+    },
+
+    /** The files on a record, in a dialog (for lists without a detail view). */
+    filesDialog(kind, id, title) {
+      const dialog = el("dialog", "cx-dialog files-dialog");
+      dialog.append(el("h2", "", title));
+      const host = el("section");
+      const close = el("button", "cx-btn cx-btn-secondary", "Close");
+      close.type = "button";
+      close.onclick = () => dialog.close();
+      const actions = el("div", "cx-dialog-actions");
+      actions.append(close);
+      dialog.append(host, actions);
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      document.body.append(dialog);
+      const panel = shell.filesPanel(host);
+      dialog.showModal();
+      panel.show(kind, id);
+    },
+
+    /**
+     * Save rows as a CSV file that Excel opens. On the desktop it goes to
+     * Documents\FinanceDesk\<Subsidiary>\<Unit>\Exports and opens; on the web it downloads.
+     */
+    async exportCsv(what, headers, rows, { groupWide = false } = {}, unit = shell.current) {
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      // A group-wide export (every unit you can see) is not named after the unit you are in.
+      const name = window.DeskLogic.exportName(what, unit && !groupWide ? unit.prefix : "", today);
+      const where = await window.DeskAuth.saveExport(shell.folder("Exports", unit), name, window.DeskLogic.toCsv(headers, rows));
+      shell.toast(window.DeskAuth.isWeb() ? `Downloaded ${name}. It opens in Excel.` : `Saved and opened ${where}.`);
+    },
+
+    /**
+     * An Export button in the top bar. Each choice is { label, run } where run returns
+     * { name, headers, rows, groupWide? }. One choice: the button runs it. Several: a short menu.
+     */
+    addExport(choices) {
+      const host = byId("cx-actions");
+      if (!host || byId("cx-export") || !choices.length) return;
+      const wrap = el("div", "cx-export");
+      const button = el("button", "cx-icon-btn");
+      button.type = "button";
+      button.id = "cx-export";
+      button.title = choices.length === 1 ? `Export ${choices[0].label.toLowerCase()} to Excel (CSV)` : "Export to Excel (CSV)";
+      button.setAttribute("aria-label", button.title);
+      button.append(icon("download"));
+      wrap.append(button);
+      host.insertBefore(wrap, byId("cx-news-button"));
+      const run = async (choice) => {
+        button.disabled = true;
+        try {
+          const out = await choice.run();
+          if (!out || !out.rows) return;
+          if (!out.rows.length) {
+            shell.toast(`There is nothing to export in ${choice.label.toLowerCase()} yet.`, "warn");
+            return;
+          }
+          await shell.exportCsv(out.name || choice.label, out.headers, out.rows, { groupWide: Boolean(out.groupWide) });
+        } catch (err) {
+          shell.toast(`Could not export: ${(err && err.message) || err}`, "warn");
+        } finally {
+          button.disabled = false;
+        }
+      };
+      if (choices.length === 1) {
+        button.onclick = () => run(choices[0]);
+        return;
+      }
+      button.setAttribute("aria-haspopup", "menu");
+      button.setAttribute("aria-expanded", "false");
+      const menu = el("div", "cx-export-menu");
+      menu.setAttribute("role", "menu");
+      menu.hidden = true;
+      menu.append(el("p", "cx-export-head", "Export to Excel (CSV)"));
+      const close = () => {
+        menu.hidden = true;
+        button.setAttribute("aria-expanded", "false");
+      };
+      for (const choice of choices) {
+        const item = el("button", "cx-export-item", choice.label);
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.onclick = () => {
+          close();
+          run(choice);
+        };
+        menu.append(item);
+      }
+      wrap.append(menu);
+      button.onclick = (event) => {
+        event.stopPropagation();
+        menu.hidden = !menu.hidden;
+        button.setAttribute("aria-expanded", String(!menu.hidden));
+        if (!menu.hidden) menu.querySelector(".cx-export-item").focus();
+      };
+      document.addEventListener("click", (event) => { if (!wrap.contains(event.target)) close(); });
+      document.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
     },
 
     /** Documents\FinanceDesk\<Subsidiary>\<Unit>\<kind>: the chain below the holding company. */

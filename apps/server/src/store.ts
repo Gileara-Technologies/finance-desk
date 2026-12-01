@@ -22,6 +22,7 @@ import {
 } from "@finance-desk/core";
 import type { Env } from "./env";
 import { checkNotStale, nowIso, savedAt } from "./http";
+import { addReceipt, fromPesewas, insertReceipt, listForInvoice, parseReceipt, receivedPesewas, resync, reverseReceipt, toPesewas } from "./receipts";
 import { effectiveSettings, resolveCatalogue, saveUnitSettings, type EffectiveSettings, type Tree } from "./units";
 
 interface InvoiceRow {
@@ -125,13 +126,28 @@ export class Store {
         supplyDate: item.supplyDate,
         updatedAt: item.updatedAt,
         gross: item.totals!.gross,
+        // For exports: the rest of the figures a list can show without opening each invoice.
+        clientTin: item.client?.tin || "",
+        issuedOn: item.issuedOn || null,
+        dueDate: item.dueDate,
+        paidOn: item.paidOn || null,
+        taxable: item.totals!.taxable,
+        tax: item.totals!.totalTax,
+        received: item.totals!.amountReceived,
+        balance: item.totals!.balanceDue,
       };
     });
     return { invoices, nextNumber: await this.nextNumber() };
   }
 
   async get(id: string) {
-    return this.present(await this.row(id), (await this.settings()).vatRegistered);
+    const invoice = this.present(await this.row(id), (await this.settings()).vatRegistered);
+    const receipts = invoice.status === "draft" ? [] : await listForInvoice(this.env, this.company, id);
+    return { ...invoice, receipts };
+  }
+
+  private gross(invoice: Invoice): number {
+    return toPesewas(String(invoice.totals?.gross || "0"));
   }
 
   async create() {
@@ -200,6 +216,8 @@ export class Store {
       issuer,
       updatedAt: now,
     };
+    const gross = toPesewas(priced.totals.gross);
+    const deposit = Dec.parse(String(priced.totals.amountReceived || "0")) ?? Dec.zero();
     const results = await this.db.batch([
       this.db.prepare("INSERT INTO series (entity_id, kind, year, last) VALUES (?, 'invoice', ?, 0) ON CONFLICT (entity_id, kind, year) DO NOTHING").bind(this.company, year),
       this.db
@@ -216,17 +234,35 @@ export class Store {
            WHERE id = ? AND entity_id = ? AND status = 'draft'`,
         )
         .bind(year, this.company, year, this.prefix, String(year), this.company, year, toData(frozen), issuedBy, now, id, this.company),
+      // Money taken before issue (a deposit typed on the draft) becomes the first receipt.
+      ...(deposit.cmp(Dec.zero()) > 0
+        ? [
+            insertReceipt(this.env, this.company, id, gross, { receivedOn: today, amount: deposit, method: "other", reference: "", note: "Received before the invoice was issued" }, issuedBy),
+            resync(this.env, this.company, id, gross, now),
+          ]
+        : []),
     ]);
     if (!results[2].meta.changes) throw new InvoiceError("Only a draft can be issued", 409);
-    return this.present(await this.row(id), issuer.vatRegistered);
+    return this.get(id);
   }
 
-  async markPaid(id: string, paidOn: unknown) {
-    const paid = parseDate(paidOn, "Date paid");
+  /**
+   * Mark paid: records the balance still due as one payment on that date, which makes the
+   * invoice paid. The method defaults to bank transfer; the Record a payment dialog is the
+   * way to give the details.
+   */
+  async markPaid(id: string, payload: Record<string, unknown>, by: string) {
     const invoice = await this.row(id);
     if (invoice.status !== "issued") throw new InvoiceError("Only an issued invoice can be marked paid", 409);
-    const next: Invoice = { ...invoice, paidOn: paid, amountReceived: invoice.totals?.gross || invoice.amountReceived || "0.00", updatedAt: savedAt() };
-    await this.setStatus(next, "paid", "issued");
+    const gross = this.gross(invoice);
+    const balance = gross - (await receivedPesewas(this.env, id));
+    const receivedOn = payload.receivedOn ?? payload.paidOn;
+    if (balance > 0) {
+      const r = parseReceipt({ method: "bank", ...payload, receivedOn, amount: fromPesewas(balance) }, this.today());
+      await addReceipt(this.env, this.company, id, gross, r, by);
+    } else {
+      await this.env.DB.batch([resync(this.env, this.company, id, gross)]);
+    }
     return this.get(id);
   }
 
@@ -265,12 +301,39 @@ export class Store {
     return this.present(invoice, (await this.settings()).vatRegistered);
   }
 
-  async recordReceipt(id: string, amount: unknown) {
+  /** Record one payment against an issued invoice. */
+  async addPayment(id: string, payload: Record<string, unknown>, by: string) {
+    const invoice = await this.row(id);
+    if (invoice.status !== "issued") {
+      throw new InvoiceError(invoice.status === "paid" ? "This invoice is already paid in full" : "Payments are recorded on an issued invoice", 409);
+    }
+    await addReceipt(this.env, this.company, id, this.gross(invoice), parseReceipt(payload, this.today()), by);
+    return this.get(id);
+  }
+
+  async reversePayment(id: string, receiptId: string, reason: unknown, by: string) {
+    const invoice = await this.row(id);
+    if (invoice.status !== "issued" && invoice.status !== "paid") throw new InvoiceError("Payments on a void invoice cannot be changed", 409);
+    await reverseReceipt(this.env, this.company, id, this.gross(invoice), receiptId, reason, by);
+    return this.get(id);
+  }
+
+  /**
+   * The older "amount received" box, still sent by copies of the app from before the ledger.
+   * A higher figure records the difference as a payment today; a lower one is refused, because
+   * a payment is now reversed on its own, with a reason.
+   */
+  async recordReceipt(id: string, amount: unknown, by: string) {
     const invoice = await this.row(id);
     if (invoice.status !== "issued" && invoice.status !== "paid") throw new InvoiceError("Save the draft to record a receipt on it. This is for an issued invoice.", 409);
     const gross = Dec.parse(String(invoice.totals?.gross || "0")) ?? Dec.zero();
-    const next: Invoice = { ...invoice, amountReceived: parseReceived(amount, gross), updatedAt: savedAt() };
-    await this.setStatus(next, invoice.status, invoice.status);
+    const wanted = toPesewas(parseReceived(amount, gross));
+    const have = await receivedPesewas(this.env, id);
+    if (wanted < have) throw new InvoiceError("Payments are now listed one by one. Update Centra, then reverse the payment that was wrong.", 409);
+    if (wanted > have) {
+      const r = { receivedOn: this.today(), amount: Dec.parse(fromPesewas(wanted - have))!, method: "other" as const, reference: "", note: "Recorded as a total received" };
+      await addReceipt(this.env, this.company, id, this.gross(invoice), r, by);
+    }
     return this.get(id);
   }
 

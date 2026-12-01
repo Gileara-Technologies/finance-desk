@@ -63,13 +63,22 @@ export async function insights(env: Env, tree: Tree, access: Map<string, Role>, 
   if (!ids.length) return { ...blank, monthly: months.map((month) => ({ month, invoiced: "0.00", received: "0.00", spent: "0.00" })) };
   const marks = ids.map(() => "?").join(",");
 
-  const [invoices, expenses, remittances] = await Promise.all([
+  const [invoices, expenses, remittances, cash] = await Promise.all([
     env.DB.prepare(`SELECT entity_id, number, status, year, data FROM invoices WHERE entity_id IN (${marks}) AND ((year = ? AND status IN ('issued', 'paid')) OR status = 'issued')`)
       .bind(...ids, year)
       .all<InvoiceRow>(),
     env.DB.prepare(`SELECT entity_id, status, year, data, updated_at FROM expenditures WHERE entity_id IN (${marks}) AND year = ?`).bind(...ids, year).all<ExpenseRow>(),
     env.DB.prepare(`SELECT amount FROM vat_remittances WHERE entity_id IN (${marks}) AND paid_on LIKE ?`).bind(...ids, `${year}-%`).all<{ amount: string }>(),
+    // Money in, by the day it arrived (the receipts ledger), not by when an invoice was issued.
+    env.DB.prepare(
+      `SELECT substr(received_on, 1, 7) AS month, SUM(amount_pesewas) AS p FROM receipts
+       WHERE entity_id IN (${marks}) AND reversed_at IS NULL AND received_on BETWEEN ? AND ? GROUP BY month`,
+    ).bind(...ids, `${year}-01-01`, `${year}-12-31`).all<{ month: string; p: number }>(),
   ]);
+  for (const c of cash.results) {
+    const m = monthly.get(c.month);
+    if (m) m.received = m.received.add(new Dec(BigInt(Math.trunc(Number(c.p) || 0)), 2));
+  }
 
   const perUnit = new Map(ids.map((id) => [id, { invoiced: Dec.zero(), received: Dec.zero(), spent: Dec.zero() }]));
   let invoiced = Dec.zero();
@@ -100,9 +109,6 @@ export async function insights(env: Env, tree: Tree, access: Map<string, Role>, 
       if (totals.vatRegistered) tax = tax.add(num(totals.nhil)).add(num(totals.getfund)).add(num(totals.vat));
       const issuedMonth = String(data.issuedOn || "").slice(0, 7);
       if (monthly.has(issuedMonth)) monthly.get(issuedMonth)!.invoiced = monthly.get(issuedMonth)!.invoiced.add(gross);
-      // A full payment is dated; a part payment is placed in the month it was last recorded.
-      const receivedMonth = row.status === "paid" ? String(data.paidOn || "").slice(0, 7) : String(data.updatedAt || "").slice(0, 7);
-      if (got.cmp(Dec.zero()) > 0 && monthly.has(receivedMonth)) monthly.get(receivedMonth)!.received = monthly.get(receivedMonth)!.received.add(got);
       const unit = perUnit.get(row.entity_id);
       if (unit) {
         unit.invoiced = unit.invoiced.add(gross);

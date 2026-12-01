@@ -1,5 +1,40 @@
 [
   {
+    "version": "0.11.0",
+    "date": "2026-11-30",
+    "title": "Payments with dates, files on every record, and Export to Excel",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Record each payment on an invoice as it arrives: the date, the amount, how it was paid (bank, mobile money, cash, cheque or card) and its reference. Part payments are listed one by one."
+      },
+      {
+        "kind": "added",
+        "text": "When the payments reach the amount payable, the invoice is marked paid on the date of the last one."
+      },
+      {
+        "kind": "added",
+        "text": "A payment recorded by mistake is reversed with a reason. It stays in the list, marked reversed, and the balance goes back up."
+      },
+      {
+        "kind": "added",
+        "text": "Attach the real files to an expenditure request, an invoice or an invoice request: receipts, quotes, contracts, delivery notes. PDF, images, Word, Excel, CSV or text, up to 10 MB each. Drop them on the Files panel or choose Add files."
+      },
+      {
+        "kind": "changed",
+        "text": "A file uploaded to an expenditure request counts as its supporting document, so finance can see it before paying. A removed file leaves the list but is kept in the record's history."
+      },
+      {
+        "kind": "added",
+        "text": "Export to Excel from Invoices, Payments received, Expenditure, Tracker, Insights, Group, Budget and People. The download button at the top of the page saves a CSV file that Excel opens. On the desktop it is saved in Documents under FinanceDesk and opened for you."
+      },
+      {
+        "kind": "changed",
+        "text": "Insights shows money received in the month it arrived. Amounts recorded before this update are kept as one payment each."
+      }
+    ]
+  },
+  {
     "version": "0.10.0",
     "date": "2026-11-30",
     "title": "Centra on your phone",

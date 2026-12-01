@@ -93,6 +93,7 @@ async function boot() {
   $("brand-legal").textContent = data.settings.serviceOf ? `${data.settings.brandName}, a service of ${data.settings.serviceOf}` : data.settings.legalName || unit.name;
   renderClientPick("");
   renderList();
+  addInvoiceExports();
   $("catalogue-as-of").textContent = state.catalogueSource
     || "Premium work and quotes are a custom line.";
   if (sessionStorage.getItem("financeDesk.afterPick") === "invoice") {
@@ -142,6 +143,7 @@ async function selectInvoice(id) {
 
 function showEmpty() {
   state.current = null;
+  if (filesOnInvoice) filesOnInvoice.hide();
   setDirty(false);
   sheet.hidden = true;
   $("empty").hidden = false;
@@ -196,6 +198,15 @@ function fillForm(invoice) {
   renderParties();
   setLocked(locked);
   if (invoice.totals) renderTotals(invoice.totals, invoice.pending);
+  renderReceipts(invoice);
+  invoiceFiles().show("invoice", invoice.id);
+}
+
+let filesOnInvoice = null;
+/** The Files panel under the invoice: signed delivery notes, purchase orders, contracts. */
+function invoiceFiles() {
+  if (!filesOnInvoice) filesOnInvoice = window.DeskShell.filesPanel($("invoice-files"));
+  return filesOnInvoice;
 }
 
 function setLocked(locked) {
@@ -1118,9 +1129,6 @@ sheet.addEventListener("change", (event) => {
     if (cleaned) event.target.value = qtyField ? String(Number(cleaned)) : Number(cleaned).toFixed(2);
     if (event.target.closest("#line-table")) paintLineAmounts();
   }
-  if (event.target.id === "received" && state.current && state.current.status !== "draft" && state.current.status !== "void") {
-    saveReceipt().catch((error) => say(error.message));
-  }
 });
 
 function renderYearNote(info) {
@@ -1204,18 +1212,6 @@ async function removeClient() {
   state.clients = saved.clients;
   renderClientPick("");
   say("Saved client removed.");
-}
-
-async function saveReceipt() {
-  if (!state.current || state.current.status === "draft" || state.current.status === "void") return;
-  const invoice = await api(`/api/invoices/${state.current.id}/receipt`, {
-    method: "POST",
-    body: JSON.stringify({ amountReceived: $("received").value.trim() || "0" }),
-  });
-  state.current = invoice;
-  $("received").value = String(invoice.amountReceived || "0").replace(/\.00$/, "");
-  if (invoice.totals) renderTotals(invoice.totals, false);
-  say("Amount received saved.");
 }
 
 sheet.addEventListener("input", (event) => {
@@ -1317,21 +1313,7 @@ $("delete-button").addEventListener("click", async () => {
   }
 });
 
-$("paid-button").addEventListener("click", async () => {
-  const paidOn = await ask("Mark this invoice paid?", "This does not collect the money. It records that you received it.", "Mark paid", true);
-  if (!paidOn) return;
-  try {
-    const invoice = await api(`/api/invoices/${state.current.id}/pay`, {
-      method: "POST",
-      body: JSON.stringify({ paidOn }),
-    });
-    await refreshList();
-    showInvoice(invoice);
-    say(`Marked paid on ${longDate(invoice.paidOn)}.`);
-  } catch (error) {
-    say(error.message);
-  }
-});
+$("paid-button").addEventListener("click", () => paymentDialog({ settle: true }));
 
 $("void-button").addEventListener("click", async () => {
   const accepted = await ask(
@@ -1353,3 +1335,208 @@ $("void-button").addEventListener("click", async () => {
 $("withholding").addEventListener("change", markEdited);
 
 window.startDesk = () => boot().catch((error) => say(error.message));
+
+// ---- Payments received (the receipts ledger) ----
+// Each payment is its own line with a date, method and reference. Finance records them on an
+// issued invoice; a mistake is reversed with a reason, never deleted.
+const PAY_METHODS = [["bank", "Bank transfer"], ["momo", "Mobile money"], ["cash", "Cash"], ["cheque", "Cheque"], ["card", "Card"], ["other", "Other"]];
+
+function todayLocal() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
+function node(tag, className, text) {
+  const n = document.createElement(tag);
+  if (className) n.className = className;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+function renderReceipts(invoice) {
+  const panel = $("receipts-panel");
+  $("received-field").hidden = invoice.status !== "draft";
+  panel.hidden = invoice.status === "draft";
+  if (invoice.status === "draft") return;
+  const totals = invoice.totals || {};
+  const gross = Number(totals.gross || 0);
+  const got = Number(totals.amountReceived || 0);
+  const balance = Number(totals.balanceDue ?? gross - got);
+  const receipts = invoice.receipts || [];
+  const live = receipts.filter((r) => !r.reversed);
+  $("receipts-summary").textContent = invoice.status === "void"
+    ? `Void. ${live.length ? `${ghs(got)} was received before it was voided.` : "Nothing was received."}`
+    : balance <= 0
+      ? `Paid in full: ${ghs(got)} in ${live.length === 1 ? "one payment" : `${live.length} payments`}.`
+      : `${ghs(got)} received of ${ghs(gross)}. Balance due ${ghs(balance)}.`;
+  $("receipts-meter-fill").style.width = `${gross > 0 ? Math.min(100, (got / gross) * 100) : 0}%`;
+  $("record-payment").hidden = !(invoice.status === "issued" && window.DeskShell.atLeast("finance"));
+  const body = $("receipts-table").querySelector("tbody");
+  body.replaceChildren();
+  const canReverse = invoice.status !== "void" && window.DeskShell.atLeast("finance");
+  for (const r of receipts) {
+    const tr = node("tr", r.reversed ? "reversed" : "");
+    const when = node("td");
+    const [y, m, d] = r.receivedOn.split("-").map(Number);
+    when.append(node("span", "nowrap", new Date(y, m - 1, d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })));
+    if (r.note) when.append(node("span", "muted small block", r.note));
+    const method = node("td", "", r.methodLabel);
+    const ref = node("td", "wrap", r.reference || "—");
+    const who = node("td", "", r.recordedByName || r.recordedBy);
+    const amount = node("td", "num", ghs(r.amount));
+    const act = node("td", "num");
+    if (r.reversed) {
+      act.append(node("span", "cx-pill cx-pill-warn", "Reversed"));
+      act.title = `${r.reversalReason} (${r.reversedByName || r.reversedBy})`;
+      ref.append(node("span", "muted small block", `Reversed: ${r.reversalReason}`));
+    } else if (canReverse) {
+      const undo = node("button", "quiet cx-btn-sm", "Reverse");
+      undo.type = "button";
+      undo.onclick = () => reversePayment(r).catch((error) => say(error.message));
+      act.append(undo);
+    }
+    tr.append(when, method, ref, who, amount, act);
+    body.append(tr);
+  }
+  window.DeskShell.labelCells($("receipts-table"));
+  $("receipts-table").hidden = receipts.length === 0;
+  $("receipts-empty").hidden = receipts.length > 0;
+}
+
+/** A small dialog built on the fly. Resolves with the form values, or null if cancelled. */
+function formDialog(title, lead, fields, acceptLabel, onSubmit) {
+  const dialog = node("dialog", "cx-dialog pay-dialog");
+  const form = node("form", "dialog-form");
+  dialog.append(node("h2", "", title));
+  if (lead) dialog.append(node("p", "cx-muted", lead));
+  const inputs = {};
+  for (const f of fields) {
+    const wrap = node("label", "field");
+    wrap.append(document.createTextNode(f.label));
+    let input;
+    if (f.options) {
+      input = node("select");
+      for (const [v, label] of f.options) {
+        const o = node("option", "", label);
+        o.value = v;
+        input.append(o);
+      }
+    } else {
+      input = node(f.multiline ? "textarea" : "input");
+      if (!f.multiline) input.type = f.type || "text";
+      if (f.multiline) input.rows = 3;
+    }
+    for (const [k, v] of Object.entries(f.attrs || {})) input.setAttribute(k, v);
+    input.value = f.value ?? (f.options ? f.options[0][0] : "");
+    inputs[f.name] = input;
+    wrap.append(input);
+    if (f.hint) wrap.append(node("span", "muted small block", f.hint));
+    form.append(wrap);
+  }
+  const note = node("p", "status-line");
+  const actions = node("div", "cx-dialog-actions");
+  const cancel = node("button", "cx-btn cx-btn-secondary", "Cancel");
+  cancel.type = "button";
+  cancel.onclick = () => dialog.close();
+  const ok = node("button", "cx-btn cx-btn-primary", acceptLabel);
+  ok.type = "submit";
+  actions.append(cancel, ok);
+  form.append(note, actions);
+  dialog.append(form);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    ok.disabled = true;
+    note.textContent = "";
+    try {
+      const values = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]));
+      await onSubmit(values);
+      dialog.close();
+    } catch (error) {
+      note.textContent = error.message;
+      ok.disabled = false;
+    }
+  };
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+  (fields.find((f) => f.focus) ? inputs[fields.find((f) => f.focus).name] : Object.values(inputs)[0]).focus();
+}
+
+function paymentDialog({ settle = false } = {}) {
+  const invoice = state.current;
+  const balance = Number(invoice.totals.balanceDue ?? invoice.totals.gross);
+  formDialog(
+    settle ? `Mark ${invoice.number} paid` : `Record a payment on ${invoice.number}`,
+    settle
+      ? `Records the balance of ${ghs(balance)} as the last payment. The invoice becomes paid on that date.`
+      : `${invoice.client.name || "The client"} still owes ${ghs(balance)}. This records money you have received; it does not collect it.`,
+    [
+      { name: "receivedOn", label: "Date received", type: "date", value: todayLocal(), attrs: { required: "", max: todayLocal() } },
+      { name: "amount", label: "Amount (GHS)", value: balance.toFixed(2), attrs: { inputmode: "decimal", required: "", ...(settle ? { readonly: "" } : {}) }, focus: !settle },
+      { name: "method", label: "How it was paid", options: PAY_METHODS },
+      { name: "reference", label: "Reference", attrs: { maxlength: "80", placeholder: "Bank or MoMo transaction ID, cheque number" }, hint: "So the payment can be found on the statement later." },
+      { name: "note", label: "Note (optional)", attrs: { maxlength: "200" } },
+    ],
+    settle ? "Mark paid" : "Record payment",
+    async (values) => {
+      const saved = await api(`/api/invoices/${invoice.id}/payments`, { method: "POST", body: JSON.stringify(values) });
+      await refreshList();
+      showInvoice(saved);
+      say(saved.status === "paid" ? `${saved.number} is paid in full.` : `Payment recorded. Balance due ${ghs(saved.totals.balanceDue)}.`);
+    },
+  );
+}
+
+async function reversePayment(receipt) {
+  const invoice = state.current;
+  formDialog(
+    `Reverse this payment?`,
+    `${ghs(receipt.amount)} on ${longDate(receipt.receivedOn)} by ${receipt.methodLabel.toLowerCase()}. It stays in the list, marked reversed, and the balance goes back up.`,
+    [{ name: "reason", label: "Why", multiline: true, attrs: { required: "", maxlength: "200", placeholder: "Cheque bounced, recorded on the wrong invoice…" } }],
+    "Reverse payment",
+    async (values) => {
+      const saved = await api(`/api/invoices/${invoice.id}/payments/${receipt.id}/reverse`, { method: "POST", body: JSON.stringify(values) });
+      await refreshList();
+      showInvoice(saved);
+      say("Payment reversed.");
+    },
+  );
+}
+
+$("record-payment").addEventListener("click", () => paymentDialog());
+
+// ---- Export to Excel (CSV): the invoice register, and the payments received this year ----
+function addInvoiceExports() {
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const year = new Date().getFullYear();
+  window.DeskShell.addExport([
+    {
+      label: "All invoices",
+      run: async () => {
+        const listing = await api("/api/invoices");
+        state.invoices = listing.invoices;
+        return {
+          name: "Invoices",
+          headers: ["Number", "Status", "Client", "Client TIN", "Supply date", "Issued", "Due", "Paid", "Before tax (GHS)", "Tax (GHS)", "Amount payable (GHS)", "Received (GHS)", "Balance due (GHS)"],
+          rows: listing.invoices.map((i) => [
+            i.number || "Draft", cap(i.status), i.clientName, i.clientTin, i.supplyDate, i.issuedOn || "", i.dueDate || "", i.paidOn || "",
+            i.taxable, i.tax, i.gross, i.status === "draft" ? "" : i.received, i.status === "draft" || i.status === "void" ? "" : i.balance,
+          ]),
+        };
+      },
+    },
+    {
+      label: `Payments received in ${year}`,
+      run: async () => {
+        const list = await api(`/api/receipts?from=${year}-01-01&to=${year}-12-31`);
+        return {
+          name: `Payments-for-${year}`,
+          headers: ["Date received", "Invoice", "Client", "Method", "Reference", "Amount (GHS)", "Recorded by", "Reversed", "Reason reversed", "Note"],
+          rows: list.receipts.map((r) => [
+            r.receivedOn, r.invoiceNumber || "", r.client, r.methodLabel, r.reference, r.amount, r.recordedByName || r.recordedBy, r.reversed, r.reversalReason, r.note,
+          ]),
+        };
+      },
+    },
+  ]);
+}

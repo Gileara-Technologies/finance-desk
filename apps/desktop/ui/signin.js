@@ -34,6 +34,28 @@
           setTimeout(() => URL.revokeObjectURL(url), 60_000);
           return `Downloads/${name}`;
         },
+        saveFile: async (_folder, name, bytes, type) => {
+          const url = URL.createObjectURL(new Blob([bytes], { type: type || "application/octet-stream" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = name;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 60_000);
+          return `Downloads/${name}`;
+        },
+        saveExport: async (_folder, name, text) => {
+          const url = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" }));
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = name;
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 60_000);
+          return `Downloads/${name}`;
+        },
       }
     : {
         web: false,
@@ -42,6 +64,10 @@
         forget: () => invoke("session_clear").catch(() => undefined),
         headers: () => (token ? { Authorization: `Bearer ${token}` } : {}),
         savePdf: (folder, name, bytes) => invoke("save_pdf", { folder, name, bytes: Array.from(bytes) }),
+        // The desktop shell only writes plain names: letters, digits, dot, dash and underscore.
+        saveFile: (folder, name, bytes) => invoke("save_attachment", { folder, name: window.DeskLogic.diskName(name), bytes: Array.from(bytes) }),
+        // A byte-order mark first, so Excel reads the file as UTF-8 (cedi signs, accents).
+        saveExport: (folder, name, text) => invoke("save_export", { folder, name, text: `\ufeff${text}` }),
       };
 
   function status(text) {
@@ -188,6 +214,9 @@
       showSignIn("Your session has ended. Sign in again.");
     },
     savePdf: (folder, name, bytes) => platform.savePdf(folder, name, bytes),
+    saveExport: (folder, name, text) => platform.saveExport(folder, name, text),
+    saveFile: (folder, name, bytes, type) => platform.saveFile(folder, name, bytes, type),
+    isWeb: () => platform.web,
   };
 
   async function start() {

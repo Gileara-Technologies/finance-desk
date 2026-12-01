@@ -1,12 +1,17 @@
 // Saves a PDF under Documents/FinanceDesk/<Subsidiary>/<Unit>/<Invoices|Expenditure>/ and opens it
-// in the default PDF viewer, on Windows, macOS and Linux.
+// in the default PDF viewer, on Windows, macOS and Linux. Exports (CSV) go to .../Exports/ and
+// open in the default spreadsheet program.
 use std::path::PathBuf;
 use tauri_plugin_opener::OpenerExt;
 
 fn safe_name(name: &str) -> Result<String, String> {
+    safe_file(name, ".pdf")
+}
+
+fn safe_file(name: &str, ext: &str) -> Result<String, String> {
     let ok = !name.is_empty()
         && name.len() <= 80
-        && name.ends_with(".pdf")
+        && name.ends_with(ext)
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
         && !name.contains("..");
     if ok { Ok(name.to_string()) } else { Err("That file name is not allowed".into()) }
@@ -44,11 +49,44 @@ pub fn save_pdf(app: tauri::AppHandle, folder: Vec<String>, name: String, bytes:
     if bytes.len() < 5 || &bytes[..5] != b"%PDF-" {
         return Err("That is not a PDF".into());
     }
-    let dir = target_dir(&folder)?;
+    write_and_open(&app, &folder, &name, &bytes)
+}
+
+/// A CSV export: text only, at most 20 MB.
+#[tauri::command]
+pub fn save_export(app: tauri::AppHandle, folder: Vec<String>, name: String, text: String) -> Result<String, String> {
+    let name = safe_file(&name, ".csv")?;
+    if text.len() > 20 * 1024 * 1024 {
+        return Err("That export is too large".into());
+    }
+    write_and_open(&app, &folder, &name, text.as_bytes())
+}
+
+/// A file downloaded from a record's attachments. Only the document and image types the server
+/// accepts, so nothing that runs as a program is ever written and opened.
+const ATTACHMENT_TYPES: [&str; 9] = [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx", ".xlsx", ".csv", ".txt"];
+
+fn safe_attachment(name: &str) -> Result<String, String> {
+    let lower = name.to_ascii_lowercase();
+    let ext = ATTACHMENT_TYPES.iter().find(|e| lower.ends_with(*e)).ok_or("That kind of file is not opened by Centra")?;
+    safe_file(&format!("{}{}", &name[..name.len() - ext.len()], ext), ext)
+}
+
+#[tauri::command]
+pub fn save_attachment(app: tauri::AppHandle, folder: Vec<String>, name: String, bytes: Vec<u8>) -> Result<String, String> {
+    let name = safe_attachment(&name)?;
+    if bytes.is_empty() || bytes.len() > 10 * 1024 * 1024 {
+        return Err("That file is empty or too large".into());
+    }
+    write_and_open(&app, &folder, &name, &bytes)
+}
+
+fn write_and_open(app: &tauri::AppHandle, folder: &[String], name: &str, bytes: &[u8]) -> Result<String, String> {
+    let dir = target_dir(folder)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
-    let path = dir.join(&name);
+    let path = dir.join(name);
     let tmp = dir.join(format!("{name}.tmp"));
-    std::fs::write(&tmp, &bytes).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
+    std::fs::write(&tmp, bytes).map_err(|e| format!("Could not write {}: {e}", path.display()))?;
     std::fs::rename(&tmp, &path).map_err(|e| format!("Could not save {}: {e} (is it open in another program?)", path.display()))?;
     let shown = path.display().to_string();
     let _ = app.opener().open_path(shown.clone(), None::<&str>);
@@ -66,6 +104,14 @@ mod tests {
         assert!(safe_name("..\\evil.pdf").is_err());
         assert!(safe_name("a/b.pdf").is_err());
         assert!(safe_name("x.exe").is_err());
+        assert!(safe_file("Invoices-GMK-2026-11-30.csv", ".csv").is_ok());
+        assert!(safe_file("x.pdf", ".csv").is_err());
+        assert!(safe_file("../x.csv", ".csv").is_err());
+        assert!(safe_attachment("Print-Shop-quote.PDF").is_ok());
+        assert!(safe_attachment("receipt_2026-11-30.jpeg").is_ok());
+        assert!(safe_attachment("setup.exe").is_err());
+        assert!(safe_attachment("report.pdf.exe").is_err());
+        assert!(safe_attachment("../x.pdf").is_err());
     }
 
     #[test]

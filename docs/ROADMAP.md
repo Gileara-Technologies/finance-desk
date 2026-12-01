@@ -6,9 +6,12 @@ without re-entering data.
 
 **Legend:** ✅ done · ▶ next (highest value, builds directly on what exists) · ◻ later
 
-## Where Centra is today (0.9)
+## Where Centra is today (0.11)
 
 - ✅ Invoices with Ghana VAT, NHIL, GETFund and withholding; gap-free numbers per unit; PDF
+- ✅ Receipts ledger: each payment with its date, method and reference; reversals kept with a reason
+- ✅ Export to Excel (CSV) from every list and report
+- ✅ Files on every record (R2): receipts, quotes, contracts
 - ✅ Expenditure requests with endorsement, operational review, verification, authorisation, payment, reconciliation
 - ✅ Invoice requests from staff, answered by finance with a proforma or an invoice
 - ✅ Group tree (holding → subsidiaries → components), roles that cover a unit and everything beneath it
@@ -20,7 +23,7 @@ without re-entering data.
 
 ## 1. Getting paid (receivables)
 
-- ▶ **Receipts ledger**: each payment recorded with its date, amount, method (bank, MoMo, cash, cheque) and reference, instead of one "amount received" figure. Partial payments get real dates, so ageing and cash reports are exact.
+- ✅ **Receipts ledger** (0.11): each payment recorded with its date, amount, method (bank, MoMo, cash, cheque, card) and reference, instead of one "amount received" figure. Reaching the total marks the invoice paid; a mistake is reversed with a reason, never deleted.
 - ▶ **Payment links on invoices**: pay by MoMo or card through Paystack or Hubtel, with the payment recorded automatically.
 - ▶ **Reminders and statements**: a statement per client, and polite reminders when an invoice is overdue (finance approves before anything goes to a client).
 - ◻ **Credit notes**: reverse all or part of an issued invoice properly instead of voiding it.
@@ -75,7 +78,7 @@ without re-entering data.
 
 ## 8. Documents
 
-- ▶ **Real attachments**: upload receipts, quotes and contracts to each record (Cloudflare R2), not just their names.
+- ✅ **Real attachments** (0.11): receipts, quotes and contracts uploaded to expenditure requests, invoices and invoice requests (Cloudflare R2). Types and sizes are checked; removed files are kept.
 - ◻ **Send invoices from Centra** by email, with a record of when they were opened.
 - ◻ **Receipt scanning** that fills in an expenditure request from a photo.
 
@@ -90,13 +93,13 @@ without re-entering data.
 
 ## 10. Reporting
 
-- ▶ **Export to Excel or CSV** from every list and report.
+- ✅ **Export to Excel (CSV)** (0.11) from every list and report: invoices, payments, expenditure, tracker, insights, group, budget, people.
 - ◻ **Scheduled reports by email**: weekly cash, monthly profit and loss, the board pack.
 - ◻ **A board pack PDF** per company and for the group.
 
 ## Suggested order
 
-1. Attachments, receipts ledger, and Excel/CSV export: everyday work, small and self-contained.
+1. ✅ Attachments, receipts ledger and Excel/CSV export (all done in 0.11).
 2. Approval rules by amount, stand-in approvers, daily digest: control and less email.
 3. Supplier register with withholding, then bank and MoMo reconciliation.
 4. Payment links (Paystack or Hubtel) and client statements.

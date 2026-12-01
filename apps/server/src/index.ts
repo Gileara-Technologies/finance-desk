@@ -7,6 +7,8 @@ import { InvoiceRequests } from "./requests";
 import { groupSummary } from "./group";
 import { body, json } from "./http";
 import { addUnit, grant, listPeople, listUnits, profileOf, putAsset, renameUnit, revoke, updatePerson, updateProfile } from "./people";
+import { MAX_FILE_BYTES, downloadAttachment, listAttachments, parseKind, removeAttachment, uploadAttachment } from "./attachments";
+import { listForUnit } from "./receipts";
 import { Store } from "./store";
 import { Tree, accessFor, requireRole, resolveAsset, type Role } from "./units";
 import { recordVatPayment, vatPosition } from "./vat";
@@ -187,6 +189,31 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     }
     if (area === "quote" && method === "POST") return json(await store.preview(await body(request)));
     if (area === "invoices" && method === "GET") return json(await store.listInvoices());
+    if (area === "attachments") {
+      const q = new URL(request.url).searchParams;
+      const kind = parseKind(q.get("kind"));
+      const recordId = q.get("record") || "";
+      if (method === "GET") return json(await listAttachments(env, unitId, kind, recordId));
+      if (method === "POST") {
+        need("staff");
+        const declared = Number(request.headers.get("Content-Length") || "0");
+        if (declared > MAX_FILE_BYTES) throw new InvoiceError("Files can be up to 10 MB. Scan at a lower resolution or split the file.", 413);
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        const asEvidence = kind === "expense"
+          ? (name: string) => new Expenses(env, tree, unitId, email, role).act(recordId, { action: "addEvidence", evidence: { name, note: "Uploaded file" } })
+          : undefined;
+        const saved = await uploadAttachment(env, unitId, { kind, recordId, fileName: q.get("name"), bytes, by: email, asEvidence });
+        await record(env, { unitId, kind, recordId, action: "attach", summary: "Added a file", actor: email });
+        return json(saved, 201);
+      }
+    }
+    if (area === "receipts" && method === "GET") {
+      const q = new URL(request.url).searchParams;
+      const year = new Date().getUTCFullYear();
+      const from = /^\d{4}-\d{2}-\d{2}$/.test(q.get("from") || "") ? q.get("from")! : `${year}-01-01`;
+      const to = /^\d{4}-\d{2}-\d{2}$/.test(q.get("to") || "") ? q.get("to")! : `${year}-12-31`;
+      return json(await listForUnit(env, unitId, from, to));
+    }
     if (area === "invoices" && method === "POST") {
       need("staff");
       return json(await store.create(), 201);
@@ -231,6 +258,13 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     await recordVatPayment(env, legal.id, email, await body(request));
     return json(await vatPosition(env, tree, unitId), 201);
   }
+  if (parts[1] === "attachments" && parts.length === 3 && method === "GET") return downloadAttachment(env, unitId, parts[2]);
+  if (parts[1] === "attachments" && parts.length === 4 && parts[3] === "remove" && method === "POST") {
+    need("staff");
+    const removed = await removeAttachment(env, unitId, parts[2], email, ["finance", "admin"].includes(role));
+    await record(env, { unitId, kind: removed.recordKind, recordId: removed.recordId, action: "remove-file", summary: "Removed a file", actor: email });
+    return json(removed);
+  }
   if (parts.length === 3 && parts[1] === "clients" && method === "DELETE") {
     need("staff");
     return json(await store.deleteClient(parts[2]));
@@ -260,9 +294,21 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
         need("staff");
         return json(await store.copy(id), 201);
       }
+      if (action === "payments" && !parts[4]) {
+        need("finance");
+        const got = await store.addPayment(id, await body(request), email);
+        await record(env, { unitId, kind: "invoice", recordId: id, action: "payment", summary: `Recorded a payment on ${got.number}${got.status === "paid" ? ", now paid in full" : ""}`, actor: email });
+        return json(got, 201);
+      }
+      if (action === "payments" && parts[4] && parts[5] === "reverse") {
+        need("finance");
+        const got = await store.reversePayment(id, parts[4], (await body(request)).reason, email);
+        await record(env, { unitId, kind: "invoice", recordId: id, action: "reverse-payment", summary: `Reversed a payment on ${got.number}`, actor: email });
+        return json(got);
+      }
       if (action === "pay") {
         need("finance");
-        const paid = await store.markPaid(id, (await body(request)).paidOn);
+        const paid = await store.markPaid(id, await body(request), email);
         await record(env, { unitId, kind: "invoice", recordId: id, action: "pay", summary: `Marked ${paid.number} paid`, actor: email });
         return json(paid);
       }
@@ -274,7 +320,7 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       }
       if (action === "receipt") {
         need("finance");
-        const got = await store.recordReceipt(id, (await body(request)).amountReceived);
+        const got = await store.recordReceipt(id, (await body(request)).amountReceived, email);
         await record(env, { unitId, kind: "invoice", recordId: id, action: "receipt", summary: `Recorded a receipt on ${got.number}`, actor: email });
         return json(got);
       }

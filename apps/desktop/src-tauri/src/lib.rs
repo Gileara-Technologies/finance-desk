@@ -16,6 +16,8 @@ pub fn run() {
             session::session_set,
             session::session_clear,
             files::save_pdf,
+            files::save_export,
+            files::save_attachment,
             updates::check_update,
             updates::install_update,
         ])

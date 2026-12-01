@@ -18,8 +18,12 @@ function cell(text, cls) {
   return td;
 }
 
+/** The figures on screen, for Export. */
+let groupRows = [];
+
 async function renderGroup() {
   const data = await shell().call("GET", "/api/group", undefined, "");
+  groupRows = [];
   byId("group-year").textContent = String(data.year);
   const body = byId("group-table").querySelector("tbody");
   body.replaceChildren();
@@ -33,6 +37,7 @@ async function renderGroup() {
   for (const u of ordered) {
     const hasChildren = ordered.some((c) => c.parentId === u.id);
     const f = hasChildren ? u.total : u.own;
+    groupRows.push([u.name, u.prefix, hasChildren ? "With units below" : "Own", f.invoices, f.invoiced, f.received, f.outstanding, f.requests, f.expenditurePending, f.expenditureApproved, f.expenditurePaid]);
     const tr = document.createElement("tr");
     tr.className = `lvl-${Math.min(3, shell().depth(u) - minDepth)}`;
     const name = cell(`${u.name} (${u.prefix})`);
@@ -152,6 +157,15 @@ window.startDesk = async () => {
     if (!unit) return;
     byId("brand-legal").textContent = unit.name;
     await renderGroup();
+    shell().addExport([{
+      label: "Group figures",
+      run: () => ({
+        name: "Group",
+        groupWide: true,
+        headers: ["Unit", "Prefix", "Figures", "Invoices", "Invoiced (GHS)", "Received (GHS)", "Outstanding (GHS)", "Expenditure requests", "Pending (GHS)", "Approved (GHS)", "Paid (GHS)"],
+        rows: groupRows,
+      }),
+    }]);
     if (shell().isAdminAnywhere()) {
       byId("admin").hidden = false;
       wireAdmin();

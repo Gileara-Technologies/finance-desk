@@ -286,4 +286,20 @@ window.startDesk = async () => {
   byId("people-search").oninput = paint;
   byId("people-add").onclick = addDialog;
   await load();
+  S().addExport([{
+    label: "People and access",
+    run: () => ({
+      name: "People",
+      groupWide: true,
+      headers: ["Name", "Email", "Job title", "Access", "Last sign-in", "Can sign in"],
+      rows: data.people.map((p) => [
+        p.name,
+        p.email,
+        p.title,
+        p.roles.map((r) => `${ROLE_LABEL[r.role]} on ${unitName(r.unitId)}`).join("; "),
+        p.lastSignIn ? String(p.lastSignIn).slice(0, 16).replace("T", " ") : "Never",
+        Boolean(p.active),
+      ]),
+    }),
+  }]);
 };

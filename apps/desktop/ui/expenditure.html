@@ -139,6 +139,8 @@
             <p class="note">The expenditure must be authorised before the Company incurs an obligation or releases funds.</p>
           </fieldset>
 
+          <section id="expense-files" hidden aria-label="Files on this request"></section>
+
           <section class="step-panel" id="step-panel" hidden>
             <h2 id="step-title">Next step</h2>
             <p id="step-lead"></p>
@@ -152,12 +154,12 @@
               <label class="field"><span>Amount paid</span><input id="pay-amount" inputmode="decimal"></label>
               <label class="field"><span>Voucher reference</span><input id="pay-voucher"></label>
             </div>
-            <label class="field"><span>Evidence name</span><input id="evidence-name" placeholder="quote.pdf"></label>
+            <label class="field"><span>Paper document (when there is no file to upload)</span><input id="evidence-name" placeholder="Signed receipt, kept in the finance file"></label>
             <p class="hint" id="evidence-list"></p>
             <canvas id="step-sign" width="320" height="80" aria-label="Draw your signature"></canvas>
             <div class="actions">
               <button type="button" class="primary" id="step-go">Take this step</button>
-              <button type="button" class="quiet" id="step-evidence">Add evidence</button>
+              <button type="button" class="quiet" id="step-evidence">Record paper document</button>
               <button type="button" class="quiet" id="step-back">Send back</button>
               <button type="button" class="danger" id="step-reject">Reject</button>
             </div>

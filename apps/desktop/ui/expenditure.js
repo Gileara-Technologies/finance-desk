@@ -254,8 +254,25 @@ function allowed(need, record) {
   return window.DeskShell.atLeast(need);
 }
 
+let filesOnRequest = null;
+/** The Files panel on the request. An uploaded file also counts as the request's evidence. */
+function expenseFiles() {
+  if (!filesOnRequest) {
+    filesOnRequest = window.DeskShell.filesPanel($("#expense-files"), {
+      beforeUpload: saveIfDirty,
+      onChange: async () => {
+        if (!state.current) return;
+        renderRecord(await api("GET", `/api/expenses/${state.current.id}`));
+        await refreshList();
+      },
+    });
+  }
+  return filesOnRequest;
+}
+
 function renderRecord(record) {
   state.current = record;
+  expenseFiles().show("expense", record.id);
   $("#empty").hidden = true;
   $("#sheet").hidden = false;
   fillForm(record);
@@ -469,6 +486,17 @@ window.startDesk = async () => {
     const me = await api("GET", "/api/me");
     state.email = me.email;
     state.settings = await api("GET", "/api/settings");
+    window.DeskShell.addExport([{
+      label: "Expenditure requests",
+      run: async () => {
+        await refreshListForExport();
+        return {
+          name: "Expenditure",
+          headers: ["Number", "Status", "Payee", "Purpose", "Requested by", "Date submitted", "Amount requested (GHS)"],
+          rows: state.list.map((r) => [r.number || "Draft", r.status.charAt(0).toUpperCase() + r.status.slice(1), r.payee, r.purpose, r.requestedBy, r.dateSubmitted || "", r.total]),
+        };
+      },
+    }]);
     $("#brand-legal").textContent = state.settings.serviceOf ? `${unit.name}, a service of ${state.settings.serviceOf}` : state.settings.legalName || unit.name;
     $("#unit-eyebrow").textContent = unit.path && unit.path.length ? unit.path.join(" · ") : unit.name;
     const canWrite = window.DeskShell.atLeast("staff");
@@ -487,3 +515,8 @@ window.startDesk = async () => {
     $("#empty p").textContent = err.message;
   }
 };
+
+/** The list as it is on the server now, so an export includes what others changed. */
+async function refreshListForExport() {
+  state.list = (await api("GET", "/api/expenses")).requests;
+}

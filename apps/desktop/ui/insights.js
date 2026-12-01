@@ -136,6 +136,8 @@ function bars(rows, tone) {
 }
 
 let lastMonthly = null;
+/** The figures on screen, for Export. */
+let lastData = null;
 let resizeTimer = 0;
 addEventListener("resize", () => {
   clearTimeout(resizeTimer);
@@ -144,6 +146,7 @@ addEventListener("resize", () => {
 
 function render(d) {
   const k = d.kpis;
+  lastData = d;
   lastMonthly = d.monthly;
   byId("ins-kpis").replaceChildren(
     kpi("Invoiced", money(k.invoiced), `${k.invoiceCount} invoices · ${money(k.revenue)} before tax`),
@@ -203,6 +206,7 @@ async function load() {
 
 window.startDesk = async () => {
   const unit = await S().load();
+  S().addExport(exportChoices());
   const tabs = byId("ins-scope");
   const options = [["all", "Everything I can see"]];
   if (unit) options.push(["unit", `${unit.name} and below`]);
@@ -232,3 +236,23 @@ window.startDesk = async () => {
   };
   await load();
 };
+
+/** Export: one CSV per table on the page, for the scope and year shown. */
+function exportChoices() {
+  const d = () => lastData || {};
+  const tag = (what) => `${what}-for-${d().year || year}`;
+  return [
+    { label: "Month by month", run: () => ({ groupWide: scope !== "unit", name: tag("Monthly"), headers: ["Month", "Invoiced (GHS)", "Received (GHS)", "Spent (GHS)"], rows: (d().monthly || []).map((m) => [m.month, m.invoiced, m.received, m.spent]) }) },
+    { label: "Who owes us", run: () => ({ groupWide: scope !== "unit", name: "Debtors", headers: ["Client", "Unpaid invoices", "Oldest, days late", "Owed (GHS)"], rows: (d().debtors || []).map((x) => [x.client, x.invoices, Math.max(0, x.oldestDays), x.balance]) }) },
+    { label: "Overdue invoices", run: () => ({ groupWide: scope !== "unit", name: "Overdue", headers: ["Invoice", "Client", "Unit", "Was due", "Days late", "Owed (GHS)"], rows: (d().overdue || []).map((o) => [o.number || "", o.client, o.unitName, o.dueDate, o.daysLate, o.balance]) }) },
+    {
+      label: "Ageing of what is owed",
+      run: () => {
+        const a = d().ageing || {};
+        return { groupWide: scope !== "unit", name: "Ageing", headers: ["Age", "Owed (GHS)"], rows: [["Not yet due", a.current], ["1-30 days late", a.d30], ["31-60 days late", a.d60], ["61-90 days late", a.d90], ["Over 90 days late", a.older]].filter((r) => r[1] !== undefined) };
+      },
+    },
+    { label: "Spend by type", run: () => ({ groupWide: scope !== "unit", name: tag("Spend-by-type"), headers: ["Type", "Requests", "Amount (GHS)"], rows: (d().spendByType || []).map((x) => [x.label, x.requests, x.amount]) }) },
+    { label: "Each unit side by side", run: () => ({ groupWide: scope !== "unit", name: tag("By-unit"), headers: ["Unit", "Prefix", "Invoiced (GHS)", "Received (GHS)", "Spent (GHS)"], rows: (d().byUnit || []).map((u) => [u.name, u.prefix, u.invoiced, u.received, u.spent]) }) },
+  ];
+}
