@@ -24,6 +24,7 @@ import type { Env } from "./env";
 import { checkNotStale, nowIso, savedAt } from "./http";
 import { addReceipt, fromPesewas, insertReceipt, listForInvoice, parseReceipt, receivedPesewas, resync, reverseReceipt, toPesewas } from "./receipts";
 import { effectiveSettings, resolveCatalogue, saveUnitSettings, type EffectiveSettings, type Tree } from "./units";
+import { assertOpenFor } from "./ledger";
 
 interface InvoiceRow {
   id: string;
@@ -203,6 +204,7 @@ export class Store {
     const invoice = await this.row(id);
     if (invoice.status !== "draft") throw new InvoiceError("Only a draft can be issued", 409);
     requireIssuable(invoice);
+    await assertOpenFor(this.env, this.tree, this.company, this.today(), "Issuing today");
     const issuer = await this.settings();
     const priced = quote(invoice.lines, invoice.discountRate, invoice.withholdingAgent, issuer.vatRegistered, invoice.amountReceived);
     const today = this.today();
@@ -259,6 +261,7 @@ export class Store {
     const receivedOn = payload.receivedOn ?? payload.paidOn;
     if (balance > 0) {
       const r = parseReceipt({ method: "bank", ...payload, receivedOn, amount: fromPesewas(balance) }, this.today());
+      await assertOpenFor(this.env, this.tree, this.company, r.receivedOn, "This payment");
       await addReceipt(this.env, this.company, id, gross, r, by);
     } else {
       await this.env.DB.batch([resync(this.env, this.company, id, gross)]);
@@ -269,6 +272,7 @@ export class Store {
   async void(id: string) {
     const invoice = await this.row(id);
     if (invoice.status !== "issued" && invoice.status !== "paid") throw new InvoiceError("Only an issued or paid invoice can be voided", 409);
+    await assertOpenFor(this.env, this.tree, this.company, String(invoice.issuedOn || ""), "This invoice");
     const next: Invoice = { ...invoice, voidedOn: this.today(), updatedAt: savedAt() };
     await this.setStatus(next, "void", invoice.status);
     return this.get(id);
@@ -307,13 +311,17 @@ export class Store {
     if (invoice.status !== "issued") {
       throw new InvoiceError(invoice.status === "paid" ? "This invoice is already paid in full" : "Payments are recorded on an issued invoice", 409);
     }
-    await addReceipt(this.env, this.company, id, this.gross(invoice), parseReceipt(payload, this.today()), by);
+    const receipt = parseReceipt(payload, this.today());
+    await assertOpenFor(this.env, this.tree, this.company, receipt.receivedOn, "This payment");
+    await addReceipt(this.env, this.company, id, this.gross(invoice), receipt, by);
     return this.get(id);
   }
 
   async reversePayment(id: string, receiptId: string, reason: unknown, by: string) {
     const invoice = await this.row(id);
     if (invoice.status !== "issued" && invoice.status !== "paid") throw new InvoiceError("Payments on a void invoice cannot be changed", 409);
+    const was = await this.env.DB.prepare("SELECT received_on FROM receipts WHERE id = ? AND invoice_id = ?").bind(receiptId, id).first<{ received_on: string }>();
+    if (was) await assertOpenFor(this.env, this.tree, this.company, was.received_on, "That payment");
     await reverseReceipt(this.env, this.company, id, this.gross(invoice), receiptId, reason, by);
     return this.get(id);
   }
@@ -332,6 +340,7 @@ export class Store {
     if (wanted < have) throw new InvoiceError("Payments are now listed one by one. Update Centra, then reverse the payment that was wrong.", 409);
     if (wanted > have) {
       const r = { receivedOn: this.today(), amount: Dec.parse(fromPesewas(wanted - have))!, method: "other" as const, reference: "", note: "Recorded as a total received" };
+      await assertOpenFor(this.env, this.tree, this.company, r.receivedOn, "This payment");
       await addReceipt(this.env, this.company, id, this.gross(invoice), r, by);
     }
     return this.get(id);

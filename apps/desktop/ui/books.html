@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1d31">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Centra">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Centra · Books</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="books">
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
+    </header>
+    <main class="dash-main">
+      <header class="dash-hello">
+        <p class="eyebrow" id="books-company">Books</p>
+        <h1>Books</h1>
+        <p class="muted">Double-entry books posted from Centra's own records: invoices, payments received, paid requests, VAT payments, bank lines and journals. Close a month to freeze everything dated in it.</p>
+      </header>
+      <section class="dash-panel">
+        <div class="panel-head">
+          <div class="tabs" role="tablist" id="books-tabs">
+            <button type="button" role="tab" data-tab="pl" class="on">Profit and loss</button>
+            <button type="button" role="tab" data-tab="bs">Balance sheet</button>
+            <button type="button" role="tab" data-tab="tb">Trial balance</button>
+            <button type="button" role="tab" data-tab="ledger">Ledger</button>
+            <button type="button" role="tab" data-tab="journals">Journals</button>
+            <button type="button" role="tab" data-tab="assets">Fixed assets</button>
+            <button type="button" role="tab" data-tab="close">Close months</button>
+          </div>
+        </div>
+        <div class="panel-head" id="books-controls">
+          <label class="field compact" id="scope-wrap">Show
+            <select id="books-scope"><option value="">This company</option><option value="group">The group, consolidated</option></select>
+          </label>
+          <label class="field compact" id="from-wrap">From <input id="books-from" type="date"></label>
+          <label class="field compact" id="to-wrap">To <input id="books-to" type="date"></label>
+          <label class="field compact" id="account-wrap" hidden>Account <select id="books-account"></select></label>
+          <label class="field compact" id="year-wrap" hidden>Year <select id="books-year"></select></label>
+          <button type="button" class="fd-btn" id="books-pdf">Save as PDF</button>
+          <button type="button" class="quiet" id="books-audit" hidden>Audit pack</button>
+          <button type="button" class="quiet" id="books-board" hidden>Board pack</button>
+          <button type="button" class="fd-btn" id="books-journal" hidden>New journal</button>
+          <button type="button" class="quiet" id="books-depreciate" hidden>Charge depreciation</button>
+          <button type="button" class="fd-btn" id="books-asset" hidden>Add asset</button>
+        </div>
+        <div id="books-view"></div>
+        <p class="status-line" id="books-status"></p>
+      </section>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="logic.js"></script>
+  <script src="core.js"></script>
+  <script src="shell.js"></script>
+  <script src="news.js"></script>
+  <script src="signin.js"></script>
+  <script src="books.js"></script>
+</body>
+</html>

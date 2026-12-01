@@ -36,6 +36,11 @@
     holding: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6",
     subsidiary: "M4 21V9l8-6 8 6v12M9 21v-5h6v5",
     component: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5",
+    suppliers: "M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
+    bank: "M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18",
+    tax: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 14l6-6M9.5 8.5h.01M14.5 13.5h.01",
+    statements: "M7 3h10l4 4v14H7zM17 3v4h4M10 12h8M10 16h8M3 7v14h4",
+    books: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 21a2 2 0 0 1 2-2h13v2M8 7h7M8 11h7",
   };
 
   const SECTIONS = [
@@ -50,6 +55,13 @@
       ["index.html", "invoices", "Invoices"],
       ["expenditure.html", "expenditure", "Expenditure"],
       ["budget.html", "budget", "Budget"],
+    ]],
+    ["Finance", [
+      ["statements.html", "statements", "Client statements"],
+      ["payables.html", "suppliers", "Suppliers"],
+      ["bank.html", "bank", "Bank", "finance"],
+      ["tax.html", "tax", "Tax", "finance"],
+      ["books.html", "books", "Books", "finance"],
     ]],
     ["Account", [
       ["profile.html", "profile", "Profile"],
@@ -453,7 +465,7 @@
       const nav = el("nav", "cx-nav");
       nav.setAttribute("aria-label", "Sections");
       for (const [heading, items] of SECTIONS) {
-        const visible = items.filter(([, , , only]) => !only || (only === "admin" && shell.isAdminAnywhere()));
+        const visible = items.filter(([, , , only]) => !only || (only === "admin" && shell.isAdminAnywhere()) || (only === "finance" && shell.atLeast("finance")));
         if (!visible.length) continue;
         nav.append(el("p", "cx-nav-heading", heading));
         for (const [href, id, label] of visible) {
@@ -1181,6 +1193,270 @@
           host.hidden = true;
         },
       };
+    },
+
+    /**
+     * Draw a plain document PDF (certificate, statement, worksheet, report) with this unit's
+     * legal details and logo, and save it to Documents\FinanceDesk\...\<folder>.
+     */
+    async saveDocPdf(folder, name, spec) {
+      const settings = await shell.call("GET", "/api/settings");
+      const bytes = await window.FinanceCore.renderDocPdf({
+        company: { legalName: settings.legalName, tin: settings.tin, address: settings.address, phone: String(settings.phone || "").split(/\n/)[0], email: settings.email },
+        icon: (await shell.image("logo")) || (await shell.image("icon")) || undefined,
+        footer: `${settings.legalName} · made in Centra`,
+        ...spec,
+      });
+      return window.DeskAuth.savePdf(shell.folder(folder), window.DeskLogic.diskName(name), bytes);
+    },
+
+    /**
+     * A dialog with a form. fields: { name, label, type, value, options: [[value, label]],
+     * multiline, hint, attrs, focus } or { heading } for a section title. A checkbox field gives
+     * true or false. onSubmit(values) may throw to show the message and keep the dialog open.
+     */
+    formDialog(title, lead, fields, acceptLabel, onSubmit, { wide = false } = {}) {
+      return new Promise((resolve) => {
+        const dialog = el("dialog", `cx-dialog pay-dialog${wide ? " wide-dialog" : ""}`);
+        const form = el("form", "dialog-form");
+        dialog.append(el("h2", "", title));
+        if (lead) dialog.append(el("p", "cx-muted", lead));
+        const inputs = {};
+        for (const f of fields) {
+          if (f.heading) {
+            form.append(el("h3", "", f.heading));
+            continue;
+          }
+          const wrap = el("label", f.type === "checkbox" ? "withhold" : "field");
+          let input;
+          if (f.options) {
+            input = el("select");
+            for (const [v, label] of f.options) input.append(new Option(label, v));
+          } else {
+            input = el(f.multiline ? "textarea" : "input");
+            if (!f.multiline) input.type = f.type || "text";
+            if (f.multiline) input.rows = 3;
+          }
+          for (const [k, v] of Object.entries(f.attrs || {})) input.setAttribute(k, v);
+          if (f.type === "checkbox") input.checked = Boolean(f.value);
+          else input.value = f.value ?? (f.options && f.options.length ? f.options[0][0] : "");
+          inputs[f.name] = input;
+          if (f.type === "checkbox") wrap.append(input, document.createTextNode(` ${f.label}`));
+          else wrap.append(document.createTextNode(f.label), input);
+          if (f.hint) wrap.append(el("span", "muted small block", f.hint));
+          form.append(wrap);
+        }
+        const note = el("p", "status-line");
+        const actions = el("div", "cx-dialog-actions");
+        const cancel = el("button", "cx-btn cx-btn-secondary", "Cancel");
+        cancel.type = "button";
+        cancel.onclick = () => dialog.close();
+        const ok = el("button", "cx-btn cx-btn-primary", acceptLabel);
+        ok.type = "submit";
+        actions.append(cancel, ok);
+        form.append(note, actions);
+        dialog.append(form);
+        let result = null;
+        form.onsubmit = async (event) => {
+          event.preventDefault();
+          ok.disabled = true;
+          note.textContent = "";
+          try {
+            const values = Object.fromEntries(Object.entries(inputs).map(([k, x]) => [k, x.type === "checkbox" ? x.checked : x.value.trim()]));
+            result = (await onSubmit(values)) ?? values;
+            dialog.close();
+          } catch (error) {
+            note.textContent = error.message;
+            ok.disabled = false;
+          }
+        };
+        dialog.addEventListener("close", () => { dialog.remove(); resolve(result); }, { once: true });
+        document.body.append(dialog);
+        dialog.showModal();
+        const first = fields.find((f) => f.focus) || fields.find((f) => f.name);
+        if (first) inputs[first.name].focus();
+      });
+    },
+
+    /**
+     * Comments on one record, as a panel inside `host`. Returns { show(kind, id), hide() }.
+     * "Mention" adds someone who can see the record; they are notified when it is posted.
+     */
+    commentsPanel(host) {
+      let current = null;
+      let people = null;
+      const mentions = new Map();
+      host.classList.add("comments-panel");
+      const list = el("ol", "comment-list");
+      const box = el("textarea");
+      box.rows = 3;
+      box.maxLength = 2000;
+      box.placeholder = "Write a comment. Mention someone to let them know.";
+      const pick = el("select", "comment-mention");
+      const post = el("button", "cx-btn cx-btn-primary cx-btn-sm", "Post comment");
+      post.type = "button";
+      const note = el("p", "status-line");
+      const row = el("div", "comment-actions");
+      row.append(pick, post);
+      host.replaceChildren(el("h2", "files-title", "Comments"), list, box, row, note);
+
+      const say = (t) => { note.textContent = t || ""; };
+      async function loadPeople() {
+        if (people) return;
+        people = (await shell.call("GET", "/api/comments/people")).people;
+        pick.replaceChildren(new Option("Mention someone…", ""), ...people.filter((p) => p.email.toLowerCase() !== String(shell.email).toLowerCase()).map((p) => new Option(p.name ? `${p.name} (${p.email})` : p.email, p.email)));
+      }
+      pick.onchange = () => {
+        const p = (people || []).find((x) => x.email === pick.value);
+        pick.value = "";
+        if (!p) return;
+        const label = `@${p.name || p.email.split("@")[0]}`;
+        mentions.set(p.email, label);
+        box.value = `${box.value}${box.value && !box.value.endsWith(" ") ? " " : ""}${label} `;
+        box.focus();
+      };
+
+      async function paint() {
+        if (!current) return;
+        const shown = current;
+        const data = await shell.call("GET", `/api/comments?kind=${shown.kind}&record=${encodeURIComponent(shown.id)}`);
+        if (current !== shown) return;
+        list.replaceChildren();
+        for (const c of data.comments) {
+          const li = el("li", c.removed ? "comment removed" : "comment");
+          const head = el("div", "comment-head");
+          head.append(el("strong", "", c.authorName || c.author), el("span", "muted small", shell.ago(c.createdAt)));
+          li.append(head);
+          li.append(el("p", "comment-body", c.removed ? "Comment removed by its author." : c.body));
+          if (!c.removed && c.author.toLowerCase() === String(shell.email).toLowerCase()) {
+            const drop = el("button", "quiet cx-btn-sm", "Remove");
+            drop.type = "button";
+            drop.onclick = async () => {
+              await shell.call("POST", `/api/comments/${c.id}/remove`, {});
+              await paint();
+            };
+            head.append(drop);
+          }
+          list.append(li);
+        }
+        if (!data.comments.length) list.append(el("li", "muted small comment-empty", "No comments yet."));
+      }
+
+      post.onclick = async () => {
+        if (!current) return;
+        const text = box.value.trim();
+        if (!text) return say("Write the comment first.");
+        post.disabled = true;
+        try {
+          // Only the people still named in the text are mentioned.
+          const named = [...mentions.entries()].filter(([, label]) => text.includes(label)).map(([email]) => email);
+          await shell.call("POST", `/api/comments?kind=${current.kind}&record=${encodeURIComponent(current.id)}`, { body: text, mentions: named });
+          box.value = "";
+          mentions.clear();
+          say(named.length ? `Posted. ${named.length === 1 ? "They have" : "They have all"} been told.` : "Posted.");
+          await paint();
+        } catch (err) {
+          say(err.message);
+        } finally {
+          post.disabled = false;
+        }
+      };
+
+      return {
+        show(kind, id) {
+          current = { kind, id };
+          host.hidden = false;
+          say("");
+          loadPeople().catch(() => undefined);
+          return paint().catch((err) => say(err.message));
+        },
+        hide() {
+          current = null;
+          host.hidden = true;
+        },
+      };
+    },
+
+    /** Comments on a record, in a dialog (for lists without a detail view). */
+    commentsDialog(kind, id, title) {
+      const dialog = el("dialog", "cx-dialog files-dialog");
+      dialog.append(el("h2", "", title));
+      const host = el("section");
+      const close = el("button", "cx-btn cx-btn-secondary", "Close");
+      close.type = "button";
+      close.onclick = () => dialog.close();
+      const actions = el("div", "cx-dialog-actions");
+      actions.append(close);
+      dialog.append(host, actions);
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      document.body.append(dialog);
+      const panel = shell.commentsPanel(host);
+      dialog.showModal();
+      panel.show(kind, id);
+    },
+
+    /**
+     * Email an invoice or a reminder to the client. Shows exactly what will be sent; nothing goes
+     * until finance presses Send. `pdf` is an async function giving the invoice PDF's bytes.
+     */
+    async emailInvoiceDialog(invoiceId, kind = "invoice", { pdf = null, fileName = "invoice.pdf", onSent = null } = {}) {
+      const data = await shell.call("GET", `/api/invoices/${invoiceId}/email?kind=${kind}`);
+      const d = data.draft;
+      const dialog = el("dialog", "cx-dialog pay-dialog wide-dialog");
+      const form = el("form", "dialog-form");
+      form.style.display = "block";
+      dialog.append(el("h2", "", kind === "invoice" ? `Email ${d.number} to the client` : `Remind ${d.client || "the client"} about ${d.number}`));
+      dialog.append(el("p", "cx-muted", `Replies go to ${d.replyTo || "the company's email address in Settings"}.${kind === "invoice" ? " The invoice PDF is attached." : ""}`));
+      const to = Object.assign(el("input"), { type: "email", required: true, value: d.to, placeholder: "accounts@client.com" });
+      const toWrap = el("label", "field");
+      toWrap.append("Send to", to);
+      const note = Object.assign(el("textarea"), { rows: 2, maxLength: 1000, placeholder: "Optional: a line of your own, added to the message" });
+      const noteWrap = el("label", "field");
+      noteWrap.append("Your note", note);
+      const pay = Object.assign(el("input"), { type: "checkbox", checked: d.canPayOnline && kind === "reminder" });
+      const payWrap = el("label", "withhold");
+      payWrap.append(pay, " Include a payment link (mobile money or card). A new link replaces any earlier one.");
+      payWrap.hidden = !d.canPayOnline;
+      const preview = el("pre", "email-preview", d.text);
+      const history = el("ul", "attempts");
+      for (const e of data.emails) {
+        history.append(el("li", "muted small", `${String(e.sentAt).slice(0, 16).replace("T", " ")} · ${e.kind} to ${e.to} · ${e.status === "failed" ? "not sent" : e.openedAt ? `opened ${String(e.openedAt).slice(0, 16).replace("T", " ")}` : "not seen opened yet"}`));
+      }
+      const msg = el("p", "status-line");
+      const actions = el("div", "cx-dialog-actions");
+      const cancel = Object.assign(el("button", "cx-btn cx-btn-secondary", "Cancel"), { type: "button" });
+      const send = Object.assign(el("button", "cx-btn cx-btn-primary", "Send"), { type: "submit" });
+      cancel.onclick = () => dialog.close();
+      actions.append(cancel, send);
+      form.append(toWrap, noteWrap, payWrap, el("h3", "", "The message"), preview);
+      if (data.emails.length) form.append(el("h3", "", "Sent before"), history);
+      form.append(msg, actions);
+      dialog.append(form);
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        send.disabled = true;
+        msg.textContent = "Sending…";
+        try {
+          const body = { kind, to: to.value.trim(), note: note.value.trim(), payLink: pay.checked };
+          if (pdf) {
+            const bytes = await pdf();
+            let bin = "";
+            for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+            body.pdf = btoa(bin);
+            body.fileName = fileName;
+          }
+          const sent = await shell.call("POST", `/api/invoices/${invoiceId}/email`, body);
+          dialog.close();
+          if (onSent) onSent(sent);
+        } catch (err) {
+          msg.textContent = err.message;
+          send.disabled = false;
+        }
+      };
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+      to.focus();
     },
 
     /** The files on a record, in a dialog (for lists without a detail view). */

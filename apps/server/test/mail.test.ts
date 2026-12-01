@@ -27,3 +27,16 @@ describe("emails", () => {
     expect(noticeEmail({ DB: undefined as never }, { title: "Hello" }).html).toContain('href="https://centra.gileara.org/dashboard.html"');
   });
 });
+
+describe("daily digest email", () => {
+  it("lists each notice with its link, escapes titles, and says when there are more", async () => {
+    const { digestEmail } = await import("../src/controls");
+    const mail = digestEmail(env, "Ama Mensah", [{ title: "EXP-GMK-2026-004 is waiting for <your sign-off>", link: "expenditure.html" }, { title: "INV-1 paid", link: "" }], true);
+    expect(mail.subject).toBe("2+ things in Centra since yesterday");
+    expect(mail.html).toContain("Good morning, Ama.");
+    expect(mail.html).toContain("&lt;your sign-off&gt;");
+    expect(mail.html).toContain('href="https://centra.example.org/expenditure.html"');
+    expect(mail.html).toContain('href="https://centra.example.org/dashboard.html"');
+    expect(mail.text).toContain("- and more in Centra");
+  });
+});

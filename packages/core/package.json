@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./pdf": "./src/pdf.ts",
-    "./expform": "./src/expform.ts"
+    "./expform": "./src/expform.ts",
+    "./docpdf": "./src/docpdf.ts"
   },
   "scripts": {
     "test": "vitest run",

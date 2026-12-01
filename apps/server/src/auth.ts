@@ -13,6 +13,17 @@ import { sendCode } from "./mail";
 
 export interface Session {
   email: string;
+  /** The first 16 characters of the token's hash: safe to show, enough to name the session. */
+  id: string;
+}
+
+/** "Chrome on Windows", "Centra desktop app", from the request. Never the full user-agent. */
+export function deviceOf(request: Request, web: boolean): string {
+  const ua = request.headers.get("User-Agent") || "";
+  if (!web) return "Centra desktop app";
+  const browser = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "A browser";
+  const os = /Windows/.test(ua) ? "Windows" : /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone or iPad" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${browser} on ${os}` : browser;
 }
 
 /** The web app keeps its session in this cookie; the desktop app sends a Bearer token instead. */
@@ -87,16 +98,20 @@ async function logSignIn(env: Env, email: string, result: "allowed" | "refused",
     .run();
 }
 
-async function startSession(env: Env, email: string, appVersion: unknown, web = false): Promise<Response> {
+async function startSession(env: Env, email: string, appVersion: unknown, web = false, request?: Request): Promise<Response> {
   const token = randomToken();
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_HOURS * 3600_000);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO sessions (token_hash, email, google_sub, created_at, expires_at) VALUES (?, ?, NULL, ?, ?)").bind(
+    env.DB.prepare("INSERT INTO sessions (token_hash, email, google_sub, created_at, expires_at, kind, agent, app_version, last_seen_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)").bind(
       await sha256Hex(token),
       email,
       now.toISOString(),
       expires.toISOString(),
+      web ? "web" : "desktop",
+      request ? deviceOf(request, web) : "",
+      String(appVersion ?? "").slice(0, 32),
+      now.toISOString(),
     ),
     env.DB.prepare("INSERT INTO sign_ins (email, at, result, app_version) VALUES (?, ?, 'allowed', ?)").bind(email, nowIso(), String(appVersion ?? "").slice(0, 32) || null),
   ]);
@@ -199,7 +214,7 @@ export async function verifyCode(request: Request, env: Env): Promise<Response> 
   }
   const used = await env.DB.prepare("UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, row.id).run();
   if (!used.meta.changes) return json({ error: "That code was already used. Ask for a new one." }, 401);
-  return startSession(env, address, p.appVersion, p.web === true);
+  return startSession(env, address, p.appVersion, p.web === true, request);
 }
 
 function isLocal(request: Request): boolean {
@@ -217,7 +232,7 @@ export async function devSignIn(request: Request, env: Env): Promise<Response> {
     await logSignIn(env, email, "refused", p.appVersion);
     return json({ error: NOT_APPROVED }, 403);
   }
-  return startSession(env, address, p.appVersion, p.web === true);
+  return startSession(env, address, p.appVersion, p.web === true, request);
 }
 
 function bearer(request: Request): string | null {
@@ -240,13 +255,19 @@ export async function sessionOf(request: Request, env: Env): Promise<Session | n
     }
   }
   if (!token) return null;
-  const row = await env.DB.prepare("SELECT email, expires_at FROM sessions WHERE token_hash = ?")
-    .bind(await sha256Hex(token))
-    .first<{ email: string; expires_at: string }>();
+  const hash = await sha256Hex(token);
+  const row = await env.DB.prepare("SELECT email, expires_at, last_seen_at FROM sessions WHERE token_hash = ?")
+    .bind(hash)
+    .first<{ email: string; expires_at: string; last_seen_at: string | null }>();
   if (!row || row.expires_at <= new Date().toISOString()) return null;
   // Removing someone from the list ends their access at once.
   if (!(await approvedAddress(env, row.email))) return null;
-  return { email: row.email };
+  // When it was last used, at most every five minutes, so the list of sessions is honest.
+  const now = Date.now();
+  if (!row.last_seen_at || now - Date.parse(row.last_seen_at) > 300_000) {
+    await env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?").bind(new Date(now).toISOString(), hash).run();
+  }
+  return { email: row.email, id: hash.slice(0, 16) };
 }
 
 export async function signOut(request: Request, env: Env): Promise<Response> {

@@ -306,7 +306,7 @@ describe("insights and budget", () => {
     const read = await call("GET", "/api/budget", { as: "mark.staff@gmail.com", unit });
     expect(read.data.budget.income).toBe("1000.00");
     expect(read.data.budget.spend).toBe("200.00");
-    expect(read.data.assumption).toMatch(/blocks an invoice or a payment/);
+    expect(read.data.assumption).toMatch(/flagged, but not stopped/);
   });
 });
 
@@ -786,5 +786,253 @@ describe("attachments", () => {
     expect((await upload("mark.staff@gmail.com", "invoice", inv.id, "late.pdf", PDF)).status).toBe(409);
     expect((await call("POST", `/api/attachments/${signed.data.id}/remove`, { as: fin, unit })).status).toBe(409);
     expect((await call("GET", `/api/attachments?kind=invoice&record=${inv.id}`, { as: fin, unit })).data).toMatchObject({ closed: true });
+  });
+});
+
+describe("controls: approval rules, stand-ins, digest", () => {
+  const unit = "gileara-technologies";
+  const fin = "group.finance@gmail.com";
+  const boss = "boss.afh@gmail.com";
+  const act = (as: string, id: string, body: Record<string, unknown>, at = unit) => call("POST", `/api/expenses/${id}/act`, { as, unit: at, body });
+
+  async function toAuthorisation(at = unit, as = "tech.staff@gmail.com") {
+    const r = await call("POST", "/api/expenses", { as, unit: at });
+    await call("PUT", `/api/expenses/${r.data.id}`, { as, unit: at, body: expenseBody });
+    await call("POST", `/api/expenses/${r.data.id}/submit`, { as, unit: at });
+    await act(fin, r.data.id, { action: "endorse", decision: "Ok" }, at);
+    const verified = await act(fin, r.data.id, { action: "verify", decision: "Checked" }, at);
+    return verified.data;
+  }
+
+  it("only an admin sets rules; tiers are checked, sorted, and kept to the unit and those beneath", async () => {
+    expect((await call("PUT", "/api/approval-rules", { as: fin, unit, body: { tiers: [] } })).status).toBe(403);
+    const bad = await call("PUT", "/api/approval-rules", { as: "lead.gileara@gmail.com", unit, body: { tiers: [{ over: "300", label: "Director", approvers: ["nobody@gmail.com"] }] } });
+    expect(bad.status).toBe(400);
+    expect(bad.data.error).toMatch(/switched on/);
+    const saved = await call("PUT", "/api/approval-rules", {
+      as: "lead.gileara@gmail.com",
+      unit,
+      body: { tiers: [{ over: "50,000", label: "Group FD", approvers: [fin] }, { over: "300", label: "Director", approvers: [boss] }] },
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.data.tiers.map((t: any) => [t.over, t.label])).toEqual([["300.00", "Director"], ["50000.00", "Group FD"]]);
+    expect(saved.data.own).toBe(true);
+    expect((await call("GET", "/api/approval-rules", { as: fin, unit: "gileara-marketing" })).data.tiers).toEqual([]);
+  });
+
+  it("a request over a tier waits for the named signer before finance can authorise it", async () => {
+    const exp = await toAuthorisation();
+    expect(exp.status).toBe("authorisation");
+    expect(exp.signoffsNeeded.map((t: any) => t.label)).toEqual(["Director"]);
+    const notice = (await call("GET", "/api/notifications", { as: boss })).data.notifications[0];
+    expect(notice.title).toBe(`${exp.number} is waiting for your sign-off`);
+    const blocked = await act(fin, exp.id, { action: "authorise", decision: "Ok", approvedAmount: "400" });
+    expect(blocked.status).toBe(409);
+    expect(blocked.data.error).toMatch(/sign-off from Director/);
+    // Not named: refused. The body cannot claim a tier or a stand-in.
+    expect((await act(fin, exp.id, { action: "signOff", tier: "Director", decision: "Yes", signoff: { tier: "Director" } })).status).toBe(403);
+    expect((await act(boss, exp.id, { action: "signOff", tier: "Group FD", decision: "Yes" })).status).toBe(409);
+    const signed = await act(boss, exp.id, { action: "signOff", tier: "Director", decision: "Approved" });
+    expect(signed.status).toBe(200);
+    expect(signed.data.status).toBe("authorisation");
+    expect(signed.data.signoffsNeeded).toEqual([]);
+    expect(signed.data.signoffs[0]).toMatchObject({ tier: "Director", by: boss, onBehalfOf: "" });
+    const done = await act(fin, exp.id, { action: "authorise", decision: "Ok", approvedAmount: "400" });
+    expect(done.data.status).toBe("payment");
+    // Sending back clears sign-offs, since the amount may change.
+    const again = await toAuthorisation();
+    await act(boss, again.id, { action: "signOff", tier: "Director", decision: "Approved" });
+    const back = await act(fin, again.id, { action: "sendBack", decision: "Fix the quantity" });
+    expect(back.data.signoffs).toEqual([]);
+  });
+
+  it("a stand-in gets the away person's notices and roles for the dates set, and gives their sign-offs", async () => {
+    const today = new Date(Date.now() + 0).toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+    expect((await call("POST", "/api/stand-ins", { as: "mark.approver@gmail.com", body: { standIn: "mark.approver@gmail.com", startsOn: today, endsOn: today } })).status).toBe(400);
+    expect((await call("POST", "/api/stand-ins", { as: "tech.staff@gmail.com", body: { person: boss, standIn: "tech.staff@gmail.com", startsOn: today, endsOn: today } })).status).toBe(403);
+    // Before: tech staff cannot see marketing.
+    expect((await call("GET", "/api/expenses", { as: "tech.staff@gmail.com", unit: "gileara-marketing" })).status).toBe(404);
+    const cover = await call("POST", "/api/stand-ins", { as: "mark.approver@gmail.com", body: { standIn: "tech.staff@gmail.com", startsOn: today, endsOn: today, note: "Leave" } });
+    expect(cover.status).toBe(201);
+    expect(cover.data).toMatchObject({ person: "mark.approver@gmail.com", standIn: "tech.staff@gmail.com", state: "active" });
+    // Marketing staff submits; the stand-in hears and can endorse.
+    const r = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit: "gileara-marketing" });
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit: "gileara-marketing", body: expenseBody });
+    const sent = await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit: "gileara-marketing" });
+    const heard = (await call("GET", "/api/notifications", { as: "tech.staff@gmail.com" })).data.notifications.map((n: any) => n.title);
+    expect(heard).toContain(`${sent.data.number} is waiting for endorsement`);
+    const endorsed = await act("tech.staff@gmail.com", r.data.id, { action: "endorse", decision: "Ok while Mark is away" }, "gileara-marketing");
+    expect(endorsed.data.status).toBe("verification");
+    // A stand-in never borrows admin...
+    const bossCover = await call("POST", "/api/stand-ins", { as: boss, body: { standIn: "lead.gileara@gmail.com", startsOn: today, endsOn: today } });
+    expect(bossCover.status).toBe(201);
+    expect((await call("PUT", "/api/approval-rules", { as: "lead.gileara@gmail.com", unit: "afh", body: { tiers: [] } })).status).toBe(403);
+    // ...but gives the boss's sign-off, recorded as on the boss's behalf.
+    const exp = await toAuthorisation();
+    const signed = await act("lead.gileara@gmail.com", exp.id, { action: "signOff", tier: "Director", decision: "Approved for the director" });
+    expect(signed.data.signoffs[0]).toMatchObject({ by: "lead.gileara@gmail.com", onBehalfOf: boss });
+    // Cancelling ends it at once.
+    await call("POST", `/api/stand-ins/${cover.data.id}/cancel`, { as: "mark.approver@gmail.com" });
+    await call("POST", `/api/stand-ins/${bossCover.data.id}/cancel`, { as: boss });
+    expect((await call("GET", "/api/expenses", { as: "tech.staff@gmail.com", unit: "gileara-marketing" })).status).toBe(404);
+    const list = (await call("GET", "/api/stand-ins", { as: "mark.approver@gmail.com" })).data.standIns;
+    expect(list.find((s: any) => s.id === cover.data.id).state).toBe("cancelled");
+  });
+
+  it("someone on the daily digest keeps notices in the app, and the digest run marks them sent", async () => {
+    const me = await call("PUT", "/api/me", { as: "mark.staff@gmail.com", body: { digest: "daily" } });
+    expect(me.data.digest).toBe("daily");
+    expect((await call("PUT", "/api/me", { as: "mark.staff@gmail.com", body: { digest: "weekly" } })).status).toBe(400);
+    const worker = await mf.getWorker();
+    await worker.scheduled({ cron: "0 6 * * *" });
+    const row = await db.prepare("SELECT digest_sent_at FROM users WHERE email = 'mark.staff@gmail.com'").first<{ digest_sent_at: string }>();
+    expect(row?.digest_sent_at).toBeTruthy();
+    await call("PUT", "/api/me", { as: "mark.staff@gmail.com", body: { digest: "instant" } });
+  });
+});
+
+describe("suppliers, withholding and bank reconciliation", () => {
+  const unit = "gileara-marketing";
+  const fin = "group.finance@gmail.com";
+  const act = (as: string, id: string, body: Record<string, unknown>) => call("POST", `/api/expenses/${id}/act`, { as, unit, body });
+  const month = new Date().toISOString().slice(0, 7);
+  const today = new Date().toISOString().slice(0, 10);
+
+  async function paidExpense(supplierId: string, whtRate = "7.5", amount = "400") {
+    const r = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: { ...expenseBody, supplierId } });
+    await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    await act("mark.approver@gmail.com", r.data.id, { action: "endorse", decision: "Ok" });
+    await act(fin, r.data.id, { action: "verify", decision: "Checked" });
+    await act(fin, r.data.id, { action: "authorise", decision: "Ok", approvedAmount: "400" });
+    const paid = await act(fin, r.data.id, { action: "pay", payment: { recipient: "Print Shop", method: "Bank", date: today, amount, whtRate } });
+    return paid.data;
+  }
+
+  it("finance keeps suppliers on the legal company, shared by its units; TINs are unique", async () => {
+    expect((await call("POST", "/api/suppliers", { as: "mark.staff@gmail.com", unit, body: { name: "Print Shop" } })).status).toBe(403);
+    const added = await call("POST", "/api/suppliers", { as: fin, unit, body: { name: "Print Shop", tin: "x0000000009", whtCode: "services", momoNumber: "0000000000" } });
+    expect(added.status).toBe(201);
+    expect(added.data).toMatchObject({ name: "Print Shop", tin: "X0000000009", whtCode: "services", active: true });
+    // Technologies sits under the same legal company, so it sees the supplier.
+    const seen = await call("GET", "/api/suppliers", { as: "tech.staff@gmail.com", unit: "gileara-technologies" });
+    expect(seen.data.suppliers.map((s: any) => s.name)).toContain("Print Shop");
+    expect((await call("POST", "/api/suppliers", { as: fin, unit, body: { name: "Copy", tin: "X0000000009" } })).status).toBe(409);
+    expect((await call("POST", "/api/suppliers", { as: fin, unit, body: { name: "Bad", whtCode: "made-up" } })).status).toBe(400);
+  });
+
+  it("withholding is listed by month with the supplier's TIN, and a certificate is available for each payment", async () => {
+    const supplier = (await call("GET", "/api/suppliers", { as: fin, unit })).data.suppliers.find((s: any) => s.name === "Print Shop");
+    const paid = await paidExpense(supplier.id);
+    expect(paid.payment).toMatchObject({ withheld: "30.00", net: "370.00" });
+    const reg = await call("GET", `/api/withholding?month=${month}`, { as: fin, unit });
+    const row = reg.data.rows.find((r: any) => r.id === paid.id);
+    expect(row).toMatchObject({ supplierName: "Print Shop", supplierTin: "X0000000009", gross: "400.00", withheld: "30.00" });
+    expect(reg.data.dueOn.slice(8)).toBe("15");
+    const cert = await call("GET", `/api/withholding/${paid.id}/certificate`, { as: fin, unit });
+    expect(cert.data).toMatchObject({ supplierTin: "X0000000009", withheld: "30.00", net: "370.00", certificateNumber: `WHT-${paid.number}` });
+    expect((await call("GET", `/api/withholding?month=${month}`, { as: "mark.approver@gmail.com", unit })).status).toBe(403);
+  });
+
+  it("imports a statement once, matches money in and out, and reconciles the request", async () => {
+    const acct = await call("POST", "/api/bank/accounts", { as: fin, unit, body: { kind: "bank", name: "Sample Bank current", openingOn: `${month}-01`, opening: "1,000.00" } });
+    expect(acct.status).toBe(201);
+    // A part payment on an invoice, to match money in.
+    const inv = (await issue("mark.staff@gmail.com", unit, "Bank Client", "200")).data;
+    const receipt = await call("POST", `/api/invoices/${inv.id}/payments`, { as: fin, unit, body: { amount: "123.45", receivedOn: today, method: "bank", reference: "TRF-77" } });
+    expect(receipt.status).toBe(201);
+    const supplier = (await call("GET", "/api/suppliers", { as: fin, unit })).data.suppliers[0];
+    const paid = await paidExpense(supplier.id, "0", "333.33");
+    const d = today.split("-").reverse().join("/");
+    const csv = `Sample Bank\nDate,Narration,Reference,Debit,Credit\n${d},Inward TRF-77,R1,,123.45\n${d},Print Shop,R2,333.33,\n${d},Charges,R3,12.50,\n${d},Charges,R3,12.50,\n`;
+    const preview = await call("POST", `/api/bank/accounts/${acct.data.id}/import`, { as: fin, unit, body: { csv } });
+    expect(preview.data).toMatchObject({ count: 4, mapping: { date: 0, description: 1, debit: 3, credit: 4, skip: 2 } });
+    const done = await call("POST", `/api/bank/accounts/${acct.data.id}/import`, { as: fin, unit, body: { csv, mapping: preview.data.mapping, fileName: "dec.csv" } });
+    expect(done.data).toMatchObject({ added: 4, duplicates: 0, matched: 2 });
+    const again = await call("POST", `/api/bank/accounts/${acct.data.id}/import`, { as: fin, unit, body: { csv, mapping: preview.data.mapping } });
+    expect(again.data).toMatchObject({ added: 0, duplicates: 4 });
+    const expense = (await call("GET", `/api/expenses/${paid.id}`, { as: fin, unit })).data;
+    expect(expense.status).toBe("reconciled");
+    const lines = (await call("GET", `/api/bank/accounts/${acct.data.id}/lines?show=unmatched`, { as: fin, unit })).data.lines;
+    expect(lines.map((l: any) => l.amount)).toEqual(["-12.50", "-12.50"]);
+    expect((await call("POST", `/api/bank/lines/${lines[0].id}/match`, { as: fin, unit, body: { kind: "other" } })).status).toBe(400);
+    await call("POST", `/api/bank/lines/${lines[0].id}/match`, { as: fin, unit, body: { kind: "other", note: "Bank charges" } });
+    // Wrong amount and already-matched items are refused.
+    const receiptId = receipt.data.receipts?.[0]?.id || (await call("GET", `/api/invoices/${inv.id}`, { as: fin, unit })).data.receipts[0].id;
+    expect((await call("POST", `/api/bank/lines/${lines[1].id}/match`, { as: fin, unit, body: { kind: "receipt", id: receiptId } })).status).toBe(409);
+    const accounts = (await call("GET", "/api/bank/accounts", { as: fin, unit })).data;
+    expect(accounts.accounts[0]).toMatchObject({ balance: "765.12", unmatched: 1, lines: 4 });
+    expect((await call("GET", "/api/bank/accounts", { as: "mark.staff@gmail.com", unit })).status).toBe(403);
+  });
+});
+
+describe("VAT return worksheet and budget lines", () => {
+  const unit = "gileara-marketing";
+  const fin = "group.finance@gmail.com";
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const month = today.slice(0, 7);
+  const act = (as: string, id: string, body: Record<string, unknown>) => call("POST", `/api/expenses/${id}/act`, { as, unit, body });
+
+  it("adds up output tax on the month's invoices, input VAT on the month's payments, and the due date", async () => {
+    await db.prepare("UPDATE settings SET data = json_set(data, '$.vatRegistered', json('true')) WHERE entity_id = 'gileara'").run();
+    const before = (await call("GET", `/api/tax/vat-return?month=${month}`, { as: fin, unit })).data;
+    const inv = (await issue("mark.staff@gmail.com", unit, "VAT Client", "1000")).data;
+    const r = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: expenseBody });
+    await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    await act("mark.approver@gmail.com", r.data.id, { action: "endorse", decision: "Ok" });
+    await act(fin, r.data.id, { action: "verify", decision: "Ok" });
+    await act(fin, r.data.id, { action: "authorise", decision: "Ok", approvedAmount: "400" });
+    await act(fin, r.data.id, { action: "pay", payment: { recipient: "Print Shop", method: "Bank", date: today, amount: "400", inputVat: "52.17" } });
+    const ret = await call("GET", `/api/tax/vat-return?month=${month}`, { as: fin, unit });
+    expect(ret.status).toBe(200);
+    const row = ret.data.sales.find((s: any) => s.id === inv.id);
+    expect(row).toMatchObject({ client: "VAT Client", taxable: inv.totals.taxable, vat: inv.totals.vat });
+    const cents = (v: string) => Math.round(Number(v) * 100);
+    expect(cents(ret.data.summary.output) - cents(before.summary.output)).toBe(cents(inv.totals.nhil) + cents(inv.totals.getfund) + cents(inv.totals.vat));
+    expect(cents(ret.data.summary.input) - cents(before.summary.input)).toBe(5217);
+    expect(cents(ret.data.summary.payable)).toBe(cents(ret.data.summary.output) - cents(ret.data.summary.input));
+    expect(ret.data.purchases.map((p: any) => p.id)).toContain(r.data.id);
+    expect(new Date(`${ret.data.dueOn}T00:00:00Z`).getUTCDay()).not.toBe(0);
+    expect((await call("GET", `/api/tax/vat-return?month=${month}`, { as: "mark.approver@gmail.com", unit })).status).toBe(403);
+    expect((await call("GET", "/api/tax/vat-return?month=2026-13", { as: fin, unit })).status).toBe(400);
+  });
+
+  it("phases a line by month, shows what requests use, and blocks going over when the budget says so", async () => {
+    const year = Number(today.slice(0, 4));
+    const months = Array.from({ length: 12 }, () => "100.00");
+    const bad = await call("PUT", "/api/budget", { as: fin, unit, body: { year, lines: [{ name: "Printing", kind: "spend", amount: "999", months }] } });
+    expect(bad.status).toBe(400);
+    const saved = await call("PUT", "/api/budget", { as: fin, unit, body: { year, control: "block", lines: [{ name: "Printing", kind: "spend", months }, { name: "Fees", kind: "income", amount: "1200" }] } });
+    expect(saved.data).toMatchObject({ control: "block" });
+    expect(saved.data.lines[1].months[11]).toBe("100.00");
+    // A request for 400 needed in January would exceed January's 100.
+    const r = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: { ...expenseBody, budgetLine: "printing", dateRequired: `${year}-01-15` } });
+    const draft = (await call("GET", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit })).data;
+    expect(draft.budgetCheck).toMatchObject({ line: "Printing", found: true, over: true, toDate: "100.00", control: "block" });
+    const refused = await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    expect(refused.status).toBe(409);
+    expect(refused.data.error).toMatch(/over its budget to the end of January/);
+    // Needed in December, the whole year's 1,200 is available.
+    await call("PUT", `/api/expenses/${r.data.id}`, { as: "mark.staff@gmail.com", unit, body: { ...expenseBody, budgetLine: "Printing", dateRequired: `${year}-12-15` } });
+    const sent = await call("POST", `/api/expenses/${r.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    expect(sent.status).toBe(200);
+    expect(sent.data.budgetCheck).toMatchObject({ over: false, available: "1200.00" });
+    const budget = (await call("GET", "/api/budget", { as: fin, unit })).data;
+    const line = budget.lines.find((l: any) => l.name === "Printing");
+    expect(line).toMatchObject({ requested: "400.00", committed: "0.00", spent: "0.00", left: "1200.00" });
+    await act("mark.approver@gmail.com", r.data.id, { action: "endorse", decision: "Ok" });
+    await act(fin, r.data.id, { action: "verify", decision: "Ok" });
+    await act(fin, r.data.id, { action: "authorise", decision: "Ok", approvedAmount: "400" });
+    const after = (await call("GET", "/api/budget", { as: fin, unit })).data.lines.find((l: any) => l.name === "Printing");
+    expect(after).toMatchObject({ requested: "0.00", committed: "400.00", left: "800.00" });
+    // With "warn", the same over-budget request is flagged but goes through.
+    await call("PUT", "/api/budget", { as: fin, unit, body: { year, control: "warn", lines: budget.lines } });
+    const w = await call("POST", "/api/expenses", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/expenses/${w.data.id}`, { as: "mark.staff@gmail.com", unit, body: { ...expenseBody, budgetLine: "Printing", dateRequired: `${year}-01-15` } });
+    const flagged = await call("POST", `/api/expenses/${w.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    expect(flagged.status).toBe(200);
+    expect(flagged.data.budgetCheck.over).toBe(true);
   });
 });

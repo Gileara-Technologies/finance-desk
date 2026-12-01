@@ -251,6 +251,39 @@ function personDialog(p) {
   activeWrap.append(active, document.createTextNode(" Can sign in to Centra"));
   form.append(activeWrap, el("p", "cx-muted small", "Switching someone off ends their sessions at once. Their records and history stay."));
 
+  // Where they are signed in, and a way to sign them out everywhere (a lost phone, a shared PC).
+  const where = el("div", "session-box");
+  const whereNote = el("p", "cx-muted small", "Checking where they are signed in…");
+  const everywhere = el("button", "fd-btn quiet cx-btn-sm", "Sign out everywhere");
+  everywhere.type = "button";
+  everywhere.hidden = true;
+  where.append(el("h3", "", "Signed in on"), whereNote, everywhere);
+  form.append(where);
+  const paintSessions = async () => {
+    try {
+      const data = await S().call("GET", `/api/people/sessions?email=${encodeURIComponent(p.email)}`, undefined, "");
+      whereNote.textContent = data.sessions.length
+        ? data.sessions.map((x) => `${x.device}, last used ${S().ago(x.lastSeenAt)}`).join(" · ")
+        : "Not signed in anywhere now.";
+      everywhere.hidden = !data.sessions.length;
+    } catch (err) {
+      whereNote.textContent = err.message;
+    }
+  };
+  everywhere.onclick = async () => {
+    everywhere.disabled = true;
+    try {
+      const done = await S().call("POST", "/api/people/sessions/end", { email: p.email }, "");
+      note.textContent = `Signed out of ${done.ended} session${done.ended === 1 ? "" : "s"}. They sign in again with a new code.`;
+      await paintSessions();
+    } catch (err) {
+      note.textContent = err.message;
+    } finally {
+      everywhere.disabled = false;
+    }
+  };
+  paintSessions();
+
   const close = el("button", "cx-btn cx-btn-secondary", "Close");
   close.type = "button";
   close.onclick = () => dialog.close();

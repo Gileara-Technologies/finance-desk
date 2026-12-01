@@ -64,7 +64,7 @@ pub fn save_export(app: tauri::AppHandle, folder: Vec<String>, name: String, tex
 
 /// A file downloaded from a record's attachments. Only the document and image types the server
 /// accepts, so nothing that runs as a program is ever written and opened.
-const ATTACHMENT_TYPES: [&str; 9] = [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx", ".xlsx", ".csv", ".txt"];
+const ATTACHMENT_TYPES: [&str; 10] = [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx", ".xlsx", ".csv", ".txt", ".zip"];
 
 fn safe_attachment(name: &str) -> Result<String, String> {
     let lower = name.to_ascii_lowercase();

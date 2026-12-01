@@ -1,6 +1,7 @@
 // The group as a tree of units, who may act on which unit, and the settings, brand and
 // assets a unit inherits from the units above it.
 import { BLANK_SETTINGS, InvoiceError, normaliseEmail, type Settings } from "@finance-desk/core";
+import { borrowedMemberships } from "./controls";
 import type { Env } from "./env";
 
 export type Role = "viewer" | "staff" | "approver" | "finance" | "admin";
@@ -91,7 +92,9 @@ export async function accessFor(env: Env, tree: Tree, email: string): Promise<Ma
     .bind(normaliseEmail(email))
     .all<{ entity_id: string; role: Role }>();
   const access = new Map<string, Role>();
-  for (const m of results) {
+  // A stand-in also acts with the roles of whoever they cover today (admin capped at finance).
+  const borrowed = await borrowedMemberships(env, email);
+  for (const m of [...results, ...borrowed]) {
     if (!tree.byId.has(m.entity_id)) continue;
     for (const u of tree.subtree(m.entity_id)) {
       const current = access.get(u.id);

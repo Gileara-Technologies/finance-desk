@@ -125,3 +125,33 @@ describe("expenditure process", () => {
     expect(r.financeStatus).toBe("awaiting_evidence");
   });
 });
+
+describe("amount rules and withholding", () => {
+  const tiers = [{ over: "300.00", label: "Director", approvers: ["dir@gmail.com"] }, { over: "1000.00", label: "Group FD", approvers: ["gfd@gmail.com"] }];
+  const atAuthorisation = () => {
+    let r = act(ready(), "submit", staff);
+    r = act(r, "endorse", approver, { decision: "Ok" });
+    return act(r, "verify", finance, { decision: "Checked" });
+  };
+
+  it("asks only for the tiers the amount is over, and blocks authorisation until they are signed", () => {
+    let r = atAuthorisation();
+    expect(() => act(r, "authorise", finance, { decision: "Ok", approvedAmount: "400", tiers })).toThrow(/sign-off from Director/);
+    expect(() => act(r, "signOff", { email: "dir@gmail.com", role: "approver" }, { decision: "Yes", tiers, signoff: { tier: "Group FD" } })).toThrow(/not needed/);
+    expect(() => act(r, "signOff", { email: staff.email, role: "approver" }, { decision: "Yes", tiers, signoff: { tier: "Director" } })).toThrow(/own request/);
+    r = act(r, "signOff", { email: "dir@gmail.com", role: "approver" }, { decision: "Yes", tiers, signoff: { tier: "Director" } });
+    expect(r.status).toBe("authorisation");
+    expect(() => act(r, "signOff", { email: "dir@gmail.com", role: "approver" }, { decision: "Again", tiers, signoff: { tier: "Director" } })).toThrow(/not needed/);
+    r = act(r, "authorise", finance, { decision: "Ok", approvedAmount: "400", tiers });
+    expect(r.status).toBe("payment");
+  });
+
+  it("withholds at the chosen rate, pays the supplier the rest, and records input VAT", () => {
+    let r = act(atAuthorisation(), "authorise", finance, { decision: "Ok", approvedAmount: "400" });
+    expect(() => act(r, "pay", finance, { payment: { recipient: "Print Shop", method: "Bank", date: TODAY, amount: "400", whtRate: "30" } })).toThrow(/between 0 and 25/);
+    expect(() => act(r, "pay", finance, { payment: { recipient: "Print Shop", method: "Bank", date: TODAY, amount: "400", inputVat: "500" } })).toThrow(/Input VAT/);
+    r = act(r, "pay", finance, { payment: { recipient: "Print Shop", method: "Bank", date: TODAY, amount: "400", whtRate: "7.5", inputVat: "52.17" } });
+    expect(r.payment).toMatchObject({ amount: "400.00", whtRate: "7.50", withheld: "30.00", net: "370.00", inputVat: "52.17" });
+    expect(r.steps.at(-1)?.decision).toBe("Bank 370.00 (withheld 30.00)");
+  });
+});

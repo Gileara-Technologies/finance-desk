@@ -16,6 +16,13 @@ export interface Env {
   ASSETS?: Fetcher;
   /** Overridable for tests. */
   RESEND_API_URL?: string;
+  /**
+   * Paystack secret key (Worker secret) for paying invoices online. A legal company can have its
+   * own account with PAYSTACK_SECRET_KEY_<COMPANY ID>, e.g. PAYSTACK_SECRET_KEY_GILEARA.
+   */
+  PAYSTACK_SECRET_KEY?: string;
+  /** Overridable for tests. */
+  PAYSTACK_API_URL?: string;
 }
 
 export const COMPANY = "gileara";

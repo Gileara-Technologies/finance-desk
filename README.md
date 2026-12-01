@@ -94,7 +94,18 @@ pnpm run deploy                  # builds the web app into ./public, then wrangl
                                  # ("pnpm deploy" without "run" is a different, built-in pnpm command)
 ```
 
-The deploy attaches `centra.gileara.org` as a custom domain (the zone must be on Cloudflare). Email links point at `APP_URL` in `wrangler.toml`. Locally, `pnpm --filter @finance-desk/server dev` serves the web app at http://localhost:8787.
+The deploy attaches `centra.gileara.org` as a custom domain (the zone must be on Cloudflare). Email links point at `APP_URL` in `wrangler.toml`.
+
+**Daily digest.** A second cron trigger (`0 6 * * *`, 06:00 in Accra) sends one email to everyone who chose the digest under Profile. It is in `wrangler.toml`; nothing else to set up.
+
+**Paying invoices online (Paystack).** Optional. Without a key, payment links answer "not set up" and nothing else changes.
+
+```powershell
+npx wrangler secret put PAYSTACK_SECRET_KEY              # the group's account, or the fallback
+npx wrangler secret put PAYSTACK_SECRET_KEY_GILEARA      # a company with its own account: PAYSTACK_SECRET_KEY_<COMPANY ID>
+```
+
+In each Paystack dashboard, set the webhook URL to `https://centra.gileara.org/webhooks/paystack`. Paystack signs each call with the account's secret key; Centra checks the signature before recording anything. Use the test keys (`sk_test_...`) until a test payment has gone through end to end. Locally, `pnpm --filter @finance-desk/server dev` serves the web app at http://localhost:8787.
 
 ## Roadmap
 

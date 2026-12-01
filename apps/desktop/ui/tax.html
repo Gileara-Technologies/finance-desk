@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1d31">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Centra">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Centra · Tax</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="tax">
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
+    </header>
+    <main class="dash-main">
+      <header class="dash-hello">
+        <p class="eyebrow" id="tax-company">Tax</p>
+        <h1>VAT return worksheet</h1>
+        <p class="muted">The figures for the month's VAT return on the GRA portal: VAT, NHIL and GETFund on invoices issued that month, less input VAT recorded on supplier payments. Centra prepares the figures; filing happens on the portal.</p>
+      </header>
+      <section class="dash-panel">
+        <div class="panel-head">
+          <p class="muted small" id="tax-lead"></p>
+          <label class="field compact">Month <input id="tax-month" type="month"></label>
+          <button type="button" class="quiet" id="tax-pay" hidden>Record payment to the GRA</button>
+          <button type="button" class="fd-btn" id="tax-pdf">Save as PDF</button>
+        </div>
+        <div class="kpis" id="tax-kpis"></div>
+        <h2>Output tax: invoices issued</h2>
+        <div class="table-scroll"><table class="group-table" id="tax-sales">
+          <thead><tr><th>Issued</th><th>Invoice</th><th>Client</th><th>Client TIN</th><th class="num">Taxable</th><th class="num">NHIL</th><th class="num">GETFund</th><th class="num">VAT</th></tr></thead>
+          <tbody></tbody><tfoot></tfoot>
+        </table></div>
+        <h2>Input VAT: supplier payments</h2>
+        <div class="table-scroll"><table class="group-table" id="tax-purchases">
+          <thead><tr><th>Paid</th><th>Request</th><th>Supplier</th><th>Supplier TIN</th><th class="num">Amount paid</th><th class="num">Input VAT</th></tr></thead>
+          <tbody></tbody><tfoot></tfoot>
+        </table></div>
+        <p class="status-line" id="tax-status"></p>
+      </section>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="logic.js"></script>
+  <script src="core.js"></script>
+  <script src="shell.js"></script>
+  <script src="news.js"></script>
+  <script src="signin.js"></script>
+  <script src="tax.js"></script>
+</body>
+</html>

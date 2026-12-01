@@ -36,7 +36,7 @@ const MISSING_MAP = [
   ["supporting documents", "[name=missingEvidence]"],
 ];
 
-const state = { list: [], current: null, dirty: false, busy: false, email: "", settings: null };
+const state = { list: [], current: null, dirty: false, busy: false, email: "", settings: null, covering: [], suppliers: [], whtRates: [] };
 let templateBytes = null;
 
 const api = (method, path, body) => window.DeskShell.call(method, path, body);
@@ -155,7 +155,7 @@ function recalc() {
 
 function fillForm(record) {
   const form = $("#sheet");
-  for (const el of $$("input[name], textarea[name]", form)) {
+  for (const el of $$("input[name], textarea[name], select[name]", form)) {
     if (el.type === "checkbox") el.checked = record[el.name]?.includes(el.value);
     else if (el.type === "radio") el.checked = (record[el.name] || "") === el.value;
     else el.value = record[el.name] ?? "";
@@ -177,7 +177,7 @@ function collect() {
   const body = { types: $$("input[name=types]:checked", form).map((el) => el.value) };
   // Lets the server refuse this save if someone else saved the request after it was opened.
   if (state.current && state.current.updatedAt) body.expectedUpdatedAt = state.current.updatedAt;
-  for (const el of $$("input[name], textarea[name]", form)) {
+  for (const el of $$("input[name], textarea[name], select[name]", form)) {
     if (el.name === "types") continue;
     if (el.type === "radio") { if (el.checked) body[el.name] = el.value; continue; }
     body[el.name] = el.value;
@@ -208,7 +208,45 @@ function paintStep(record) {
   $("#step-ops-wrap").hidden = status !== "endorsement";
   $("#step-amount-wrap").hidden = status !== "authorisation";
   $("#step-pay").hidden = status !== "payment";
-  $("#step-go").hidden = !mine;
+  // Amount rules: named people sign off before finance can authorise.
+  const needed = status === "authorisation" ? record.signoffsNeeded || [] : [];
+  const given = record.signoffs || [];
+  const box = $("#step-signoffs");
+  box.hidden = !needed.length && !given.length;
+  box.replaceChildren();
+  if (!box.hidden) {
+    const head = document.createElement("p");
+    head.className = "signoffs-head";
+    head.textContent = needed.length ? "Its amount needs these sign-offs before finance authorises it." : "Sign-offs given";
+    box.append(head);
+    for (const s of given) {
+      const row = document.createElement("p");
+      row.className = "signoff done";
+      row.textContent = `✓ ${s.tier}: ${s.decision} — ${s.by}${s.onBehalfOf ? ` for ${s.onBehalfOf}` : ""}, ${s.on}`;
+      box.append(row);
+    }
+    const me = String(state.email || "").toLowerCase();
+    for (const tier of needed) {
+      const row = document.createElement("div");
+      row.className = "signoff waiting";
+      const text = document.createElement("span");
+      const who = tier.approvers.map((a, i) => (tier.approverNames && tier.approverNames[i]) || a);
+      text.textContent = `${tier.label} (over GHS ${Number(tier.over).toLocaleString("en-GH")}): waiting for ${who.join(" or ")}`;
+      row.append(text);
+      const canSign = !ownRequest(record) && tier.approvers.some((a) => a.toLowerCase() === me || state.covering.includes(a.toLowerCase()));
+      if (canSign) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "primary";
+        button.textContent = `Sign off as ${tier.label}`;
+        button.onclick = () => guarded(() => takeStep("signOff", { tier: tier.label }));
+        row.append(button);
+      }
+      box.append(row);
+    }
+  }
+  $("#step-go").hidden = !mine || needed.length > 0;
+  if (needed.length) $("#step-amount-wrap").hidden = true;
   $("#step-back").hidden = !mine || status === "payment";
   $("#step-reject").hidden = !mine || status === "payment";
   $("#step-evidence").hidden = !window.DeskShell.atLeast("staff");
@@ -218,7 +256,81 @@ function paintStep(record) {
     $("#pay-recipient").value = record.payee || "";
     $("#pay-amount").value = record.approvedAmount || "";
     $("#pay-date").value = new Date().toISOString().slice(0, 10);
+    // Withholding: the supplier's usual type, which finance can change.
+    const supplier = state.suppliers.find((x) => x.id === record.supplierId);
+    const usual = supplier ? state.whtRates.find((r) => r.code === supplier.whtCode) : null;
+    $("#pay-wht").value = usual ? usual.rate : "0";
+    $("#pay-vat").value = "";
+    showNet();
   }
+}
+
+/** What the supplier receives after withholding, shown while finance fills in the payment. */
+function showNet() {
+  const gross = Number(String($("#pay-amount").value).replaceAll(",", "")) || 0;
+  const rate = Number($("#pay-wht").value) || 0;
+  const withheld = Math.round(gross * rate) / 100;
+  $("#pay-net").textContent = rate
+    ? `Withhold GHS ${money(withheld)} for the GRA and send the supplier GHS ${money(gross - withheld)}. A certificate is ready under Suppliers once paid.`
+    : `Send the supplier GHS ${money(gross)}. Nothing is withheld.`;
+}
+
+/** A paid staff advance: what is still to be accounted for, and its retirements. */
+function paintAdvance(record) {
+  const panel = $("#advance-panel");
+  const paid = record.status === "paid" || record.status === "reconciled";
+  panel.hidden = !(record.advanceOutstanding !== null && record.advanceOutstanding !== undefined && paid);
+  if (panel.hidden) return;
+  const left = Number(record.advanceOutstanding);
+  $("#advance-lead").textContent = left > 0
+    ? `GHS ${money(left)} of the GHS ${money(record.payment.amount)} advanced is still to be accounted for. Upload the receipts under Files, then finance records the retirement.`
+    : `Fully accounted for: GHS ${money(record.payment.amount)} advanced, all retired.`;
+  $("#advance-list").replaceChildren(...(record.retirements || []).map((r) => {
+    const li = document.createElement("li");
+    li.className = "muted small";
+    li.textContent = `${r.date}: spent GHS ${money(r.spent)}, returned GHS ${money(r.returned)}${r.note ? ` · ${r.note}` : ""} · ${r.by}`;
+    return li;
+  }));
+  $("#advance-retire").hidden = !(left > 0 && window.DeskShell.atLeast("finance"));
+}
+
+async function recordRetirement() {
+  const record = state.current;
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+  const saved = await window.DeskShell.formDialog(`Retire ${record.number}`, `GHS ${money(record.advanceOutstanding)} is still to be accounted for. Enter what the receipts show was spent, and any cash handed back.`, [
+    { name: "spent", label: "Spent, with receipts (GHS)", value: record.advanceOutstanding, attrs: { inputmode: "decimal" }, focus: true },
+    { name: "returned", label: "Cash returned (GHS)", value: "", attrs: { inputmode: "decimal" } },
+    { name: "date", label: "Date", type: "date", value: today, attrs: { required: "", max: today } },
+    { name: "note", label: "Note", attrs: { maxlength: "300", placeholder: "Fuel and per diem, receipts attached" } },
+  ], "Record retirement", (v) => api("POST", `/api/expenses/${record.id}/act`, { action: "retire", retirement: v }));
+  if (saved) renderRecord(saved);
+}
+
+/** The unit's spend lines for the year, offered on page 1. */
+async function loadBudgetLines() {
+  const data = await api("GET", "/api/budget").catch(() => ({ lines: [] }));
+  $("#budget-lines").replaceChildren(...(data.lines || []).filter((l) => l.kind === "spend").map((l) => new Option(`${l.name} (GHS ${money(l.left)} left this year)`, l.name)));
+}
+
+/** How the request sits against its budget line, as the server last worked it out. */
+function paintBudgetCheck(record) {
+  const box = $("#budget-check");
+  const check = record && record.budgetCheck;
+  box.hidden = !check;
+  if (!check) return;
+  box.textContent = check.found ? `${check.message}${check.over && check.control === "block" ? " It cannot be submitted or authorised until the budget allows it." : ""}` : `${check.message} It will not count against a budget line.`;
+  box.classList.toggle("over", Boolean(check.over));
+}
+
+/** Suppliers of the unit's legal company, for the picker on page 1 and the withholding at payment. */
+async function loadSuppliers() {
+  const data = await api("GET", "/api/suppliers").catch(() => ({ suppliers: [], whtRates: [] }));
+  state.suppliers = data.suppliers;
+  state.whtRates = data.whtRates;
+  const pick = $("#supplier-pick");
+  pick.replaceChildren(new Option("One-off payee (not in the register)", ""));
+  for (const x of data.suppliers) pick.append(new Option(x.tin ? `${x.name} (${x.tin})` : x.name, x.id));
+  $("#pay-wht").replaceChildren(...data.whtRates.map((r) => new Option(r.label, r.rate)));
 }
 
 function signatureData() {
@@ -230,9 +342,9 @@ function signatureData() {
   return canvas.toDataURL("image/png");
 }
 
-async function takeStep(action) {
+async function takeStep(action, extra = {}) {
   if (!state.current) return;
-  const body = { action, decision: $("#step-decision").value, opsRequired: $("#step-ops").checked, signature: signatureData() };
+  const body = { action, decision: $("#step-decision").value, opsRequired: $("#step-ops").checked, signature: signatureData(), ...extra };
   if (action === "authorise") body.approvedAmount = $("#step-amount").value;
   if (action === "pay") {
     body.payment = {
@@ -241,6 +353,8 @@ async function takeStep(action) {
       date: $("#pay-date").value,
       amount: $("#pay-amount").value,
       voucher: $("#pay-voucher").value,
+      whtRate: $("#pay-wht").value,
+      inputVat: $("#pay-vat").value,
     };
   }
   if (action === "addEvidence") body.evidence = { name: $("#evidence-name").value, note: "" };
@@ -252,6 +366,12 @@ async function takeStep(action) {
 function allowed(need, record) {
   if (need === "own") return record.requestedBy === state.email || window.DeskShell.atLeast("approver");
   return window.DeskShell.atLeast(need);
+}
+
+let commentsOnRequest = null;
+function expenseComments() {
+  if (!commentsOnRequest) commentsOnRequest = window.DeskShell.commentsPanel($("#expense-comments"));
+  return commentsOnRequest;
 }
 
 let filesOnRequest = null;
@@ -273,9 +393,12 @@ function expenseFiles() {
 function renderRecord(record) {
   state.current = record;
   expenseFiles().show("expense", record.id);
+  expenseComments().show("expense", record.id);
   $("#empty").hidden = true;
   $("#sheet").hidden = false;
   fillForm(record);
+  paintBudgetCheck(record);
+  paintAdvance(record);
   const editable = record.status === "draft" || record.status === "returned";
   const canWrite = window.DeskShell.atLeast("staff");
   $("#page-one").disabled = !editable || !canWrite;
@@ -444,6 +567,17 @@ function wire() {
     await takeStep(action);
   }));
   $("#step-back").addEventListener("click", () => guarded(() => takeStep("sendBack")));
+  $("#pay-amount").addEventListener("input", showNet);
+  $("#advance-retire").addEventListener("click", () => guarded(recordRetirement));
+  $("#pay-wht").addEventListener("change", showNet);
+  $("#supplier-pick").addEventListener("change", () => {
+    const x = state.suppliers.find((s) => s.id === $("#supplier-pick").value);
+    if (!x) return;
+    const form = $("#sheet");
+    form.elements.payee.value = x.name;
+    const route = [x.bankAccountNumber ? `${x.bankName} ${x.bankAccountName} ${x.bankAccountNumber}`.trim() : "", x.momoNumber ? `${x.momoNetwork} MoMo ${x.momoNumber} (${x.momoName || x.name})` : ""].filter(Boolean).join("; ");
+    if (route && form.elements.paymentRoute && !form.elements.paymentRoute.value) form.elements.paymentRoute.value = route;
+  });
   $("#step-reject").addEventListener("click", () => guarded(() => takeStep("reject")));
   $("#step-evidence").addEventListener("click", () => guarded(() => takeStep("addEvidence")));
   const canvas = $("#step-sign");
@@ -485,7 +619,17 @@ window.startDesk = async () => {
     }
     const me = await api("GET", "/api/me");
     state.email = me.email;
+    // Whom I stand in for today, so their sign-offs show a button for me too.
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+    state.covering = ((await api("GET", "/api/stand-ins").catch(() => ({ standIns: [] }))).standIns || [])
+      .filter((s) => s.state === "active" && s.standIn.toLowerCase() === me.email.toLowerCase() && s.startsOn <= today)
+      .map((s) => s.person.toLowerCase());
     state.settings = await api("GET", "/api/settings");
+    await loadSuppliers();
+    await loadBudgetLines();
+    window.DeskShell.call("GET", "/api/projects").then((d) => {
+      $("#project-list").replaceChildren(...d.projects.filter((p) => p.active).map((p) => new Option(`${p.name}`, p.code)));
+    }).catch(() => undefined);
     window.DeskShell.addExport([{
       label: "Expenditure requests",
       run: async () => {

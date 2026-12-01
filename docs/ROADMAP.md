@@ -6,12 +6,17 @@ without re-entering data.
 
 **Legend:** ✅ done · ▶ next (highest value, builds directly on what exists) · ◻ later
 
-## Where Centra is today (0.11)
+## Where Centra is today (0.13)
 
 - ✅ Invoices with Ghana VAT, NHIL, GETFund and withholding; gap-free numbers per unit; PDF
 - ✅ Receipts ledger: each payment with its date, method and reference; reversals kept with a reason
 - ✅ Export to Excel (CSV) from every list and report
 - ✅ Files on every record (R2): receipts, quotes, contracts
+- ✅ Approval rules by amount, stand-ins while someone is away, a daily digest email
+- ✅ Suppliers with withholding at payment and WHT certificates; bank and MoMo accounts with statement import and reconciliation
+- ✅ Payment links (Paystack: mobile money and card) and client statements
+- ✅ VAT return worksheet; budgets phased by month, with each request against a budget line
+- ✅ Books: ledger posted from the register, profit and loss, balance sheet, trial balance, the group consolidated, journals and closed months
 - ✅ Expenditure requests with endorsement, operational review, verification, authorisation, payment, reconciliation
 - ✅ Invoice requests from staff, answered by finance with a proforma or an invoice
 - ✅ Group tree (holding → subsidiaries → components), roles that cover a unit and everything beneath it
@@ -24,8 +29,9 @@ without re-entering data.
 ## 1. Getting paid (receivables)
 
 - ✅ **Receipts ledger** (0.11): each payment recorded with its date, amount, method (bank, MoMo, cash, cheque, card) and reference, instead of one "amount received" figure. Reaching the total marks the invoice paid; a mistake is reversed with a reason, never deleted.
-- ▶ **Payment links on invoices**: pay by MoMo or card through Paystack or Hubtel, with the payment recorded automatically.
-- ▶ **Reminders and statements**: a statement per client, and polite reminders when an invoice is overdue (finance approves before anything goes to a client).
+- ✅ **Payment links on invoices** (0.12): the client pays by MoMo or card through Paystack and the payment is recorded on the invoice by itself. Each company can have its own Paystack account.
+- ✅ **Client statements** (0.12): balances by client and a statement for any period, with ageing, as a PDF.
+- ✅ **Reminders** (0.13): overdue invoices to chase, and a polite reminder with the payment link that finance reads and sends.
 - ◻ **Credit notes**: reverse all or part of an issued invoice properly instead of voiding it.
 - ◻ **Quotes**: a quote that turns into a proforma, then an invoice, keeping the link.
 - ◻ **Recurring invoices**: retainers and subscriptions issued on a schedule.
@@ -33,45 +39,47 @@ without re-entering data.
 
 ## 2. Paying (payables)
 
-- ▶ **Supplier register**: suppliers with TIN, bank and MoMo details, reused on expenditure requests.
-- ▶ **Withholding on payments**: withhold the right rate when paying a supplier and issue the WHT certificate.
+- ✅ **Supplier register** (0.12): suppliers with TIN, bank and MoMo details on each company, picked on expenditure requests.
+- ✅ **Withholding on payments** (0.12): finance picks the rate when paying; a monthly register for the GRA and a certificate PDF per payment.
 - ◻ **Purchase orders** that become expenditure requests and then payments, with the three linked.
 - ◻ **Petty cash and imprest**: float, top-ups, retirement of advances, and count reconciliation.
-- ◻ **Staff advances**: track advances until they are retired with receipts.
+- ✅ **Staff advances** (0.13): tracked until retired with receipts or cash returned, and posted to the books.
 - ◻ **Payment batches**: pay several approved requests in one bank or MoMo batch.
 
 ## 3. Cash and bank
 
-- ▶ **Bank and MoMo accounts** per company, with balances.
-- ▶ **Statement import and reconciliation**: import a bank or MoMo statement (CSV) and match lines to receipts and payments.
-- ◻ **Cash position across the group**, and a **cash-flow forecast** from invoices due and spending already authorised.
+- ✅ **Bank and MoMo accounts** (0.12) per company, with balances.
+- ✅ **Statement import and reconciliation** (0.12): import a bank or MoMo statement (CSV), match lines to receipts and payments (the obvious ones by themselves), and mark the rest.
+- ✅ **Cash position across the group** and a **13-week cash-flow forecast** (0.13) from invoices due, spending authorised and taxes owed.
 
 ## 4. Accounting
 
-- ◻ **Chart of accounts** and **double-entry ledger**, posted automatically from invoices, receipts and payments.
-- ◻ **Trial balance, profit and loss, balance sheet** per company and **consolidated for the group**, with intercompany transactions eliminated.
-- ◻ **Period close**: lock a month so nothing in it can change.
-- ◻ **Fixed asset register** with depreciation; accruals and prepayments.
+- ✅ **Chart of accounts** and **double-entry ledger** (0.12), posted from invoices, receipts, paid requests, VAT payments and bank lines, with manual journals.
+- ✅ **Trial balance, profit and loss, balance sheet** (0.12) per company and **consolidated for the group**, with sales between group companies (matched by TIN) eliminated.
+- ✅ **Period close** (0.12): a closed month cannot change; only an admin reopens it, with a reason.
+- ✅ **Fixed asset register** (0.13) with monthly straight-line depreciation and disposals, posted as journals.
+- ◻ **Accruals and prepayments** that reverse themselves the next month.
 - ◻ **Export to accounting software** (QuickBooks, Xero, Sage) for the auditors in the meantime.
 
 ## 5. Tax and compliance (Ghana)
 
-- ▶ **VAT return worksheet**: VAT, NHIL and GETFund by month, ready to file on the GRA portal.
+- ✅ **VAT return worksheet** (0.12): VAT, NHIL and GETFund by month less input VAT, ready to file on the GRA portal.
 - ◻ **GRA E-VAT invoice certification** once GRA's integration is available to Centra.
 - ◻ **WHT returns**, **PAYE and SSNIT** (through payroll, or an import from the payroll system).
-- ◻ **Audit pack**: the audit trail, invoices and approvals for a period, exported in one go.
+- ✅ **Audit pack** (0.13): a period's invoices, payments, approvals, journals, ledger, bank lines, file fingerprints and activity log in one ZIP.
 
 ## 6. Budgets and planning
 
-- ▶ **Budget lines on expenditure**: each request points to a budget line, and the line shows committed and spent against plan.
-- ▶ **Monthly phasing** of budgets, and a warning (or, if chosen, a block) when a request would go over.
-- ◻ **Cost centres and projects**, forecasts and what-if scenarios.
+- ✅ **Budget lines on expenditure** (0.12): each request names a budget line, and the line shows requested, committed and spent against plan.
+- ✅ **Monthly phasing** (0.12) of budgets, and a warning (or, if chosen, a block) when a request would go over its budget to date.
+- ✅ **Cost centres and projects** (0.13), with budget, income, spend and margin.
+- ◻ Forecasts and what-if scenarios.
 
 ## 7. Controls and security
 
-- ▶ **Approval rules by amount**: for example, over GHS 10,000 needs a director as well; over GHS 50,000 needs the group finance director.
-- ▶ **Stand-in approvers** when someone is away.
-- ▶ **Sessions you can see and end**, per person, from People and access.
+- ✅ **Approval rules by amount** (0.12): for example, over GHS 10,000 needs a director's sign-off before authorisation.
+- ✅ **Stand-in approvers** (0.12) when someone is away.
+- ✅ **Sessions you can see and end** (0.13), from Profile, and for others from People and access.
 - ◻ **Passkeys or an authenticator app** as a second factor beside the emailed code.
 - ◻ **Segregation-of-duties report**: who can both raise and approve, by unit.
 - ◻ **Scheduled backups** of the register to separate storage, and a tested restore.
@@ -79,14 +87,14 @@ without re-entering data.
 ## 8. Documents
 
 - ✅ **Real attachments** (0.11): receipts, quotes and contracts uploaded to expenditure requests, invoices and invoice requests (Cloudflare R2). Types and sizes are checked; removed files are kept.
-- ◻ **Send invoices from Centra** by email, with a record of when they were opened.
+- ✅ **Send invoices from Centra** (0.13) by email with the PDF, replies to the company, and when they were opened.
 - ◻ **Receipt scanning** that fills in an expenditure request from a photo.
 
 ## 9. Working together
 
 - ✅ Notifications, activity log, protection against two people overwriting each other
-- ▶ **Daily digest email**: what is waiting for you, once a day, instead of one email per step.
-- ▶ **Comments on a record**, with mentions that notify the person.
+- ✅ **Daily digest email** (0.12): one email a day at 6:00 instead of one per notice, for those who choose it.
+- ✅ **Comments on a record** (0.13), with mentions that notify the person.
 - ◻ **Reminders** when something has waited too long at one step.
 - ◻ **"Someone else is editing this"** shown live.
 - ◻ **Approvals on a phone**: the web app installable as an app, with approve and send-back from a notification.
@@ -95,13 +103,15 @@ without re-entering data.
 
 - ✅ **Export to Excel (CSV)** (0.11) from every list and report: invoices, payments, expenditure, tracker, insights, group, budget, people.
 - ◻ **Scheduled reports by email**: weekly cash, monthly profit and loss, the board pack.
-- ◻ **A board pack PDF** per company and for the group.
+- ✅ **A board pack PDF** (0.13) per company and for the group.
 
 ## Suggested order
 
-1. ✅ Attachments, receipts ledger and Excel/CSV export (all done in 0.11).
-2. Approval rules by amount, stand-in approvers, daily digest: control and less email.
-3. Supplier register with withholding, then bank and MoMo reconciliation.
-4. Payment links (Paystack or Hubtel) and client statements.
-5. VAT return worksheet, budget lines on expenditure with monthly phasing.
-6. The ledger and financial statements, then consolidation and period close.
+1. ✅ Attachments, receipts ledger and Excel/CSV export (0.11).
+2. ✅ Approval rules by amount, stand-in approvers, daily digest (0.12).
+3. ✅ Supplier register with withholding, then bank and MoMo reconciliation (0.12).
+4. ✅ Payment links (Paystack) and client statements (0.12).
+5. ✅ VAT return worksheet, budget lines on expenditure with monthly phasing (0.12).
+6. ✅ The ledger and financial statements, consolidation and period close (0.12).
+
+Next, in order of value: credit notes, payment batches, scheduled reports by email, accruals and prepayments, a second sign-in factor, and receipt scanning.

@@ -190,8 +190,8 @@ export async function updatePerson(env: Env, access: Map<string, Role>, callerEm
 
 /** The signed-in person's own name and job title. */
 export async function profileOf(env: Env, email: string) {
-  const row = await env.DB.prepare("SELECT email, name, title FROM users WHERE email_norm = ?").bind(normaliseEmail(email)).first<{ email: string; name: string; title: string }>();
-  return { email: row?.email ?? email, name: row?.name ?? "", title: row?.title ?? "" };
+  const row = await env.DB.prepare("SELECT email, name, title, digest FROM users WHERE email_norm = ?").bind(normaliseEmail(email)).first<{ email: string; name: string; title: string; digest: string }>();
+  return { email: row?.email ?? email, name: row?.name ?? "", title: row?.title ?? "", digest: row?.digest === "daily" ? "daily" : "instant" };
 }
 
 /** A person updates their own display name and job title. */
@@ -200,8 +200,10 @@ export async function updateProfile(env: Env, email: string, body: Record<string
   const name = body.name === undefined ? current.name : cleanName(body.name);
   const title = body.title === undefined ? current.title : cleanTitle(body.title);
   if (!name) throw new InvoiceError("Enter your name as colleagues know it");
-  await env.DB.prepare("UPDATE users SET name = ?, title = ?, updated_at = ? WHERE email_norm = ?").bind(name, title, nowIso(), normaliseEmail(email)).run();
-  return { ...current, name, title };
+  const digest = body.digest === undefined ? current.digest : body.digest === "daily" ? "daily" : body.digest === "instant" ? "instant" : null;
+  if (!digest) throw new InvoiceError("Choose an email for each notice, or one digest a day");
+  await env.DB.prepare("UPDATE users SET name = ?, title = ?, digest = ?, updated_at = ? WHERE email_norm = ?").bind(name, title, digest, nowIso(), normaliseEmail(email)).run();
+  return { ...current, name, title, digest };
 }
 
 /** Display names for a set of emails, for showing who raised or did something. */

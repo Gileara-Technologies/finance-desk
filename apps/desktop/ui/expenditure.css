@@ -192,3 +192,11 @@ h3 { font-size: 0.92rem; margin: 0 0 6px; color: var(--navy); }
   .paper { padding: 20px 16px; }
   #desk { padding: 12px; }
 }
+
+/* Sign-offs required by approval rules by amount */
+.signoffs { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.signoffs-head { margin: 0 0 6px; font-weight: 600; }
+.signoff { margin: 4px 0; font-size: 14px; }
+.signoff.done { color: #1f7a4d; }
+.signoff.waiting { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; color: #8a5a00; }
+.signoff.waiting button { flex: none; }

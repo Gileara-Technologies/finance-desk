@@ -116,6 +116,19 @@ export async function sendCode(env: Env, to: string, code: string, minutes = 10)
   }
 }
 
+/** Any prepared message. True when Resend took it; failures are logged, never thrown. */
+export async function sendMail(env: Env, to: string, message: { subject: string; text: string; html: string }): Promise<boolean> {
+  if (!env.RESEND_API_KEY || !env.MAIL_FROM || !to) return false;
+  try {
+    const res = await send(env, to, message);
+    if (!res.ok) console.error("mail failed", res.status);
+    return res.ok;
+  } catch (error) {
+    console.error("mail failed", error);
+    return false;
+  }
+}
+
 /** A notice. Failure is logged and never undoes the step that caused it. */
 export async function sendNotice(env: Env, to: string, notice: Pick<Notice, "title" | "body" | "link">): Promise<void> {
   if (!env.RESEND_API_KEY || !env.MAIL_FROM || !to) return;

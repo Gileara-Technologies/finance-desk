@@ -144,6 +144,7 @@ async function selectInvoice(id) {
 function showEmpty() {
   state.current = null;
   if (filesOnInvoice) filesOnInvoice.hide();
+  if (commentsOnInvoice) commentsOnInvoice.hide();
   setDirty(false);
   sheet.hidden = true;
   $("empty").hidden = false;
@@ -200,10 +201,18 @@ function fillForm(invoice) {
   if (invoice.totals) renderTotals(invoice.totals, invoice.pending);
   renderReceipts(invoice);
   invoiceFiles().show("invoice", invoice.id);
+  invoiceComments().show("invoice", invoice.id);
+  paintInvoiceProject(invoice.id).catch(() => undefined);
 }
 
 let filesOnInvoice = null;
 /** The Files panel under the invoice: signed delivery notes, purchase orders, contracts. */
+let commentsOnInvoice = null;
+function invoiceComments() {
+  if (!commentsOnInvoice) commentsOnInvoice = window.DeskShell.commentsPanel(document.getElementById("invoice-comments"));
+  return commentsOnInvoice;
+}
+
 function invoiceFiles() {
   if (!filesOnInvoice) filesOnInvoice = window.DeskShell.filesPanel($("invoice-files"));
   return filesOnInvoice;
@@ -220,6 +229,7 @@ function setLocked(locked) {
   $("issue-button").hidden = locked || !window.DeskShell.atLeast("finance");
   $("delete-button").hidden = locked;
   $("paid-button").hidden = state.current.status !== "issued";
+  $("email-button").hidden = !((state.current.status === "issued" || state.current.status === "paid") && window.DeskShell.atLeast("finance"));
   $("void-button").hidden = !["issued", "paid"].includes(state.current.status);
   sheet.querySelectorAll(".remove, .prepaid, .line-group, .include-add, .include-remove").forEach((control) => {
     control.disabled = locked;
@@ -1259,6 +1269,48 @@ $("new-invoice").addEventListener("click", () => startInvoice().catch((error) =>
 $("empty-new").addEventListener("click", () => startInvoice().catch((error) => say(error.message)));
 $("issue-button").addEventListener("click", () => issueInvoice());
 $("pdf-button").addEventListener("click", () => downloadFile());
+$("email-button").addEventListener("click", () => {
+  const invoice = state.current;
+  window.DeskShell.emailInvoiceDialog(invoice.id, "invoice", {
+    pdf: () => invoicePdfBytes(invoice.id),
+    fileName: `${invoice.number}.pdf`,
+    onSent: (sent) => say(`Emailed ${sent.number} to ${sent.to}${sent.payLink ? " with a payment link" : ""}.`),
+  }).catch((err) => say(err.message));
+});
+
+let projectList = null;
+/** The project or cost centre this invoice counts towards. */
+async function paintInvoiceProject(id) {
+  if (!projectList) projectList = (await window.DeskShell.call("GET", "/api/projects")).projects;
+  const pick = $("invoice-project");
+  const wrap = $("project-wrap");
+  wrap.hidden = !projectList.length;
+  if (!projectList.length) return;
+  pick.replaceChildren(new Option("None", ""), ...projectList.filter((p) => p.active).map((p) => new Option(`${p.code} · ${p.name}`, p.id)));
+  pick.value = (await window.DeskShell.call("GET", `/api/invoices/${id}/project`)).projectId || "";
+  pick.disabled = !window.DeskShell.atLeast("staff");
+  pick.onchange = async () => {
+    try {
+      await window.DeskShell.call("PUT", `/api/invoices/${id}/project`, { projectId: pick.value });
+      say(pick.value ? "Project saved." : "Project cleared.");
+    } catch (err) {
+      say(err.message);
+    }
+  };
+}
+
+/** The invoice's PDF, drawn the same way as Save PDF. */
+async function invoicePdfBytes(id) {
+  const invoice = await api(`/api/invoices/${id}`);
+  const prepared = invoice.issuer ? invoice : { ...invoice, issuer: state.settings };
+  const brand = window.DeskShell.brandOf();
+  return window.FinanceCore.renderInvoicePdf(prepared, {
+    icon: (await window.DeskShell.image("logo")) || (await window.DeskShell.image("icon")),
+    shortName: window.DeskShell.current.name,
+    primary: brand.ink,
+    accent: brand.accent,
+  });
+}
 $("save-client").addEventListener("click", () => saveClient().catch((error) => say(error.message)));
 $("remove-client").addEventListener("click", () => removeClient().catch((error) => say(error.message)));
 $("add-line").addEventListener("click", addCustomLine);
@@ -1371,6 +1423,7 @@ function renderReceipts(invoice) {
       : `${ghs(got)} received of ${ghs(gross)}. Balance due ${ghs(balance)}.`;
   $("receipts-meter-fill").style.width = `${gross > 0 ? Math.min(100, (got / gross) * 100) : 0}%`;
   $("record-payment").hidden = !(invoice.status === "issued" && window.DeskShell.atLeast("finance"));
+  $("pay-link").hidden = $("record-payment").hidden;
   const body = $("receipts-table").querySelector("tbody");
   body.replaceChildren();
   const canReverse = invoice.status !== "void" && window.DeskShell.atLeast("finance");
@@ -1504,6 +1557,80 @@ async function reversePayment(receipt) {
 }
 
 $("record-payment").addEventListener("click", () => paymentDialog());
+$("pay-link").addEventListener("click", () => payLinkDialog().catch((err) => say(err.message)));
+
+/**
+ * A link the client opens to pay this invoice online (mobile money or card, through Paystack).
+ * Finance sends it however they like; the payment is recorded on the invoice by itself.
+ */
+async function payLinkDialog() {
+  const invoice = state.current;
+  const status = await window.DeskShell.call("GET", `/api/invoices/${invoice.id}/pay-link`);
+  const dialog = node("dialog", "cx-dialog pay-dialog");
+  dialog.append(node("h2", "", `Pay ${invoice.number} online`));
+  dialog.append(node("p", "cx-muted", "Send this link to the client by email or WhatsApp. They pay the balance due with mobile money or a card, and the payment is recorded here by itself. Making a new link stops the old one working."));
+  const box = node("div", "link-box");
+  const field = node("input");
+  field.readOnly = true;
+  field.value = status.active ? "A link was made earlier. Make a new one to copy it again." : "No link yet.";
+  box.append(field);
+  const note = node("p", "status-line");
+  const attempts = node("ul", "attempts");
+  for (const a of status.attempts) {
+    const li = node("li", "muted small", `${String(a.at).slice(0, 16).replace("T", " ")} · GHS ${Number(a.amount).toFixed(2)} · ${a.status}${a.channel ? ` (${a.channel.replace("_", " ")})` : ""}${a.note ? ` · ${a.note}` : ""}`);
+    attempts.append(li);
+  }
+  const actions = node("div", "cx-dialog-actions");
+  const close = node("button", "cx-btn cx-btn-secondary", "Close");
+  const revoke = node("button", "cx-btn cx-btn-secondary", "Withdraw link");
+  const make = node("button", "cx-btn cx-btn-primary", status.active ? "Make a new link" : "Make link");
+  const copy = node("button", "cx-btn cx-btn-primary", "Copy link");
+  for (const b of [close, revoke, make, copy]) b.type = "button";
+  revoke.hidden = !status.active;
+  copy.hidden = true;
+  close.onclick = () => dialog.close();
+  make.onclick = async () => {
+    make.disabled = true;
+    try {
+      const made = await window.DeskShell.call("POST", `/api/invoices/${invoice.id}/pay-link`, {});
+      field.value = made.url;
+      field.select();
+      copy.hidden = false;
+      make.hidden = true;
+      revoke.hidden = false;
+      note.textContent = "Link ready. Copy it and send it to the client.";
+    } catch (err) {
+      note.textContent = err.message;
+    } finally {
+      make.disabled = false;
+    }
+  };
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(field.value);
+      note.textContent = "Copied.";
+    } catch {
+      field.select();
+      note.textContent = "Select the link and copy it.";
+    }
+  };
+  revoke.onclick = async () => {
+    await window.DeskShell.call("POST", `/api/invoices/${invoice.id}/pay-link/revoke`, {});
+    field.value = "Withdrawn. The link no longer works.";
+    copy.hidden = true;
+    revoke.hidden = true;
+    make.hidden = false;
+    make.textContent = "Make a new link";
+    note.textContent = "";
+  };
+  actions.append(close, revoke, make, copy);
+  dialog.append(box, note);
+  if (status.attempts.length) dialog.append(node("h3", "small", "Online payments started"), attempts);
+  dialog.append(actions);
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+}
 
 // ---- Export to Excel (CSV): the invoice register, and the payments received this year ----
 function addInvoiceExports() {

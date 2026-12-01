@@ -35,7 +35,7 @@ binding = "FILES"
 bucket_name = "centra-files"
 
 [triggers]
-crons = ["17 3 * * *"]
+crons = ["17 3 * * *", "0 6 * * *"]
 
 [vars]
 ALLOWED_ORIGINS = "http://tauri.localhost,https://tauri.localhost,tauri://localhost,https://centra.gileara.org"

@@ -31,9 +31,39 @@
         <label class="field">Your name <input id="profile-name" required maxlength="120" autocomplete="name" placeholder="Amos Mensah"></label>
         <label class="field">Job title <input id="profile-title" maxlength="80" autocomplete="organization-title" placeholder="Finance Manager"></label>
         <label class="field">Email <input id="profile-email" readonly></label>
+        <fieldset class="field profile-digest">
+          <legend>Emails about things that need you</legend>
+          <label><input type="radio" name="digest" value="instant"> One email for each notice, as it happens</label>
+          <label><input type="radio" name="digest" value="daily"> One email a day at 6:00 with everything since the last one</label>
+          <p class="muted small">Notices always appear in Centra under the bell either way.</p>
+        </fieldset>
         <button type="submit" class="fd-btn" id="profile-save">Save</button>
         <p class="status-line" id="profile-status"></p>
       </form>
+      <section class="dash-panel" id="away-panel">
+        <h2>When you are away</h2>
+        <p class="muted">Name a stand-in for the days you are away. They receive your notices and can act with your roles (never admin) and give your sign-offs. Everything they do is recorded under their own name.</p>
+        <form id="away-form" class="away-form">
+          <label class="field">Stand-in <select id="away-person" required></select></label>
+          <label class="field">First day away <input id="away-from" type="date" required></label>
+          <label class="field">Last day away <input id="away-to" type="date" required></label>
+          <label class="field">Note (optional) <input id="away-note" maxlength="200" placeholder="Annual leave"></label>
+          <button type="submit" class="fd-btn" id="away-save">Set stand-in</button>
+        </form>
+        <p class="status-line" id="away-status"></p>
+        <ul class="away-list" id="away-list"></ul>
+      </section>
+      <section class="dash-panel" id="sessions-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Where you are signed in</h2>
+            <p class="muted small">Each sign-in lasts 12 hours. End any you do not recognise, or that are on a computer you no longer use.</p>
+          </div>
+          <button type="button" class="quiet" id="sessions-others" hidden>Sign out everywhere else</button>
+        </div>
+        <ul class="away-list" id="sessions-list"></ul>
+        <p class="status-line" id="sessions-status"></p>
+      </section>
       <section class="dash-panel">
         <h2>Your access</h2>
         <p class="muted" id="profile-access-lead">Each role covers the unit and every unit beneath it. An admin changes these.</p>

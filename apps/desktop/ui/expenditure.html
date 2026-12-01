@@ -101,9 +101,10 @@
               <label class="field"><span>Request reference</span><input type="text" id="ref-input" readonly tabindex="-1"></label>
               <label class="field"><span>Date submitted</span><input type="date" name="dateSubmitted"></label>
               <label class="field"><span>Department / component <b>*</b></span><input type="text" name="department"></label>
-              <label class="field"><span>Project / cost centre</span><input type="text" name="project"></label>
+              <label class="field"><span>Project / cost centre</span><input type="text" name="project" list="project-list" maxlength="200"><datalist id="project-list"></datalist></label>
               <label class="field"><span>Requesting officer / position <b>*</b></span><input type="text" name="requester" placeholder="Name, position"></label>
               <label class="field"><span>Approving line manager</span><input type="text" name="lineManager"></label>
+              <label class="field"><span>Supplier from the register</span><select name="supplierId" id="supplier-pick"><option value="">One-off payee (not in the register)</option></select></label>
               <label class="field"><span>Payee / intended recipient <b>*</b></span><input type="text" name="payee"></label>
               <label class="field"><span>Date funds required <b>*</b></span><input type="date" name="dateRequired"></label>
             </div>
@@ -125,7 +126,7 @@
               <textarea name="reason" rows="3"></textarea></label>
             <div class="grid two">
               <label class="field"><span>Payment route / account details</span><textarea name="paymentRoute" rows="2" placeholder="e.g. MoMo number (name), or bank and account"></textarea></label>
-              <label class="field"><span>Budget line / funding source</span><textarea name="budgetLine" rows="2"></textarea></label>
+              <label class="field"><span>Budget line / funding source</span><input type="text" name="budgetLine" list="budget-lines" maxlength="200" placeholder="Choose a line from this year's budget"><datalist id="budget-lines"></datalist><span class="hint budget-check" id="budget-check" hidden></span></label>
             </div>
             <div class="types">
               <span class="label">Supporting documents</span>
@@ -139,11 +140,19 @@
             <p class="note">The expenditure must be authorised before the Company incurs an obligation or releases funds.</p>
           </fieldset>
 
+          <section class="step-panel" id="advance-panel" hidden>
+            <h2>Staff advance</h2>
+            <p id="advance-lead"></p>
+            <ul class="attempts" id="advance-list"></ul>
+            <button type="button" class="primary" id="advance-retire" hidden>Record a retirement</button>
+          </section>
           <section id="expense-files" hidden aria-label="Files on this request"></section>
+          <section id="expense-comments" hidden aria-label="Comments on this request"></section>
 
           <section class="step-panel" id="step-panel" hidden>
             <h2 id="step-title">Next step</h2>
             <p id="step-lead"></p>
+            <div id="step-signoffs" class="signoffs" hidden></div>
             <label class="field"><span>Decision</span><input id="step-decision" type="text" maxlength="500"></label>
             <label class="withhold" id="step-ops-wrap"><input id="step-ops" type="checkbox"> Operational review is required</label>
             <label class="field" id="step-amount-wrap" hidden><span>Approved amount (GHS)</span><input id="step-amount" inputmode="decimal"></label>
@@ -153,6 +162,9 @@
               <label class="field"><span>Date paid</span><input id="pay-date" type="date"></label>
               <label class="field"><span>Amount paid</span><input id="pay-amount" inputmode="decimal"></label>
               <label class="field"><span>Voucher reference</span><input id="pay-voucher"></label>
+              <label class="field"><span>Withholding tax</span><select id="pay-wht"></select></label>
+              <label class="field"><span>Input VAT on the supplier's invoice (GHS)</span><input id="pay-vat" inputmode="decimal" placeholder="Leave empty if none"></label>
+              <p class="hint" id="pay-net"></p>
             </div>
             <label class="field"><span>Paper document (when there is no file to upload)</span><input id="evidence-name" placeholder="Signed receipt, kept in the finance file"></label>
             <p class="hint" id="evidence-list"></p>

@@ -33,6 +33,20 @@
         <button type="submit" class="fd-btn">Save</button>
         <p id="settings-status" class="status-line"></p>
       </form>
+      <section class="dash-panel" id="rules-panel">
+        <h2>Approval rules by amount</h2>
+        <p class="muted" id="rules-lead">Expenditure requests above an amount need a named person to sign off before finance authorises them. Rules cover this unit and every unit beneath it.</p>
+        <div class="table-scroll"><table class="group-table rules-table" id="rules-table">
+          <thead><tr><th>Above (GHS)</th><th>Sign-off name</th><th>Who can sign (emails)</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <datalist id="rules-people"></datalist>
+        <div class="rules-actions" id="rules-actions">
+          <button type="button" class="quiet" id="rules-add">Add a tier</button>
+          <button type="button" class="fd-btn" id="rules-save">Save rules</button>
+        </div>
+        <p class="status-line" id="rules-status"></p>
+      </section>
     </main>
   </div>
   <script src="config.js"></script>

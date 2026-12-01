@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1d31">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Pay an invoice</title>
+  <link rel="icon" href="icon.png" type="image/png">
+  <style>
+    :root { --ink: #0f1b2d; --text: #44546a; --muted: #6b7a90; --line: #e3e8ef; --bg: #f4f6f9; --card: #ffffff; --navy: #0c1d31; --accent: #2198b0; --ok: #1f7a4d; --warn: #8a5a00; }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #e8edf4; --text: #c3ccd8; --muted: #8d9aae; --line: #2a3546; --bg: #0d141f; --card: #141d2b; --navy: #2b6cb0; --ok: #5cc28f; --warn: #e0b45a; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 15px/1.55 "Segoe UI", system-ui, -apple-system, Helvetica, Arial, sans-serif; display: grid; place-items: start center; padding: 32px 16px; }
+    main { width: 100%; max-width: 440px; }
+    .brand { display: flex; align-items: center; gap: 10px; margin: 0 4px 16px; color: var(--ink); }
+    .brand img { width: 30px; height: 30px; border-radius: 6px; }
+    .brand strong { letter-spacing: 2px; font-size: 14px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: 14px; padding: 26px 24px; }
+    h1 { margin: 0 0 4px; font-size: 20px; color: var(--ink); }
+    .company { margin: 0 0 18px; color: var(--muted); font-size: 14px; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0 0 18px; }
+    dt { color: var(--muted); font-size: 13px; }
+    dd { margin: 0; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+    .due { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+    .due span { font-size: 13px; color: var(--muted); }
+    .due strong { font-size: 26px; color: var(--ink); font-variant-numeric: tabular-nums; }
+    label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 14px; }
+    input { padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--card); color: var(--ink); }
+    button { width: 100%; padding: 13px 16px; border: 0; border-radius: 8px; background: var(--navy); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    .note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
+    .status { margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; font-size: 14px; }
+    .status.ok { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--ok); }
+    .status.warn { background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--warn); }
+    .foot { margin: 16px 4px 0; font-size: 12px; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><img src="icon.png" alt=""><strong>CENTRA</strong></div>
+    <section class="card" id="card">
+      <h1 id="title">Loading the invoice…</h1>
+      <p class="company" id="company"></p>
+      <p class="status" id="status" hidden></p>
+      <div id="details" hidden>
+        <dl>
+          <dt>Invoice</dt><dd id="number"></dd>
+          <dt>For</dt><dd id="client"></dd>
+          <dt>Issued</dt><dd id="issued"></dd>
+          <dt>Due</dt><dd id="dueDate"></dd>
+          <dt>Invoice total</dt><dd id="total"></dd>
+        </dl>
+        <div class="due"><span id="dueLabel">Amount due</span><strong id="balance"></strong></div>
+        <form id="payForm" hidden>
+          <label>Email for the receipt <input id="email" type="email" required autocomplete="email" maxlength="120" placeholder="you@example.com"></label>
+          <button type="submit" id="payButton">Pay now</button>
+          <p class="note">You will pay securely with mobile money or a card through Paystack. Centra never sees your card or wallet details.</p>
+        </form>
+      </div>
+    </section>
+    <p class="foot">Questions about this invoice? Contact the company that sent it.</p>
+  </main>
+  <script src="pay.js"></script>
+</body>
+</html>

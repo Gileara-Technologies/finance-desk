@@ -3,6 +3,7 @@
 import { normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
+import { standInsFor } from "./controls";
 import { sendNotice } from "./mail";
 import type { Role, Tree } from "./units";
 
@@ -45,6 +46,14 @@ export async function notify(env: Env, recipients: string[], notice: Notice, exc
       seen.add(norm);
       people.push({ email, norm });
     }
+    // Someone away today: their stand-in hears too.
+    const covering = await standInsFor(env, people.map((p) => p.email));
+    for (const [awayNorm, standIn] of covering) {
+      const norm = normaliseEmail(standIn);
+      if (norm === skip || seen.has(norm) || !seen.has(awayNorm)) continue;
+      seen.add(norm);
+      people.push({ email: standIn, norm });
+    }
     const chosen = people.slice(0, MAX_RECIPIENTS);
     if (!chosen.length) return 0;
     const now = nowIso();
@@ -63,7 +72,12 @@ export async function notify(env: Env, recipients: string[], notice: Notice, exc
         ),
       ),
     );
-    await Promise.allSettled(chosen.map((p) => sendNotice(env, p.email, notice)));
+    // People on the daily digest get it in tomorrow's email instead.
+    const { results: daily } = await env.DB.prepare(`SELECT email_norm FROM users WHERE digest = 'daily' AND email_norm IN (${chosen.map(() => "?").join(",")})`)
+      .bind(...chosen.map((p) => p.norm))
+      .all<{ email_norm: string }>();
+    const later = new Set(daily.map((d) => d.email_norm));
+    await Promise.allSettled(chosen.filter((p) => !later.has(p.norm)).map((p) => sendNotice(env, p.email, notice)));
     return chosen.length;
   } catch (error) {
     console.error("notify failed", error);

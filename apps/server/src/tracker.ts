@@ -3,7 +3,8 @@
 // waited there, and whether the next step is this person's to take.
 //
 // Drafts are private: only the person who started one sees it here.
-import { normaliseEmail } from "@finance-desk/core";
+import { normaliseEmail, pendingSignoffs, type ApprovalTier } from "@finance-desk/core";
+import { rulesFor, standingInFor } from "./controls";
 import type { Env } from "./env";
 import { namesFor } from "./people";
 import { atLeast, type Role, type Tree } from "./units";
@@ -115,11 +116,22 @@ export async function tracker(env: Env, tree: Tree, access: Map<string, Role>, e
   const names = await namesFor(env, [...expenses.results, ...requests.results].map((r) => r.requested_by));
   const items: TrackerItem[] = [];
 
+  // Amount rules: a request at authorisation may first need named people to sign it off.
+  const rules = new Map<string, ApprovalTier[]>();
+  const signFor = new Set([me, ...(await standingInFor(env, email)).map((e) => normaliseEmail(e))]);
   for (const r of expenses.results) {
     const data = JSON.parse(r.data || "{}");
     const unit = tree.byId.get(r.entity_id);
     const requester = normaliseEmail(r.requested_by) === me;
-    const next = expenseNext(r.status, access.get(r.entity_id), requester);
+    let next = expenseNext(r.status, access.get(r.entity_id), requester);
+    if (r.status === "authorisation") {
+      if (!rules.has(r.entity_id)) rules.set(r.entity_id, (await rulesFor(env, tree, r.entity_id)).tiers);
+      const pending = pendingSignoffs({ totals: data.totals || {}, signoffs: data.signoffs || [] }, rules.get(r.entity_id) || []);
+      if (pending.length) {
+        const signer = pending.some((t) => t.approvers.some((a) => signFor.has(normaliseEmail(a))));
+        next = { step: `Sign-off: ${pending.map((t) => t.label).join(", ")}`, actionable: signer && !requester };
+      }
+    }
     const purpose = (data.items || []).find((i: { description?: string }) => i?.description)?.description || "";
     items.push({
       type: "expense",

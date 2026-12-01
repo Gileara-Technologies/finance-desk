@@ -23,20 +23,43 @@
     </header>
     <main class="dash-main">
       <header class="dash-hello">
+        <p class="eyebrow" id="budget-eyebrow">Budget</p>
         <h1>Budget</h1>
         <p class="muted" id="budget-note"></p>
       </header>
-      <section class="dash-panel" id="budget-figures"></section>
-      <form id="budget-form" class="dash-panel">
-        <label class="field">Line name <input id="line-name" required></label>
-        <label class="field">Kind
-          <select id="line-kind"><option value="income">Income</option><option value="spend">Spend</option></select>
-        </label>
-        <label class="field">Amount (GHS) <input id="line-amount" inputmode="decimal" required></label>
-        <button type="submit" class="fd-btn" id="line-save">Add line and save</button>
-        <button type="button" class="fd-btn quiet" id="line-cancel" hidden>Cancel changes</button>
+      <section class="dash-panel">
+        <div class="kpis" id="budget-kpis"></div>
+        <div class="panel-head">
+          <label class="field compact">Year <select id="budget-year"></select></label>
+          <label class="field compact" id="control-wrap">When a request would go over
+            <select id="budget-control"><option value="warn">Warn, but let it through</option><option value="block">Stop it</option></select>
+          </label>
+          <button type="button" class="fd-btn" id="line-add">Add line</button>
+        </div>
+        <div class="table-scroll"><table class="group-table" id="budget-table">
+          <thead><tr><th>Line</th><th class="num">Year</th><th class="num">To date</th><th class="num">Requested</th><th class="num">Committed</th><th class="num">Spent</th><th class="num">Left to date</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
         <p id="budget-status" class="status-line"></p>
-      </form>
+      </section>
+      <section class="dash-panel" id="projects-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Projects and cost centres</h2>
+            <p class="muted small">Shared by every unit of the company. Expenditure requests name one in their Project field; invoices are tagged from the invoice page.</p>
+          </div>
+          <button type="button" class="fd-btn" id="project-add" hidden>Add</button>
+        </div>
+        <div class="table-scroll"><table class="group-table" id="projects-table">
+          <thead><tr><th>Code</th><th>Name</th><th class="num">Budget</th><th class="num">Income</th><th class="num">Spent</th><th class="num">Committed</th><th class="num">Left</th><th class="num">Margin</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </section>
+      <section class="dash-panel" id="budget-months">
+        <h2>By month</h2>
+        <p class="muted small">Spend lines: what was planned each month, and what was paid.</p>
+        <div class="table-scroll"><table class="group-table month-table" id="month-table"><thead></thead><tbody></tbody></table></div>
+      </section>
     </main>
   </div>
   <script src="config.js"></script>

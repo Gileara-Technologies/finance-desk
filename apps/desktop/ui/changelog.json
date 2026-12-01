@@ -1,5 +1,107 @@
 [
   {
+    "version": "0.13.0",
+    "date": "2026-12-01",
+    "title": "Email invoices, chase late payers, comments, assets, cash forecast and more",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Email an invoice to the client from Centra, with its PDF attached and an optional payment link. Replies go to the company's own address, and Centra shows when the email was opened."
+      },
+      {
+        "kind": "added",
+        "text": "Overdue invoices to chase, under Client statements: press Remind, read the polite reminder, and send it. Nothing goes to a client without you pressing Send."
+      },
+      {
+        "kind": "added",
+        "text": "Staff advances are tracked until they are accounted for. Finance records what the receipts show was spent and any cash returned; Suppliers lists what is still outstanding."
+      },
+      {
+        "kind": "added",
+        "text": "A 13-week cash forecast on the Bank page, for the company or the whole group: what clients owe by due date, payments authorised, and taxes due, with the lowest point ahead."
+      },
+      {
+        "kind": "added",
+        "text": "A fixed asset register under Books: add vehicles, computers and equipment, charge each month's depreciation with one press, and dispose of an asset with its gain or loss worked out."
+      },
+      {
+        "kind": "added",
+        "text": "An audit pack under Books, Close months: every invoice, payment, request with its approval trail, journal, ledger entry, bank line, file fingerprint and the activity log for a period, as one ZIP of CSV files."
+      },
+      {
+        "kind": "added",
+        "text": "Projects and cost centres under Budget, shared by the company's units. Expenditure requests name one; invoices are tagged from the invoice page. Each shows its budget, income, spending and margin."
+      },
+      {
+        "kind": "added",
+        "text": "See where you are signed in under Profile, and sign out of any device. An admin can sign someone out everywhere from People and access."
+      },
+      {
+        "kind": "added",
+        "text": "Comments on expenditure requests, invoices and invoice requests. Mention someone to notify them; the person who raised the record hears about new comments too."
+      },
+      {
+        "kind": "added",
+        "text": "A board pack PDF under Books: headlines, profit and loss, balance sheet, the cash forecast, who owes the most, budget against actual and projects, in one document."
+      }
+    ]
+  },
+  {
+    "version": "0.12.0",
+    "date": "2026-12-01",
+    "title": "Approval rules, suppliers, bank reconciliation, online payments and the books",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Approval rules by amount: an admin sets tiers under Settings, for example above GHS 10,000 a director signs off. A request over a tier waits for a named person's sign-off before finance can authorise it."
+      },
+      {
+        "kind": "added",
+        "text": "Stand-ins: name a colleague under Profile for the days you are away. They receive your notices, can act with your roles (never admin) and give your sign-offs. Everything they do is recorded under their own name."
+      },
+      {
+        "kind": "added",
+        "text": "A daily digest: choose under Profile to get one email at 6:00 with everything since the last one, instead of one email per notice."
+      },
+      {
+        "kind": "added",
+        "text": "Suppliers: a register on each company with TIN, bank and mobile money details and the usual withholding. Pick a supplier on an expenditure request and its details come with it."
+      },
+      {
+        "kind": "added",
+        "text": "Withholding tax at payment: finance picks the rate, Centra works out what to withhold and what to send. Suppliers lists the month's withholding for the GRA, with a certificate PDF for each payment."
+      },
+      {
+        "kind": "added",
+        "text": "Bank and MoMo: add the company's accounts, import statements as CSV, and match each line to a payment received or a request paid. Matching a payment out marks the request reconciled. Importing the same statement twice adds nothing."
+      },
+      {
+        "kind": "added",
+        "text": "Pay online: make a payment link for an issued invoice and send it to the client. They pay with mobile money or a card through Paystack, and the payment is recorded on the invoice by itself."
+      },
+      {
+        "kind": "added",
+        "text": "Client statements: balances by client, and a statement for any period with opening balance, each invoice and payment, and what is owed by age. Save it as a PDF to send."
+      },
+      {
+        "kind": "added",
+        "text": "Tax: the VAT return worksheet for a month, with VAT, NHIL and GETFund on invoices issued, input VAT on supplier payments, and the due date. Save it as a PDF; record the payment once made on the portal."
+      },
+      {
+        "kind": "changed",
+        "text": "Budgets are phased by month. Each expenditure request names a budget line, and Budget shows what is requested, committed and spent against each line. Finance chooses whether going over the budget to date is flagged or stopped."
+      },
+      {
+        "kind": "added",
+        "text": "Books: profit and loss, balance sheet, trial balance and account ledgers, posted from Centra's own records, for each company and for the group with sales between group companies removed. Journals for what the records cannot know."
+      },
+      {
+        "kind": "added",
+        "text": "Close a month under Books so nothing dated in it can be added, changed or reversed. Only an admin can reopen it, with a reason."
+      }
+    ]
+  },
+  {
     "version": "0.11.0",
     "date": "2026-11-30",
     "title": "Payments with dates, files on every record, and Export to Excel",

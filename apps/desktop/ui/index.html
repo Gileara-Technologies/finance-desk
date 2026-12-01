@@ -94,6 +94,8 @@
             <button type="button" class="primary" id="issue-button">Issue invoice</button>
 
             <button type="button" class="quiet" id="pdf-button">Save PDF</button>
+            <button type="button" class="quiet" id="email-button" hidden>Email to client</button>
+            <label class="field compact project-pick" id="project-wrap" hidden>Project <select id="invoice-project"><option value="">None</option></select></label>
 
             <button type="button" class="quiet" id="paid-button" hidden>Mark paid</button>
             <button type="button" class="quiet" id="copy-button">Copy as new draft</button>
@@ -213,7 +215,10 @@
                 <h2 id="receipts-title">Payments received</h2>
                 <p class="muted" id="receipts-summary"></p>
               </div>
-              <button type="button" class="primary" id="record-payment">Record a payment</button>
+              <div class="receipts-actions">
+                <button type="button" class="quiet" id="pay-link">Payment link</button>
+                <button type="button" class="primary" id="record-payment">Record a payment</button>
+              </div>
             </div>
             <div class="receipts-meter" aria-hidden="true"><span id="receipts-meter-fill"></span></div>
             <div class="table-scroll">
@@ -226,6 +231,7 @@
           </section>
 
           <section id="invoice-files" hidden aria-label="Files on this invoice"></section>
+          <section id="invoice-comments" hidden aria-label="Comments on this invoice"></section>
 
           <article class="paper paying-sheet" id="paying" hidden aria-label="What you're paying for">
             <header class="paper-head">

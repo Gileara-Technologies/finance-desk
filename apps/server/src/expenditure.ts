@@ -7,8 +7,12 @@ import {
   blankExpense,
   isoToday,
   missingForSubmit,
+  advanceOutstanding,
+  dumps,
   normalise,
+  normaliseEmail,
   pageOneEditable,
+  pendingSignoffs,
   waitingOn,
   type ExpenseRequest,
   type ExpenseStatus,
@@ -16,6 +20,10 @@ import {
   type FlowRole,
 } from "@finance-desk/core";
 import type { Env } from "./env";
+import { checkRequest } from "./budget";
+import { assertOpenFor } from "./ledger";
+import { rulesFor, signerFor } from "./controls";
+import { namesFor } from "./people";
 import { checkNotStale, nowIso, savedAt } from "./http";
 import { type Role, type Tree } from "./units";
 
@@ -125,7 +133,7 @@ export class Expenses {
       .bind(toData(next), next.updatedAt, id, this.unitId, current.status)
       .run();
     if (!r.meta.changes) throw new InvoiceError("Someone else changed this request. Reload it.", 409);
-    return next;
+    return this.present(next);
   }
 
   async delete(id: string) {
@@ -155,6 +163,7 @@ export class Expenses {
     if (current.status !== "draft" && current.status !== "returned") throw new InvoiceError("Only a draft can be submitted", 409);
     const missing = missingForSubmit(current);
     if (missing.length) throw new InvoiceError(`Fill these in before submitting: ${missing.join("; ")}`);
+    await this.budgetGate(current);
     const today = isoToday();
     const now = nowIso();
     const stepped = applyExpenseAction(current, "submit", this.actor(), { opsRequired: Boolean(input.opsRequired) }, today);
@@ -198,7 +207,24 @@ export class Expenses {
     const action = String(body.action || "") as FlowAction;
     // Submitting numbers the request and checks it is complete. It never goes through here.
     if (action === "submit") return this.submit(id, { opsRequired: Boolean(body.opsRequired) });
-    const next = applyExpenseAction(current, action, this.actor(), body, isoToday());
+    // Amount rules and who is signing come from the server, never from the request body.
+    const { tiers } = await rulesFor(this.env, this.tree, this.unitId);
+    const input: Record<string, unknown> = { ...body, tiers, signoff: undefined };
+    let actor = this.actor;
+    if (action === "signOff") {
+      const label = String(body.tier || "");
+      const tier = pendingSignoffs(normalise(current), tiers).find((t) => t.label.toLowerCase() === label.toLowerCase());
+      if (!tier) throw new InvoiceError("That sign-off is not needed on this request", 409);
+      const signer = await signerFor(this.env, tier, this.email);
+      if (!signer) throw new InvoiceError(`Only the people named for ${tier.label}, or someone standing in for them, can give this sign-off`, 403);
+      input.signoff = { tier: tier.label, onBehalfOf: signer.onBehalfOf };
+      // A named signer may hold any role on the unit; the sign-off itself is what counts.
+      actor = () => ({ email: this.email, role: "approver" as FlowRole });
+    }
+    if (action === "retire") await assertOpenFor(this.env, this.tree, this.unitId, String((body.retirement as { date?: string } | undefined)?.date || ""), "This retirement");
+    if (action === "pay") await assertOpenFor(this.env, this.tree, this.unitId, String((body.payment as { date?: string } | undefined)?.date || ""), "This payment");
+    if (action === "authorise") await this.budgetGate({ ...current, approvedAmount: String(body.approvedAmount || "") } as ExpenseRequest);
+    const next = applyExpenseAction(current, action, actor(), input, isoToday());
     next.updatedAt = savedAt();
     const r = await this.db
       .prepare("UPDATE expenditures SET status = ?, data = ?, updated_at = ? WHERE id = ? AND entity_id = ? AND status = ?")
@@ -208,13 +234,27 @@ export class Expenses {
     return this.present(await this.row(id));
   }
 
-  private actor(): { email: string; role: FlowRole } {
+  private actor = (): { email: string; role: FlowRole } => {
     const role: FlowRole | null = this.role === "admin" || this.role === "finance" ? "finance" : this.role === "approver" ? "approver" : this.role === "staff" ? "staff" : null;
     if (!role) throw new InvoiceError("This needs the staff role on this unit", 403);
     return { email: this.email, role };
+  };
+
+  /** With the budget set to block, a request that would go over its line stops here. */
+  private async budgetGate(record: ExpenseRequest) {
+    const check = await checkRequest(this.env, this.unitId, record);
+    if (check && check.over && check.control === "block") throw new InvoiceError(`${check.message} Ask finance to move budget to this line, or lower the amount.`, 409);
   }
 
-  private present(record: ExpenseRequest) {
-    return { ...record, waiting: waitingOn(normalise(record)) };
+  private async present(record: ExpenseRequest) {
+    const flow = normalise(record);
+    const { tiers } = await rulesFor(this.env, this.tree, this.unitId);
+    const open = ["draft", "returned", "endorsement", "ops", "verification", "authorisation"].includes(flow.status);
+    const pending = open ? pendingSignoffs(flow, tiers) : [];
+    const names = await namesFor(this.env, pending.flatMap((t) => t.approvers));
+    const signoffsNeeded = pending.map((t) => ({ ...t, approverNames: t.approvers.map((a) => names.get(normaliseEmail(a)) || a) }));
+    const budgetCheck = open ? await checkRequest(this.env, this.unitId, record) : null;
+    const outstanding = flow.types.includes("advance") ? dumps(advanceOutstanding(flow)) : null;
+    return { ...record, signoffs: flow.signoffs, retirements: flow.retirements, advanceOutstanding: outstanding, waiting: waitingOn(flow), signoffsNeeded, budgetCheck };
   }
 }

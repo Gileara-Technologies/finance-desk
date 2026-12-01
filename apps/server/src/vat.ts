@@ -3,6 +3,7 @@
 import { Dec, InvoiceError, dumps, parseDate } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
+import { assertOpen } from "./ledger";
 import { type Tree } from "./units";
 
 function num(value: unknown): Dec {
@@ -49,6 +50,7 @@ export async function recordVatPayment(env: Env, legalUnitId: string, email: str
   const reference = String(body.reference ?? "").trim();
   if (!reference || reference.length > 80) throw new InvoiceError("Enter the payment reference from the portal");
   const paidOn = parseDate(body.paidOn, "Date paid");
+  await assertOpen(env, legalUnitId, paidOn, "This VAT payment");
   const id = crypto.randomUUID();
   await env.DB.prepare("INSERT INTO vat_remittances (id, entity_id, paid_on, amount, reference, recorded_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
     .bind(id, legalUnitId, paidOn, amount.round(2).toFixed(2), reference, email, nowIso())

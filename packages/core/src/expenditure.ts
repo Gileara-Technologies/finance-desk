@@ -20,6 +20,7 @@ export const REQUEST_TEXT = [
   "paymentRoute",
   "budgetLine",
   "missingEvidence",
+  "supplierId",
 ] as const;
 export const REQUEST_DATES = ["dateSubmitted", "dateRequired"] as const;
 /** Fields copied from the requester's previous request into a new one. */
@@ -73,6 +74,8 @@ export interface ExpenseRequest {
   reason: string;
   paymentRoute: string;
   budgetLine: string;
+  /** The supplier from the register, when the payee is one. Empty for a one-off payee. */
+  supplierId?: string;
   missingEvidence: string;
   dateSubmitted: string;
   dateRequired: string;
