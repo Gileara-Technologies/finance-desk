@@ -1,0 +1,74 @@
+name: deploy web
+
+# The web app and its server (centra.gileara.org and storage.gileara.org) are deployed from here,
+# not from anyone's computer. It runs when a version tag like v0.16.0 is pushed (alongside the
+# desktop release), and can be run by hand from the Actions tab (Run workflow) to redeploy.
+#
+# Steps: tests and the company-data scan pass, the database migrations are applied to the live
+# database, then the Worker and the web pages are deployed together.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions), see docs/OWNER-STEPS.md:
+#   CLOUDFLARE_API_TOKEN   a Cloudflare API token allowed to edit Workers, D1 and R2
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account the Worker belongs to
+# Until both are set, the deploy step is skipped with a warning instead of failing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test, migrate and deploy
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Company-data scan
+        run: node scripts/scan-company-data.mjs
+        env:
+          FINANCE_DESK_SCAN: ${{ secrets.FINANCE_DESK_SCAN }}
+      - run: pnpm --filter @finance-desk/core check
+      - run: pnpm --filter @finance-desk/server check
+      - run: pnpm test
+      - name: Cloudflare credentials present
+        id: creds
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not set, so nothing was deployed. Add them (docs/OWNER-STEPS.md) and run this workflow again."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Apply database migrations to the live database
+        if: steps.creds.outputs.ready == 'true'
+        working-directory: apps/server
+        run: pnpm exec wrangler d1 migrations apply finance-desk --remote
+      - name: Deploy the Worker and the web app
+        if: steps.creds.outputs.ready == 'true'
+        working-directory: apps/server
+        run: pnpm run deploy
+      - name: Check the live site answers
+        if: steps.creds.outputs.ready == 'true'
+        run: |
+          for i in 1 2 3 4 5; do
+            if curl -fsS https://centra.gileara.org/health | grep -q '"ok":true'; then echo "centra.gileara.org is up"; exit 0; fi
+            sleep 6
+          done
+          echo "::error::centra.gileara.org did not answer /health after the deploy"
+          exit 1

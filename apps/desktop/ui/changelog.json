@@ -1,5 +1,64 @@
 [
   {
+    "version": "0.16.0",
+    "date": "2026-12-02",
+    "title": "Centra becomes a suite: the hub, the organisation, and Finance, HR and Procurement",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Centra opens on a central dashboard with a tile for each module: Centra Finance (everything you know), and Centra HR and Centra Procurement, which open in the next releases. Each module has its own menu, colour and address."
+      },
+      {
+        "kind": "added",
+        "text": "The Organisation page: the org chart, who holds each leadership office, everyone's line manager and functional supervisor, and the approval chains from the group's authority matrix."
+      },
+      {
+        "kind": "changed",
+        "text": "Expenditure requests fill in your line manager from your reporting line, and operational oversight goes to whoever holds the office named in the approval chain (the Company MD unless changed)."
+      },
+      {
+        "kind": "added",
+        "text": "Invoices in US dollars, euros or pounds, at the Bank of Ghana rate fixed when issued. Payments are recorded in the invoice's currency; the books, VAT and reports stay in cedis, with exchange gains and losses booked."
+      },
+      {
+        "kind": "added",
+        "text": "Read a receipt or supplier bill from a photo: Centra fills in the supplier and the lines for you to check, and attaches the photo. A bill in another currency is entered in cedis at the day's rate."
+      },
+      {
+        "kind": "added",
+        "text": "Passkeys: sign in to the web app with your fingerprint, face or PIN instead of an emailed code. Add one under Profile."
+      },
+      {
+        "kind": "added",
+        "text": "Lock-screen notices: approvals and other notices reach your phone even with Centra closed. Turn them on under Profile."
+      },
+      {
+        "kind": "added",
+        "text": "Your private details (identification, bank, SSNIT, emergency contact) are kept in a restricted vault under Profile. Only people the group names can open someone else's, giving a reason each time, and every opening is logged."
+      },
+      {
+        "kind": "changed",
+        "text": "Approving a purchase order is signed, and the printed order carries who prepared and approved it, with the approver's signature."
+      },
+      {
+        "kind": "changed",
+        "text": "The invoice list loads a page at a time, with search and filters that also find older invoices. The Tracker shows every open item."
+      },
+      {
+        "kind": "added",
+        "text": "Problems on anyone's screen are reported to the administrator automatically, so they can be fixed before anyone has to report them."
+      },
+      {
+        "kind": "changed",
+        "text": "New logos for Centra and each module, and the invoice and expenditure documents now carry the Centra Finance logo."
+      },
+      {
+        "kind": "fixed",
+        "text": "Signing in from any page now opens the Centra hub, and signing out returns to the hub's sign-in. In dark mode, hovering over a table row no longer turns it white."
+      }
+    ]
+  },
+  {
     "version": "0.15.0",
     "date": "2026-12-01",
     "title": "Quotes, purchase orders, petty cash, payroll, and an easier Centra",

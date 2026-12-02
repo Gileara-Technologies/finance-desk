@@ -85,22 +85,30 @@ photo". Take a photo of any receipt: the supplier and lines fill in, and the pho
 
 ---
 
-## 4. Deploy 0.16
+## 4. Let GitHub deploy (once, 10 minutes)
 
-Only when you are ready to release. In `apps/server`:
+Deploys now run on GitHub ("deploy web" in the Actions tab), not from a computer. When a version
+tag is pushed it runs the tests, applies the database migrations to the live database, deploys the
+Worker and the web app, and checks the site answers. Until it has a Cloudflare token it skips the
+deploy and shows a warning.
 
-```powershell
-npx wrangler d1 migrations apply finance-desk --remote
-```
+1. **Make a Cloudflare API token.** Cloudflare dashboard → your profile (top right) → **API Tokens**
+   → **Create Token** → **Edit Cloudflare Workers** → **Use template**. Under Permissions add one row:
+   **Account · D1 · Edit**. Under Account Resources choose your account; under Zone Resources choose
+   **gileara.org**. **Continue to summary** → **Create Token**, and copy the token (it is shown once).
+2. **Find the account ID.** Cloudflare dashboard → **Workers & Pages**: the **Account ID** is on the
+   right. (Or run `npx wrangler whoami` in `apps/server`.)
+3. **Give both to GitHub.** github.com/Gileara-Technologies/finance-desk → **Settings** →
+   **Secrets and variables** → **Actions** → **New repository secret**, twice:
+   - Name `CLOUDFLARE_API_TOKEN`, value: the token.
+   - Name `CLOUDFLARE_ACCOUNT_ID`, value: the account ID.
+4. **Deploy 0.16.** GitHub → **Actions** → **deploy web** → **Run workflow** (or re-run the run
+   that skipped for the v0.16.0 tag). It applies migrations 0023 to 0027 and deploys.
 
-It lists 0023 to 0027 and applies them (the organisation, error reports, currencies, passkeys,
-lock-screen notices). Then:
+**Worked when:** the run is green with "centra.gileara.org is up", centra.gileara.org opens on the
+Centra hub, and Settings shows "Problems reported".
 
-```powershell
-pnpm run deploy
-```
-
-**Worked when:** centra.gileara.org opens on the Centra hub, and Settings shows "Problems reported".
+From now on, pushing a version tag deploys by itself; a deploy from a computer is only for an emergency.
 
 ---
 

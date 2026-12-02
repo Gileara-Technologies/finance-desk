@@ -11,6 +11,12 @@
   const $ = (id) => document.getElementById(id);
   let token = "";
   let pendingEmail = "";
+  // Signing in again after a session ran out mid-work returns to the same page; any other
+  // sign-in opens Centra, the hub.
+  let resuming = false;
+  const onHub = () => document.body.dataset.page === "hub";
+  // A link to a particular record (?open=…, #offices) is followed after signing in.
+  const deepLink = () => Boolean(location.search || location.hash);
 
   const isWeb = config.platform === "web" || !window.__TAURI__;
   const invoke = (cmd, args) => window.__TAURI__.core.invoke(cmd, args);
@@ -162,6 +168,11 @@
   async function accept(session) {
     token = session.token || "";
     if (token) await platform.keep(token);
+    if (!onHub() && !resuming && !deepLink()) {
+      location.replace("hub.html");
+      return;
+    }
+    resuming = false;
     await showDesk();
   }
 
@@ -248,6 +259,11 @@
       /* offline: the local session is still removed */
     }
     await platform.forget();
+    // Back to the front door: the hub's sign-in.
+    if (!onHub()) {
+      location.href = "hub.html";
+      return;
+    }
     showSignIn("Signed out.");
   }
 
@@ -259,6 +275,7 @@
     headers: () => platform.headers(),
     expired: () => {
       platform.forget();
+      resuming = true;
       showSignIn("Your session has ended. Sign in again.");
     },
     savePdf: (folder, name, bytes) => platform.savePdf(folder, name, bytes),
