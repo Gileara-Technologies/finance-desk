@@ -49,6 +49,8 @@
     help: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01",
     refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
     update: "M12 3v12M7 10l5 5 5-5M4 21h16",
+    org: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4",
+    hub: "M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z",
   };
 
   // Who sees each page, by their role in the unit they are working in. The server checks every
@@ -73,6 +75,10 @@
     bank: (r) => r >= RANK.finance,
     online: (r) => r >= RANK.finance,
     help: ANY,
+    org: ANY,
+    hub: ANY,
+    hr: ANY,
+    procurement: ANY,
     petty: (r, s) => r >= RANK.finance || s.pettyCustodian,
     payroll: (r) => r >= RANK.finance,
     tax: (r) => r >= RANK.finance,
@@ -81,38 +87,72 @@
     settings: (r, s) => r >= RANK.finance || s.isAdminAnywhere(),
   };
 
-  const SECTIONS = [
-    ["Overview", [
-      ["dashboard.html", "home", "Home"],
-      ["tracker.html", "tracker", "Tracker"],
-      ["insights.html", "insights", "Insights"],
-      ["group.html", "group", "Group"],
-    ]],
-    ["Work", [
-      ["request.html", "request", "Invoice tickets"],
-      ["quotes.html", "quotes", "Quotes"],
-      ["index.html", "invoices", "Invoices"],
-      ["orders.html", "orders", "Purchase orders"],
-      ["expenditure.html", "expenditure", "Expenditure"],
-      ["budget.html", "budget", "Budget"],
-    ]],
-    ["Finance", [
-      ["statements.html", "statements", "Client statements"],
-      ["payables.html", "suppliers", "Suppliers"],
-      ["bank.html", "bank", "Bank"],
-      ["online.html", "online", "Online payments"],
-      ["petty.html", "petty", "Petty cash"],
-      ["payroll.html", "payroll", "Payroll"],
-      ["tax.html", "tax", "Tax"],
-      ["books.html", "books", "Books"],
-    ]],
-    ["Account", [
-      ["profile.html", "profile", "Profile"],
-      ["people.html", "people", "People"],
-      ["settings.html", "settings", "Settings"],
-      ["help.html", "help", "Help"],
-    ]],
-  ];
+  // Centra is a hub with modules. Each module has its own home, menu, logo and colour; the hub
+  // holds what is shared (organisation, people, profile, help). New modules are added here.
+  const MODULES = {
+    centra: { title: "Centra", sub: "", home: "hub.html", mark: "brand/centra-mark.svg", accent: "#2198b0", about: "The central dashboard" },
+    finance: { title: "Centra Finance", sub: "Finance", home: "dashboard.html", mark: "brand/finance-mark.svg", accent: "#1f9d68", about: "Invoices, expenditure, the books, payroll and tax" },
+    hr: { title: "Centra HR", sub: "HR", home: "hr.html", mark: "brand/hr-mark.svg", accent: "#d9693e", about: "Staff records, leave, reviews and recruitment" },
+    procurement: { title: "Centra Procurement", sub: "Procurement", home: "procurement.html", mark: "brand/procurement-mark.svg", accent: "#6d5ce8", about: "Requisitions to payment, suppliers and contracts" },
+  };
+  const CENTRA_PAGES = new Set(["hub", "org", "people", "profile", "help", "changes"]);
+  const moduleOf = (page) => (CENTRA_PAGES.has(page) ? "centra" : page === "hr" ? "hr" : page === "procurement" ? "procurement" : "finance");
+
+  const MODULE_SECTIONS = {
+    centra: [
+      ["Centra", [
+        ["hub.html", "hub", "Centra home"],
+        ["org.html", "org", "Organisation"],
+        ["people.html", "people", "People and access"],
+        ["profile.html", "profile", "Profile"],
+        ["help.html", "help", "Help"],
+      ]],
+    ],
+    finance: [
+      ["Overview", [
+        ["dashboard.html", "home", "Finance home"],
+        ["tracker.html", "tracker", "Tracker"],
+        ["insights.html", "insights", "Insights"],
+        ["group.html", "group", "Group"],
+      ]],
+      ["Work", [
+        ["request.html", "request", "Invoice tickets"],
+        ["quotes.html", "quotes", "Quotes"],
+        ["index.html", "invoices", "Invoices"],
+        ["orders.html", "orders", "Purchase orders"],
+        ["expenditure.html", "expenditure", "Expenditure"],
+        ["budget.html", "budget", "Budget"],
+      ]],
+      ["Finance", [
+        ["statements.html", "statements", "Client statements"],
+        ["payables.html", "suppliers", "Suppliers"],
+        ["bank.html", "bank", "Bank"],
+        ["online.html", "online", "Online payments"],
+        ["petty.html", "petty", "Petty cash"],
+        ["payroll.html", "payroll", "Payroll"],
+        ["tax.html", "tax", "Tax"],
+        ["books.html", "books", "Books"],
+      ]],
+      ["Setup", [
+        ["settings.html", "settings", "Company settings"],
+        ["help.html", "help", "Help"],
+      ]],
+    ],
+    hr: [
+      ["Centra HR", [
+        ["hr.html", "hr", "HR home"],
+        ["org.html", "org", "Organisation"],
+        ["help.html", "help", "Help"],
+      ]],
+    ],
+    procurement: [
+      ["Centra Procurement", [
+        ["procurement.html", "procurement", "Procurement home"],
+        ["help.html", "help", "Help"],
+      ]],
+    ],
+  };
+  const SECTIONS = Object.values(MODULE_SECTIONS).flat();
   const KIND_LABEL = { holding: "Holding company", subsidiary: "Subsidiary", component: "Component" };
   const ROLE_LABEL = { viewer: "Viewer", staff: "Staff", approver: "Approver", finance: "Finance", admin: "Admin" };
 
@@ -183,6 +223,8 @@
   ];
 
   const shell = {
+    MODULES,
+    moduleOf,
     units: [],
     email: "",
     /** The person's display name and job title (their role in the company). */
@@ -227,7 +269,7 @@
     /** What a request is doing, in words: "Loading invoices", "Saving". */
     whatFor(method, path) {
       const p = path.replace(/^\/api\//, "").split(/[/?]/)[0];
-      const THING = { invoices: "invoices", expenses: "expenditure requests", "invoice-requests": "invoice tickets", quotes: "quotes", "purchase-orders": "purchase orders", tracker: "the tracker", me: "your profile and companies", rates: "exchange rates", notifications: "notices", settings: "company details", projects: "cost centres", bootstrap: "invoices and clients", insights: "the numbers", group: "the group's figures", activity: "recent activity", suppliers: "suppliers", petty: "petty cash", payroll: "payroll", bank: "the bank", books: "the books", budget: "the budget", colleagues: "colleagues", search: "results", "online-payments": "online payments", attachments: "files", comments: "comments" };
+      const THING = { invoices: "invoices", expenses: "expenditure requests", "invoice-requests": "invoice tickets", quotes: "quotes", "purchase-orders": "purchase orders", tracker: "the tracker", me: "your profile and companies", rates: "exchange rates", notifications: "notices", settings: "company details", projects: "cost centres", bootstrap: "invoices and clients", insights: "the numbers", group: "the group's figures", activity: "recent activity", suppliers: "suppliers", petty: "petty cash", payroll: "payroll", bank: "the bank", books: "the books", budget: "the budget", colleagues: "colleagues", search: "results", "online-payments": "online payments", attachments: "files", comments: "comments", org: "the organisation", approvals: "approval chains", vault: "restricted records" };
       const thing = THING[p] || "";
       if (method === "GET") return thing ? `Loading ${thing}` : "Loading";
       if (/\/act$|\/submit$|\/issue$/.test(path)) return "Taking the step";
@@ -313,6 +355,8 @@
       shell.title = me.title || "";
       shell.photoAt = me.photoAt || null;
       shell.pettyCustodian = Boolean(me.pettyCustodian);
+      shell.lineManager = me.lineManager || null;
+      shell.me = me;
       const saved = store((s) => s.getItem(KEY));
       shell.current =
         shell.units.find((u) => u.id === saved) ||
@@ -1197,7 +1241,8 @@
       ["Ctrl K", "Search everything"],
       ["N", "New invoice, request, quote or order on this page"],
       ["Ctrl S", "Save what you are editing"],
-      ["G then H", "Go to Home"],
+      ["G then C", "Go to Centra, the central dashboard"],
+      ["G then H", "Go to Finance home"],
       ["G then T", "Go to the Tracker"],
       ["G then I", "Go to Invoices"],
       ["G then E", "Go to Expenditure"],
@@ -1226,7 +1271,7 @@
         if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target) || document.querySelector("dialog[open]")) return;
         if (leader && Date.now() - leader < 1200) {
           leader = 0;
-          const go = { h: "dashboard.html", t: "tracker.html", i: "index.html", e: "expenditure.html", p: "profile.html" }[key];
+          const go = { c: "hub.html", h: "dashboard.html", t: "tracker.html", i: "index.html", e: "expenditure.html", p: "profile.html" }[key];
           if (go) {
             event.preventDefault();
             location.href = go;
@@ -1588,8 +1633,8 @@
       if (!content) return;
       const box = el("section", "cx-empty-page");
       box.append(icon("profile"), el("h2", "", `${shell.pageLabel()} is not part of your role here`), el("p", "cx-muted", `As ${ROLE_LABEL[shell.current.role] || shell.current.role} on ${shell.current.name}, your menu shows the pages for your work. If you need this one, ask an admin to change your role.`));
-      const home = el("a", "cx-btn cx-btn-primary", "Go to Home");
-      home.href = "dashboard.html";
+      const home = el("a", "cx-btn cx-btn-primary", "Back to Centra");
+      home.href = "hub.html";
       box.append(home);
       content.replaceChildren(box);
       shell.hideBoot();
@@ -1887,12 +1932,18 @@
       const side = el("aside", "cx-side");
       side.setAttribute("aria-label", "Centra");
       const brand = el("a", "cx-brand");
-      brand.href = "dashboard.html";
+      const moduleKey = moduleOf(page);
+      const mod = MODULES[moduleKey];
+      document.body.dataset.module = moduleKey;
+      document.body.style.setProperty("--cx-module", mod.accent);
+      brand.href = mod.home;
+      brand.title = `${mod.title} home`;
       const mark = el("img");
-      mark.src = "icon.svg";
+      mark.src = mod.mark;
       mark.alt = "";
       const words = el("span", "cx-brand-words");
-      words.append(el("span", "cx-brand-name", "Centra"), el("span", "cx-brand-sub", "Holdings Finance"));
+      words.append(el("span", "cx-brand-name", "Centra"));
+      if (mod.sub) words.append(el("span", "cx-brand-sub cx-module-sub", mod.sub));
       brand.append(mark, words);
       const collapse = el("button", "cx-collapse");
       collapse.type = "button";
@@ -1915,7 +1966,17 @@
 
       const nav = el("nav", "cx-nav");
       nav.setAttribute("aria-label", "Sections");
-      for (const [heading, items] of SECTIONS) {
+      if (moduleKey !== "centra") {
+        const back = el("a", "cx-nav-link cx-hub-link");
+        back.href = "hub.html";
+        back.title = "Back to Centra, the central dashboard";
+        const hubMark = el("img", "cx-nav-mark");
+        hubMark.src = "brand/centra-mark.svg";
+        hubMark.alt = "";
+        back.append(hubMark, el("span", "cx-nav-text", "All of Centra"));
+        nav.append(back);
+      }
+      for (const [heading, items] of MODULE_SECTIONS[moduleKey]) {
         const visible = items.filter(([, id]) => shell.canSee(id));
         if (!visible.length) continue;
         nav.append(el("p", "cx-nav-heading", heading));
@@ -1925,6 +1986,20 @@
           link.title = label;
           if (id === page) link.setAttribute("aria-current", "page");
           link.append(icon(id), el("span", "cx-nav-text", label));
+          nav.append(link);
+        }
+      }
+      if (moduleKey === "centra") {
+        nav.append(el("p", "cx-nav-heading", "Modules"));
+        for (const key of ["finance", "hr", "procurement"]) {
+          const m = MODULES[key];
+          const link = el("a", "cx-nav-link");
+          link.href = m.home;
+          link.title = m.title;
+          const img = el("img", "cx-nav-mark");
+          img.src = m.mark;
+          img.alt = "";
+          link.append(img, el("span", "cx-nav-text", m.title));
           nav.append(link);
         }
       }
@@ -2124,7 +2199,9 @@
 
       const tabs = el("nav", "cx-tabbar");
       tabs.setAttribute("aria-label", "Main sections");
-      const everyday = [["dashboard.html", "home", "Home"], ["tracker.html", "tracker", "Tracker"], ["request.html", "request", "Requests"], ["expenditure.html", "expenditure", "Spend"], ["insights.html", "insights", "Insights"], ["index.html", "invoices", "Invoices"], ["budget.html", "budget", "Budget"]];
+      const everyday = moduleOf(page) === "finance"
+        ? [["dashboard.html", "home", "Home"], ["tracker.html", "tracker", "Tracker"], ["request.html", "request", "Requests"], ["expenditure.html", "expenditure", "Spend"], ["insights.html", "insights", "Insights"], ["index.html", "invoices", "Invoices"], ["budget.html", "budget", "Budget"]]
+        : [["hub.html", "hub", "Centra"], ["tracker.html", "tracker", "Tracker"], ["org.html", "org", "Organisation"], ["profile.html", "profile", "Profile"]];
       for (const [href, id, label] of everyday.filter(([, id]) => shell.canSee(id)).slice(0, 4)) {
         const link = el("a", id === page ? "cx-tab-link on" : "cx-tab-link");
         link.href = href;

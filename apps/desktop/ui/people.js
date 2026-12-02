@@ -6,6 +6,55 @@ const byId = (id) => document.getElementById(id);
 const S = () => window.DeskShell;
 const ROLES = ["viewer", "staff", "approver", "finance", "admin"];
 const ROLE_LABEL = { viewer: "Viewer", staff: "Staff", approver: "Approver", finance: "Finance", admin: "Admin" };
+// HR and Procurement roles, per unit, on top of the Finance role above.
+const MODULE_ROLES = { hr: ["employee", "manager", "officer", "admin"], procurement: ["requester", "buyer", "approver", "admin"] };
+const MODULE_ROLE_LABEL = { "hr:employee": "Employee", "hr:manager": "Manager", "hr:officer": "HR officer", "hr:admin": "HR admin", "procurement:requester": "Requester", "procurement:buyer": "Buyer", "procurement:approver": "Procurement approver", "procurement:admin": "Procurement admin" };
+
+/** HR and Procurement roles in the person dialog: listed, removed, and given on a unit. */
+function moduleRolesBox(p, note, managed) {
+  const box = el("div", "module-roles");
+  box.append(el("h3", "", "HR and Procurement roles"), el("p", "cx-muted small", "A role in each module, per unit. HR officers keep the organisation and reporting lines; HR admins also change the HR approval chains. Procurement roles are used from 0.18."));
+  const list = el("div", "role-rows");
+  for (const r of p.moduleRoles || []) {
+    const row = el("div", "role-row");
+    row.append(el("span", "role-unit", unitName(r.unitId)), el("span", "chip", MODULE_ROLE_LABEL[`${r.module}:${r.role}`] || r.role));
+    if (managed.has(r.unitId)) {
+      const remove = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Remove");
+      remove.type = "button";
+      remove.onclick = async () => {
+        try {
+          await S().call("POST", "/api/people/modules/revoke", { email: p.email, unitId: r.unitId, module: r.module }, "");
+          row.remove();
+          note.textContent = "Removed.";
+        } catch (err) {
+          note.textContent = err.message;
+        }
+      };
+      row.append(remove);
+    }
+    list.append(row);
+  }
+  const addRow = el("div", "role-row add");
+  const unit = select([["", "Give a module role on…"], ...unitOptions()], "");
+  unit.setAttribute("aria-label", "Unit");
+  const role = select(Object.entries(MODULE_ROLES).flatMap(([m, rs]) => rs.map((r) => [`${m}:${r}`, `${m === "hr" ? "HR" : "Procurement"}: ${MODULE_ROLE_LABEL[`${m}:${r}`]}`])), "hr:employee");
+  role.setAttribute("aria-label", "Module role");
+  const add = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Add");
+  add.type = "button";
+  add.onclick = async () => {
+    if (!unit.value) return;
+    const [module, r] = role.value.split(":");
+    try {
+      await S().call("PUT", "/api/people/modules", { email: p.email, unitId: unit.value, module, role: r }, "");
+      note.textContent = `Added ${MODULE_ROLE_LABEL[role.value]} on ${unitName(unit.value)}.`;
+    } catch (err) {
+      note.textContent = err.message;
+    }
+  };
+  addRow.append(unit, role, add);
+  box.append(list, addRow);
+  return box;
+}
 let data = { people: [], roles: [] };
 
 function el(tag, className, text) {
@@ -63,6 +112,7 @@ function paint() {
     const access = el("td", "wrap");
     const chips = el("div", "chip-row");
     for (const r of p.roles) chips.append(el("span", `cx-role-chip ${r.role}`, `${ROLE_LABEL[r.role]} · ${unitName(r.unitId)}`));
+    for (const r of p.moduleRoles || []) chips.append(el("span", "chip", `${MODULE_ROLE_LABEL[`${r.module}:${r.role}`] || r.role} · ${unitName(r.unitId)}`));
     access.append(chips);
     const last = el("td", "", p.lastSignIn ? S().ago(p.lastSignIn) : "Never");
     const state = el("td");
@@ -244,6 +294,7 @@ function personDialog(p) {
   };
   addRow.append(newUnit, newRole, add);
   form.append(roles, addRow);
+  form.append(moduleRolesBox(p, note, managed));
 
   const activeWrap = el("label", "cx-check switch-row");
   const active = input("", { type: "checkbox" });

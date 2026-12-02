@@ -230,5 +230,48 @@ async function paintBackups() {
   window.startDesk = async (...args) => {
     await start(...args);
     await paintBackups();
+    paintModules();
   };
+}
+
+/** Modules this unit uses: Finance (always), HR and Procurement. Admins switch them. */
+function paintModules() {
+  const S = window.DeskShell;
+  const host = document.getElementById("module-switches");
+  const status = document.getElementById("modules-status");
+  const unit = S.current;
+  if (!host || !unit) return;
+  host.replaceChildren();
+  const admin = S.atLeast("admin");
+  const mods = unit.modules || { finance: true, hr: true, procurement: true };
+  for (const [key, label, about] of [["finance", "Finance", "Invoices, expenditure, the books, payroll and tax."], ["hr", "HR", "Staff records, leave, reviews and recruitment (from 0.17)."], ["procurement", "Procurement", "Requisitions to payment, suppliers and contracts (from 0.18)."]]) {
+    const row = document.createElement("label");
+    row.className = "cx-check switch-row";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = mods[key] !== false;
+    box.disabled = !admin || key === "finance";
+    box.onchange = async () => {
+      try {
+        await S.call("PUT", `/api/units/${encodeURIComponent(unit.id)}/modules`, { module: key, enabled: box.checked }, "");
+        mods[key] = box.checked;
+        unit.modules = mods;
+        status.textContent = `${label} is ${box.checked ? "on" : "off"} for ${unit.name}.`;
+      } catch (err) {
+        box.checked = !box.checked;
+        status.textContent = err.message;
+      }
+    };
+    const text = document.createElement("span");
+    text.innerHTML = "";
+    const strong = document.createElement("strong");
+    strong.textContent = ` ${label}`;
+    const small = document.createElement("span");
+    small.className = "muted small block";
+    small.textContent = about;
+    text.append(strong, small);
+    row.append(box, text);
+    host.append(row);
+  }
+  if (!admin) status.textContent = "Only an admin of this unit can switch modules.";
 }

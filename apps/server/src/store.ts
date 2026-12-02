@@ -24,6 +24,8 @@ import type { Env } from "./env";
 import { checkNotStale, nowIso, savedAt } from "./http";
 import { addReceipt, fromPesewas, insertReceipt, listForInvoice, parseReceipt, receivedPesewas, resync, reverseReceipt, settledPesewas, toPesewas } from "./receipts";
 import { effectiveSettings, resolveCatalogue, saveUnitSettings, type EffectiveSettings, type Tree } from "./units";
+import { appointCompanyMd, clearCompanyMd } from "./org";
+import { mdOfficeHolder } from "./workflow";
 import { assertOpenFor } from "./ledger";
 
 interface InvoiceRow {
@@ -69,10 +71,12 @@ export class Store {
   }
 
   async settings(): Promise<EffectiveSettings> {
-    return effectiveSettings(this.env, this.tree, this.company);
+    const s = await effectiveSettings(this.env, this.tree, this.company);
+    const holder = await mdOfficeHolder(this.env, this.tree, this.company);
+    return holder ? ({ ...s, mdEmail: holder } as EffectiveSettings) : s;
   }
 
-  async saveSettings(payload: unknown): Promise<EffectiveSettings> {
+  async saveSettings(payload: unknown, by = "settings"): Promise<EffectiveSettings> {
     const current = await this.settings();
     const body = { ...(payload as Record<string, unknown>) };
     // A component's legal name is its company's; it is not edited here.
@@ -81,6 +85,11 @@ export class Store {
     const cleaned = parseSettings(body);
     await saveUnitSettings(this.env, this.tree, this.company, cleaned, nowIso());
     if (current.isLegal) this.tree.get(this.company).legalName = cleaned.legalName;
+    const md = String((cleaned as unknown as { mdEmail?: string }).mdEmail || "").trim();
+    if (current.isLegal && this.tree.get(this.company).kind === "subsidiary" && md && md.toLowerCase() !== String((current as unknown as { mdEmail?: string }).mdEmail || "").trim().toLowerCase()) {
+      await appointCompanyMd(this.env, this.tree, this.company, md, by);
+    }
+    if (current.isLegal && !md && String((current as unknown as { mdEmail?: string }).mdEmail || "").trim()) await clearCompanyMd(this.env, this.company);
     return this.settings();
   }
 

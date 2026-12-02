@@ -114,6 +114,12 @@
         <p class="muted small">To restore: download a backup, then run <code>node scripts/restore-backup.mjs &lt;file&gt; &gt; restore.sql</code> and load it into a new database with <code>wrangler d1 execute</code>. Sign-in sessions and authenticator apps are not in backups.</p>
         <p class="status-line" id="backup-status"></p>
       </section>
+      <section class="dash-panel" id="modules-panel">
+        <h2>Modules</h2>
+        <p class="muted small" id="modules-lead">Which parts of Centra this unit uses. A setting covers the units beneath it. Finance is always on. Who holds which HR and Procurement role is set under People; the organisation and approval chains are on the Organisation page.</p>
+        <div class="module-switches" id="module-switches"></div>
+        <p class="status-line" id="modules-status"></p>
+      </section>
       <section class="dash-panel" id="rules-panel">
         <h2>Approval rules by amount</h2>
         <p class="muted" id="rules-lead">Expenditure requests above an amount need a named person to sign off before finance authorises them. Rules cover this unit and every unit beneath it.</p>

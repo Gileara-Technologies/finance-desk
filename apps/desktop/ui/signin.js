@@ -103,8 +103,8 @@
   function showSignIn(message) {
     token = "";
     if (!$("signin")) {
-      // Only the Home page carries the sign-in form.
-      location.href = "dashboard.html";
+      // The hub and the Finance home carry the sign-in form; signing in lands on the hub.
+      location.href = "hub.html";
       return;
     }
     $("app").hidden = true;

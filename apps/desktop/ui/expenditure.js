@@ -636,8 +636,9 @@ async function guidedRequest() {
     typeOther: record.typeOther || "",
     requester: record.requester || S.name ? record.requester || `${S.name}${S.title ? `, ${S.title}` : ""}` : "",
     department: record.department || "",
-    lineManager: record.lineManager || "",
-    lineManagerEmail: record.lineManagerEmail || "",
+    // No line manager yet: the requester's operational manager from the reporting lines.
+    lineManager: record.lineManager || (!record.lineManagerEmail && S.lineManager ? S.lineManager.name || S.lineManager.email : ""),
+    lineManagerEmail: record.lineManagerEmail || (S.lineManager ? S.lineManager.email : ""),
     project: record.project || "",
     supplierId: "",
     payee: record.payee || "",
@@ -743,7 +744,8 @@ async function guidedRequest() {
           S.wizField("Department or component", data.department, { onInput: (v) => { data.department = v; } }),
           S.wizField("Your line manager (approves it first)", data.lineManagerEmail, {
             kind: "select",
-            options: [["", "Choose your line manager"], ...(state.colleagues || []).filter((p) => String(p.email).toLowerCase() !== String(S.email).toLowerCase()).map((p) => [p.email, p.name ? `${p.name}${p.title ? `, ${p.title}` : ""}` : p.email])],
+            options: [["", "Choose your line manager"], ...(state.colleagues || []).filter((p) => String(p.email).toLowerCase() !== String(S.email).toLowerCase()).map((p) => [p.email, p.name ? `${p.name}${p.title ? `, ${p.title}` : ""}` : p.email]), ...(S.lineManager && !(state.colleagues || []).some((p) => String(p.email).toLowerCase() === S.lineManager.email.toLowerCase()) ? [[S.lineManager.email, S.lineManager.name || S.lineManager.email]] : [])],
+            hint: S.lineManager ? "Filled in from your reporting line on the Organisation page. Choose someone else if they are away." : "",
             onInput: (v) => {
               data.lineManagerEmail = v;
               const p = (state.colleagues || []).find((x) => x.email === v);

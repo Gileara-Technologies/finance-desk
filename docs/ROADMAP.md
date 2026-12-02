@@ -6,6 +6,9 @@ without re-entering data.
 
 **Legend:** ✅ done · ▶ next (highest value, builds directly on what exists) · ◻ later
 
+> **Centra 1.0 is a Finance, HR and Procurement suite.** The plan, release by release
+> (0.16 foundations, 0.17 HR, 0.18 Procurement, then 1.0), is in [V1-PLAN.md](V1-PLAN.md).
+
 ## Where Centra is today (0.15)
 
 - ✅ Invoices with Ghana VAT, NHIL, GETFund and withholding; gap-free numbers per unit; PDF
@@ -117,4 +120,4 @@ without re-entering data.
 5. ✅ VAT return worksheet, budget lines on expenditure with monthly phasing (0.12).
 6. ✅ The ledger and financial statements, consolidation and period close (0.12).
 
-Next, in order of value: invoices in USD and other currencies, receipt scanning (once an AI service is chosen), lock-screen notifications, passkeys, and GRA E-VAT when GRA opens it.
+Next: see [V1-PLAN.md](V1-PLAN.md). 0.16 brings multi-currency, receipt reading (Workers AI), lock-screen notifications, passkeys and the suite's shared core; then HR (0.17) and Procurement (0.18). GRA E-VAT is outside 1.0, waiting on GRA.

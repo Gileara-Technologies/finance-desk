@@ -54,6 +54,10 @@ import { importPayroll, payrollMonth, recordPayrollPayment, reversePayroll } fro
 import { exportBooks } from "./exporting";
 import { downloadBackup, listBackups, requireTopAdmin, runBackup } from "./backups";
 import { clearPresence, heartbeat } from "./presence";
+import { grantModuleRole, moduleRolesFor, moduleViewFor, MODULE_ROLE_GUIDE, revokeModuleRole, setModule } from "./modules";
+import { assignOffice, endLine, managerOf, orgView, reportsOf, saveOrgUnit, setLine, syncMdSetting, vacateOffice } from "./org";
+import { chainHistory, listChains, resolveChain, saveChain } from "./approvals";
+import { accessAudit, grantVault, listGrants, myVault, readVault, revokeVault, saveMyVault, updateVault, vaultReach } from "./vault";
 
 const DIGEST_CRON = "0 6 * * *";
 const DEFAULT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
@@ -174,7 +178,112 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
   const { request, env, tree, access, email } = ctx;
   const [, area, id, sub, name] = parts;
   const query = new URL(request.url).searchParams;
-  if (area === "me" && !id && method === "GET") return json({ ...(await profileOf(env, email)), units: listUnits(tree, access), pettyCustodian: await keepsPettyCash(env, email), sessionEndsAt: ctx.sessionEndsAt, noticeCategories: NOTICE_CATEGORIES });
+  if (area === "me" && !id && method === "GET") {
+    const units = listUnits(tree, access);
+    const [modules, manager, functional, reports, vault] = await Promise.all([
+      moduleViewFor(env, tree, email, units.map((u: { id: string }) => u.id)),
+      managerOf(env, email, "operational"),
+      managerOf(env, email, "functional"),
+      reportsOf(env, email),
+      vaultReach(env, tree, access, email),
+    ]);
+    return json({
+      ...(await profileOf(env, email)),
+      units: units.map((u: { id: string }) => ({ ...u, ...modules[u.id] })),
+      pettyCustodian: await keepsPettyCash(env, email),
+      sessionEndsAt: ctx.sessionEndsAt,
+      noticeCategories: NOTICE_CATEGORIES,
+      lineManager: manager,
+      functionalSupervisor: functional,
+      reportsCount: reports.length,
+      vault,
+    });
+  }
+  if (area === "me" && id === "vault") {
+    if (method === "GET") return json(await myVault(env, email));
+    if (method === "PUT") {
+      const saved = await saveMyVault(env, email, await body(request));
+      await record(env, { unitId: null, kind: "people", action: "vault", summary: "Updated their own private details", actor: email });
+      return json(saved);
+    }
+  }
+  if (area === "me" && id === "reports" && method === "GET") return json({ reports: await reportsOf(env, email) });
+  if (area === "org") {
+    if (!id && method === "GET") return json(await orgView(env, tree, access, email));
+    if (id === "units" && method === "POST") {
+      const saved = await saveOrgUnit(env, tree, access, email, await body(request));
+      await record(env, { unitId: saved.unitId, kind: "org", action: "unit", summary: `Saved the org unit ${saved.code} ${saved.name}`, actor: email });
+      return json(saved, 201);
+    }
+    if (id === "offices" && sub && name === "holder" && method === "PUT") {
+      const done = await assignOffice(env, tree, access, email, sub, await body(request));
+      if (done.office.kind === "company_md") await syncMdSetting(env, done.office.unitId, done.holder.email);
+      await record(env, { unitId: done.office.unitId, kind: "org", action: "office", summary: `Appointed ${done.holder.name || done.holder.email} as ${done.office.title} of ${tree.get(done.office.unitId).name} from ${done.startsOn}`, actor: email });
+      await notify(env, [done.holder.email], { unitId: done.office.unitId, kind: "org", title: `You hold the office of ${done.office.title} (${tree.get(done.office.unitId).name}) from ${done.startsOn}`, body: "Approvals that name this office now come to you.", link: "org.html" }, email);
+      return json(done);
+    }
+    if (id === "offices" && sub && name === "vacate" && method === "POST") {
+      const done = await vacateOffice(env, tree, access, email, sub);
+      if (done.office.kind === "company_md") await syncMdSetting(env, done.office.unitId, "");
+      await record(env, { unitId: done.office.unitId, kind: "org", action: "office", summary: `Left the office of ${done.office.title} of ${tree.get(done.office.unitId).name} empty`, actor: email });
+      return json(done);
+    }
+    if (id === "lines" && !sub && method === "PUT") {
+      const done = await setLine(env, tree, access, email, await body(request));
+      await record(env, { unitId: null, kind: "org", action: "line", summary: `${done.person.name || done.person.email} reports to ${done.manager.name || done.manager.email} (${done.line}) from ${done.startsOn}`, actor: email });
+      await notify(env, [done.person.email], { unitId: null, kind: "org", title: `Your ${done.line === "operational" ? "line manager" : "functional supervisor"} is ${done.manager.name || done.manager.email} from ${done.startsOn}`, link: "org.html" }, email);
+      return json(done);
+    }
+    if (id === "lines" && sub === "end" && method === "POST") {
+      const payload = await body(request);
+      const done = await endLine(env, tree, access, email, payload);
+      await record(env, { unitId: null, kind: "org", action: "line", summary: `Ended the ${done.line} line of ${String(payload.email || "")}`, actor: email });
+      return json(done);
+    }
+  }
+  if (area === "approvals") {
+    if (!id && method === "GET") return json(await listChains(env, tree, access, email));
+    if (id === "resolve" && method === "POST") {
+      const payload = await body(request);
+      const unitId = String(payload.unitId || "");
+      requireRole(access, unitId, "viewer");
+      return json(await resolveChain(env, tree, String(payload.area || ""), unitId, String(payload.subject || email), (payload.facts || {}) as Record<string, unknown>));
+    }
+    if (!id && method === "POST") {
+      const saved = await saveChain(env, tree, access, email, null, await body(request));
+      await record(env, { unitId: null, kind: "settings", action: "chain", summary: `Added the approval chain "${saved.title}"`, actor: email });
+      return json(saved, 201);
+    }
+    if (id && !sub && method === "PUT") {
+      const saved = await saveChain(env, tree, access, email, id, await body(request));
+      await record(env, { unitId: null, kind: "settings", action: "chain", summary: `Changed the approval chain "${saved.title}"`, actor: email });
+      return json(saved);
+    }
+    if (id && sub === "history" && method === "GET") return json(await chainHistory(env, id));
+  }
+  if (area === "vault") {
+    if (id === "open" && method === "POST") {
+      const payload = await body(request);
+      return json(await readVault(env, tree, email, String(payload.email || ""), payload.reason));
+    }
+    if (id === "record" && method === "PUT") {
+      const payload = await body(request);
+      return json(await updateVault(env, tree, email, String(payload.email || ""), payload));
+    }
+    if (id === "grants" && !sub && method === "GET") return json(await listGrants(env, tree, access, email));
+    if (id === "grants" && !sub && method === "POST") {
+      const done = await grantVault(env, tree, access, email, await body(request));
+      await record(env, { unitId: null, kind: "people", action: "vault", summary: `Gave ${done.granted.name || done.granted.email} access to restricted records`, actor: email });
+      await notify(env, [done.granted.email], { unitId: null, kind: "people", title: "You can now open restricted records", body: "Each time you open one you give a reason, and it is logged for the access audit.", link: "org.html#vault" }, email);
+      return json(done, 201);
+    }
+    if (id === "grants" && sub === "revoke" && method === "POST") {
+      const done = await revokeVault(env, tree, access, await body(request));
+      await record(env, { unitId: null, kind: "people", action: "vault", summary: `Removed restricted-record access from ${done.revoked}`, actor: email });
+      return json(done);
+    }
+    if (id === "audit" && method === "GET") return json(await accessAudit(env, tree, access, email, query.get("from") || "", query.get("to") || ""));
+  }
   if (area === "me" && id === "templates") {
     if (!sub && method === "GET") return json(await listTemplates(env, email, query.get("unit") || ""));
     if (!sub && method === "POST") return json(await saveTemplate(env, tree, access, email, await body(request)), 201);
@@ -267,6 +376,11 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
     if (!id && method === "GET") return json({ units: listUnits(tree, access) });
     if (!id && method === "POST") return json(await addUnit(env, tree, access, await body(request)), 201);
     if (id && !sub && method === "PUT") return json(await renameUnit(env, tree, access, id, await body(request)));
+    if (id && sub === "modules" && method === "PUT") {
+      const done = await setModule(env, access, email, id, await body(request));
+      await record(env, { unitId: id, kind: "settings", action: "module", summary: `Switched ${done.module} ${done.enabled ? "on" : "off"} for ${tree.get(id).name}`, actor: email });
+      return json(done);
+    }
     if (id && sub === "assets" && name && method === "PUT") return json(await putAsset(env, access, id, name, await body(request)));
     if (id && sub === "assets" && name && method === "GET") {
       requireRole(access, id, "viewer");
@@ -277,7 +391,20 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
     if (!id && method === "GET") {
       const listed = await listPeople(env, access);
       const on = await factorsOf(env, listed.people.map((p: { email: string }) => p.email));
-      return json({ ...listed, people: listed.people.map((p: { email: string }) => ({ ...p, secondFactor: on.has(normaliseEmail(p.email)) })) });
+      const mods = await moduleRolesFor(env, listed.people.map((p: { email: string }) => p.email));
+      return json({ ...listed, moduleRoles: MODULE_ROLE_GUIDE, people: listed.people.map((p: { email: string }) => ({ ...p, secondFactor: on.has(normaliseEmail(p.email)), moduleRoles: mods.get(normaliseEmail(p.email)) || [] })) });
+    }
+    if (id === "modules" && !sub && method === "PUT") {
+      const done = await grantModuleRole(env, tree, access, email, await body(request));
+      await record(env, { unitId: done.granted.unitId, kind: "people", action: "grant", summary: `Gave ${done.granted.name || done.granted.email} the ${done.granted.label} role`, actor: email });
+      await notify(env, [done.granted.email], { unitId: done.granted.unitId, kind: "people", title: `You now have the ${done.granted.label} role on ${tree.get(done.granted.unitId).name}`, link: "org.html" }, email);
+      return json(done);
+    }
+    if (id === "modules" && sub === "revoke" && method === "POST") {
+      const payload = await body(request);
+      const done = await revokeModuleRole(env, tree, access, email, payload);
+      await record(env, { unitId: done.revoked.unitId, kind: "people", action: "revoke", summary: `Removed the ${done.revoked.module === "hr" ? "HR" : "Procurement"} role from ${done.revoked.email}`, actor: email });
+      return json(done);
     }
     if (!id && method === "PUT") {
       const done = await grant(env, access, await body(request));
@@ -751,7 +878,7 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     if (area === "settings" && method === "GET") return json(await store.settings());
     if (area === "settings" && method === "PUT") {
       need("finance");
-      const saved = await store.saveSettings(await body(request));
+      const saved = await store.saveSettings(await body(request), email);
       await record(env, { unitId, kind: "settings", action: "save", summary: "Changed the unit's details", actor: email });
       return json(saved);
     }
@@ -981,7 +1108,10 @@ async function route(request: Request, env: Env): Promise<Response> {
   try {
     if (path === "/health" && request.method === "GET") return json({ ok: true });
     // The web app (centra.gileara.org): its home is the Home page; every other file is a static asset.
-    if (env.ASSETS && path === "/" && request.method === "GET") return Response.redirect(new URL("/dashboard.html", request.url).toString(), 302);
+    // Centra's hub is the front door; each module has its own address.
+    const MODULE_HOMES: Record<string, string> = { "/": "/hub.html", "/finance": "/dashboard.html", "/hr": "/hr.html", "/procurement": "/procurement.html" };
+    const home = MODULE_HOMES[path.replace(/\/+$/, "") || "/"];
+    if (env.ASSETS && home && request.method === "GET") return Response.redirect(new URL(home, request.url).toString(), 302);
     if (path === "/auth/code" && request.method === "POST") return await requestCode(request, env);
     if (path === "/auth/verify" && request.method === "POST") return await verifyCode(request, env);
     if (path === "/auth/dev" && request.method === "POST") return await devSignIn(request, env);
@@ -1008,7 +1138,14 @@ async function route(request: Request, env: Env): Promise<Response> {
       const tree = await Tree.load(env);
       const access = await accessFor(env, tree, session.email);
       const ctx: Ctx = { request, env, email: session.email, sessionId: session.id, sessionEndsAt: session.expiresAt, tree, access };
-      const parts = path.split("/").filter(Boolean);
+      // Path parts arrive encoded (an office id "ceo@afh" as "ceo%40afh").
+      const parts = path.split("/").filter(Boolean).map((p) => {
+        try {
+          return decodeURIComponent(p);
+        } catch {
+          return p;
+        }
+      });
       const method = request.method;
       const grouped = await groupRoutes(ctx, parts, method);
       if (grouped) return grouped;

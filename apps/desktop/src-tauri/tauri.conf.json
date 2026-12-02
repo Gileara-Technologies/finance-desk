@@ -18,7 +18,9 @@
         "minWidth": 960,
         "minHeight": 640,
         "resizable": true,
-        "url": "dashboard.html"
+        "maximized": true,
+        "center": true,
+        "url": "hub.html"
       }
     ],
     "security": {

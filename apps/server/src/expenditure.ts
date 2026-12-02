@@ -24,7 +24,7 @@ import { checkRequest } from "./budget";
 import { assertOpenFor } from "./ledger";
 import { rulesFor, signerFor } from "./controls";
 import { cleanSignature, namesFor, signatureOf } from "./people";
-import { actsAs, costCentreCheck, mdFor } from "./workflow";
+import { actsAs, costCentreCheck, lineManagerFor, mdFor } from "./workflow";
 
 /** Steps that approve something: each carries the approver's signature. */
 const SIGNED_ACTIONS = new Set(["endorse", "review", "verify", "authorise", "signOff"]);
@@ -166,6 +166,12 @@ export class Expenses {
     await this.checkLineManager(id);
     const current = await this.row(id);
     if (current.status !== "draft" && current.status !== "returned") throw new InvoiceError("Only a draft can be submitted", 409);
+    // No line manager named: the requester's operational manager from the reporting lines.
+    const holder = current as unknown as { lineManagerEmail?: string };
+    if (!String(holder.lineManagerEmail || "").trim()) {
+      const manager = await lineManagerFor(this.env, current.requestedBy || this.email);
+      if (manager && normaliseEmail(manager) !== normaliseEmail(current.requestedBy || this.email)) holder.lineManagerEmail = manager;
+    }
     const missing = missingForSubmit(current);
     if (missing.length) throw new InvoiceError(`Fill these in before submitting: ${missing.join("; ")}`);
     await this.budgetGate(current);

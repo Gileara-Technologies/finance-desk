@@ -124,7 +124,20 @@ const DOCS = [
   { id: "books", page: "books", title: "Books", who: "Finance", body: [["p", "The ledger built from every invoice, payment and request: trial balance, profit and loss, balance sheet, journals, accruals, closing a month, and exports for Xero, QuickBooks and Sage."]] },
   { id: "insights", page: "insights", title: "Insights", who: "Approvers, finance and viewers", body: [["p", "Income, spending and trends across the units you can see."]] },
   { id: "group", page: "group", title: "Group", who: "Finance and viewers", body: [["p", "The whole group's figures together, and for admins: adding units and their logos."]] },
-  { id: "people", page: "people", title: "People and access", who: "Admins", body: [["p", "Add people, give them a role on each company or component (viewer, staff, approver, finance or admin), and see who did what."]] },
+  {
+    id: "org", page: "org", title: "Organisation, offices and approval chains", who: "Everyone; HR officers, HR admins and admins keep it",
+    body: [
+      ["p", "The Organisation page shows how the group is organised: the companies and components, the group functions, and the independent offices (Business Performance, Information Security, Internal Audit), which report to the Board Chairperson."],
+      ["steps", [
+        "Offices: each leadership office (Head of HR, Company MD, Component Manager…) has a holder. Appoint someone from a date; whoever held it hands over that day. Approvals name the office, so they follow the new holder.",
+        "Reporting lines: each person's line manager, and a functional supervisor if they are dual-hatted. Your expenditure requests go to your line manager unless you choose someone else.",
+        "Approval chains: who initiates, reviews, recommends and approves each kind of decision, from the group's authority matrix. Use \"Who would approve? Try a case\" to see who it would reach.",
+        "Restricted records: personal and pay details kept apart. Only people the top admin names can open someone else's, giving a reason each time; the CISO and Internal Auditor read the access audit.",
+      ]],
+      ["p", "Your own private details (date of birth, identification, bank, SSNIT, emergency contact) are under Profile. Only you and the named people can see them."],
+    ],
+  },
+  { id: "people", page: "people", title: "People and access", who: "Admins", body: [["p", "Add people, give them a role on each company or component (viewer, staff, approver, finance or admin), and see who did what. Open a person to give them an HR role (employee, manager, HR officer, HR admin) or a Procurement role as well."]] },
   { id: "settings", page: "settings", title: "Settings", who: "Finance and admins", body: [["p", "Company details printed on documents (legal name, TIN, address, bank, mobile money), the Company MD who gives operational oversight, VAT, the logo and icon, approval rules by amount, and backups."]] },
   {
     id: "profile", page: "profile", title: "Your profile",
@@ -136,7 +149,7 @@ const DOCS = [
     who: "Everyone",
     body: [["steps", [
       "Ctrl K searches everything: invoices, requests, suppliers, clients and people.",
-      "N starts something new on the page you are on; Ctrl S saves; G then H, T, I, E or P moves between pages; ? lists them all.",
+      "N starts something new on the page you are on; Ctrl S saves; G then C goes to Centra; G then H, T, I, E or P moves between pages; ? lists them all.",
       "Lists have filters and saved views: set the filters, then Save this view.",
       "Appearance in your menu switches between light and dark.",
       "Centra refreshes by itself when colleagues change something you have open.",

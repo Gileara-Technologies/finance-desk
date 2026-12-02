@@ -21,6 +21,8 @@ window.startDesk = async () => {
   paintPhoto(me);
   paintNoticePrefs(me);
   paintSignature().catch(() => undefined);
+  paintReporting(me);
+  paintPrivate().catch((e) => { byId("private-status").textContent = e.message; });
   await paintAway(me);
   await paintSessions();
   await paintFactor().catch((e) => { byId("factor-status").textContent = e.message; });
@@ -378,6 +380,78 @@ function paintNoticePrefs(me) {
       byId("notice-status").textContent = "Saved.";
     } catch (err) {
       byId("notice-status").textContent = err.message;
+    }
+  };
+}
+
+/** Line manager and functional supervisor, from the reporting lines. */
+function paintReporting(me) {
+  const host = document.getElementById("reporting-lines");
+  host.replaceChildren();
+  const S = window.DeskShell;
+  for (const [label, person] of [["Line manager", me.lineManager], ["Functional supervisor", me.functionalSupervisor]]) {
+    const box = document.createElement("div");
+    const head = document.createElement("span");
+    head.className = "muted small block";
+    head.textContent = label;
+    box.append(head);
+    if (person) {
+      const line = document.createElement("span");
+      line.className = "org-person";
+      const name = document.createElement("span");
+      name.textContent = person.name || person.email;
+      line.append(S.personAvatar(person.email, person.name), name);
+      box.append(line);
+    } else {
+      const none = document.createElement("span");
+      none.className = "muted";
+      none.textContent = label === "Line manager" ? "Not set yet" : "None";
+      box.append(none);
+    }
+    host.append(box);
+  }
+  if (me.reportsCount) {
+    const box = document.createElement("div");
+    box.innerHTML = '<span class="muted small block">Reporting to you</span>';
+    const n = document.createElement("strong");
+    n.textContent = `${me.reportsCount} ${me.reportsCount === 1 ? "person" : "people"}`;
+    box.append(n);
+    host.append(box);
+  }
+}
+
+/** The person's own restricted details. */
+async function paintPrivate() {
+  const S = window.DeskShell;
+  const form = document.getElementById("private-form");
+  const v = await S.call("GET", "/api/me/vault", undefined, "");
+  form.replaceChildren();
+  const inputs = {};
+  for (const f of v.fields) {
+    const label = document.createElement("label");
+    label.className = "field";
+    const input = document.createElement(f.key === "homeAddress" ? "textarea" : "input");
+    if (f.key === "dateOfBirth") input.type = "date";
+    if (f.key === "idType") input.setAttribute("list", "id-types");
+    input.value = f.value;
+    input.autocomplete = "off";
+    inputs[f.key] = input;
+    label.append(document.createTextNode(f.label), input);
+    form.append(label);
+  }
+  const list = document.createElement("datalist");
+  list.id = "id-types";
+  for (const t of ["Ghana Card", "Passport", "Driver's licence", "Voter ID"]) list.append(new Option(t, t));
+  form.append(list);
+  const status = document.getElementById("private-status");
+  status.textContent = v.updatedAt ? `Last saved ${String(v.updatedAt).slice(0, 10)}.` : "";
+  document.getElementById("private-save").onclick = async () => {
+    try {
+      const body = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]));
+      await S.call("PUT", "/api/me/vault", body, "");
+      status.textContent = "Saved.";
+    } catch (err) {
+      status.textContent = err.message;
     }
   };
 }

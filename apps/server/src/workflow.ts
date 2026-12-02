@@ -11,11 +11,31 @@ import { nowIso } from "./http";
 import { companyUnits } from "./payables";
 import { fromPesewas, toPesewas } from "./receipts";
 import { effectiveSettings, type Role, type Tree } from "./units";
+import { keyedStepPeople } from "./approvals";
+import { managerOf, officeHolderFor } from "./org";
 
-/** The Company MD named in the legal company's details, or "" when none is set. */
+/**
+ * Who gives operational oversight on an expenditure request: whoever holds the office named in the
+ * expenditure chain's oversight step (the Company MD unless changed), else the Company MD set in the
+ * legal company's details, else "".
+ */
 export async function mdFor(env: Env, tree: Tree, unitId: string): Promise<string> {
+  const people = await keyedStepPeople(env, tree, "expenditure", "oversight", unitId, "").catch(() => [] as string[]);
+  if (people.length) return people[0];
   const settings = (await effectiveSettings(env, tree, unitId)) as unknown as { mdEmail?: string };
   return String(settings.mdEmail || "").trim();
+}
+
+/** The requester's operational manager from the reporting lines, or "". */
+export async function lineManagerFor(env: Env, email: string): Promise<string> {
+  const m = await managerOf(env, email, "operational").catch(() => null);
+  return m ? m.email : "";
+}
+
+/** The Company MD office holder of the unit's company, or "". */
+export async function mdOfficeHolder(env: Env, tree: Tree, unitId: string): Promise<string> {
+  const h = await officeHolderFor(env, tree, unitId, "company_md").catch(() => null);
+  return h ? h.email : "";
 }
 
 /** Whether `email` may act as `named`: the same person, or someone standing in for them today. */

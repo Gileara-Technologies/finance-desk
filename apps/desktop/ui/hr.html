@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1d31">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Centra">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Centra HR</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="hr">
+  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="hub.html"><img src="icon.svg" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
+    </header>
+    <main class="dash-main module-home module-hr">
+      <header class="module-hero">
+        <img class="module-hero-logo" src="brand/hr-wide.svg" alt="Centra HR">
+        <img class="module-hero-logo dark-only" src="brand/hr-wide-white.svg" alt="">
+        <p class="muted">Everyone’s working life with the group: their record, contract, leave, reviews and pay, built on the group’s HR registers and authority matrix.</p>
+        <span class="chip warn">Opens in 0.17</span>
+      </header>
+      <div class="hub-columns">
+        <section class="dash-panel">
+          <h2>What Centra HR will do</h2>
+          <ul class="module-list">
+            <li>Staff records with staff IDs (AFH-YY-NNNN) and a history that is never overwritten</li>
+            <li>Contracts with expiry alerts, and the personnel file with access tiers</li>
+            <li>Leave: balances, requests through the line manager, the team calendar and Ghana’s public holidays</li>
+            <li>Onboarding and exit checklists, and the equipment each person holds</li>
+            <li>Probation reviews at 30, 60 and 90 days, performance reviews and recruitment</li>
+            <li>Pay, salary bands and pay changes with dual approval, and the monthly payroll run</li>
+          </ul>
+        </section>
+        <section class="dash-panel">
+          <h2>Ready now</h2>
+          <ul class="module-list">
+            <li><a href="org.html#offices">Offices and who holds them</a></li>
+            <li><a href="org.html#lines">Reporting lines</a>: who each person reports to</li>
+            <li><a href="org.html#chains">Approval chains</a> for the 15 HR decisions in the authority matrix</li>
+            <li>Private details kept in the restricted vault (under each person’s <a href="profile.html">profile</a>)</li>
+          </ul>
+          <h2>Where it connects</h2>
+          <p class="muted small">Data moves between the modules by hand-offs, never by re-typing.</p>
+          <ul class="module-links">
+          <li><span class="chip">Finance</span> The payroll run: Finance approves it, posts it, pays it and files PAYE and SSNIT</li>
+          <li><span class="chip">Finance</span> Leave owed, exit clearance and staff advances</li>
+          <li><span class="chip">Procurement</span> A new joiner’s laptop, phone and access card are requested for them</li>
+          </ul>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="logic.js"></script>
+  <script src="shell.js"></script>
+  <script src="news.js"></script>
+  <script src="signin.js"></script>
+  <script src="module-home.js"></script>
+</body>
+</html>
