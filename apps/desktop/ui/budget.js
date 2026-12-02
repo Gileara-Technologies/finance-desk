@@ -212,14 +212,33 @@ async function loadProjects() {
   const body = byId("projects-table").querySelector("tbody");
   body.replaceChildren();
   const canEdit = window.DeskShell.atLeast("finance");
-  for (const p of d.projects) {
+  const standard = byId("project-standard");
+  if (standard) {
+    standard.hidden = !canEdit;
+    standard.onclick = async () => {
+      const done = await window.DeskShell.call("POST", "/api/projects/standard", {});
+      status(done.made ? `Added ${done.made} cost centres: Finance, HR, Legal and administration, Procurement, IT, and one per service component.` : "The standard cost centres are already there.");
+      await loadProjects();
+    };
+  }
+  // Departments and components first, each followed by its projects; loose projects at the end.
+  const KIND = { department: "Department", component: "Service component", project: "Project" };
+  const tops = d.projects.filter((p) => p.category !== "project" || !p.parentId);
+  const ordered = [];
+  for (const t of tops.filter((p) => p.category !== "project")) {
+    ordered.push([t, 0]);
+    for (const c of d.projects.filter((p) => p.parentId === t.id)) ordered.push([c, 1]);
+  }
+  for (const t of tops.filter((p) => p.category === "project")) ordered.push([t, 0]);
+  for (const [p, depth] of ordered) {
     const tr = document.createElement("tr");
     if (!p.active) tr.className = "muted";
     cell(tr, p.code);
     const name = document.createElement("div");
+    if (depth) name.className = "cc-child";
     const kind = document.createElement("span");
     kind.className = "chip";
-    kind.textContent = p.kind === "project" ? "Project" : "Cost centre";
+    kind.textContent = KIND[p.category] || (p.kind === "project" ? "Project" : "Cost centre");
     name.append(p.name, " ", kind);
     cell(tr, name, "wrap");
     cell(tr, fmt(p.budget), "num");
@@ -245,7 +264,8 @@ async function editProject(p = null) {
   const fields = [
     { name: "code", label: "Code", value: p ? p.code : "", attrs: { required: "", maxlength: "20", placeholder: "PRJ-OSU" }, focus: true },
     { name: "name", label: "Name", value: p ? p.name : "", attrs: { required: "", maxlength: "100", placeholder: "Osu office fit-out" } },
-    { name: "kind", label: "Kind", value: p ? p.kind : "project", options: [["project", "Project (has income and spend)"], ["cost_centre", "Cost centre (spend only)"]] },
+    { name: "category", label: "Kind", value: p ? p.category : "project", options: [["department", "Department (HR, Finance, Legal, Procurement, IT…)"], ["component", "Service component (Marketing, Technologies…)"], ["project", "Project (under a department or component)"]] },
+    { name: "parentId", label: "Project sits under", value: p ? p.parentId || "" : "", options: [["", "Nothing (a project on its own)"], ...projectRows.filter((x) => x.category !== "project" && (!p || x.id !== p.id)).map((x) => [x.id, `${x.code} ${x.name}`])] },
     { name: "budget", label: "Budget (GHS)", value: p ? p.budget : "0", attrs: { inputmode: "decimal" } },
     { name: "startsOn", label: "Starts", type: "date", value: p ? p.startsOn || "" : "" },
     { name: "endsOn", label: "Ends", type: "date", value: p ? p.endsOn || "" : "" },

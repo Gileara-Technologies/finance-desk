@@ -10,15 +10,17 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>Centra · Budget</title>
-  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="shell.css">
   <link rel="stylesheet" href="theme.css">
 </head>
 <body data-page="budget">
+  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
   <div id="app" class="dash" hidden>
     <header class="fd-topbar">
-      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <a class="brand" href="dashboard.html"><img src="icon.svg" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
       <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
     </header>
     <main class="dash-main">
@@ -45,10 +47,13 @@
       <section class="dash-panel" id="projects-panel">
         <div class="panel-head">
           <div>
-            <h2>Projects and cost centres</h2>
-            <p class="muted small">Shared by every unit of the company. Expenditure requests name one in their Project field; invoices are tagged from the invoice page.</p>
+            <h2>Cost centres</h2>
+            <p class="muted small">Company → department or service component → project. Every expenditure request is charged to one; invoices are tagged from the invoice page. Over a cost centre's budget, the Company MD must approve.</p>
           </div>
-          <button type="button" class="fd-btn" id="project-add" hidden>Add</button>
+          <div class="panel-actions">
+            <button type="button" class="quiet" id="project-standard" hidden>Set up the standard cost centres</button>
+            <button type="button" class="fd-btn" id="project-add" hidden>Add</button>
+          </div>
         </div>
         <div class="table-scroll"><table class="group-table" id="projects-table">
           <thead><tr><th>Code</th><th>Name</th><th class="num">Budget</th><th class="num">Income</th><th class="num">Spent</th><th class="num">Committed</th><th class="num">Left</th><th class="num">Margin</th><th></th></tr></thead>

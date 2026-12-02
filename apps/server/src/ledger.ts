@@ -61,6 +61,7 @@ export const CHART: Account[] = [
   { code: "5400", name: "Operating expenses", type: "expense", line: "Operating expenses" },
   { code: "5800", name: "Depreciation", type: "expense", line: "Depreciation" },
   { code: "5900", name: "Other expenses", type: "expense", line: "Operating expenses" },
+  { code: "5950", name: "Payment processing fees", type: "expense", line: "Operating expenses" },
   { code: "7900", name: "Bank items to classify", type: "expense", line: "Bank items to classify" },
 ];
 
@@ -161,6 +162,11 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
   const { results: receipts } = await env.DB.prepare(`SELECT id, entity_id, invoice_id, received_on, amount_pesewas, method, reference FROM receipts WHERE reversed_at IS NULL AND entity_id IN (${marks}) AND received_on <= ?`)
     .bind(...unitIds, to)
     .all<{ id: string; entity_id: string; invoice_id: string; received_on: string; amount_pesewas: number; method: string; reference: string }>();
+  // Paystack keeps its fee from each online payment: a cost, and less in the bank.
+  const { results: feeRows } = await env.DB.prepare(`SELECT receipt_id, fee_pesewas FROM payment_attempts WHERE status = 'paid' AND fee_pesewas > 0 AND receipt_id IS NOT NULL AND refund_status = '' AND entity_id IN (${marks})`)
+    .bind(...unitIds)
+    .all<{ receipt_id: string; fee_pesewas: number }>();
+  const feeOf = new Map(feeRows.map((f) => [f.receipt_id, f.fee_pesewas]));
   for (const r of receipts) {
     const info = invoiceInfo.get(r.invoice_id);
     if (!info) continue;
@@ -169,6 +175,10 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
       id: `receipt:${r.id}`, date: r.received_on, kind: "receipt", ref: info.number, memo: `Payment from ${info.client}${r.reference ? ` (${r.reference})` : ""}`, unitId: r.entity_id,
       postings: [{ code: bank, debit: r.amount_pesewas, credit: 0 }, { code: "1200", debit: 0, credit: r.amount_pesewas }],
     });
+    const fee = feeOf.get(r.id) || 0;
+    if (fee > 0) {
+      entries.push({ id: `fee:${r.id}`, date: r.received_on, kind: "receipt", ref: info.number, memo: `Paystack fee on the payment from ${info.client}`, unitId: r.entity_id, postings: [{ code: "5950", debit: fee, credit: 0 }, { code: bank, debit: 0, credit: fee }] });
+    }
   }
 
   // Credit notes: sales and taxes taken back; any refund paid out of cash.

@@ -15,7 +15,7 @@ import type { Env } from "./env";
 import { nowIso } from "./http";
 import { appUrl } from "./mail";
 import { notify, peopleWithRoles } from "./notify";
-import { fromPesewas, insertReceipt, resync, settledPesewas, toPesewas } from "./receipts";
+import { fromPesewas, insertReceipt, resync, reverseReceipt, settledPesewas, toPesewas } from "./receipts";
 import type { Tree } from "./units";
 import { logActivity } from "./activity";
 
@@ -167,7 +167,8 @@ export async function startPayment(env: Env, tree: Tree, token: string, body: Re
       amount: balance,
       currency: "GHS",
       reference,
-      channels: ["card", "mobile_money"],
+      // Card, mobile money, and bank transfer or USSD where the account has them turned on.
+      channels: ["card", "mobile_money", "bank_transfer", "ussd", "bank"],
       callback_url: `${appUrl(env)}/pay.html?t=${token}&ref=${encodeURIComponent(reference)}`,
       metadata: { invoice: row.number, custom_fields: [{ display_name: "Invoice", variable_name: "invoice", value: row.number }] },
     }),
@@ -182,6 +183,8 @@ interface Charge {
   currency: string;
   channel?: string;
   paid_at?: string;
+  /** Paystack's fee, in pesewas. The bank receives the amount less this. */
+  fees?: number;
 }
 
 /** Record a successful Paystack charge once. Safe to call again for the same reference. */
@@ -223,7 +226,7 @@ export async function settle(env: Env, tree: Tree, charge: Charge): Promise<{ st
     resync(env, row.entity_id, row.id, gross),
   ]);
   if (!ins.meta.changes) return refuse("The invoice was already paid, or voided, before this payment arrived.");
-  await env.DB.prepare("UPDATE payment_attempts SET status = 'paid', channel = ?, receipt_id = ?, settled_at = ? WHERE reference = ?").bind(channel, receiptId, nowIso(), attempt.reference).run();
+  await env.DB.prepare("UPDATE payment_attempts SET status = 'paid', channel = ?, receipt_id = ?, fee_pesewas = ?, settled_at = ? WHERE reference = ?").bind(channel, receiptId, Math.max(0, Math.round(Number(charge.fees || 0))), nowIso(), attempt.reference).run();
   await logActivity(env, { unitId: row.entity_id, kind: "invoice", recordId: row.id, action: "payment", summary: `Received a payment online on ${row.number} (${method === "momo" ? "mobile money" : method})`, actor: "Paystack" });
   const finance = await peopleWithRoles(env, tree, row.entity_id, ["finance", "admin"]);
   const full = (await received(env, row.id)) >= gross;
@@ -240,7 +243,7 @@ export async function verifyPayment(env: Env, tree: Tree, token: string, referen
   const secret = secretFor(env, tree, row.entity_id);
   if (!secret) throw new InvoiceError("Online payment is not available", 503);
   const data = await paystack(env, secret, `/transaction/verify/${encodeURIComponent(reference)}`);
-  const result = await settle(env, tree, { reference, status: String(data.status || ""), amount: Number(data.amount || 0), currency: String(data.currency || ""), channel: String(data.channel || ""), paid_at: String(data.paid_at || "") });
+  const result = await settle(env, tree, { reference, status: String(data.status || ""), amount: Number(data.amount || 0), currency: String(data.currency || ""), channel: String(data.channel || ""), paid_at: String(data.paid_at || ""), fees: Number(data.fees || 0) });
   return { status: result.status, view: await publicView(env, tree, token) };
 }
 
@@ -269,8 +272,111 @@ export async function paystackWebhook(request: Request, env: Env, tree: Tree): P
   const event = JSON.parse(raw) as { event?: string; data?: Record<string, unknown> };
   if (event.event === "charge.success" && event.data) {
     const d = event.data;
-    await settle(env, tree, { reference: String(d.reference || ""), status: String(d.status || ""), amount: Number(d.amount || 0), currency: String(d.currency || ""), channel: String(d.channel || ""), paid_at: String(d.paid_at || "") });
+    await settle(env, tree, { reference: String(d.reference || ""), status: String(d.status || ""), amount: Number(d.amount || 0), currency: String(d.currency || ""), channel: String(d.channel || ""), paid_at: String(d.paid_at || ""), fees: Number(d.fees || 0) });
+  }
+  // Refunds started from Centra: Paystack says when they are done, or if they failed.
+  if ((event.event === "refund.processed" || event.event === "refund.failed" || event.event === "refund.pending") && event.data) {
+    const d = event.data as { transaction_reference?: string; transaction?: { reference?: string }; status?: string };
+    const ref = String(d.transaction_reference || d.transaction?.reference || "");
+    const state = event.event === "refund.processed" ? "processed" : event.event === "refund.failed" ? "failed" : "pending";
+    if (ref) await env.DB.prepare("UPDATE payment_attempts SET refund_status = ? WHERE reference = ? AND refund_status <> ''").bind(state, ref).run();
   }
   return new Response("ok", { status: 200 });
 }
 
+
+
+// ---- For finance: every online payment, refunds, and Paystack's payouts to the bank ----
+
+/** Online payments on the unit's legal company: paid, failed, refused, refunded; with fees. */
+export async function listOnlinePayments(env: Env, tree: Tree, unitId: string) {
+  const legal = tree.legalUnit(unitId);
+  const ids = [...tree.byId.values()].filter((u) => tree.legalUnit(u.id).id === legal.id).map((u) => u.id);
+  const { results } = await env.DB.prepare(`SELECT a.reference, a.entity_id, a.invoice_id, a.amount_pesewas, a.fee_pesewas, a.email, a.status, a.channel, a.note, a.created_at, a.settled_at, a.refund_status, a.refund_reference, a.refunded_by, a.refunded_at, i.number AS invoice_number, json_extract(i.data, '$.client.name') AS client
+    FROM payment_attempts a LEFT JOIN invoices i ON i.id = a.invoice_id WHERE a.entity_id IN (${ids.map(() => "?").join(",")}) AND a.status <> 'pending' ORDER BY COALESCE(a.settled_at, a.created_at) DESC LIMIT 300`)
+    .bind(...ids)
+    .all<Record<string, string | number | null>>();
+  let gross = 0;
+  let fees = 0;
+  const payments = results.map((r) => {
+    const amount = Number(r.amount_pesewas || 0);
+    const fee = Number(r.fee_pesewas || 0);
+    if (r.status === "paid" && !r.refund_status) {
+      gross += amount;
+      fees += fee;
+    }
+    return {
+      reference: r.reference,
+      unitId: r.entity_id,
+      invoiceId: r.invoice_id,
+      invoiceNumber: r.invoice_number,
+      client: r.client || "",
+      payer: r.email,
+      amount: fromPesewas(amount),
+      fee: fromPesewas(fee),
+      net: fromPesewas(amount - fee),
+      status: r.status,
+      channel: r.channel,
+      note: r.note,
+      at: r.settled_at || r.created_at,
+      refund: r.refund_status || "",
+      refundedBy: r.refunded_by || "",
+      refundedAt: r.refunded_at || "",
+      canRefund: (r.status === "paid" || r.status === "refused") && !r.refund_status,
+    };
+  });
+  return { enabled: Boolean(secretFor(env, tree, unitId)), company: legal.legalName || legal.name, payments, totals: { gross: fromPesewas(gross), fees: fromPesewas(fees), net: fromPesewas(gross - fees) } };
+}
+
+/**
+ * Refund an online payment through Paystack, in full. A recorded payment's receipt is reversed, so
+ * the invoice shows the balance as owed again. Finance only; the reason is kept with it.
+ */
+export async function refundPayment(env: Env, tree: Tree, unitId: string, reference: string, reason: unknown, by: string) {
+  const why = String(reason || "").trim().slice(0, 300);
+  if (!why) throw new InvoiceError("Say why the payment is being refunded");
+  const legal = tree.legalUnit(unitId);
+  const a = await env.DB.prepare("SELECT reference, entity_id, invoice_id, amount_pesewas, status, receipt_id, refund_status FROM payment_attempts WHERE reference = ?").bind(reference).first<{ reference: string; entity_id: string; invoice_id: string; amount_pesewas: number; status: string; receipt_id: string | null; refund_status: string }>();
+  if (!a || tree.legalUnit(a.entity_id).id !== legal.id) throw new InvoiceError("No such online payment for this company", 404);
+  if (a.refund_status) throw new InvoiceError("This payment is already being refunded", 409);
+  if (a.status !== "paid" && a.status !== "refused") throw new InvoiceError("Only a payment that went through can be refunded", 409);
+  const secret = secretFor(env, tree, a.entity_id);
+  if (!secret) throw new InvoiceError("Online payment is not set up for this company", 503);
+  // Claim it first, so two clicks cannot send two refunds.
+  const claim = await env.DB.prepare("UPDATE payment_attempts SET refund_status = 'starting', refunded_by = ?, refunded_at = ? WHERE reference = ? AND refund_status = ''").bind(by, nowIso(), reference).run();
+  if (!claim.meta.changes) throw new InvoiceError("This payment is already being refunded", 409);
+  let data: Record<string, unknown>;
+  try {
+    data = await paystack(env, secret, "/refund", { method: "POST", body: JSON.stringify({ transaction: reference, merchant_note: why.slice(0, 200), customer_note: "Refund from the company you paid" }) });
+  } catch (error) {
+    await env.DB.prepare("UPDATE payment_attempts SET refund_status = '', refunded_by = NULL, refunded_at = NULL WHERE reference = ?").bind(reference).run();
+    throw error;
+  }
+  await env.DB.prepare("UPDATE payment_attempts SET refund_status = ?, refund_reference = ? WHERE reference = ?").bind(String(data.status || "pending") === "processed" ? "processed" : "pending", String(data.id || ""), reference).run();
+  if (a.status === "paid" && a.receipt_id) {
+    const row = await invoiceRow(env, a.invoice_id);
+    if (row) await reverseReceipt(env, row.entity_id, row.id, grossOf(row), a.receipt_id, `Refunded through Paystack: ${why}`, by).catch(() => undefined);
+  }
+  await logActivity(env, { unitId: a.entity_id, kind: "invoice", recordId: a.invoice_id, action: "refund", summary: `Refunded an online payment (${reference}): ${why}`, actor: by });
+  return { reference, refund: "pending" };
+}
+
+/** Paystack's payouts to the company's bank, to match on the Bank page. */
+export async function listSettlements(env: Env, tree: Tree, unitId: string) {
+  const secret = secretFor(env, tree, unitId);
+  if (!secret) return { enabled: false, settlements: [] };
+  const res = await fetch(`${env.PAYSTACK_API_URL || PAYSTACK}/settlement?perPage=50`, { headers: { Authorization: `Bearer ${secret}` } }).catch(() => null);
+  const body = res ? ((await res.json().catch(() => ({}))) as { status?: boolean; data?: Record<string, unknown>[] }) : {};
+  if (!res || !res.ok || !body.status) return { enabled: true, settlements: [], error: "Paystack did not answer. Try again in a minute." };
+  return {
+    enabled: true,
+    settlements: (body.data || []).map((s) => ({
+      id: String(s.id || ""),
+      status: String(s.status || ""),
+      total: fromPesewas(Number(s.total_amount || 0)),
+      fees: fromPesewas(Number(s.total_fees || 0)),
+      net: fromPesewas(Number(s.effective_amount || s.settlement_amount || 0)),
+      settledOn: String(s.settlement_date || s.settled_by || s.createdAt || "").slice(0, 10),
+    })),
+  };
+}

@@ -10,15 +10,17 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>Centra · Profile</title>
-  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="shell.css">
   <link rel="stylesheet" href="theme.css">
 </head>
 <body data-page="profile">
+  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
   <div id="app" class="dash" hidden>
     <header class="fd-topbar">
-      <a class="brand" href="dashboard.html"><img src="icon.png" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <a class="brand" href="dashboard.html"><img src="icon.svg" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
       <button type="button" class="fd-btn quiet" id="sign-out">Sign out</button>
     </header>
     <main class="dash-main">
@@ -28,6 +30,14 @@
         <p class="muted">How colleagues see you in Centra: on requests, approvals, the activity log and notices.</p>
       </header>
       <form id="profile-form" class="dash-panel">
+        <div class="cx-photo-row profile-photo">
+          <div class="cx-photo-pick" id="profile-photo" title="Change your photo"></div>
+          <div>
+            <button type="button" class="quiet" id="profile-photo-btn">Change photo</button>
+            <p class="muted small">A clear photo of your face. Colleagues see it on requests, approvals and comments.</p>
+          </div>
+          <input type="file" id="profile-photo-file" accept="image/png,image/jpeg,image/webp" capture="user" hidden>
+        </div>
         <label class="field">Your name <input id="profile-name" required maxlength="120" autocomplete="name" placeholder="Amos Mensah"></label>
         <label class="field">Job title <input id="profile-title" maxlength="80" autocomplete="organization-title" placeholder="Finance Manager"></label>
         <label class="field">Email <input id="profile-email" readonly></label>
@@ -40,6 +50,25 @@
         <button type="submit" class="fd-btn" id="profile-save">Save</button>
         <p class="status-line" id="profile-status"></p>
       </form>
+      <section class="dash-panel" id="notices-panel">
+        <h2>Which notices come by email</h2>
+        <p class="muted small">Every notice shows under the bell in Centra. Choose which also come by email. If you chose one email a day, these choose what goes in it.</p>
+        <div class="notice-prefs" id="notice-prefs"></div>
+        <div class="company-actions">
+          <button type="button" class="fd-btn" id="notice-save">Save choices</button>
+          <p class="status-line" id="notice-status"></p>
+        </div>
+      </section>
+      <section class="dash-panel" id="signature-panel">
+        <h2>Your signature</h2>
+        <p class="muted small">Used to sign your approvals and printed on the expenditure form. You can still sign fresh on any step.</p>
+        <div id="signature-pad"></div>
+        <div class="company-actions">
+          <button type="button" class="fd-btn" id="signature-save">Save signature</button>
+          <button type="button" class="quiet" id="signature-remove" hidden>Remove</button>
+          <p class="status-line" id="signature-status"></p>
+        </div>
+      </section>
       <section class="dash-panel" id="away-panel">
         <h2>When you are away</h2>
         <p class="muted">Name a stand-in for the days you are away. They receive your notices and can act with your roles (never admin) and give your sign-offs. Everything they do is recorded under their own name.</p>

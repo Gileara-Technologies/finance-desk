@@ -18,6 +18,9 @@ window.startDesk = async () => {
   byId("profile-title").value = me.title || "";
   byId("profile-email").value = me.email;
   for (const radio of document.querySelectorAll('input[name="digest"]')) radio.checked = radio.value === (me.digest || "instant");
+  paintPhoto(me);
+  paintNoticePrefs(me);
+  paintSignature().catch(() => undefined);
   await paintAway(me);
   await paintSessions();
   await paintFactor().catch((e) => { byId("factor-status").textContent = e.message; });
@@ -272,4 +275,109 @@ async function paintReports() {
     li.textContent = `${e.label} for ${e.company} (switch to that company to change it)`;
     list.append(li);
   }
+}
+
+/** Your photo: shown in the circle; click it or the button to choose another. */
+function paintPhoto(me) {
+  const byId = (id) => document.getElementById(id);
+  const S = window.DeskShell;
+  const circle = byId("profile-photo");
+  const show = (url) => {
+    circle.replaceChildren();
+    if (url) {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = "Your photo";
+      circle.append(img);
+    } else circle.textContent = S.initials();
+  };
+  show(null);
+  if (me.photoAt) S.photoUrl(me.email, me.photoAt).then(show);
+  const file = byId("profile-photo-file");
+  const choose = () => file.click();
+  circle.onclick = choose;
+  byId("profile-photo-btn").onclick = choose;
+  file.onchange = async () => {
+    const f = file.files[0];
+    file.value = "";
+    if (!f) return;
+    const status = byId("profile-status");
+    try {
+      status.textContent = "Uploading your photo…";
+      const image = await S.shrinkImage(f, { max: 512, limit: 380_000, square: true, jpeg: true });
+      const saved = await S.call("PUT", "/api/me/photo", image, "");
+      S.photoAt = saved.photoAt;
+      show(`data:${image.contentType};base64,${image.data}`);
+      S.paintAccount();
+      status.textContent = "Photo saved.";
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  };
+}
+
+/** Your saved signature: shown, signed again, saved or removed. */
+async function paintSignature() {
+  const byId = (id) => document.getElementById(id);
+  const S = window.DeskShell;
+  let saved = await S.savedSignature(true);
+  const pad = S.signaturePad({ saved, offerSave: false });
+  byId("signature-pad").replaceChildren(pad.el);
+  const say = (t) => { byId("signature-status").textContent = t; };
+  const paint = () => { byId("signature-remove").hidden = !saved; };
+  paint();
+  byId("signature-save").onclick = async () => {
+    const value = pad.value();
+    if (!value) return say("Sign in the box first.");
+    if (value === saved) return say("That is already your saved signature. Press Sign again to change it.");
+    try {
+      saved = await S.saveSignature(value);
+      pad.reset(saved);
+      paint();
+      say("Saved. Your approvals are signed with it.");
+    } catch (err) {
+      say(err.message);
+    }
+  };
+  byId("signature-remove").onclick = async () => {
+    try {
+      saved = await S.saveSignature("");
+      pad.reset("");
+      paint();
+      say("Removed. You will sign each approval by hand.");
+    } catch (err) {
+      say(err.message);
+    }
+  };
+}
+
+/** Per kind of notice: email and Centra, or Centra only. */
+function paintNoticePrefs(me) {
+  const byId = (id) => document.getElementById(id);
+  const host = byId("notice-prefs");
+  const cats = me.noticeCategories || {};
+  const prefs = me.noticePrefs || {};
+  host.replaceChildren();
+  for (const [key, label] of Object.entries(cats)) {
+    const row = document.createElement("label");
+    row.className = "notice-pref";
+    const text = document.createElement("span");
+    text.textContent = label;
+    const pick = document.createElement("select");
+    pick.dataset.k = key;
+    pick.setAttribute("aria-label", label);
+    pick.append(new Option("Email and Centra", "email"), new Option("Centra only", "app"));
+    pick.value = prefs[key] === "app" ? "app" : "email";
+    row.append(text, pick);
+    host.append(row);
+  }
+  byId("notice-save").onclick = async () => {
+    const noticePrefs = Object.fromEntries([...host.querySelectorAll("select")].map((s) => [s.dataset.k, s.value]));
+    try {
+      await window.DeskShell.call("PUT", "/api/me", { noticePrefs }, "");
+      byId("notice-status").textContent = "Saved.";
+    } catch (err) {
+      byId("notice-status").textContent = err.message;
+    }
+  };
 }

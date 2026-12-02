@@ -99,6 +99,11 @@ export async function sendInvoiceEmail(env: Env, tree: Tree, unitId: string, inv
   const kind = body.kind === "reminder" ? "reminder" : "invoice";
   const to = String(body.to || "").trim();
   if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(to) || to.length > 160) throw new InvoiceError("Enter one email address for the client");
+  // People copied in: up to five, each a real address, none the same as the client's.
+  const cc = [...new Set(String(body.cc || "").split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean))];
+  if (cc.length > 5) throw new InvoiceError("Copy in up to five people");
+  for (const c of cc) if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(c) || c.length > 160) throw new InvoiceError(`${c} is not a complete email address`);
+  const copied = cc.filter((c) => c.toLowerCase() !== to.toLowerCase());
   const note = String(body.note || "").trim().slice(0, 1000);
   let attachment: { filename: string; content: string } | null = null;
   if (body.pdf) {
@@ -122,6 +127,7 @@ export async function sendInvoiceEmail(env: Env, tree: Tree, unitId: string, inv
     body: JSON.stringify({
       from: env.MAIL_FROM,
       to: [to],
+      ...(copied.length ? { cc: copied } : {}),
       ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),
       subject: mail.subject,
       text: mail.text,
@@ -130,11 +136,11 @@ export async function sendInvoiceEmail(env: Env, tree: Tree, unitId: string, inv
     }),
   }).catch(() => null);
   const ok = Boolean(res && res.ok);
-  await env.DB.prepare("INSERT INTO invoice_emails (id, entity_id, invoice_id, kind, to_email, subject, sent_by, sent_at, token_hash, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(id, unitId, invoiceId, kind, to, mail.subject, by, nowIso(), await sha256(token), ok ? "sent" : "failed")
+  await env.DB.prepare("INSERT INTO invoice_emails (id, entity_id, invoice_id, kind, to_email, cc, subject, sent_by, sent_at, token_hash, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(id, unitId, invoiceId, kind, to, copied.join(", "), mail.subject, by, nowIso(), await sha256(token), ok ? "sent" : "failed")
     .run();
   if (!ok) throw new InvoiceError("The email service did not take the message. Try again in a minute.", 502);
-  return { id, kind, to, subject: mail.subject, payLink: Boolean(payUrl), number: mail.number };
+  return { id, kind, to, cc: copied, subject: mail.subject, payLink: Boolean(payUrl), number: mail.number };
 }
 
 export async function emailsFor(env: Env, unitId: string, invoiceId: string) {

@@ -116,7 +116,7 @@ export function requireRole(access: Map<string, Role>, unitId: string, needed: R
   return role;
 }
 
-const LEGAL_FIELDS = ["tin", "vatRegistered", "onlineVatPayments", "bankName", "bankAccountName", "bankAccountNumber", "bankBranch", "momoNetwork", "momoNumber", "momoName"] as const;
+const LEGAL_FIELDS = ["tin", "mdEmail", "vatRegistered", "onlineVatPayments", "bankName", "bankAccountName", "bankAccountNumber", "bankBranch", "momoNetwork", "momoNumber", "momoName"] as const;
 const CONTACT_FIELDS = ["address", "email", "phone", "paymentTermsDays", "tagline"] as const;
 
 async function settingsRows(env: Env, ids: string[]): Promise<Map<string, Record<string, unknown>>> {

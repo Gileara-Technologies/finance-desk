@@ -198,6 +198,11 @@ window.startDesk = async () => {
   $o("po-search").oninput = paintList;
   $o("po-add-line").onclick = () => $o("po-lines").querySelector("tbody").append(lineRow());
   await loadList();
+  const wanted = new URLSearchParams(location.search).get("open");
+  if (wanted) {
+    history.replaceState(null, "", location.pathname);
+    await openOrder(wanted).catch(() => undefined);
+  }
   window.DeskShell.addExport([{
     label: "Purchase orders",
     run: async () => ({ name: "Purchase-orders", headers: ["Order", "Supplier", "Needed by", "State", "Ordered (GHS)", "Asked (GHS)", "Paid (GHS)"], rows: po.list.map((r) => [r.number || "Draft", r.supplier?.name || "", r.neededBy, STATE[r.status], Number(r.total), Number(r.requested), Number(r.paid)]) }),

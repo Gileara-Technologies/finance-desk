@@ -6,6 +6,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 const ITEM_ROWS = 4;
+const MAX_ITEMS = 40;
 const APPROVALS = [
   ["dept", "Departmental endorsement", "Department / component manager — confirms need and purpose"],
   ["ops", "Operational review (if required)", "Authorised operational reviewer"],
@@ -17,8 +18,8 @@ const STATUS_LABEL = {
   submitted: "Endorsement", approved: "Payment",
 };
 const STEP_LEAD = {
-  endorsement: "An approver endorses this, or sends it back. You cannot endorse your own request.",
-  ops: "Operational review was marked required.",
+  endorsement: "The line manager named on the request approves it, or sends it back. Tick the box below if the Company MD must also see it.",
+  ops: "The Company MD gives operational oversight: approve it, or send it back.",
   verification: "Finance checks the evidence and the amount.",
   authorisation: "Finance records the approved amount. It can be less than the amount asked for.",
   payment: "Finance records the payment. It cannot exceed the approved amount.",
@@ -68,7 +69,43 @@ function clearBanner() {
   $("#banner").hidden = true;
   $$(".missing").forEach((el) => el.classList.remove("missing"));
 }
+/** Drafts and returned requests save themselves a few seconds after the last change. */
+async function autosaveRequest() {
+  const r = state.current;
+  if (!state.dirty || state.busy || state.autosaving || !r || !["draft", "returned"].includes(r.status) || !window.DeskShell.atLeast("staff")) return;
+  if (document.querySelector("dialog[open]")) {
+    state.autosaveTimer = setTimeout(autosaveRequest, 2500);
+    return;
+  }
+  const edits = state.edits;
+  state.autosaving = true;
+  $("#save-state").textContent = "Saving…";
+  try {
+    const record = await api("PUT", `/api/expenses/${r.id}`, collect());
+    // Keep what is on screen (the person may still be typing); take the saved version's stamp.
+    state.current = record;
+    if (state.edits === edits) setDirty(false);
+    else setDirty(true);
+    refreshList().catch(() => undefined);
+  } catch (err) {
+    $("#save-state").textContent = "Not saved";
+    showBanner(err.message);
+  } finally {
+    state.autosaving = false;
+  }
+}
+
+addEventListener("beforeunload", (event) => {
+  if (state.dirty && state.current && ["draft", "returned"].includes(state.current.status)) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+});
+
 function setDirty(dirty) {
+  if (dirty) state.edits = (state.edits || 0) + 1;
+  clearTimeout(state.autosaveTimer);
+  if (dirty) state.autosaveTimer = setTimeout(autosaveRequest, 2500);
   state.dirty = dirty;
   const el = $("#save-state");
   el.textContent = dirty ? "Unsaved changes" : (state.current ? "Saved" : "");
@@ -78,7 +115,16 @@ function setDirty(dirty) {
 function renderList() {
   const list = $("#request-list");
   const query = $("#search").value.trim().toLowerCase();
-  const rows = state.list.filter((r) => !query || [r.number, r.payee, r.purpose, r.status].join(" ").toLowerCase().includes(query));
+  const f = (k) => $(`#exp-filters [data-f=${k}]`).value;
+  const status = f("status");
+  const from = f("from");
+  const to = f("to");
+  const OPEN = ["endorsement", "ops", "verification", "authorisation", "payment", "submitted", "approved"];
+  const statusOk = (s) => !status || (status === "open" ? OPEN.includes(s) : status === "paid" ? ["paid", "reconciled"].includes(s) : status === "closed" ? ["rejected", "cancelled"].includes(s) : s === status);
+  const rows = state.list.filter((r) => (!query || [r.number, r.payee, r.purpose, r.status].join(" ").toLowerCase().includes(query))
+    && statusOk(r.status)
+    && (!from || String(r.dateSubmitted || "") >= from)
+    && (!to || String(r.dateSubmitted || "") <= to));
   list.replaceChildren();
   if (!rows.length) {
     const empty = document.createElement("p");
@@ -110,17 +156,55 @@ async function refreshList() {
   renderList();
 }
 
-function buildItems() {
+/** The lines table: the form's four rows at least, more as they are added (up to MAX_ITEMS). */
+function buildItems(count = ITEM_ROWS) {
   const body = $("#items");
-  for (let i = 0; i < ITEM_ROWS; i += 1) {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
+  body.replaceChildren();
+  for (let i = 0; i < Math.max(ITEM_ROWS, count); i += 1) body.append(itemRow(i));
+  paintItemTools();
+}
+
+function itemRow(i) {
+  const tr = document.createElement("tr");
+  tr.innerHTML = `
       <td class="desc"><input type="text" data-item="description" aria-label="Line ${i + 1} description"></td>
       <td class="qty num"><input type="text" inputmode="decimal" data-item="qty" aria-label="Line ${i + 1} quantity"></td>
       <td class="unit num"><input type="text" inputmode="decimal" data-item="unit" aria-label="Line ${i + 1} unit price in GHS"></td>
       <td class="total num" data-total>—</td>`;
-    body.append(tr);
+  if (i >= ITEM_ROWS) {
+    const drop = document.createElement("button");
+    drop.type = "button";
+    drop.className = "quiet line-drop";
+    drop.textContent = "×";
+    drop.setAttribute("aria-label", `Remove line ${i + 1}`);
+    drop.onclick = () => {
+      tr.remove();
+      renumberItems();
+      recalc();
+      setDirty(true);
+    };
+    const desc = tr.querySelector("td.desc");
+    desc.classList.add("with-drop");
+    desc.append(drop);
   }
+  return tr;
+}
+
+function renumberItems() {
+  $$("#items tr").forEach((tr, i) => {
+    $("[data-item=description]", tr).setAttribute("aria-label", `Line ${i + 1} description`);
+  });
+  paintItemTools();
+}
+
+function paintItemTools() {
+  const count = $$("#items tr").length;
+  const add = $("#add-item");
+  if (add) add.disabled = count >= MAX_ITEMS;
+  const hint = $("#items-hint");
+  if (hint) hint.textContent = count > ITEM_ROWS
+    ? `${count} lines. The printed form shows the first ${ITEM_ROWS - 1} and a total for the rest, with every line on a schedule page.`
+    : `Add more lines if you need them (up to ${MAX_ITEMS}). Past ${ITEM_ROWS}, the printed form adds a schedule page.`;
 }
 function buildApprovals() {
   const holder = $("#approvals");
@@ -161,6 +245,7 @@ function fillForm(record) {
     else el.value = record[el.name] ?? "";
   }
   $("#ref-input").value = label(record);
+  buildItems((record.items || []).length);
   $$("#items tr").forEach((tr, i) => {
     const item = record.items[i] || {};
     for (const input of $$("[data-item]", tr)) input.value = item[input.dataset.item] || "";
@@ -182,7 +267,8 @@ function collect() {
     if (el.type === "radio") { if (el.checked) body[el.name] = el.value; continue; }
     body[el.name] = el.value;
   }
-  body.items = $$("#items tr").map((tr) => Object.fromEntries($$("[data-item]", tr).map((input) => [input.dataset.item, input.value])));
+  // Amounts go without thousands separators; the description goes as typed.
+  body.items = $$("#items tr").map((tr) => Object.fromEntries($$("[data-item]", tr).map((input) => [input.dataset.item, input.dataset.item === "description" ? input.value : input.value.replace(/,/g, "").trim()])));
   body.approvals = Object.fromEntries($$("#approvals .approval").map((section) => [
     section.dataset.block,
     Object.fromEntries($$("[data-field]", section).map((input) => [input.dataset.field, input.value])),
@@ -204,7 +290,12 @@ function paintStep(record) {
   panel.hidden = !open;
   if (!open) return;
   $("#step-title").textContent = STATUS_LABEL[status] || status;
-  $("#step-lead").textContent = STEP_LEAD[status] || "";
+  // Name who acts now: the line manager, then the Company MD, then finance.
+  const who = status === "endorsement" && record.lineManagerEmail ? ` Waiting for ${record.lineManager || record.lineManagerEmail}.` : status === "ops" && record.mdEmail ? ` Waiting for the Company MD (${record.mdEmail}).` : "";
+  const overNote = status === "endorsement" && record.costCentre && record.costCentre.over ? " It is over its cost centre's budget, so it will go to the Company MD." : "";
+  $("#step-lead").textContent = `${STEP_LEAD[status] || ""}${who}${overNote}`;
+  const opsLabel = $("#step-ops-wrap");
+  if (opsLabel && opsLabel.lastChild && opsLabel.lastChild.nodeType === 3) opsLabel.lastChild.textContent = " Needs operational oversight: send it to the Company MD next";
   $("#step-ops-wrap").hidden = status !== "endorsement";
   $("#step-amount-wrap").hidden = status !== "authorisation";
   $("#step-pay").hidden = status !== "payment";
@@ -323,6 +414,36 @@ function paintBudgetCheck(record) {
 }
 
 /** Suppliers of the unit's legal company, for the picker on page 1 and the withholding at payment. */
+/** People who can be named as line manager: colleagues in Centra, not the requester. */
+async function loadLineManagers() {
+  const pick = $("#line-manager-pick");
+  if (!pick) return;
+  const people = (await api("GET", "/api/colleagues").catch(() => ({ people: [] }))).people || [];
+  state.colleagues = people;
+  const keep = pick.value;
+  pick.replaceChildren(new Option("Choose your line manager", ""), ...people
+    .filter((p) => String(p.email).toLowerCase() !== String(state.email || window.DeskShell.email).toLowerCase())
+    .map((p) => new Option(p.name ? `${p.name}${p.title ? `, ${p.title}` : ""}` : p.email, p.email)));
+  pick.value = keep;
+  pick.onchange = () => {
+    const p = people.find((x) => x.email === pick.value);
+    const hidden = $("[name=lineManager]");
+    if (hidden) hidden.value = p ? `${p.name || p.email}${p.title ? `, ${p.title}` : ""}` : "";
+    setDirty(true);
+  };
+}
+
+/** Under the cost centre box: where the request stands against its budget. */
+function paintCostCentre(record) {
+  const box = $("#cc-check");
+  if (!box) return;
+  const c = record.costCentre;
+  box.hidden = !c;
+  if (!c) return;
+  box.textContent = c.message;
+  box.classList.toggle("over", Boolean(c.over));
+}
+
 async function loadSuppliers() {
   const data = await api("GET", "/api/suppliers").catch(() => ({ suppliers: [], whtRates: [] }));
   state.suppliers = data.suppliers;
@@ -333,18 +454,26 @@ async function loadSuppliers() {
   $("#pay-wht").replaceChildren(...data.whtRates.map((r) => new Option(r.label, r.rate)));
 }
 
+const SIGNED_ACTIONS = new Set(["endorse", "review", "verify", "authorise", "signOff"]);
+let stepPad = null;
+
+/** The signature pad on the step panel, made once with the saved signature. */
+async function mountStepPad() {
+  if (stepPad) return stepPad;
+  stepPad = window.DeskShell.signaturePad({ saved: await window.DeskShell.savedSignature() });
+  $("#step-sign").replaceChildren(stepPad.el);
+  return stepPad;
+}
+
 function signatureData() {
-  const canvas = $("#step-sign");
-  const blank = document.createElement("canvas");
-  blank.width = canvas.width;
-  blank.height = canvas.height;
-  if (canvas.toDataURL() === blank.toDataURL()) return "";
-  return canvas.toDataURL("image/png");
+  return stepPad ? stepPad.value() : "";
 }
 
 async function takeStep(action, extra = {}) {
   if (!state.current) return;
-  const body = { action, decision: $("#step-decision").value, opsRequired: $("#step-ops").checked, signature: signatureData(), ...extra };
+  const signature = SIGNED_ACTIONS.has(action) ? signatureData() : "";
+  if (SIGNED_ACTIONS.has(action) && !signature) throw new Error("Sign in the box before you take this step.");
+  const body = { action, decision: $("#step-decision").value, opsRequired: $("#step-ops").checked, signature, ...extra };
   if (action === "authorise") body.approvedAmount = $("#step-amount").value;
   if (action === "pay") {
     body.payment = {
@@ -359,6 +488,10 @@ async function takeStep(action, extra = {}) {
   }
   if (action === "addEvidence") body.evidence = { name: $("#evidence-name").value, note: "" };
   const saved = await api("POST", `/api/expenses/${state.current.id}/act`, body);
+  if (signature && stepPad) {
+    await stepPad.remember(signature);
+    stepPad.reset(await window.DeskShell.savedSignature());
+  }
   $("#step-decision").value = "";
   renderRecord(saved);
 }
@@ -399,6 +532,7 @@ function renderRecord(record) {
   $("#sheet").hidden = false;
   fillForm(record);
   paintBudgetCheck(record);
+  paintCostCentre(record);
   paintAdvance(record);
   const editable = record.status === "draft" || record.status === "returned";
   const canWrite = window.DeskShell.atLeast("staff");
@@ -413,6 +547,8 @@ function renderRecord(record) {
   $("#save-button").hidden = !editable || !canWrite;
   if (!editable) $("#page-two").open = true;
   paintStep(record);
+  paintSigned(record);
+  mountStepPad().catch(() => undefined);
   $("#history").textContent = "History: " + (record.steps || record.history).map((h) => `${h.step || STATUS_LABEL[h.status] || h.status}${h.on ? " " + ghanaDate(h.on) : ""}`).join(" → ");
   setDirty(false);
   renderList();
@@ -434,6 +570,7 @@ async function guarded(fn) {
 
 async function save() {
   if (!state.current) return null;
+  clearTimeout(state.autosaveTimer);
   const record = await api("PUT", `/api/expenses/${state.current.id}`, collect());
   renderRecord(record);
   await refreshList();
@@ -472,7 +609,331 @@ async function newRequest() {
     location.reload();
     return;
   }
-  await createRequest();
+  await guidedRequest();
+}
+
+const TYPE_CHOICES = [
+  ["allowance", "Allowance", "Per diem, transport or similar paid to staff."],
+  ["advance", "Advance", "Money given before spending; retired later with receipts."],
+  ["reimbursement", "Reimbursement", "Paying someone back for what they already spent."],
+  ["operational", "Operational expense", "Paying a supplier for goods or services."],
+  ["other", "Other", "Something else: say what."],
+];
+
+/**
+ * A new request, one step at a time. The draft is made first (so the requester's details carry
+ * over from their last request); closing the steps without finishing deletes that empty draft.
+ */
+async function guidedRequest() {
+  await saveIfDirty();
+  clearBanner();
+  const S = window.DeskShell;
+  const record = await api("POST", "/api/expenses");
+  if (!state.suppliers.length) await loadSuppliers().catch(() => undefined);
+  if (!state.colleagues) await loadLineManagers().catch(() => undefined);
+  const data = {
+    types: [...(record.types || [])],
+    typeOther: record.typeOther || "",
+    requester: record.requester || S.name ? record.requester || `${S.name}${S.title ? `, ${S.title}` : ""}` : "",
+    department: record.department || "",
+    lineManager: record.lineManager || "",
+    lineManagerEmail: record.lineManagerEmail || "",
+    project: record.project || "",
+    supplierId: "",
+    payee: record.payee || "",
+    paymentRoute: record.paymentRoute || "",
+    dateRequired: record.dateRequired || "",
+    lines: [],
+    budgetLine: record.budgetLine || "",
+    reason: record.reason || "",
+    documents: record.documents || "attached",
+    missingEvidence: "",
+  };
+  const node = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  const total = () => data.lines.reduce((t, l) => {
+    const q = toNumber(l.qty);
+    const u = toNumber(l.unitPrice);
+    return t + (q && u && !Number.isNaN(q) && !Number.isNaN(u) ? Math.round(q * u * 100) / 100 : 0);
+  }, 0);
+  const budgetOptions = [...document.querySelectorAll("#budget-lines option")].map((o) => o.value);
+  const templates = await myTemplates().catch(() => []);
+  const useTemplate = (tpl) => {
+    for (const k of ["typeOther", "requester", "department", "lineManager", "project", "supplierId", "payee", "paymentRoute", "budgetLine", "reason", "documents"]) if (tpl[k] !== undefined && tpl[k] !== "") data[k] = tpl[k];
+    if (Array.isArray(tpl.types) && tpl.types.length) data.types = [...tpl.types];
+    if (Array.isArray(tpl.items) && tpl.items.length) data.lines = tpl.items.map((i) => ({ description: i.description, qty: i.qty || "1", unitPrice: i.unit }));
+  };
+
+  const steps = [
+    ...(templates.length ? [{
+      label: "Start",
+      title: "Start from a template?",
+      lead: "Your saved templates fill in the payee, lines and reason. You can change anything after.",
+      render(body) {
+        const list = node("div", "cx-choice-list");
+        const options = [["", "A blank request", "Fill in each step yourself."], ...templates.map((t) => [t.id, t.name, [t.payee, t.items && t.items.length ? `${t.items.length} line${t.items.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")])];
+        for (const [id, title, sub] of options) {
+          const label = node("label", "cx-choice");
+          const radio = Object.assign(node("input"), { type: "radio", name: "wiz-template", value: id, checked: (data.templateId || "") === id });
+          radio.onchange = () => { data.templateId = id; };
+          const text = node("span");
+          text.append(node("strong", "", title), node("span", "cx-muted", sub));
+          label.append(radio, text);
+          if (id) {
+            const drop = node("button", "cx-link-btn", "Remove");
+            drop.type = "button";
+            drop.onclick = async (e) => {
+              e.preventDefault();
+              await window.DeskShell.call("DELETE", `/api/me/templates/${id}`, undefined, "");
+              label.remove();
+            };
+            label.append(drop);
+          }
+          list.append(label);
+        }
+        body.append(list);
+      },
+      check() {
+        const tpl = templates.find((t) => t.id === data.templateId);
+        if (tpl && data.appliedTemplate !== tpl.id) {
+          useTemplate(tpl);
+          data.appliedTemplate = tpl.id;
+        }
+      },
+    }] : []),
+    {
+      label: "Type",
+      title: "What kind of payment is this?",
+      lead: "Tick all that apply.",
+      render(body) {
+        const list = node("div", "cx-choice-list");
+        for (const [value, title, sub] of TYPE_CHOICES) {
+          const label = node("label", "cx-choice");
+          const box = Object.assign(node("input"), { type: "checkbox", value, checked: data.types.includes(value) });
+          box.onchange = () => {
+            data.types = TYPE_CHOICES.map(([v]) => v).filter((v) => (v === value ? box.checked : data.types.includes(v)));
+            other.hidden = !data.types.includes("other");
+          };
+          const text = node("span");
+          text.append(node("strong", "", title), node("span", "cx-muted", sub));
+          label.append(box, text);
+          list.append(label);
+        }
+        const other = S.wizField("What is it?", data.typeOther, { attrs: { maxlength: "60" }, onInput: (v) => { data.typeOther = v; } });
+        other.hidden = !data.types.includes("other");
+        body.append(list, other);
+      },
+      check() {
+        if (!data.types.length) throw new Error("Choose at least one kind of payment.");
+        if (data.types.includes("other") && !data.typeOther.trim()) throw new Error("Say what 'Other' means.");
+      },
+    },
+    {
+      label: "You",
+      title: "Who is asking?",
+      lead: "These carry over to your next request.",
+      render(body) {
+        const grid = node("div", "cx-wiz-grid");
+        grid.append(
+          S.wizField("Requesting officer and position", data.requester, { attrs: { placeholder: "Name, position" }, onInput: (v) => { data.requester = v; } }),
+          S.wizField("Department or component", data.department, { onInput: (v) => { data.department = v; } }),
+          S.wizField("Your line manager (approves it first)", data.lineManagerEmail, {
+            kind: "select",
+            options: [["", "Choose your line manager"], ...(state.colleagues || []).filter((p) => String(p.email).toLowerCase() !== String(S.email).toLowerCase()).map((p) => [p.email, p.name ? `${p.name}${p.title ? `, ${p.title}` : ""}` : p.email])],
+            onInput: (v) => {
+              data.lineManagerEmail = v;
+              const p = (state.colleagues || []).find((x) => x.email === v);
+              data.lineManager = p ? `${p.name || p.email}${p.title ? `, ${p.title}` : ""}` : "";
+            },
+          }),
+          S.wizField("Cost centre or project", data.project, { attrs: { list: "project-list", maxlength: "200", placeholder: "e.g. GIL-MKT" }, hint: "Every request is charged to a cost centre. Over its budget, the Company MD must approve.", onInput: (v) => { data.project = v; } }),
+        );
+        body.append(grid);
+      },
+      check() {
+        if (!data.requester.trim()) throw new Error("Enter the requesting officer.");
+        if (!data.department.trim()) throw new Error("Enter the department or component.");
+        if (!data.lineManagerEmail) throw new Error("Choose your line manager. They approve the request first.");
+        if (!data.project.trim()) throw new Error("Choose the cost centre or project it is charged to.");
+      },
+    },
+    {
+      label: "Payee",
+      title: "Who gets paid, and when?",
+      render(body) {
+        const payee = S.wizField("Payee or recipient", data.payee, { onInput: (v) => { data.payee = v; } });
+        if (state.suppliers.length) {
+          body.append(S.wizField("Supplier from the register", data.supplierId, {
+            kind: "select",
+            options: [["", "One-off payee (not in the register)"], ...state.suppliers.map((x) => [x.id, x.tin ? `${x.name} (${x.tin})` : x.name])],
+            hint: "Suppliers in the register carry their TIN and withholding.",
+            onInput: (id) => {
+              data.supplierId = id;
+              const x = state.suppliers.find((y) => y.id === id);
+              if (x) {
+                data.payee = x.name;
+                payee.querySelector("input").value = x.name;
+              }
+            },
+          }));
+        }
+        const grid = node("div", "cx-wiz-grid");
+        grid.append(payee, S.wizField("Date funds are needed", data.dateRequired, { kind: "date", onInput: (v) => { data.dateRequired = v; } }));
+        body.append(grid, S.wizField("Payment route or account details", data.paymentRoute, { kind: "textarea", attrs: { rows: 2, placeholder: "e.g. MoMo number (name), or bank and account" }, onInput: (v) => { data.paymentRoute = v; } }));
+      },
+      check() {
+        if (!data.payee.trim()) throw new Error("Enter who gets paid.");
+        if (!data.dateRequired) throw new Error("Enter the date the funds are needed.");
+      },
+    },
+    {
+      label: "Lines",
+      title: "What is the money for?",
+      lead: `One line per cost. Up to ${MAX_ITEMS} lines; past ${ITEM_ROWS}, the printed form adds a schedule page.`,
+      render(body) {
+        if (!data.lines.length) data.lines.push({ description: "", qty: "1", unitPrice: "" });
+        const linesBox = S.wizLines(data.lines, { max: MAX_ITEMS });
+        body.append(linesBox);
+        if (state.list.length) {
+          const copy = node("button", "cx-btn cx-btn-secondary cx-btn-sm", "Copy lines from an earlier request");
+          copy.type = "button";
+          copy.onclick = async () => {
+            try {
+              const lines = await pickEarlierLines();
+              if (!lines) return;
+              const blank = data.lines.length === 1 && !data.lines[0].description && !data.lines[0].unitPrice;
+              if (blank) data.lines.splice(0, 1);
+              data.lines.push(...lines.map((l) => ({ description: l.description, qty: l.qty || "1", unitPrice: l.unit })));
+              data.lines.splice(MAX_ITEMS);
+              linesBox.repaint();
+            } catch (err) {
+              window.DeskShell.toast(err.message, "warn");
+            }
+          };
+          body.append(copy);
+        }
+        body.append(S.wizField("Budget line or funding source (optional)", data.budgetLine, { attrs: { list: "budget-lines", maxlength: "200", placeholder: budgetOptions.length ? "Choose a line from this year's budget" : "" }, onInput: (v) => { data.budgetLine = v; } }));
+      },
+      check() {
+        for (const [i, l] of data.lines.entries()) {
+          if (!l.description && !l.unitPrice) continue;
+          if (Number.isNaN(toNumber(l.qty)) || Number.isNaN(toNumber(l.unitPrice))) throw new Error(`Check the numbers on line ${i + 1}.`);
+        }
+        data.lines = data.lines.filter((l) => l.description.trim() || l.unitPrice);
+        if (!data.lines.some((l) => l.description.trim() && toNumber(l.unitPrice) > 0)) throw new Error("Add at least one line with a description and an amount.");
+      },
+    },
+    {
+      label: "Purpose",
+      title: "Why is it needed?",
+      render(body) {
+        body.append(S.wizField("Reason, how it supports approved work, and any urgency", data.reason, { kind: "textarea", attrs: { rows: 4, maxlength: "2000" }, onInput: (v) => { data.reason = v; } }));
+        body.append(node("p", "cx-wiz-sub", "Supporting documents"));
+        const list = node("div", "cx-choice-list compact");
+        const explain = S.wizField("Why are they not available?", data.missingEvidence, { kind: "textarea", attrs: { rows: 2 }, onInput: (v) => { data.missingEvidence = v; } });
+        for (const [value, title] of [["attached", "Attached (add the files after this)"], ["pending", "To follow"], ["not_available", "Not available"]]) {
+          const label = node("label", "cx-choice");
+          const radio = Object.assign(node("input"), { type: "radio", name: "wiz-docs", value, checked: data.documents === value });
+          radio.onchange = () => { data.documents = value; explain.hidden = value !== "not_available"; };
+          label.append(radio, node("span", "", title));
+          list.append(label);
+        }
+        explain.hidden = data.documents !== "not_available";
+        body.append(list, explain);
+      },
+      check() {
+        if (!data.reason.trim()) throw new Error("Say why the money is needed.");
+        if (data.documents === "not_available" && !data.missingEvidence.trim()) throw new Error("Explain why the documents are not available.");
+      },
+    },
+    {
+      label: "Review",
+      title: "Check it over",
+      lead: "Next you see the request on the official form. Change anything there, add receipts, then submit it.",
+      render(body) {
+        body.append(S.wizSummary([
+          ["Kind", data.types.map((t) => (t === "other" ? data.typeOther : TYPE_CHOICES.find(([v]) => v === t)[1])).join(", ")],
+          ["Requested by", data.requester],
+          ["Department", data.department],
+          ["Line manager", data.lineManager || data.lineManagerEmail],
+          ["Cost centre", data.project],
+          ["Project", data.project],
+          ["Payee", data.payee],
+          ["Needed by", ghanaDate(data.dateRequired)],
+          ["Budget line", data.budgetLine],
+          ["Reason", data.reason],
+        ]));
+        const table = node("table", "cx-wiz-review-lines");
+        const head = node("tr");
+        for (const h of ["Line", "Qty", "Unit (GHS)", "Total (GHS)"]) head.append(node("th", "", h));
+        table.append(head);
+        for (const l of data.lines) {
+          const tr = node("tr");
+          const q = toNumber(l.qty) || 0;
+          const u = toNumber(l.unitPrice) || 0;
+          tr.append(node("td", "", l.description), node("td", "num", String(l.qty)), node("td", "num", money(u)), node("td", "num", money(Math.round(q * u * 100) / 100)));
+          table.append(tr);
+        }
+        const foot = node("tr", "total");
+        foot.append(node("td", "", "Total requested"), node("td"), node("td"), node("td", "num", money(total())));
+        table.append(foot);
+        body.append(table);
+      },
+    },
+  ];
+
+  let finished = false;
+  const saved = await S.stepForm({
+    title: "New expenditure request",
+    steps,
+    data,
+    skip: async () => {
+      finished = true;
+      await refreshList();
+      renderRecord(record);
+      $("[name=payee]").focus();
+    },
+    finish: async () => {
+      const body = {
+        expectedUpdatedAt: record.updatedAt,
+        types: data.types,
+        typeOther: data.typeOther.trim(),
+        requester: data.requester.trim(),
+        department: data.department.trim(),
+        lineManager: data.lineManager.trim(),
+        lineManagerEmail: data.lineManagerEmail,
+        project: data.project.trim(),
+        supplierId: data.supplierId,
+        payee: data.payee.trim(),
+        paymentRoute: data.paymentRoute.trim(),
+        dateRequired: data.dateRequired,
+        budgetLine: data.budgetLine.trim(),
+        reason: data.reason.trim(),
+        documents: data.documents,
+        missingEvidence: data.documents === "not_available" ? data.missingEvidence.trim() : "",
+        items: data.lines.map((l) => ({ description: l.description.trim(), qty: String(l.qty || "").trim(), unit: String(l.unitPrice || "").trim() })),
+      };
+      const done = await api("PUT", `/api/expenses/${record.id}`, body);
+      finished = true;
+      return done;
+    },
+  });
+  if (saved) {
+    await refreshList();
+    renderRecord(saved);
+    window.DeskShell.showPane("desk");
+    showBanner("Here is your request on the form. Change anything, add receipts under Files, then submit it.", "ok");
+    return;
+  }
+  if (!finished) {
+    // Closed without finishing: the empty draft goes, so the list stays clean.
+    await api("DELETE", `/api/expenses/${record.id}`).catch(() => undefined);
+    await refreshList();
+  }
 }
 
 function highlightMissing(message) {
@@ -544,20 +1005,39 @@ async function duplicate() {
 }
 
 async function deleteDraft() {
-  if (!confirm("Delete this draft? It has no number yet, so nothing is lost from the register.")) return;
-  await guarded(async () => {
-    await api("DELETE", `/api/expenses/${state.current.id}`);
-    state.current = null;
-    setDirty(false);
-    $("#sheet").hidden = true;
-    $("#empty").hidden = false;
-    clearBanner();
-    await refreshList();
+  // Gone from the screen at once; deleted for real after a few seconds unless Undo is pressed.
+  const gone = state.current;
+  if (!gone) return;
+  clearTimeout(state.autosaveTimer);
+  setDirty(false);
+  state.current = null;
+  state.list = state.list.filter((x) => x.id !== gone.id);
+  renderList();
+  $("#sheet").hidden = true;
+  $("#empty").hidden = false;
+  clearBanner();
+  window.DeskShell.withUndo(`Deleted the draft${gone.payee ? ` for ${gone.payee}` : ""}.`, {
+    commit: async () => {
+      await api("DELETE", `/api/expenses/${gone.id}`);
+      await refreshList();
+    },
+    undo: async () => {
+      await refreshList();
+      await openRequest(gone.id);
+    },
   });
 }
 
 function wire() {
   buildItems();
+  $("#add-item").addEventListener("click", () => {
+    const body = $("#items");
+    if (body.children.length >= MAX_ITEMS) return;
+    const tr = itemRow(body.children.length);
+    body.append(tr);
+    paintItemTools();
+    $("[data-item=description]", tr).focus();
+  });
   buildApprovals();
   $("#new-request").addEventListener("click", newRequest);
   $("#empty-new").addEventListener("click", newRequest);
@@ -581,27 +1061,40 @@ function wire() {
   });
   $("#step-reject").addEventListener("click", () => guarded(() => takeStep("reject")));
   $("#step-evidence").addEventListener("click", () => guarded(() => takeStep("addEvidence")));
-  const canvas = $("#step-sign");
-  const pen = canvas.getContext("2d");
-  let drawing = false;
-  const point = (event) => {
-    const rect = canvas.getBoundingClientRect();
-    const src = event.touches ? event.touches[0] : event;
-    return [(src.clientX - rect.left) * (canvas.width / rect.width), (src.clientY - rect.top) * (canvas.height / rect.height)];
-  };
-  canvas.addEventListener("pointerdown", (event) => { drawing = true; const [x, y] = point(event); pen.beginPath(); pen.moveTo(x, y); });
-  canvas.addEventListener("pointermove", (event) => { if (!drawing) return; const [x, y] = point(event); pen.lineTo(x, y); pen.stroke(); });
-  canvas.addEventListener("pointerup", () => { drawing = false; });
   $("#open-pdf").addEventListener("click", openPdf);
   $("#duplicate-button").addEventListener("click", duplicate);
+  $("#template-button").addEventListener("click", () => saveAsTemplate().catch((err) => showBanner(err.message)));
   $("#delete-button").addEventListener("click", deleteDraft);
   $("#search").addEventListener("input", renderList);
+  const expViews = window.DeskShell.savedViews($("#exp-views"), "expenditure", () => ({ q: $("#search").value, ...Object.fromEntries($$("#exp-filters [data-f]").map((x) => [x.dataset.f, x.value])) }), (v) => {
+    $("#search").value = v.q || "";
+    for (const x of $$("#exp-filters [data-f]")) x.value = v[x.dataset.f] || "";
+    renderList();
+  });
+  for (const x of [$("#search"), ...$$("#exp-filters [data-f]")]) x.addEventListener("input", () => { renderList(); expViews.remember(); });
+  $("#copy-items").addEventListener("click", () => copyItemsIntoPage().catch((err) => showBanner(err.message)));
+  addEventListener("centra:online", () => { if (state.dirty) autosaveRequest(); });
+  // Live: someone else moved a request; the list follows, and the open one if it is not being edited.
+  addEventListener("centra:changed", async (event) => {
+    const changes = (event.detail || []).filter((c) => c.kind === "expense");
+    if (!changes.length) return;
+    await refreshList().catch(() => undefined);
+    if (state.current && changes.some((c) => c.recordId === state.current.id)) {
+      if (state.dirty) showBanner("Someone else just changed this request. Save to keep yours, or reload to see theirs.", "warn");
+      else if (!document.querySelector("dialog[open]")) await openRequest(state.current.id).catch(() => undefined);
+    }
+  });
+  // Comments, files and the step panel are not part of the request's saved fields.
+  const notTheForm = (t) => Boolean(t.closest && t.closest(".comments-panel, .files-panel, #step-panel, dialog"));
   $("#sheet").addEventListener("input", (e) => {
+    if (notTheForm(e.target)) return;
     if (e.target.closest("#items")) recalc();
     if (e.target.classList.contains("missing") && e.target.value) e.target.classList.remove("missing");
     setDirty(true);
   });
-  $("#sheet").addEventListener("change", () => setDirty(true));
+  $("#sheet").addEventListener("change", (e) => {
+    if (!notTheForm(e.target)) setDirty(true);
+  });
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && state.current) {
       e.preventDefault();
@@ -626,7 +1119,7 @@ window.startDesk = async () => {
       .filter((s) => s.state === "active" && s.standIn.toLowerCase() === me.email.toLowerCase() && s.startsOn <= today)
       .map((s) => s.person.toLowerCase());
     state.settings = await api("GET", "/api/settings");
-    await loadSuppliers();
+    await Promise.all([loadSuppliers(), loadLineManagers().catch(() => undefined)]);
     await loadBudgetLines();
     window.DeskShell.call("GET", "/api/projects").then((d) => {
       $("#project-list").replaceChildren(...d.projects.filter((p) => p.active).map((p) => new Option(`${p.name}`, p.code)));
@@ -650,9 +1143,14 @@ window.startDesk = async () => {
     const icon = await window.DeskShell.image("icon");
     if (icon) $("#unit-icon").src = URL.createObjectURL(new Blob([icon]));
     await refreshList();
-    if (sessionStorage.getItem("financeDesk.afterPick") === "expenditure") {
+    const wanted = new URLSearchParams(location.search).get("open");
+    if (wanted) {
+      history.replaceState(null, "", location.pathname);
+      await openRequest(wanted);
+      window.DeskShell.showPane("desk");
+    } else if (sessionStorage.getItem("financeDesk.afterPick") === "expenditure") {
       sessionStorage.removeItem("financeDesk.afterPick");
-      await createRequest();
+      await guidedRequest();
     } else if (state.list.length) await openRequest(state.list[0].id);
   } catch (err) {
     $("#empty").hidden = false;
@@ -664,4 +1162,92 @@ window.startDesk = async () => {
 /** The list as it is on the server now, so an export includes what others changed. */
 async function refreshListForExport() {
   state.list = (await api("GET", "/api/expenses")).requests;
+}
+
+const STEP_NAME = { endorse: "Endorsed", review: "Operational review", verify: "Verified by finance", authorise: "Authorised", signOff: "Signed off" };
+
+/** The signatures on this request: who signed each step, when, and their signature. */
+function paintSigned(record) {
+  const box = $("#signed-steps");
+  const signed = (record.steps || []).filter((st) => st.signature && STEP_NAME[st.step]);
+  box.hidden = !signed.length;
+  box.replaceChildren();
+  if (!signed.length) return;
+  const title = document.createElement("h3");
+  title.textContent = "Signatures";
+  box.append(title);
+  for (const st of signed) {
+    const card = document.createElement("figure");
+    card.className = "signed-step";
+    const img = document.createElement("img");
+    img.src = st.signature;
+    img.alt = `Signature of ${st.byName || st.by}`;
+    const cap = document.createElement("figcaption");
+    const strong = document.createElement("strong");
+    strong.textContent = STEP_NAME[st.step];
+    const who = document.createElement("span");
+    who.className = "who";
+    who.textContent = `${st.byName || st.by} · ${ghanaDate(st.on)}`;
+    cap.append(strong, who);
+    if (st.decision) {
+      const said = document.createElement("span");
+      said.textContent = st.decision;
+      cap.append(said);
+    }
+    const who2 = document.createElement("div");
+    who2.className = "signed-who";
+    who2.append(window.DeskShell.personAvatar(st.by, st.byName), cap);
+    card.append(img, who2);
+    box.append(card);
+  }
+}
+
+
+// ---- Copy lines from an earlier request -------------------------------------------------
+/** Choose one of your earlier requests and get its lines. Resolves with [{description, qty, unit}] or null. */
+async function pickEarlierLines() {
+  const S = window.DeskShell;
+  const earlier = state.list.filter((r) => !state.current || r.id !== state.current.id).slice(0, 40);
+  if (!earlier.length) throw new Error("There is no earlier request to copy from yet.");
+  const done = await S.formDialog("Copy lines from an earlier request", "Its lines are added after the ones you have. Change the amounts if prices moved.", [
+    { name: "id", label: "Request", options: earlier.map((r) => [r.id, `${r.number || "Draft"} · ${r.payee || "no payee"} · ${r.purpose || ""} · GHS ${money(Number(r.total || 0))}`]) },
+  ], "Copy lines", async (v) => {
+    const r = await api("GET", `/api/expenses/${v.id}`);
+    const lines = (r.items || []).filter((i) => i.description || i.unit).map((i) => ({ description: i.description, qty: i.qty, unit: i.unit }));
+    if (!lines.length) throw new Error("That request has no lines to copy.");
+    return { lines };
+  });
+  return done ? done.lines : null;
+}
+
+async function copyItemsIntoPage() {
+  const lines = await pickEarlierLines();
+  if (!lines) return;
+  const body = $("#items");
+  const filled = $$("#items tr").filter((tr) => $$("[data-item]", tr).some((x) => x.value.trim()));
+  const keep = filled.map((tr) => Object.fromEntries($$("[data-item]", tr).map((x) => [x.dataset.item, x.value])));
+  const all = [...keep, ...lines].slice(0, MAX_ITEMS);
+  buildItems(all.length);
+  $$("#items tr").forEach((tr, i) => {
+    for (const x of $$("[data-item]", tr)) x.value = (all[i] || {})[x.dataset.item] || "";
+  });
+  recalc();
+  setDirty(true);
+  showBanner(`Copied ${Math.min(lines.length, MAX_ITEMS - keep.length)} line${lines.length === 1 ? "" : "s"}. Check the amounts.`, "ok");
+}
+
+// ---- Templates ------------------------------------------------------------------------
+async function myTemplates() {
+  return (await window.DeskShell.call("GET", `/api/me/templates?unit=${encodeURIComponent(window.DeskShell.unitId())}`, undefined, "")).templates;
+}
+
+/** Save the open request's fields (not its number or approvals) as a template. */
+async function saveAsTemplate() {
+  if (!state.current) return;
+  const request = collect();
+  const suggested = request.payee ? `${request.payee}` : "";
+  const done = await window.DeskShell.formDialog("Save as a template", "Next time, start a request from it with the payee, lines and reason already filled in.", [
+    { name: "name", label: "Template name", value: suggested, attrs: { required: "", maxlength: "60", placeholder: "e.g. Office rent" }, focus: true },
+  ], "Save template", (v) => window.DeskShell.call("POST", "/api/me/templates", { unitId: window.DeskShell.unitId(), name: v.name, request }, ""));
+  if (done) showBanner(done.replaced ? `Updated the template ${done.name}.` : `Saved the template ${done.name}. Choose it when you start a new request.`, "ok");
 }

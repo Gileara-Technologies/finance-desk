@@ -7,6 +7,7 @@ import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const TEST_SIGNATURE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 let mf: Miniflare;
 let db: D1Database;
 const tokens: Record<string, string> = {};
@@ -30,6 +31,8 @@ async function call(method: string, path: string, opts: { as?: string; unit?: st
 async function person(email: string, unit: string, role: string) {
   const norm = email.replace(/\./g, "").replace("@gmailcom", "@gmail.com");
   await db.prepare("INSERT INTO users (email_norm, email, created_at) VALUES (?, ?, 'now') ON CONFLICT DO NOTHING").bind(norm, email).run();
+  // Approvals are signed: every test person has a saved signature.
+  await db.prepare("INSERT INTO user_signatures (email_norm, data, updated_at) VALUES (?, ?, 'now') ON CONFLICT DO NOTHING").bind(norm, TEST_SIGNATURE).run();
   await db.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES (?, ?, ?)").bind(norm, unit, role).run();
 }
 
@@ -260,27 +263,58 @@ describe("online VAT payment", () => {
 });
 
 describe("invoice request", () => {
-  it("staff ask, finance issues, and a proforma does not use the official series", async () => {
+  it("staff send a ticket; finance accepts it, drafts the invoice (not issued), and the ticket follows it to closing", async () => {
     const unit = "gileara-marketing";
     const created = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
     expect(created.status).toBe(201);
     await call("PUT", `/api/invoice-requests/${created.data.id}`, {
       as: "mark.staff@gmail.com",
       unit,
-      body: { clientName: "Ada Retail", description: "Flyers", lines: [{ description: "Flyers", quantity: "1", unitPrice: "100" }] },
+      body: { clientName: "Ada Retail", clientEmail: "accounts@ada.example", description: "Flyers as per the agreed proposal", costCentre: "GIL-MKT", lines: [{ description: "Flyers", quantity: "1", unitPrice: "100" }] },
     });
     const sent = await call("POST", `/api/invoice-requests/${created.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
     expect(sent.data.number).toMatch(/^IRQ-GMK-/);
-    expect((await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "mark.staff@gmail.com", unit, body: { action: "proforma" } })).status).toBe(403);
-    const proforma = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "proforma" } });
-    expect(proforma.data.documentNumber).toMatch(/^PF-GMK-/);
-    expect(proforma.data.status).toBe("proforma");
-    const before = (await call("GET", "/api/invoices", { as: "mark.staff@gmail.com", unit })).data.nextNumber;
-    const issued = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } });
-    expect(issued.data.documentNumber).toMatch(/^GMK-/);
-    expect(issued.data.documentNumber).not.toMatch(/^PF-/);
-    expect((await call("GET", "/api/invoices", { as: "mark.staff@gmail.com", unit })).data.nextNumber).not.toBe(before);
-    await call("POST", `/api/invoices/${issued.data.invoiceId}/void`, { as: "group.finance@gmail.com", unit });
+    expect(sent.data.stage).toBe(0);
+    // Staff cannot take finance's steps.
+    expect((await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "mark.staff@gmail.com", unit, body: { action: "accept" } })).status).toBe(403);
+    const accepted = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "accept" } });
+    expect(accepted.data.status).toBe("accepted");
+    const before = (await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.nextNumber;
+    const drafted = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "draftInvoice" } });
+    expect(drafted.status).toBe(200);
+    expect(drafted.data.invoiceStatus).toBe("draft");
+    expect(drafted.data.stage).toBe(2);
+    // Drafting uses no invoice number.
+    expect((await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.nextNumber).toBe(before);
+    const invoice = (await call("GET", `/api/invoices/${drafted.data.invoiceId}`, { as: "group.finance@gmail.com", unit })).data;
+    expect(invoice.status).toBe("draft");
+    expect(invoice.client.email).toBe("accounts@ada.example");
+    expect(invoice.lines[0].description).toBe("Flyers");
+    // Closing needs the invoice issued.
+    expect((await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "close" } })).status).toBe(409);
+    const issued = await call("POST", `/api/invoices/${drafted.data.invoiceId}/issue`, { as: "group.finance@gmail.com", unit, body: {} });
+    expect(issued.data.number).toMatch(/^GMK-/);
+    const after = (await call("GET", `/api/invoice-requests/${created.data.id}`, { as: "mark.staff@gmail.com", unit })).data;
+    expect(after.stage).toBe(3);
+    expect(after.invoiceNumber).toBe(issued.data.number);
+    const delivered = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "mark.staff@gmail.com", unit, body: { action: "delivered", note: "Handed over" } });
+    expect(delivered.data.status).toBe("delivered");
+    expect(delivered.data.stage).toBe(5);
+    const closed = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "close" } });
+    expect(closed.data.stage).toBe(6);
+    expect(closed.data.steps.map((x: any) => x.step)).toEqual(["submitted", "accepted", "invoiced", "delivered", "closed"]);
+    await call("POST", `/api/invoices/${drafted.data.invoiceId}/void`, { as: "group.finance@gmail.com", unit });
+  });
+
+  it("finance must say why when sending a ticket back", async () => {
+    const unit = "gileara-marketing";
+    const created = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
+    await call("PUT", `/api/invoice-requests/${created.data.id}`, { as: "mark.staff@gmail.com", unit, body: { clientName: "Back Ltd", description: "Design" } });
+    await call("POST", `/api/invoice-requests/${created.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
+    expect((await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "return" } })).status).toBe(400);
+    const back = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "return", decision: "Attach the signed contract" } });
+    expect(back.data.status).toBe("returned");
+    expect(back.data.steps.at(-1)).toMatchObject({ step: "returned", note: "Attach the signed contract" });
   });
 });
 
@@ -357,7 +391,7 @@ describe("fixes", () => {
     expect(sent.data.number).toMatch(/^EXP-GMK-/);
   });
 
-  it("an invoice request is issued once even if finance clicks twice, and is due on the unit's terms", async () => {
+  it("an invoice ticket gets one draft even if finance clicks twice", async () => {
     const created = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
     await call("PUT", `/api/invoice-requests/${created.data.id}`, {
       as: "mark.staff@gmail.com",
@@ -367,18 +401,15 @@ describe("fixes", () => {
     await call("POST", `/api/invoice-requests/${created.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
     const before = (await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.invoices.length;
     const [a, b] = await Promise.all([
-      call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } }),
-      call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } }),
+      call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "draftInvoice" } }),
+      call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "draftInvoice" } }),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const after = (await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.invoices.length;
     expect(after).toBe(before + 1);
-    const ok = a.status === 200 ? a : b;
-    const invoice = (await call("GET", `/api/invoices/${ok.data.invoiceId}`, { as: "group.finance@gmail.com", unit })).data;
-    expect(invoice.dueDate > invoice.issuedOn).toBe(true);
   });
 
-  it("an invoice request with a bad price leaves no stray draft and can be issued after correcting", async () => {
+  it("an invoice ticket with a bad price makes no draft and stays with finance", async () => {
     const created = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
     await call("PUT", `/api/invoice-requests/${created.data.id}`, {
       as: "mark.staff@gmail.com",
@@ -387,21 +418,21 @@ describe("fixes", () => {
     });
     await call("POST", `/api/invoice-requests/${created.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
     const before = (await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.invoices.length;
-    const refused = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } });
+    const refused = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "draftInvoice" } });
     expect(refused.status).toBe(400);
     expect((await call("GET", "/api/invoices", { as: "group.finance@gmail.com", unit })).data.invoices.length).toBe(before);
     const reqs = (await call("GET", "/api/invoice-requests", { as: "group.finance@gmail.com", unit })).data.requests;
     expect(reqs.find((x: any) => x.id === created.data.id).status).toBe("waiting");
   });
 
-  it("issuing from a request uses the saved client's TIN, address and withholding", async () => {
+  it("drafting from a ticket uses the saved client's TIN, address and withholding", async () => {
     const saved = await call("PUT", "/api/clients", {
       as: "mark.staff@gmail.com",
       unit,
       body: { name: "Saved Client Ltd", address: "Ring Road, Accra", tin: "X0000000099", withholdingAgent: true },
     });
     expect(saved.status).toBe(200);
-    const issueFor = async (body: Record<string, unknown>) => {
+    const draftFor = async (body: Record<string, unknown>) => {
       const created = await call("POST", "/api/invoice-requests", { as: "mark.staff@gmail.com", unit });
       await call("PUT", `/api/invoice-requests/${created.data.id}`, {
         as: "mark.staff@gmail.com",
@@ -409,19 +440,16 @@ describe("fixes", () => {
         body: { description: "Work", lines: [{ description: "Work", quantity: "1", unitPrice: "100" }], ...body },
       });
       await call("POST", `/api/invoice-requests/${created.data.id}/submit`, { as: "mark.staff@gmail.com", unit });
-      const issued = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "issue" } });
-      expect(issued.status).toBe(200);
-      return (await call("GET", `/api/invoices/${issued.data.invoiceId}`, { as: "group.finance@gmail.com", unit })).data;
+      const drafted = await call("POST", `/api/invoice-requests/${created.data.id}/act`, { as: "group.finance@gmail.com", unit, body: { action: "draftInvoice" } });
+      expect(drafted.status).toBe(200);
+      return (await call("GET", `/api/invoices/${drafted.data.invoiceId}`, { as: "group.finance@gmail.com", unit })).data;
     };
-    // Picked from the list, by id.
-    const byId = await issueFor({ clientName: "Saved Client Ltd", clientId: saved.data.saved });
+    const byId = await draftFor({ clientName: "Saved Client Ltd", clientId: saved.data.saved });
     expect(byId.client).toMatchObject({ name: "Saved Client Ltd", tin: "X0000000099", address: "Ring Road, Accra" });
     expect(byId.withholdingAgent).toBe(true);
-    // Typed by hand, in a different case.
-    const byName = await issueFor({ clientName: "saved client ltd" });
+    const byName = await draftFor({ clientName: "saved client ltd" });
     expect(byName.client.tin).toBe("X0000000099");
-    // Not a saved client: only the typed name.
-    const unknown = await issueFor({ clientName: "Walk-in Buyer" });
+    const unknown = await draftFor({ clientName: "Walk-in Buyer" });
     expect(unknown.client).toMatchObject({ name: "Walk-in Buyer", tin: "" });
     expect(unknown.withholdingAgent).toBe(false);
   });

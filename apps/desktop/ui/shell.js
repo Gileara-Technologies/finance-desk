@@ -45,6 +45,40 @@
     orders: "M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.3a1 1 0 0 0 1-.8L21 8H6.2M10 20h.01M17 20h.01",
     petty: "M3 7h18v12H3zM3 11h18M7 15h3M16 4l2 3M8 4 6 7",
     payroll: "M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0M12 7V3M9 5h6",
+    online: "M2 7h20v12H2zM2 11h20M6 15h4",
+    help: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01",
+    refresh: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
+    update: "M12 3v12M7 10l5 5 5-5M4 21h16",
+  };
+
+  // Who sees each page, by their role in the unit they are working in. The server checks every
+  // request anyway; this keeps each person's menu to the work they do. Viewers read reports;
+  // staff raise and follow requests; approvers also approve and watch budgets; finance runs the books.
+  const ANY = () => true;
+  const PAGE_ACCESS = {
+    home: ANY,
+    profile: ANY,
+    changes: ANY,
+    tracker: (r) => r >= RANK.staff,
+    insights: (r) => r === RANK.viewer || r >= RANK.approver,
+    group: (r, s) => (r === RANK.viewer || r >= RANK.finance) && s.units.length > 1,
+    request: (r) => r >= RANK.staff,
+    quotes: (r) => r >= RANK.finance,
+    invoices: (r) => r === RANK.viewer || r >= RANK.finance,
+    orders: (r) => r >= RANK.staff,
+    expenditure: (r) => r >= RANK.staff,
+    budget: (r) => r === RANK.viewer || r >= RANK.approver,
+    statements: (r) => r === RANK.viewer || r >= RANK.finance,
+    suppliers: (r) => r >= RANK.finance,
+    bank: (r) => r >= RANK.finance,
+    online: (r) => r >= RANK.finance,
+    help: ANY,
+    petty: (r, s) => r >= RANK.finance || s.pettyCustodian,
+    payroll: (r) => r >= RANK.finance,
+    tax: (r) => r >= RANK.finance,
+    books: (r) => r >= RANK.finance,
+    people: (r, s) => s.isAdminAnywhere(),
+    settings: (r, s) => r >= RANK.finance || s.isAdminAnywhere(),
   };
 
   const SECTIONS = [
@@ -55,7 +89,7 @@
       ["group.html", "group", "Group"],
     ]],
     ["Work", [
-      ["request.html", "request", "Requests"],
+      ["request.html", "request", "Invoice tickets"],
       ["quotes.html", "quotes", "Quotes"],
       ["index.html", "invoices", "Invoices"],
       ["orders.html", "orders", "Purchase orders"],
@@ -65,16 +99,18 @@
     ["Finance", [
       ["statements.html", "statements", "Client statements"],
       ["payables.html", "suppliers", "Suppliers"],
-      ["bank.html", "bank", "Bank", "finance"],
+      ["bank.html", "bank", "Bank"],
+      ["online.html", "online", "Online payments"],
       ["petty.html", "petty", "Petty cash"],
-      ["payroll.html", "payroll", "Payroll", "finance"],
-      ["tax.html", "tax", "Tax", "finance"],
-      ["books.html", "books", "Books", "finance"],
+      ["payroll.html", "payroll", "Payroll"],
+      ["tax.html", "tax", "Tax"],
+      ["books.html", "books", "Books"],
     ]],
     ["Account", [
       ["profile.html", "profile", "Profile"],
-      ["people.html", "people", "People", "admin"],
+      ["people.html", "people", "People"],
       ["settings.html", "settings", "Settings"],
+      ["help.html", "help", "Help"],
     ]],
   ];
   const KIND_LABEL = { holding: "Holding company", subsidiary: "Subsidiary", component: "Component" };
@@ -113,6 +149,39 @@
 
   let modalChain = Promise.resolve();
 
+  // Light, dark, or the system's choice; applied before anything draws where possible.
+  const THEME_KEY = "centra.theme";
+  const darkQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  function applyTheme(choice = store((st) => st.getItem(THEME_KEY)) || "system") {
+    const root = document.documentElement;
+    // Auto follows the system's light or dark setting, and changes with it.
+    const dark = choice === "dark" || (choice === "system" && darkQuery && darkQuery.matches);
+    root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.themeChoice = choice;
+  }
+  applyTheme();
+  if (darkQuery && darkQuery.addEventListener) darkQuery.addEventListener("change", () => applyTheme());
+
+  // Words people meet on invoices, payroll and the books, explained in one or two sentences.
+  const GLOSSARY = [
+    [/\bNHIL\b/, "NHIL", "National Health Insurance Levy: 2.5% of the taxable value, charged by VAT-registered businesses and paid to the GRA with VAT."],
+    [/\bGETFund\b/i, "GETFund levy", "Ghana Education Trust Fund levy: 2.5% of the taxable value, charged and paid with VAT."],
+    [/\bVAT\b/, "VAT", "Value added tax: 15% under the VAT Act 2025 (Act 1151), charged on the taxable value once a business is registered with the GRA."],
+    [/\bwithholding\b|\bWHT\b/i, "Withholding tax", "Tax a client keeps back from a payment and pays to the GRA for you (7.5% on most services). It is not extra: you receive the rest, and the GRA counts it as tax you paid."],
+    [/\bPAYE\b/, "PAYE", "Pay As You Earn: income tax taken from staff salaries each month and paid to the GRA by the 15th of the next month."],
+    [/\bSSNIT\b/, "SSNIT", "Social Security: 13% from the employer and 5.5% from the employee each month, paid by the 14th. 13.5% of basic goes to Tier 1 (SSNIT), the rest to Tier 2."],
+    [/\bTier 2\b/, "Tier 2", "The occupational pension part of SSNIT contributions (5% of basic), paid to the company's Tier 2 trustee."],
+    [/\btaxable value\b/i, "Taxable value", "The price after any discount, before VAT and levies. NHIL, GETFund and VAT are each worked out on it."],
+    [/\bproforma\b/i, "Proforma", "A quote laid out like an invoice, for a client to approve or pay against. It has no invoice number and is not a tax invoice."],
+    [/\bimprest\b/i, "Imprest", "A petty cash method: the box is topped back up to a fixed float by exactly what was spent, so receipts plus cash always equal the float."],
+    [/\bfloat\b/i, "Float", "The fixed amount a petty cash box is topped back up to."],
+    [/\bTIN\b/, "TIN", "Taxpayer Identification Number from the GRA. Businesses that claim VAT or withhold tax need the other side's TIN on the invoice."],
+    [/\baccrual/i, "Accrual", "A cost recorded in the month it belongs to before the bill arrives; it reverses when the bill is entered."],
+    [/\bprepayment/i, "Prepayment", "Something paid in advance (rent, insurance) and released into expenses month by month."],
+    [/\breconcil/i, "Reconcile", "Matching the books to the bank statement line by line, so every payment in and out is accounted for."],
+    [/\bcredit note\b/i, "Credit note", "A document that reduces or cancels an issued invoice. Issued invoices are never edited; a credit note corrects them."],
+  ];
+
   const shell = {
     units: [],
     email: "",
@@ -138,8 +207,72 @@
       return shell.units.some((u) => u.role === "admin");
     },
 
+    /** Whether this person's role here includes the page (by its data-page id). */
+    canSee(page) {
+      const rule = PAGE_ACCESS[page];
+      if (!rule) return true;
+      return Boolean(rule(shell.current ? RANK[shell.current.role] || 0 : 0, shell));
+    },
+
     /** GET/POST against the server with the session and the current unit. */
     async call(method, path, body, unitId = shell.unitId()) {
+      const done = shell.busy(method, path);
+      try {
+        return await shell.callNow(method, path, body, unitId);
+      } finally {
+        done();
+      }
+    },
+
+    /** What a request is doing, in words: "Loading invoices", "Saving". */
+    whatFor(method, path) {
+      const p = path.replace(/^\/api\//, "").split(/[/?]/)[0];
+      const THING = { invoices: "invoices", expenses: "expenditure requests", "invoice-requests": "invoice tickets", quotes: "quotes", "purchase-orders": "purchase orders", tracker: "the tracker", me: "your profile and companies", rates: "exchange rates", notifications: "notices", settings: "company details", projects: "cost centres", bootstrap: "invoices and clients", insights: "the numbers", group: "the group's figures", activity: "recent activity", suppliers: "suppliers", petty: "petty cash", payroll: "payroll", bank: "the bank", books: "the books", budget: "the budget", colleagues: "colleagues", search: "results", "online-payments": "online payments", attachments: "files", comments: "comments" };
+      const thing = THING[p] || "";
+      if (method === "GET") return thing ? `Loading ${thing}` : "Loading";
+      if (/\/act$|\/submit$|\/issue$/.test(path)) return "Taking the step";
+      if (method === "DELETE") return "Removing";
+      return "Saving";
+    },
+
+    /** Count calls in flight; after a moment, show the line and the words. Returns the "done" function. */
+    busy(method, path) {
+      // Background checks (notices, who else is editing) never show the line.
+      if (/^\/api\/(notifications|presence|changes|people\/photo)/.test(path)) return () => {};
+      shell.inFlight = (shell.inFlight || 0) + 1;
+      const words = shell.whatFor(method, path);
+      const boot = byId("fd-boot");
+      const text = byId("fd-boot-text");
+      if (boot && !boot.hidden && text) text.textContent = `${words}…`;
+      clearTimeout(shell.busyTimer);
+      shell.busyTimer = setTimeout(() => {
+        if (!shell.inFlight) return;
+        let bar = byId("cx-busy");
+        if (!bar) {
+          bar = el("div", "cx-busy");
+          bar.id = "cx-busy";
+          bar.setAttribute("role", "status");
+          bar.setAttribute("aria-live", "polite");
+          bar.append(el("span", "cx-busy-line"), el("span", "cx-busy-text"));
+          document.body.append(bar);
+        }
+        bar.querySelector(".cx-busy-text").textContent = `${words}…`;
+        bar.hidden = false;
+      }, 350);
+      let finished = false;
+      return () => {
+        if (finished) return;
+        finished = true;
+        shell.inFlight = Math.max(0, shell.inFlight - 1);
+        if (!shell.inFlight) {
+          clearTimeout(shell.busyTimer);
+          const bar = byId("cx-busy");
+          if (bar) bar.hidden = true;
+        }
+      };
+    },
+
+    async callNow(method, path, body, unitId = shell.unitId()) {
       let res;
       try {
         res = await fetch(window.DeskAuth.server + path, {
@@ -152,8 +285,10 @@
           body: body === undefined ? undefined : JSON.stringify(body),
         });
       } catch {
+        shell.setOffline(true);
         throw new Error("Can't reach the server. Check the internet connection and try again.");
       }
+      if (shell.offline) shell.setOffline(false);
       if (res.status === 401) {
         window.DeskAuth.expired();
         throw new Error("Your session has ended. Sign in again.");
@@ -176,6 +311,8 @@
       shell.email = me.email || "";
       shell.name = me.name || "";
       shell.title = me.title || "";
+      shell.photoAt = me.photoAt || null;
+      shell.pettyCustodian = Boolean(me.pettyCustodian);
       const saved = store((s) => s.getItem(KEY));
       shell.current =
         shell.units.find((u) => u.id === saved) ||
@@ -185,7 +322,1277 @@
         null;
       if (shell.current) store((s) => s.setItem(KEY, shell.current.id));
       shell.render(me.email);
+      shell.wrapPdfSaving();
+      shell.watchAmounts();
+      shell.watchKeys();
+      shell.watchConnection();
+      shell.watchTips();
+      shell.watchSession(me.sessionEndsAt);
+      shell.watchChanges();
+      // First sign-in: set up the profile (name, job title, photo) before anything else.
+      if (!me.onboarded) await shell.onboard(me);
+      const page = document.body.dataset.page || "home";
+      if (shell.current && !shell.canSee(page)) {
+        shell.notForRole();
+        // The page's own script stops here: nothing on it is for this role.
+        return new Promise(() => {});
+      }
       return shell.current;
+    },
+
+    /**
+     * First sign-in: a few steps to set up the profile colleagues see. Name and job title, a photo
+     * (required: approvals and comments show faces), and how notices arrive. It cannot be skipped,
+     * but each step saves as it goes, so closing the app keeps what was done.
+     */
+    onboard(me) {
+      return new Promise((resolve) => {
+        const state = { name: me.name || "", title: me.title || "", digest: me.digest || "instant", photoAt: me.photoAt || null, photoUrl: null, step: 0, signature: "", pad: null };
+        const dialog = el("dialog", "cx-dialog cx-onboard");
+        dialog.setAttribute("aria-labelledby", "cx-onboard-title");
+        dialog.addEventListener("cancel", (event) => event.preventDefault());
+        const progress = el("ol", "cx-steps");
+        const body = el("div", "cx-onboard-body");
+        const status = el("p", "cx-status-line");
+        const actions = el("div", "cx-dialog-actions");
+        const back = el("button", "cx-btn cx-btn-secondary", "Back");
+        back.type = "button";
+        const next = el("button", "cx-btn cx-btn-primary", "Continue");
+        next.type = "button";
+        const out = el("button", "cx-link-btn cx-onboard-out", "Not you? Sign out");
+        out.type = "button";
+        out.id = "sign-out";
+        actions.append(out, back, next);
+        dialog.append(progress, body, status, actions);
+        const say = (t) => { status.textContent = t || ""; };
+        const units = shell.ordered();
+        const roleLine = units.length === 1
+          ? `You are ${ROLE_LABEL[units[0].role] || units[0].role} on ${units[0].name}.`
+          : `You work in ${units.length} parts of the group. Your role in each shows beside it in the unit picker.`;
+
+        const steps = [
+          {
+            label: "Welcome",
+            paint() {
+              const hero = el("div", "cx-onboard-hero");
+              hero.innerHTML = shell.spinnerMarkup().replace("fd-spin", "fd-spin still");
+              body.append(hero, el("h2", "", "Welcome to Centra"));
+              body.lastChild.id = "cx-onboard-title";
+              body.append(el("p", "cx-muted", `Let's set up your profile. It takes a minute. ${roleLine}`), el("p", "cx-muted", "Colleagues see your name, job title and photo on requests, approvals, comments and the activity log."));
+            },
+            async save() {},
+          },
+          {
+            label: "About you",
+            paint() {
+              body.append(el("h2", "", "Who are you?"));
+              body.lastChild.id = "cx-onboard-title";
+              const name = Object.assign(el("input"), { value: state.name, maxLength: 120, required: true, autocomplete: "name", placeholder: "e.g. Ama Mensah" });
+              const title = Object.assign(el("input"), { value: state.title, maxLength: 80, required: true, autocomplete: "organization-title", placeholder: "e.g. Accounts officer" });
+              const a = el("label", "field", "Your name, as colleagues know it");
+              a.append(name);
+              const b = el("label", "field", "Job title");
+              b.append(title);
+              body.append(a, b);
+              name.oninput = () => { state.name = name.value; };
+              title.oninput = () => { state.title = title.value; };
+              setTimeout(() => (state.name ? title : name).focus());
+            },
+            async save() {
+              if (!state.name.trim()) throw new Error("Enter your name.");
+              if (!state.title.trim()) throw new Error("Enter your job title.");
+              const saved = await shell.call("PUT", "/api/me", { name: state.name.trim(), title: state.title.trim() }, "");
+              shell.name = saved.name;
+              shell.title = saved.title;
+            },
+          },
+          {
+            label: "Photo",
+            paint() {
+              body.append(el("h2", "", "Add a profile photo"));
+              body.lastChild.id = "cx-onboard-title";
+              body.append(el("p", "cx-muted", "A clear photo of your face. It is cropped to a circle; on a phone you can take one now."));
+              const circle = el("div", "cx-photo-pick");
+              const show = (url) => {
+                circle.replaceChildren();
+                if (url) {
+                  const img = el("img");
+                  img.src = url;
+                  img.alt = "Your photo";
+                  circle.append(img);
+                } else circle.append(el("span", "", shell.initials()));
+              };
+              show(state.photoUrl);
+              if (!state.photoUrl && state.photoAt) shell.photoUrl(shell.email, state.photoAt).then((url) => { state.photoUrl = url; show(url); });
+              const picker = Object.assign(el("input"), { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
+              picker.setAttribute("capture", "user");
+              const choose = el("button", "cx-btn cx-btn-secondary", state.photoAt ? "Choose another photo" : "Choose a photo");
+              choose.type = "button";
+              choose.onclick = () => picker.click();
+              picker.onchange = async () => {
+                const file = picker.files[0];
+                picker.value = "";
+                if (!file) return;
+                try {
+                  say("Uploading…");
+                  choose.disabled = true;
+                  const image = await shell.shrinkImage(file, { max: 512, limit: 380_000, square: true, jpeg: true });
+                  const saved = await shell.call("PUT", "/api/me/photo", image, "");
+                  state.photoAt = saved.photoAt;
+                  shell.photoAt = saved.photoAt;
+                  state.photoUrl = `data:${image.contentType};base64,${image.data}`;
+                  show(state.photoUrl);
+                  choose.textContent = "Choose another photo";
+                  say("");
+                  shell.paintAccount();
+                } catch (err) {
+                  say(err.message);
+                } finally {
+                  choose.disabled = false;
+                }
+              };
+              circle.onclick = () => picker.click();
+              const row = el("div", "cx-photo-row");
+              row.append(circle, choose, picker);
+              body.append(row);
+            },
+            async save() {
+              if (!state.photoAt) throw new Error("Add a photo to continue.");
+            },
+          },
+          ...(shell.units.some((u) => RANK[u.role] >= RANK.approver) ? [{
+            label: "Signature",
+            paint() {
+              body.append(el("h2", "", "Your signature"));
+              body.lastChild.id = "cx-onboard-title";
+              body.append(el("p", "cx-muted", "You approve things in Centra, and each approval is signed. Sign once here and Centra uses it each time; you can still sign fresh on any step. You can skip this and sign when you first approve."));
+              state.pad = shell.signaturePad({ saved: state.signature || "", offerSave: false });
+              body.append(state.pad.el);
+            },
+            async save() {
+              const value = state.pad ? state.pad.value() : "";
+              if (value && value !== state.signature) state.signature = await shell.saveSignature(value);
+            },
+          }] : []),
+          {
+            label: "Notices",
+            paint() {
+              body.append(el("h2", "", "How should Centra tell you things?"));
+              body.lastChild.id = "cx-onboard-title";
+              body.append(el("p", "cx-muted", "When something needs you (a request to approve, an invoice to issue), it shows under the bell in Centra. By email you can have:"));
+              const list = el("div", "cx-choice-list");
+              for (const [value, title, sub] of [["instant", "An email each time", "Best if you approve or pay things."], ["daily", "One email a day", "A morning summary of what is waiting."]]) {
+                const label = el("label", "cx-choice");
+                const radio = Object.assign(el("input"), { type: "radio", name: "cx-digest", value, checked: state.digest === value });
+                radio.onchange = () => { state.digest = value; };
+                const text = el("span");
+                text.append(el("strong", "", title), el("span", "cx-muted", sub));
+                label.append(radio, text);
+                list.append(label);
+              }
+              body.append(list);
+            },
+            async save() {
+              await shell.call("PUT", "/api/me", { digest: state.digest }, "");
+            },
+          },
+          {
+            label: "Done",
+            paint() {
+              body.append(el("h2", "", `You're set, ${state.name.trim().split(/\s+/)[0]}`));
+              body.lastChild.id = "cx-onboard-title";
+              const pages = [];
+              for (const [, items] of SECTIONS) for (const [, id, label] of items) if (shell.canSee(id) && id !== "profile") pages.push(label);
+              body.append(el("p", "cx-muted", `Your menu shows the pages for your role: ${pages.join(", ")}.`), el("p", "cx-muted", "You can change your name, photo and notices at any time under Your profile."));
+            },
+            async save() {
+              await shell.call("POST", "/api/me/onboarded", {}, "");
+            },
+          },
+        ];
+
+        const paint = () => {
+          const step = steps[state.step];
+          progress.replaceChildren(...steps.map((x, i) => el("li", i < state.step ? "done" : i === state.step ? "on" : "", x.label)));
+          body.replaceChildren();
+          step.paint();
+          back.hidden = state.step === 0;
+          next.textContent = state.step === 0 ? "Get started" : state.step === steps.length - 1 ? "Open Centra" : "Continue";
+          say("");
+        };
+        back.onclick = () => { state.step = Math.max(0, state.step - 1); paint(); };
+        next.onclick = async () => {
+          next.disabled = true;
+          try {
+            await steps[state.step].save();
+            if (state.step === steps.length - 1) {
+              dialog.close();
+              return;
+            }
+            state.step += 1;
+            paint();
+          } catch (err) {
+            say(err.message);
+          } finally {
+            next.disabled = false;
+          }
+        };
+        dialog.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" && event.target.tagName === "INPUT" && event.target.type !== "file") {
+            event.preventDefault();
+            next.click();
+          }
+        });
+        dialog.addEventListener("close", () => {
+          dialog.remove();
+          shell.paintAccount();
+          resolve();
+        }, { once: true });
+        document.body.append(dialog);
+        paint();
+        dialog.showModal();
+      });
+    },
+
+    /**
+     * A form in steps: one question at a time, then a review, then `finish(data)` makes the record
+     * and the page opens it as a preview to edit. steps: [{ label, title, lead, render(body, data),
+     * check(data) }]; check throws to stay on the step. `skip` offers the full form instead.
+     * Resolves with what finish returned, or null if closed.
+     */
+    stepForm({ title, steps, data, finish, finishLabel = "Create and preview", skip, skipLabel = "Use the full form instead" }) {
+      return new Promise((resolve) => {
+        let at = 0;
+        let result = null;
+        const dialog = el("dialog", "cx-dialog cx-wizard");
+        dialog.setAttribute("aria-label", title);
+        const top = el("div", "cx-wizard-top");
+        const heading = el("p", "cx-wizard-eyebrow", title);
+        const close = el("button", "cx-icon-btn cx-wizard-close");
+        close.type = "button";
+        close.setAttribute("aria-label", "Close");
+        close.textContent = "×";
+        close.onclick = () => dialog.close();
+        top.append(heading, close);
+        const progress = el("ol", "cx-steps");
+        const stepTitle = el("h2", "cx-wizard-title");
+        const lead = el("p", "cx-muted cx-wizard-lead");
+        const body = el("div", "cx-wizard-body");
+        const status = el("p", "cx-status-line");
+        const actions = el("div", "cx-dialog-actions");
+        const skipBtn = el("button", "cx-link-btn cx-wizard-skip", skipLabel);
+        skipBtn.type = "button";
+        skipBtn.hidden = !skip;
+        skipBtn.onclick = () => {
+          result = "skip";
+          dialog.close();
+        };
+        const back = el("button", "cx-btn cx-btn-secondary", "Back");
+        back.type = "button";
+        const next = el("button", "cx-btn cx-btn-primary", "Continue");
+        next.type = "button";
+        actions.append(skipBtn, back, next);
+        dialog.append(top, progress, stepTitle, lead, body, status, actions);
+        const say = (t) => { status.textContent = t || ""; };
+        const paint = () => {
+          const step = steps[at];
+          progress.replaceChildren(...steps.map((x, i) => {
+            const li = el("li", i < at ? "done" : i === at ? "on" : "", x.label);
+            if (i < at) {
+              li.tabIndex = 0;
+              li.onclick = () => { at = i; paint(); };
+            }
+            return li;
+          }));
+          stepTitle.textContent = step.title || step.label;
+          lead.textContent = step.lead || "";
+          lead.hidden = !step.lead;
+          body.replaceChildren();
+          step.render(body, data);
+          back.hidden = at === 0;
+          next.textContent = at === steps.length - 1 ? finishLabel : "Continue";
+          say("");
+          const first = body.querySelector("input:not([type=checkbox]):not([type=radio]), select, textarea");
+          if (first) setTimeout(() => first.focus());
+        };
+        back.onclick = () => { at = Math.max(0, at - 1); paint(); };
+        next.onclick = async () => {
+          next.disabled = back.disabled = true;
+          try {
+            if (steps[at].check) await steps[at].check(data);
+            if (at < steps.length - 1) {
+              at += 1;
+              paint();
+            } else {
+              say("Working…");
+              result = await finish(data);
+              dialog.close();
+            }
+          } catch (err) {
+            say(err.message);
+          } finally {
+            next.disabled = back.disabled = false;
+          }
+        };
+        dialog.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" && event.target.tagName === "INPUT" && !["checkbox", "radio", "file"].includes(event.target.type) && !event.target.closest("[data-no-enter]")) {
+            event.preventDefault();
+            next.click();
+          }
+        });
+        dialog.addEventListener("close", () => {
+          dialog.remove();
+          if (result === "skip") Promise.resolve(skip()).then(() => resolve(null), () => resolve(null));
+          else resolve(result);
+        }, { once: true });
+        document.body.append(dialog);
+        paint();
+        dialog.showModal();
+      });
+    },
+
+    /** A labelled input for a step form. kind: text | textarea | date | number | select | email. */
+    wizField(label, value, { kind = "text", options = [], hint = "", attrs = {}, onInput } = {}) {
+      const wrap = el("label", "field cx-wiz-field");
+      wrap.append(el("span", "", label));
+      let input;
+      if (kind === "select") {
+        input = el("select");
+        for (const [v, l] of options) input.append(new Option(l, v));
+      } else if (kind === "textarea") {
+        input = el("textarea");
+        input.rows = attrs.rows || 3;
+      } else {
+        input = el("input");
+        input.type = kind === "number" ? "text" : kind;
+        if (kind === "number") input.inputMode = "decimal";
+      }
+      for (const [k, v] of Object.entries(attrs)) if (k !== "rows") input.setAttribute(k, v);
+      input.value = value ?? "";
+      if (onInput) input.addEventListener(kind === "select" ? "change" : "input", () => onInput(input.value, input));
+      wrap.append(input);
+      if (hint) wrap.append(el("span", "cx-hint", hint));
+      return wrap;
+    },
+
+    /**
+     * A small table of lines (description, qty, unit price) for step forms, with add and remove.
+     * lines: [{ description, qty, unitPrice }] (edited in place). Returns the element.
+     */
+    wizLines(lines, { max = 40, onChange, emptyNote = "No lines yet." } = {}) {
+      const box = el("div", "cx-wiz-lines");
+      const table = el("div", "cx-wiz-line-list");
+      const foot = el("div", "cx-wiz-lines-foot");
+      const total = el("strong", "cx-wiz-total");
+      const add = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Add a line");
+      add.type = "button";
+      const amount = (l) => {
+        const q = Number(String(l.qty || "").replace(/,/g, ""));
+        const u = Number(String(l.unitPrice || "").replace(/,/g, ""));
+        return Number.isFinite(q) && Number.isFinite(u) ? Math.round(q * u * 100) / 100 : 0;
+      };
+      const fmt = (n) => n.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const sum = () => {
+        total.textContent = `Total GHS ${fmt(lines.reduce((t, l) => t + amount(l), 0))}`;
+        if (onChange) onChange();
+      };
+      const paint = () => {
+        table.replaceChildren();
+        if (!lines.length) table.append(el("p", "cx-muted cx-wiz-empty", emptyNote));
+        lines.forEach((l, i) => {
+          const row = el("div", "cx-wiz-line");
+          row.dataset.noEnter = "";
+          const desc = Object.assign(el("input"), { value: l.description || "", placeholder: "What it is for", maxLength: 300 });
+          desc.setAttribute("aria-label", `Line ${i + 1} description`);
+          const qty = Object.assign(el("input"), { value: l.qty ?? "1", inputMode: "decimal", placeholder: "Qty" });
+          qty.setAttribute("aria-label", `Line ${i + 1} quantity`);
+          const price = Object.assign(el("input"), { value: l.unitPrice || "", inputMode: "decimal", placeholder: "Unit price" });
+          price.setAttribute("aria-label", `Line ${i + 1} unit price in GHS`);
+          const lineTotal = el("span", "cx-wiz-line-total", fmt(amount(l)));
+          const drop = el("button", "cx-icon-btn cx-wiz-drop", "×");
+          drop.type = "button";
+          drop.setAttribute("aria-label", `Remove line ${i + 1}`);
+          drop.onclick = () => { lines.splice(i, 1); paint(); sum(); };
+          const update = () => {
+            l.description = desc.value;
+            l.qty = qty.value;
+            l.unitPrice = price.value;
+            lineTotal.textContent = fmt(amount(l));
+            sum();
+          };
+          for (const input of [desc, qty, price]) input.addEventListener("input", update);
+          if (l.locked) price.readOnly = true;
+          row.append(el("span", "cx-wiz-line-n", String(i + 1)), desc, qty, price, lineTotal, drop);
+          table.append(row);
+        });
+        add.disabled = lines.length >= max;
+      };
+      add.onclick = () => {
+        lines.push({ description: "", qty: "1", unitPrice: "" });
+        paint();
+        sum();
+        const inputs = table.querySelectorAll(".cx-wiz-line input:first-of-type");
+        if (inputs.length) inputs[inputs.length - 1].focus();
+      };
+      const head = el("div", "cx-wiz-line cx-wiz-line-head");
+      head.append(el("span", "", "#"), el("span", "", "Description"), el("span", "", "Qty"), el("span", "", "Unit (GHS)"), el("span", "", "Total"), el("span", "", ""));
+      foot.append(add, total);
+      box.append(head, table, foot);
+      box.repaint = () => { paint(); sum(); };
+      paint();
+      sum();
+      return box;
+    },
+
+    /** A read-only summary list for the review step: [[label, value], ...]. */
+    wizSummary(rows) {
+      const dl = el("dl", "cx-wiz-summary");
+      for (const [k, v] of rows) {
+        if (v === undefined || v === null || v === "") continue;
+        dl.append(el("dt", "", k), el("dd", "", String(v)));
+      }
+      return dl;
+    },
+
+    /** Your saved signature (a PNG data URL), or "". Cached for the page. */
+    async savedSignature(fresh = false) {
+      if (fresh || shell.signatureCache === undefined) {
+        shell.signatureCache = await shell.call("GET", "/api/me/signature", undefined, "").then((d) => d.signature || "").catch(() => "");
+      }
+      return shell.signatureCache;
+    },
+
+    async saveSignature(dataUrl) {
+      const saved = await shell.call("PUT", "/api/me/signature", { signature: dataUrl || "" }, "");
+      shell.signatureCache = saved.signature || "";
+      return shell.signatureCache;
+    },
+
+    /**
+     * A signature pad: sign with a finger, pen or mouse. Shows the saved signature when there is one,
+     * with "Sign again" to draw a new one. pad.value() gives a trimmed PNG data URL, or "" if empty.
+     * Options: saved (data URL to start from), offerSave (show "Save as my signature").
+     */
+    signaturePad({ saved = "", offerSave = true, label = "Your signature" } = {}) {
+      const box = el("div", "cx-sign");
+      const head = el("div", "cx-sign-head");
+      head.append(el("span", "cx-sign-label", label));
+      const tools = el("span", "cx-sign-tools");
+      const clear = el("button", "cx-link-btn", "Clear");
+      clear.type = "button";
+      const again = el("button", "cx-link-btn", "Sign again");
+      again.type = "button";
+      tools.append(again, clear);
+      head.append(tools);
+      const area = el("div", "cx-sign-area");
+      const canvas = el("canvas");
+      canvas.setAttribute("aria-label", "Sign here");
+      canvas.setAttribute("role", "img");
+      const line = el("span", "cx-sign-line", "Sign above the line");
+      const shown = el("img", "cx-sign-saved");
+      shown.alt = "Your saved signature";
+      area.append(canvas, line, shown);
+      const keepWrap = el("label", "withhold cx-sign-keep");
+      const keep = Object.assign(el("input"), { type: "checkbox", checked: !saved });
+      keepWrap.append(keep, document.createTextNode(" Save as my signature for next time"));
+      keepWrap.hidden = !offerSave;
+      box.append(head, area, keepWrap);
+
+      const pen = canvas.getContext("2d");
+      let drawn = false;
+      let usingSaved = Boolean(saved);
+      let last = null;
+      const size = () => {
+        const ratio = Math.max(1, window.devicePixelRatio || 1);
+        const w = area.clientWidth || 420;
+        const h = area.clientHeight || 140;
+        if (canvas.width === Math.round(w * ratio) && canvas.height === Math.round(h * ratio)) return;
+        canvas.width = Math.round(w * ratio);
+        canvas.height = Math.round(h * ratio);
+        pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+        pen.lineCap = "round";
+        pen.lineJoin = "round";
+        pen.strokeStyle = "#0b1f3a";
+        drawn = false;
+      };
+      const mode = () => {
+        box.classList.toggle("has-saved", usingSaved);
+        shown.hidden = !usingSaved;
+        canvas.hidden = usingSaved;
+        line.hidden = usingSaved;
+        again.hidden = !usingSaved;
+        clear.hidden = false;
+        if (usingSaved) shown.src = saved;
+        keepWrap.hidden = !offerSave || usingSaved;
+      };
+      const pos = (event) => {
+        const r = canvas.getBoundingClientRect();
+        return { x: event.clientX - r.left, y: event.clientY - r.top, p: event.pressure || 0.5 };
+      };
+      canvas.addEventListener("pointerdown", (event) => {
+        size();
+        canvas.setPointerCapture(event.pointerId);
+        last = pos(event);
+        pen.beginPath();
+        pen.arc(last.x, last.y, 1.1, 0, Math.PI * 2);
+        pen.fillStyle = "#0b1f3a";
+        pen.fill();
+        drawn = true;
+        event.preventDefault();
+      });
+      canvas.addEventListener("pointermove", (event) => {
+        if (!last) return;
+        const now = pos(event);
+        const dist = Math.hypot(now.x - last.x, now.y - last.y);
+        // Faster strokes come out thinner, like ink.
+        pen.lineWidth = Math.max(1.2, Math.min(3.2, 3.4 - dist * 0.06));
+        pen.beginPath();
+        pen.moveTo(last.x, last.y);
+        pen.quadraticCurveTo(last.x, last.y, (last.x + now.x) / 2, (last.y + now.y) / 2);
+        pen.lineTo(now.x, now.y);
+        pen.stroke();
+        last = now;
+        event.preventDefault();
+      });
+      const stop = () => { last = null; };
+      canvas.addEventListener("pointerup", stop);
+      canvas.addEventListener("pointercancel", stop);
+      canvas.style.touchAction = "none";
+      // Clear wipes the box: a drawing, or the saved signature shown in it (to sign afresh).
+      clear.onclick = () => {
+        if (usingSaved) {
+          usingSaved = false;
+          keep.checked = true;
+          mode();
+          requestAnimationFrame(size);
+        }
+        pen.clearRect(0, 0, canvas.width, canvas.height);
+        drawn = false;
+      };
+      again.onclick = () => {
+        usingSaved = false;
+        keep.checked = true;
+        mode();
+        requestAnimationFrame(size);
+      };
+      mode();
+      requestAnimationFrame(size);
+
+      /** Crop to the ink and scale to at most 600 x 200, so it is small enough to stamp on each step. */
+      const trimmed = () => {
+        const { width, height } = canvas;
+        const pixels = pen.getImageData(0, 0, width, height).data;
+        let minX = width, minY = height, maxX = -1, maxY = -1;
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            if (pixels[(y * width + x) * 4 + 3] > 10) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX < 0) return "";
+        const pad = 6;
+        minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
+        maxX = Math.min(width - 1, maxX + pad); maxY = Math.min(height - 1, maxY + pad);
+        const w = maxX - minX + 1;
+        const h = maxY - minY + 1;
+        const scale = Math.min(1, 600 / w, 200 / h);
+        const out = el("canvas");
+        out.width = Math.max(1, Math.round(w * scale));
+        out.height = Math.max(1, Math.round(h * scale));
+        const ctx = out.getContext("2d");
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(canvas, minX, minY, w, h, 0, 0, out.width, out.height);
+        return out.toDataURL("image/png");
+      };
+      return {
+        el: box,
+        /** The signature to send: the saved one, or what was drawn ("" when nothing). */
+        value() {
+          if (usingSaved) return saved;
+          return drawn ? trimmed() : "";
+        },
+        /** After a successful step: keep the new drawing as the saved signature if asked. */
+        async remember(dataUrl) {
+          if (!offerSave || usingSaved || !keep.checked || !dataUrl) return;
+          saved = await shell.saveSignature(dataUrl).catch(() => saved);
+        },
+        reset(newSaved = saved) {
+          saved = newSaved;
+          usingSaved = Boolean(saved);
+          pen.clearRect(0, 0, canvas.width, canvas.height);
+          drawn = false;
+          keep.checked = !saved;
+          mode();
+          requestAnimationFrame(size);
+        },
+      };
+    },
+
+    /** Search everything this person can see: records, suppliers, clients and people. */
+    openSearch() {
+      if (byId("cx-search")) return;
+      const dialog = el("dialog", "cx-dialog cx-search");
+      dialog.id = "cx-search";
+      dialog.setAttribute("aria-label", "Search everything");
+      const row = el("label", "cx-search-row");
+      const input = el("input");
+      input.type = "search";
+      input.placeholder = "Search invoices, requests, quotes, orders, suppliers, clients, people";
+      input.setAttribute("aria-label", "Search everything");
+      input.autocomplete = "off";
+      row.append(icon("search"), input, el("kbd", "", "Esc"));
+      const results = el("div", "cx-search-results");
+      results.setAttribute("role", "listbox");
+      const hint = el("p", "cx-search-hint", "Type at least two letters. A number (GMK-2026-003), a client, a payee, a supplier or a colleague.");
+      dialog.append(row, results, hint);
+      const KIND = { invoice: ["invoices", "Invoice"], quote: ["quotes", "Quote"], expense: ["expenditure", "Expenditure"], request: ["request", "Invoice request"], order: ["orders", "Purchase order"], supplier: ["suppliers", "Supplier"], client: ["people", "Client"], person: ["profile", "Person"] };
+      let timer = 0;
+      let seq = 0;
+      let items = [];
+      let at = -1;
+      const go = (hit) => {
+        if (hit.type === "person") {
+          dialog.close();
+          shell.personCard(hit);
+          return;
+        }
+        if (hit.unitId && shell.units.some((u) => u.id === hit.unitId)) store((st) => st.setItem(KEY, hit.unitId));
+        location.href = hit.link;
+      };
+      const mark = () => items.forEach((b, i) => b.setAttribute("aria-selected", i === at ? "true" : "false"));
+      const run = async () => {
+        const q = input.value.trim();
+        const mine = ++seq;
+        if (q.length < 2) {
+          results.replaceChildren();
+          hint.hidden = false;
+          items = [];
+          return;
+        }
+        let data;
+        try {
+          data = await shell.call("GET", `/api/search?q=${encodeURIComponent(q)}`, undefined, "");
+        } catch (err) {
+          hint.hidden = false;
+          hint.textContent = err.message;
+          return;
+        }
+        if (mine !== seq) return;
+        results.replaceChildren();
+        items = [];
+        at = -1;
+        hint.hidden = data.hits.length > 0;
+        if (!data.hits.length) {
+          hint.textContent = `Nothing matches "${q}".`;
+          return;
+        }
+        let group = "";
+        for (const hit of data.hits) {
+          const [ico, label] = KIND[hit.type] || ["home", hit.type];
+          if (label !== group) {
+            group = label;
+            results.append(el("p", "cx-search-group", label === "Person" ? "People" : `${label}s`));
+          }
+          const b = el("button", "cx-search-hit");
+          b.type = "button";
+          b.setAttribute("role", "option");
+          const pic = hit.type === "person" ? shell.personAvatar(hit.id, hit.title) : (() => { const s2 = el("span", "cx-search-ico"); s2.append(icon(ico)); return s2; })();
+          const text = el("span", "cx-search-text2");
+          text.append(el("strong", "", hit.title), el("span", "", [hit.sub, hit.unitName].filter(Boolean).join(" · ")));
+          b.append(pic, text);
+          b.onclick = () => go(hit);
+          b.onmouseenter = () => { at = items.indexOf(b); mark(); };
+          results.append(b);
+          items.push(b);
+        }
+      };
+      input.oninput = () => {
+        clearTimeout(timer);
+        timer = setTimeout(run, 180);
+      };
+      dialog.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" && items.length) { event.preventDefault(); at = (at + 1) % items.length; mark(); items[at].scrollIntoView({ block: "nearest" }); }
+        if (event.key === "ArrowUp" && items.length) { event.preventDefault(); at = at <= 0 ? items.length - 1 : at - 1; mark(); items[at].scrollIntoView({ block: "nearest" }); }
+        if (event.key === "Enter" && items.length) { event.preventDefault(); items[Math.max(0, at)].click(); }
+      });
+      dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+      input.focus();
+    },
+
+    /** A small card for a colleague found in search: photo, name, job title, email. */
+    personCard(hit) {
+      const dialog = el("dialog", "cx-dialog cx-person");
+      const head = el("div", "cx-person-head");
+      const pic = shell.personAvatar(hit.id, hit.title);
+      pic.classList.add("xl");
+      const text = el("div");
+      text.append(el("h2", "", hit.title), el("p", "cx-muted", hit.sub));
+      head.append(pic, text);
+      const mail = el("a", "cx-btn cx-btn-secondary", "Email");
+      mail.href = `mailto:${hit.id}`;
+      const close = el("button", "cx-btn cx-btn-primary", "Close");
+      close.type = "button";
+      close.onclick = () => dialog.close();
+      const actions = el("div", "cx-dialog-actions");
+      actions.append(mail, close);
+      dialog.append(head, actions);
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+    },
+
+    /** Who has a photo (email → version), loaded once per page. */
+    photoMap() {
+      if (!shell.photoMapPromise) {
+        shell.photoMapPromise = shell.call("GET", "/api/people/photos", undefined, "").then((d) => d.photos || {}).catch(() => ({}));
+      }
+      return shell.photoMapPromise;
+    },
+
+    /** A round avatar for anyone: their photo when they have one, else their initials. */
+    personAvatar(email, name = "") {
+      const node = el("span", "cx-avatar person");
+      const source = name && !String(name).includes("@") ? name : String(email || "").split("@")[0];
+      node.textContent = source.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("") || "?";
+      node.title = name || email || "";
+      const key = String(email || "").trim().toLowerCase();
+      shell.photoMap().then((map) => {
+        const version = map[key];
+        if (!version) return;
+        shell.photoUrl(email, version).then((url) => {
+          if (!url) return;
+          const img = el("img");
+          img.src = url;
+          img.alt = "";
+          node.replaceChildren(img);
+          node.classList.add("has-photo");
+        });
+      });
+      return node;
+    },
+
+    /** Show a PDF before it is saved. Resolves true to save, false to close. */
+    previewPdf(name, bytes) {
+      return new Promise((resolve) => {
+        const dialog = el("dialog", "cx-dialog cx-pdf");
+        dialog.setAttribute("aria-label", `Preview of ${name}`);
+        const top = el("div", "cx-pdf-top");
+        top.append(el("strong", "", name));
+        const actions = el("div", "cx-pdf-actions");
+        const close = el("button", "cx-btn cx-btn-secondary", "Close");
+        close.type = "button";
+        const save = el("button", "cx-btn cx-btn-primary", window.DeskAuth && window.DeskAuth.isWeb() ? "Download" : "Save and open");
+        save.type = "button";
+        actions.append(close, save);
+        top.append(actions);
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        const frame = el("iframe", "cx-pdf-frame");
+        frame.title = `Preview of ${name}`;
+        frame.src = `${url}#toolbar=0&navpanes=0&view=FitH`;
+        dialog.append(top, frame);
+        let answer = false;
+        close.onclick = () => dialog.close();
+        save.onclick = () => { answer = true; dialog.close(); };
+        dialog.addEventListener("close", () => {
+          dialog.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          resolve(answer);
+        }, { once: true });
+        document.body.append(dialog);
+        dialog.showModal();
+        save.focus();
+      });
+    },
+
+    /** Every saved PDF is previewed first; closing the preview saves nothing. */
+    wrapPdfSaving() {
+      if (!window.DeskAuth || window.DeskAuth.previewWrapped) return;
+      const original = window.DeskAuth.savePdf;
+      window.DeskAuth.savePdf = async (folder, name, bytes) => {
+        if (!(await shell.previewPdf(name, bytes))) {
+          const stop = new Error("");
+          stop.cancelled = true;
+          throw stop;
+        }
+        return original(folder, name, bytes);
+      };
+      window.DeskAuth.previewWrapped = true;
+    },
+
+    /**
+     * Do something that can be taken back for a few seconds: `commit` runs after the wait (or when
+     * the page closes), `undo` runs if Undo is pressed first. Used for deleting drafts.
+     */
+    withUndo(message, { commit, undo, seconds = 10 }) {
+      let host = byId("cx-toasts");
+      if (!host) {
+        host = el("div", "cx-toasts");
+        host.id = "cx-toasts";
+        host.setAttribute("role", "status");
+        host.setAttribute("aria-live", "polite");
+        document.body.append(host);
+      }
+      const note = el("div", "cx-toast cx-toast-undo");
+      const text = el("span", "", message);
+      const back = el("button", "cx-toast-btn", "Undo");
+      back.type = "button";
+      note.append(text, back);
+      host.append(note);
+      let done = false;
+      const finish = async () => {
+        if (done) return;
+        done = true;
+        removeEventListener("pagehide", finish);
+        note.remove();
+        try {
+          await commit();
+        } catch (err) {
+          shell.toast(err.message, "warn");
+          if (undo) await undo();
+        }
+      };
+      const timer = setTimeout(finish, seconds * 1000);
+      addEventListener("pagehide", finish);
+      back.onclick = async () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        removeEventListener("pagehide", finish);
+        note.remove();
+        if (undo) await undo();
+        shell.toast("Put back.");
+      };
+    },
+
+    /** Format money inputs with thousands separators once you leave them; plain digits while editing. */
+    watchAmounts() {
+      if (shell.amountsWatched) return;
+      shell.amountsWatched = true;
+      const MONEY = ".line-price, #received, #items [data-item=unit], .cx-wiz-line input[aria-label*='unit price'], .cx-dialog input[inputmode=decimal]:not([data-plain]), .cx-wiz-field input[inputmode=decimal]:not([data-plain])";
+      const PLAIN = "[data-plain], [aria-label*='quantity' i], [placeholder='Qty'], #discount, #terms";
+      const isMoney = (t) => t instanceof HTMLInputElement && t.matches(MONEY) && !t.matches(PLAIN) && !t.readOnly;
+      document.addEventListener("focusout", (event) => {
+        const t = event.target;
+        if (!isMoney(t)) return;
+        const raw = t.value.replace(/,/g, "").trim();
+        if (!/^\d+(\.\d+)?$/.test(raw)) return;
+        t.value = Number(raw).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      });
+      document.addEventListener("focusin", (event) => {
+        const t = event.target;
+        if (!isMoney(t)) return;
+        if (/,/.test(t.value)) t.value = t.value.replace(/,/g, "");
+      });
+    },
+
+    // ---- Keyboard shortcuts --------------------------------------------------------
+    SHORTCUTS: [
+      ["Ctrl K", "Search everything"],
+      ["N", "New invoice, request, quote or order on this page"],
+      ["Ctrl S", "Save what you are editing"],
+      ["G then H", "Go to Home"],
+      ["G then T", "Go to the Tracker"],
+      ["G then I", "Go to Invoices"],
+      ["G then E", "Go to Expenditure"],
+      ["G then P", "Go to your profile"],
+      ["?", "Show these shortcuts"],
+      ["Esc", "Close a dialog or list"],
+    ],
+
+    watchKeys() {
+      if (shell.keysWatched) return;
+      shell.keysWatched = true;
+      let leader = 0;
+      const typing = (t) => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      const visible = (sel) => [...document.querySelectorAll(sel)].find((b) => !b.disabled && b.offsetParent !== null);
+      document.addEventListener("keydown", (event) => {
+        if (event.defaultPrevented) return;
+        const key = event.key.toLowerCase();
+        if ((event.ctrlKey || event.metaKey) && key === "s") {
+          const save = visible("#save-button, #qt-save, #po-save, #company-save, #profile-save");
+          if (save) {
+            event.preventDefault();
+            save.click();
+          }
+          return;
+        }
+        if (event.ctrlKey || event.metaKey || event.altKey || typing(event.target) || document.querySelector("dialog[open]")) return;
+        if (leader && Date.now() - leader < 1200) {
+          leader = 0;
+          const go = { h: "dashboard.html", t: "tracker.html", i: "index.html", e: "expenditure.html", p: "profile.html" }[key];
+          if (go) {
+            event.preventDefault();
+            location.href = go;
+          }
+          return;
+        }
+        if (key === "g") { leader = Date.now(); return; }
+        if (event.key === "?") { event.preventDefault(); shell.showShortcuts(); return; }
+        if (key === "n") {
+          const add = visible("#new-invoice, #new-request, #qt-new, #po-new, #pc-new, #empty-new");
+          if (add) {
+            event.preventDefault();
+            add.click();
+          }
+        }
+      });
+    },
+
+    showShortcuts() {
+      if (byId("cx-keys")) return;
+      const dialog = el("dialog", "cx-dialog cx-keys");
+      dialog.id = "cx-keys";
+      dialog.setAttribute("aria-labelledby", "cx-keys-title");
+      const title = el("h2", "", "Keyboard shortcuts");
+      title.id = "cx-keys-title";
+      const list = el("dl", "cx-keys-list");
+      for (const [k, what] of shell.SHORTCUTS) {
+        const dt = el("dt");
+        for (const part of k.split(" ")) dt.append(part === "then" ? document.createTextNode(" then ") : el("kbd", "", part));
+        list.append(dt, el("dd", "", what));
+      }
+      const close = el("button", "cx-btn cx-btn-primary", "Close");
+      close.type = "button";
+      close.onclick = () => dialog.close();
+      const actions = el("div", "cx-dialog-actions");
+      actions.append(close);
+      dialog.append(title, list, actions);
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+    },
+
+    // ---- Offline ----------------------------------------------------------------------
+    offline: false,
+
+    watchConnection() {
+      if (shell.connectionWatched) return;
+      shell.connectionWatched = true;
+      addEventListener("offline", () => shell.setOffline(true));
+      addEventListener("online", () => shell.setOffline(false));
+      if (navigator.onLine === false) shell.setOffline(true);
+    },
+
+    /** A banner while the connection is down; when it is back, pages save what is waiting. */
+    setOffline(down) {
+      if (down === shell.offline) return;
+      shell.offline = down;
+      let bar = byId("cx-offline");
+      if (!bar) {
+        bar = el("div", "cx-offline");
+        bar.id = "cx-offline";
+        bar.setAttribute("role", "status");
+        bar.setAttribute("aria-live", "polite");
+        document.body.append(bar);
+      }
+      bar.textContent = "You are offline. Keep working: what you change saves when the connection is back.";
+      bar.hidden = !down;
+      document.body.classList.toggle("cx-is-offline", down);
+      if (!down) {
+        shell.toast("Back online.");
+        dispatchEvent(new Event("centra:online"));
+        shell.refreshInbox();
+      }
+    },
+
+    // ---- Session ending -----------------------------------------------------------------
+    watchSession(endsAt) {
+      clearTimeout(shell.sessionTimer);
+      const end = Date.parse(endsAt || "");
+      if (!Number.isFinite(end)) return;
+      const warnAt = end - 10 * 60_000 - Date.now();
+      if (warnAt > 2 ** 31 - 1) return;
+      shell.sessionTimer = setTimeout(() => shell.warnSessionEnding(end), Math.max(0, warnAt));
+    },
+
+    warnSessionEnding(end) {
+      const at = new Date(end).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+      const minutes = Math.max(1, Math.round((end - Date.now()) / 60_000));
+      const dialog = el("dialog", "cx-dialog");
+      dialog.setAttribute("aria-labelledby", "cx-session-title");
+      const title = el("h2", "", `Your sign-in ends in ${minutes} minute${minutes === 1 ? "" : "s"}`);
+      title.id = "cx-session-title";
+      dialog.append(title, el("p", "cx-muted", `At ${at} Centra signs you out, for safety. Save what you are working on now. To keep going after that, sign in again with a new code.`));
+      const save = el("button", "cx-btn cx-btn-secondary", "Save now");
+      save.type = "button";
+      save.onclick = () => {
+        const btn = [...document.querySelectorAll("#save-button, #qt-save, #po-save")].find((b) => !b.disabled && b.offsetParent !== null);
+        if (btn) btn.click();
+        dialog.close();
+      };
+      const again = el("button", "cx-btn cx-btn-secondary", "Sign in again now");
+      again.type = "button";
+      again.onclick = () => byId("sign-out") && byId("sign-out").click();
+      const ok = el("button", "cx-btn cx-btn-primary", "OK");
+      ok.type = "button";
+      ok.onclick = () => dialog.close();
+      const actions = el("div", "cx-dialog-actions");
+      actions.append(again, save, ok);
+      dialog.append(actions);
+      dialog.addEventListener("close", () => dialog.remove(), { once: true });
+      shell.queueModal(() => new Promise((resolve) => {
+        dialog.addEventListener("close", resolve, { once: true });
+        document.body.append(dialog);
+        dialog.showModal();
+      }));
+    },
+
+    // ---- Help tips ---------------------------------------------------------------------
+    watchTips() {
+      const content = byId("cx-content");
+      if (!content || shell.tipsWatched) return;
+      shell.tipsWatched = true;
+      let timer = 0;
+      const run = () => shell.addTips(content);
+      new MutationObserver(() => {
+        clearTimeout(timer);
+        timer = setTimeout(run, 250);
+      }).observe(content, { childList: true, subtree: true });
+      run();
+    },
+
+    /** Put a small "?" after tax and accounting words in labels, headings and totals. */
+    addTips(root) {
+      const targets = root.querySelectorAll("label > span:first-child, label.field, th, dt, .kpi-label, .dash-card-label, .totals .label, .totals td:first-child, .totals span:first-child, h2, h3, legend");
+      let added = 0;
+      for (const node of targets) {
+        if (added > 40) break;
+        if (node.dataset.tipped || node.closest(".cx-tip-pop, dialog.cx-search, .cx-wiz-review-lines, .paying-sheet")) continue;
+        // A label with its own text before the box: only that text counts.
+        const own = node.tagName === "LABEL" ? [...node.childNodes].find((c) => c.nodeType === 3 && c.textContent.trim()) : null;
+        if (node.tagName === "LABEL" && !own) { node.dataset.tipped = "1"; continue; }
+        const text = own ? own.textContent : node.textContent || "";
+        const found = GLOSSARY.find(([re]) => re.test(text));
+        node.dataset.tipped = "1";
+        if (!found) continue;
+        const [, term, meaning] = found;
+        const tip = el("button", "cx-tip", "?");
+        tip.type = "button";
+        tip.setAttribute("aria-label", `What is ${term}?`);
+        tip.onclick = (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          shell.showTip(tip, term, meaning);
+        };
+        if (own) own.after(tip);
+        else node.append(tip);
+        added += 1;
+      }
+    },
+
+    showTip(anchor, term, meaning) {
+      const old = byId("cx-tip-pop");
+      if (old) old.remove();
+      const pop = el("div", "cx-tip-pop");
+      pop.id = "cx-tip-pop";
+      pop.setAttribute("role", "tooltip");
+      pop.append(el("strong", "", term), el("p", "", meaning));
+      document.body.append(pop);
+      const box = anchor.getBoundingClientRect();
+      const w = Math.min(300, innerWidth - 16);
+      pop.style.width = `${w}px`;
+      pop.style.left = `${Math.min(Math.max(8, box.left - 20), innerWidth - w - 8)}px`;
+      const below = box.bottom + 8 + pop.offsetHeight < innerHeight;
+      pop.style.top = `${below ? box.bottom + 8 : Math.max(8, box.top - pop.offsetHeight - 8)}px`;
+      const close = (event) => {
+        if (event && (pop.contains(event.target) || event.target === anchor)) return;
+        pop.remove();
+        document.removeEventListener("click", close, true);
+        document.removeEventListener("keydown", esc, true);
+      };
+      const esc = (event) => { if (event.key === "Escape") close(); };
+      setTimeout(() => {
+        document.addEventListener("click", close, true);
+        document.addEventListener("keydown", esc, true);
+      });
+    },
+
+    // ---- The tour ---------------------------------------------------------------------
+    /** A few steps pointing at the parts of Centra this person uses. Once, unless asked again. */
+    tour(force) {
+      const key = `centra.tour1:${String(shell.email).toLowerCase()}`;
+      if (!force && store((st) => st.getItem(key))) return Promise.resolve();
+      if (!force && (document.body.dataset.page || "home") !== "home") return Promise.resolve();
+      const rank = shell.current ? RANK[shell.current.role] || 0 : 0;
+      const steps = [
+        [".cx-nav", "Your pages", "The menu shows the pages for your role here. Switch company and it changes to match."],
+        ["#cx-side .cx-unit-btn, .cx-top-unit .cx-unit-btn", "Where you are working", "Choose the company or component. Documents and numbers follow it."],
+        [".cx-search-btn", "Find anything", "Search invoices, requests, suppliers and people. Press Ctrl K from anywhere."],
+        ["#dash-quick", "Start new work", rank >= 4 ? "New invoices, quotes and requests start here, a step at a time." : "Raise an expenditure request or ask finance for an invoice, a step at a time."],
+        ...(rank >= 3 ? [["a.cx-nav-link[href='tracker.html']", "Your step", "Everything waiting for you is in the Tracker. Tick several to approve them together, signed once."]] : [["a.cx-nav-link[href='tracker.html']", "Follow your requests", "See where each request is and how long it has waited."]]),
+        ["#cx-inbox-button", "Notices", "When something needs you, it shows here and by email. Choose which come by email in your profile."],
+        [".cx-user-chip", "You", "Your profile, signature, appearance (light or dark), shortcuts and this tour again."],
+      ].filter(([sel]) => {
+        const n = document.querySelector(sel);
+        return n && n.offsetParent !== null;
+      });
+      if (!steps.length) return Promise.resolve();
+      store((st) => st.setItem(key, "1"));
+      let finished = () => {};
+      const done = new Promise((resolve) => { finished = resolve; });
+      let at = 0;
+      const layer = el("div", "cx-tour");
+      const ring = el("div", "cx-tour-ring");
+      const card = el("div", "cx-tour-card");
+      card.setAttribute("role", "dialog");
+      card.setAttribute("aria-modal", "true");
+      card.setAttribute("aria-labelledby", "cx-tour-title");
+      layer.append(ring, card);
+      document.body.append(layer);
+      const end = () => {
+        finished();
+        layer.remove();
+        removeEventListener("resize", paint);
+        document.removeEventListener("keydown", keys, true);
+      };
+      const keys = (event) => {
+        if (event.key === "Escape") end();
+        if (event.key === "ArrowRight") next();
+        if (event.key === "ArrowLeft" && at > 0) { at -= 1; paint(); }
+      };
+      const next = () => {
+        if (at >= steps.length - 1) return end();
+        at += 1;
+        paint();
+      };
+      function paint() {
+        const [, title, text] = steps[at];
+        const h = el("h2", "", title);
+        h.id = "cx-tour-title";
+        const skip = el("button", "cx-link-btn", "Skip the tour");
+        skip.type = "button";
+        skip.onclick = end;
+        const go = el("button", "cx-btn cx-btn-primary cx-btn-sm", at === steps.length - 1 ? "Done" : "Next");
+        go.type = "button";
+        go.onclick = next;
+        const row = el("div", "cx-tour-row");
+        row.append(el("span", "cx-muted", `${at + 1} of ${steps.length}`), skip, go);
+        card.replaceChildren(h, el("p", "", text), row);
+        place();
+        // The frame may still be sliding into place; measure again once it settles.
+        setTimeout(place, 350);
+        setTimeout(place, 900);
+        go.focus();
+      }
+      function place() {
+        const target = document.querySelector(steps[at][0]);
+        if (!target) return;
+        const box = target.getBoundingClientRect();
+        ring.style.left = `${box.left - 6}px`;
+        ring.style.top = `${box.top - 6}px`;
+        ring.style.width = `${box.width + 12}px`;
+        ring.style.height = `${Math.min(box.height, innerHeight - box.top - 10) + 12}px`;
+        const w = Math.min(320, innerWidth - 24);
+        card.style.width = `${w}px`;
+        const right = box.right + 16 + w < innerWidth;
+        const left = right ? box.right + 16 : Math.min(Math.max(12, box.left), innerWidth - w - 12);
+        const top = right ? Math.min(Math.max(12, box.top), innerHeight - 200) : Math.min(box.bottom + 16, innerHeight - 200);
+        card.style.left = `${left}px`;
+        card.style.top = `${top}px`;
+      }
+      addEventListener("resize", paint);
+      document.addEventListener("keydown", keys, true);
+      paint();
+      return done;
+    },
+
+    // ---- Saved views on lists ----------------------------------------------------------
+    /**
+     * Saved filters for a list: chips to apply a saved view, "Save this view" to keep the current
+     * filters under a name. read() gives the filter values; apply(values) sets them. Stored for this
+     * person in this browser. The last filters used are remembered too.
+     */
+    savedViews(host, key, read, apply) {
+      const storeKey = `centra.views:${key}:${String(shell.email).toLowerCase()}`;
+      const lastKey = `centra.lastview:${key}:${String(shell.email).toLowerCase()}`;
+      const load = () => { try { return JSON.parse(store((st) => st.getItem(storeKey)) || "[]"); } catch { return []; } };
+      const save = (list) => store((st) => st.setItem(storeKey, JSON.stringify(list.slice(0, 12))));
+      const bar = el("div", "cx-views");
+      const paint = () => {
+        const views = load();
+        bar.replaceChildren(el("span", "cx-views-label", "Views"));
+        for (const v of views) {
+          const chip = el("span", "cx-view-chip");
+          const use = el("button", "cx-view-use", v.name);
+          use.type = "button";
+          use.onclick = () => { apply(v.values); remember(); };
+          const drop = el("button", "cx-view-drop", "×");
+          drop.type = "button";
+          drop.setAttribute("aria-label", `Remove the view ${v.name}`);
+          drop.onclick = () => { save(load().filter((x) => x.name !== v.name)); paint(); };
+          chip.append(use, drop);
+          bar.append(chip);
+        }
+        const add = el("button", "cx-link-btn", "Save this view");
+        add.type = "button";
+        add.onclick = async () => {
+          const done = await shell.formDialog("Save this view", "Keeps the filters you have now under a name, for this list.", [
+            { name: "name", label: "Name", attrs: { required: "", maxlength: "30", placeholder: "e.g. Waiting over a week" }, focus: true },
+          ], "Save view", (vals) => vals);
+          if (!done || !done.name) return;
+          save([...load().filter((x) => x.name !== done.name), { name: done.name, values: read() }]);
+          paint();
+        };
+        bar.append(add);
+      };
+      const remember = () => store((st) => st.setItem(lastKey, JSON.stringify(read())));
+      host.append(bar);
+      paint();
+      try {
+        const last = JSON.parse(store((st) => st.getItem(lastKey)) || "null");
+        if (last) apply(last);
+      } catch { /* nothing remembered */ }
+      return { remember };
+    },
+
+    // ---- Live changes ---------------------------------------------------------------------
+    /**
+     * Every 15 seconds while the window is in front, ask what changed. Someone else's change sends a
+     * "centra:changed" event (pages refresh their lists and the open record) and a quiet toast.
+     */
+    watchChanges() {
+      if (shell.changesWatched) return;
+      shell.changesWatched = true;
+      shell.changesSince = new Date().toISOString();
+      const me = String(shell.email).toLowerCase();
+      const tick = async () => {
+        if (document.visibilityState !== "visible" || shell.offline) return;
+        let d;
+        try {
+          const res = await fetch(`${window.DeskAuth.server}/api/changes?since=${encodeURIComponent(shell.changesSince)}`, { headers: window.DeskAuth.headers() });
+          if (!res.ok) return;
+          d = await res.json();
+        } catch {
+          return;
+        }
+        shell.changesSince = d.now || shell.changesSince;
+        const theirs = (d.changes || []).filter((c) => String(c.actor).toLowerCase() !== me);
+        if (!theirs.length) return;
+        dispatchEvent(new CustomEvent("centra:changed", { detail: theirs }));
+        shell.refreshInbox();
+      };
+      setInterval(tick, 15_000);
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
+    },
+
+    /** Replace the page with a short note when the person's role does not include it. */
+    notForRole() {
+      const content = byId("cx-content");
+      if (!content) return;
+      const box = el("section", "cx-empty-page");
+      box.append(icon("profile"), el("h2", "", `${shell.pageLabel()} is not part of your role here`), el("p", "cx-muted", `As ${ROLE_LABEL[shell.current.role] || shell.current.role} on ${shell.current.name}, your menu shows the pages for your work. If you need this one, ask an admin to change your role.`));
+      const home = el("a", "cx-btn cx-btn-primary", "Go to Home");
+      home.href = "dashboard.html";
+      box.append(home);
+      content.replaceChildren(box);
+      shell.hideBoot();
     },
 
     boot(message) {
@@ -195,17 +1602,15 @@
         screen.id = "fd-boot";
         screen.setAttribute("role", "status");
         screen.setAttribute("aria-live", "polite");
-        const logo = el("img");
-        logo.src = "logo.png";
-        logo.alt = "";
+        screen.innerHTML = shell.spinnerMarkup();
         const text = el("p");
         text.id = "fd-boot-text";
-        const bar = el("div", "fd-boot-bar");
         const actions = el("div", "fd-boot-actions");
         actions.id = "fd-boot-actions";
-        screen.append(logo, bar, text, actions);
+        screen.append(text, actions);
         document.body.append(screen);
       }
+      screen.classList.remove("leaving");
       screen.hidden = false;
       const text = byId("fd-boot-text");
       if (text) text.textContent = message || "";
@@ -214,7 +1619,30 @@
 
     hideBoot() {
       const screen = byId("fd-boot");
-      if (screen) screen.hidden = true;
+      if (!screen || screen.hidden) return;
+      screen.classList.add("leaving");
+      setTimeout(() => {
+        if (screen.classList.contains("leaving")) screen.hidden = true;
+      }, 220);
+    },
+
+    /** Centra's mark inside a spinning ring. Also written into each page so it shows before scripts run. */
+    spinnerMarkup() {
+      return '<div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div>';
+    },
+
+    /** Check for a new version now, from the menu. Says the answer either way. */
+    async checkNow() {
+      const version = (window.FINANCE_DESK_CONFIG && window.FINANCE_DESK_CONFIG.version) || "";
+      if (window.DeskAuth && window.DeskAuth.isWeb()) {
+        shell.toast(`The web app is always the newest version${version ? ` (${version})` : ""}. Refresh the page to load it.`);
+        return;
+      }
+      shell.toast("Checking for updates…");
+      const update = await shell.checkForUpdate();
+      if (update.available) shell.offerUpdate(update);
+      else if (update.error) shell.toast(`Could not check for updates: ${update.error}`, "warn");
+      else shell.toast(`You have the newest version of Centra${version ? `, ${version}` : ""}.`);
     },
 
     /** Run dialogs one after another, so an update offer never lands on top of What's new. */
@@ -225,6 +1653,7 @@
 
     /** A short message at the bottom of the window that goes away by itself. */
     toast(message, tone = "info") {
+      if (!message) return;
       let host = byId("cx-toasts");
       if (!host) {
         host = el("div", "cx-toasts");
@@ -358,6 +1787,10 @@
 
     /** Ask which part of the group this request belongs to. Returns the unit id, or null if cancelled. */
     pickPart() {
+      const writable = shell.units.filter((u) => RANK[u.role] >= RANK.staff);
+      if (writable.length === 1) return Promise.resolve(writable[0].id);
+      const last = store((st) => st.getItem("centra.lastPart"));
+      const preferred = (writable.find((u) => u.id === last) || writable.find((u) => shell.current && u.id === shell.current.id) || {}).id || "";
       const groups = [
         ["holding", "Holdings"],
         ["subsidiary", "Subsidiaries"],
@@ -382,7 +1815,12 @@
           for (const unit of units) {
             const button = el("button", "part-choice", `${unit.name} · ${unit.prefix}`);
             button.type = "button";
-            button.setAttribute("aria-pressed", "false");
+            button.setAttribute("aria-pressed", unit.id === preferred ? "true" : "false");
+            if (unit.id === preferred) chosen = unit.id;
+            if (RANK[unit.role] < RANK.staff) {
+              button.disabled = true;
+              button.title = "Your role here does not take new work";
+            }
             button.onclick = () => {
               chosen = unit.id;
               dialog.querySelectorAll(".part-choice").forEach((b) => b.setAttribute("aria-pressed", b === button ? "true" : "false"));
@@ -396,7 +1834,12 @@
         const cancel = el("button", "cx-btn cx-btn-secondary", "Cancel");
         cancel.type = "button";
         cancel.onclick = () => { dialog.close(); resolve(null); };
-        go.onclick = () => { dialog.close(); resolve(chosen || null); };
+        go.disabled = !chosen;
+        go.onclick = () => {
+          if (chosen) store((st) => st.setItem("centra.lastPart", chosen));
+          dialog.close();
+          resolve(chosen || null);
+        };
         actions.append(cancel, go);
         dialog.append(actions);
         document.body.append(dialog);
@@ -446,7 +1889,7 @@
       const brand = el("a", "cx-brand");
       brand.href = "dashboard.html";
       const mark = el("img");
-      mark.src = "icon.png";
+      mark.src = "icon.svg";
       mark.alt = "";
       const words = el("span", "cx-brand-words");
       words.append(el("span", "cx-brand-name", "Centra"), el("span", "cx-brand-sub", "Holdings Finance"));
@@ -473,7 +1916,7 @@
       const nav = el("nav", "cx-nav");
       nav.setAttribute("aria-label", "Sections");
       for (const [heading, items] of SECTIONS) {
-        const visible = items.filter(([, , , only]) => !only || (only === "admin" && shell.isAdminAnywhere()) || (only === "finance" && shell.atLeast("finance")));
+        const visible = items.filter(([, id]) => shell.canSee(id));
         if (!visible.length) continue;
         nav.append(el("p", "cx-nav-heading", heading));
         for (const [href, id, label] of visible) {
@@ -491,7 +1934,12 @@
       news.title = "What's new";
       news.append(icon("changes"), el("span", "cx-nav-text", "What's new"));
       const version = window.FINANCE_DESK_CONFIG && window.FINANCE_DESK_CONFIG.version;
-      foot.append(news, el("p", "cx-version", version ? `Version ${version}` : ""));
+      const versionLine = el("p", "cx-version", version ? `Version ${version}` : "");
+      const checkLink = el("button", "cx-link-btn cx-version-check", "Check for updates");
+      checkLink.type = "button";
+      checkLink.onclick = () => shell.checkNow();
+      versionLine.append(checkLink);
+      foot.append(news, versionLine);
       side.append(brandRow, unitBox, nav, foot);
 
       // Top bar
@@ -516,6 +1964,21 @@
       newsButton.title = "What's new in Centra";
       newsButton.setAttribute("aria-label", "What's new");
       newsButton.append(icon("changes"), el("span", "cx-dot"));
+      const searchButton = el("button", "cx-search-btn");
+      searchButton.type = "button";
+      searchButton.title = "Search everything (Ctrl+K)";
+      searchButton.setAttribute("aria-label", "Search everything");
+      searchButton.append(icon("search"), el("span", "cx-search-text", "Search"), el("kbd", "", navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K"));
+      searchButton.onclick = () => shell.openSearch();
+      const refreshButton = el("button", "cx-icon-btn cx-refresh");
+      refreshButton.type = "button";
+      refreshButton.title = "Refresh (F5)";
+      refreshButton.setAttribute("aria-label", "Refresh");
+      refreshButton.append(icon("refresh"));
+      refreshButton.onclick = () => {
+        refreshButton.classList.add("spinning");
+        location.reload();
+      };
 
       // Notifications: things that need you, with a count.
       const inbox = el("div", "cx-inbox");
@@ -554,6 +2017,42 @@
         people.append(icon("people"), document.createTextNode("People and access"));
         menu.append(people);
       }
+      const updates = el("button", "cx-menu-item");
+      updates.type = "button";
+      updates.append(icon("update"), document.createTextNode("Check for updates"));
+      updates.onclick = () => {
+        user.open = false;
+        shell.checkNow();
+      };
+      menu.append(updates);
+      const themeRow = el("div", "cx-menu-theme");
+      themeRow.append(el("span", "", "Appearance"));
+      const themeChoices = el("div", "cx-seg");
+      themeChoices.setAttribute("role", "radiogroup");
+      themeChoices.setAttribute("aria-label", "Appearance");
+      for (const [value, label] of [["system", "Auto"], ["light", "Light"], ["dark", "Dark"]]) {
+        const b = el("button", "cx-seg-btn", label);
+        b.type = "button";
+        b.setAttribute("role", "radio");
+        const current = (store((st) => st.getItem(THEME_KEY)) || "system") === value;
+        b.setAttribute("aria-checked", current ? "true" : "false");
+        b.onclick = () => {
+          store((st) => st.setItem(THEME_KEY, value));
+          applyTheme(value);
+          themeChoices.querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", x === b ? "true" : "false"));
+        };
+        themeChoices.append(b);
+      }
+      themeRow.append(themeChoices);
+      const keys = el("button", "cx-menu-item");
+      keys.type = "button";
+      keys.append(icon("search"), document.createTextNode("Keyboard shortcuts"));
+      keys.onclick = () => { user.open = false; shell.showShortcuts(); };
+      const tour = el("button", "cx-menu-item");
+      tour.type = "button";
+      tour.append(icon("changes"), document.createTextNode("Take the tour"));
+      tour.onclick = () => { user.open = false; shell.tour(true); };
+      menu.append(themeRow, keys, tour);
       signOut.className = "cx-menu-item danger-item";
       signOut.replaceChildren(icon("signout"), document.createTextNode("Sign out"));
       menu.append(signOut);
@@ -562,7 +2061,13 @@
         if (user.open && !user.contains(event.target)) user.open = false;
         if (!inboxPanel.hidden && !inbox.contains(event.target)) shell.closeInbox();
       });
-      actions.append(newsButton, inbox, user);
+      actions.append(searchButton, refreshButton, newsButton, inbox, user);
+      document.addEventListener("keydown", (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          shell.openSearch();
+        }
+      });
       // Phones: a menu button opens the sidebar as a drawer; Back returns from a document to its list.
       const menuButton = el("button", "cx-icon-btn cx-menu-btn");
       menuButton.type = "button";
@@ -581,6 +2086,12 @@
       const main = el("div", "cx-main");
       const content = el("div", "cx-content");
       content.id = "cx-content";
+      content.setAttribute("role", "main");
+      content.tabIndex = -1;
+      const skip = el("a", "cx-skip", "Skip to the page");
+      skip.href = "#cx-content";
+      skip.onclick = (event) => { event.preventDefault(); content.focus(); };
+      document.body.prepend(skip);
       // Old headers are kept out of sight, not deleted: page scripts still write to elements
       // in them (brand line, signed-in text), and a missing element would stop the page.
       const parked = el("div", "cx-parked");
@@ -613,7 +2124,8 @@
 
       const tabs = el("nav", "cx-tabbar");
       tabs.setAttribute("aria-label", "Main sections");
-      for (const [href, id, label] of [["dashboard.html", "home", "Home"], ["tracker.html", "tracker", "Tracker"], ["request.html", "request", "Requests"], ["expenditure.html", "expenditure", "Spend"]]) {
+      const everyday = [["dashboard.html", "home", "Home"], ["tracker.html", "tracker", "Tracker"], ["request.html", "request", "Requests"], ["expenditure.html", "expenditure", "Spend"], ["insights.html", "insights", "Insights"], ["index.html", "invoices", "Invoices"], ["budget.html", "budget", "Budget"]];
+      for (const [href, id, label] of everyday.filter(([, id]) => shell.canSee(id)).slice(0, 4)) {
         const link = el("a", id === page ? "cx-tab-link on" : "cx-tab-link");
         link.href = href;
         if (id === page) link.setAttribute("aria-current", "page");
@@ -703,7 +2215,7 @@
     paintAccount() {
       const unit = shell.current;
       const role = unit ? ROLE_LABEL[unit.role] || unit.role : "";
-      document.querySelectorAll(".cx-avatar").forEach((n) => { n.textContent = shell.initials(); });
+      document.querySelectorAll(".cx-avatar").forEach((n) => shell.paintAvatar(n, shell.email, shell.initials(), shell.photoAt));
       document.querySelectorAll(".cx-user-name").forEach((n) => { n.textContent = shell.name || String(shell.email || "").split("@")[0]; });
       document.querySelectorAll(".cx-user-job").forEach((n) => { n.textContent = shell.title || role; });
       document.querySelectorAll(".cx-user-ident").forEach((box) => {
@@ -719,6 +2231,99 @@
       if (!shell.name && document.body.dataset.page === "home" && store((s) => s.getItem("centra.askedName")) !== "1") {
         store((s) => s.setItem("centra.askedName", "1"));
         shell.toast("Add your name and job title in Your profile, so colleagues see who did what.");
+      }
+    },
+
+    /** Fill an avatar circle: the person's photo when they have one, else their initials. */
+    paintAvatar(node, email, initials, photoAt) {
+      node.textContent = initials;
+      if (!photoAt || !email) return;
+      shell.photoUrl(email, photoAt).then((url) => {
+        if (!url) return;
+        const img = el("img");
+        img.src = url;
+        img.alt = "";
+        node.replaceChildren(img);
+        node.classList.add("has-photo");
+      });
+    },
+
+    /** A profile photo as an object URL, cached per person and version. */
+    photoUrl(email, version = "") {
+      const key = `photo:${String(email).toLowerCase()}:${version}`;
+      if (!imageCache.has(key)) {
+        imageCache.set(key, fetch(`${window.DeskAuth.server}/api/people/photo?email=${encodeURIComponent(email)}`, { headers: window.DeskAuth.headers() })
+          .then((res) => (res.ok ? res.blob() : null))
+          .then((blob) => (blob ? URL.createObjectURL(blob) : null))
+          .catch(() => null));
+      }
+      return imageCache.get(key);
+    },
+
+    /** A unit's own icon (or the nearest one above it) as an object URL, or null. No bundled fallback. */
+    unitPicture(unitId) {
+      const key = `unitpic:${unitId}`;
+      if (!imageCache.has(key)) {
+        imageCache.set(key, fetch(`${window.DeskAuth.server}/api/units/${encodeURIComponent(unitId)}/assets/icon`, { headers: window.DeskAuth.headers() })
+          .then((res) => (res.ok ? res.blob() : null))
+          .then((blob) => (blob ? URL.createObjectURL(blob) : null))
+          .catch(() => null));
+      }
+      return imageCache.get(key);
+    },
+
+    /** Put the unit's picture into a badge, keeping the letters until (or unless) it loads. */
+    paintUnitMark(node, unit) {
+      if (!unit) return;
+      shell.unitPicture(unit.id).then((url) => {
+        if (!url) return;
+        const img = el("img");
+        img.src = url;
+        img.alt = "";
+        node.replaceChildren(img);
+        node.classList.add("has-picture");
+      });
+    },
+
+    /**
+     * Shrink an image file in the browser before upload. Returns { contentType, data } (base64).
+     * `square` crops to the middle square (profile photos); `max` is the longest side in pixels;
+     * `limit` is the base64 length the server accepts. Logos stay PNG (sharp edges, transparency).
+     */
+    async shrinkImage(file, { max = 2048, limit = 1_350_000, square = false, jpeg = false } = {}) {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const i = new Image();
+          i.onload = () => resolve(i);
+          i.onerror = () => reject(new Error("That image could not be read. Use a PNG or JPEG."));
+          i.src = url;
+        });
+        const side = Math.min(img.width, img.height);
+        const sx = square ? (img.width - side) / 2 : 0;
+        const sy = square ? (img.height - side) / 2 : 0;
+        const sw = square ? side : img.width;
+        const sh = square ? side : img.height;
+        for (const m of [max, Math.round(max * 0.75), Math.round(max * 0.5), Math.round(max * 0.35)]) {
+          const scale = Math.min(1, m / Math.max(sw, sh));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(sw * scale));
+          canvas.height = Math.max(1, Math.round(sh * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.imageSmoothingQuality = "high";
+          if (jpeg) {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+          const type = jpeg ? "image/jpeg" : "image/png";
+          const dataUrl = canvas.toDataURL(type, 0.9);
+          const data = dataUrl.split(",")[1];
+          if (data.length < limit) return { contentType: type, data };
+        }
+        throw new Error("The image is still too large after shrinking. Use a smaller file.");
+      } finally {
+        URL.revokeObjectURL(url);
       }
     },
 
@@ -743,7 +2348,10 @@
       const unit = shell.current;
       document.querySelectorAll(".cx-unit-btn").forEach((button) => {
         button.disabled = shell.units.length < 2;
-        button.querySelector(".cx-unit-mark").textContent = unit ? unit.prefix.slice(0, 3) : "–";
+        const markNode = button.querySelector(".cx-unit-mark");
+        markNode.textContent = unit ? unit.prefix.slice(0, 3) : "–";
+        markNode.classList.remove("has-picture");
+        shell.paintUnitMark(markNode, unit);
         button.querySelector(".cx-unit-name").textContent = unit ? unit.name : "No unit";
         button.querySelector(".cx-unit-meta").textContent = unit ? `${KIND_LABEL[unit.kind] || unit.kind} · ${ROLE_LABEL[unit.role] || unit.role}` : "";
         button.title = unit ? `${unit.path && unit.path.length ? unit.path.join(" / ") : unit.name} (${ROLE_LABEL[unit.role]})` : "";
@@ -794,7 +2402,10 @@
         row.setAttribute("aria-selected", current ? "true" : "false");
         row.style.paddingLeft = `${10 + Math.max(0, shell.depth(u) - minDepth) * 16}px`;
         const name = el("span", "cx-unit-row-name");
-        name.append(icon(u.kind), el("span", "", u.name), el("span", "cx-unit-prefix", u.prefix));
+        const pic = el("span", "cx-unit-pic");
+        pic.append(icon(u.kind));
+        shell.paintUnitMark(pic, u);
+        name.append(pic, el("span", "", u.name), el("span", "cx-unit-prefix", u.prefix));
         row.append(name, el("span", `cx-role-chip ${u.role}`, ROLE_LABEL[u.role] || u.role));
         if (current) row.append(icon("check"));
         row.onclick = () => shell.switchUnit(u.id);
@@ -1044,12 +2655,22 @@
       titles.append(el("h2", "files-title", "Files"), el("p", "muted small files-lead", "Receipts, quotes, contracts and delivery notes. PDF, images, Word, Excel, CSV or text, up to 10 MB each."));
       const add = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Add files");
       add.type = "button";
+      const snap = el("button", "cx-btn cx-btn-secondary cx-btn-sm cx-snap", "Take a photo");
+      snap.type = "button";
+      snap.title = "Photograph a receipt with the camera";
+      const camera = el("input");
+      camera.type = "file";
+      camera.accept = "image/*";
+      camera.setAttribute("capture", "environment");
+      camera.hidden = true;
       const picker = el("input");
       picker.type = "file";
       picker.multiple = true;
       picker.accept = ACCEPT;
       picker.hidden = true;
-      head.append(titles, add, picker);
+      const buttons = el("div", "files-buttons");
+      buttons.append(snap, add);
+      head.append(titles, buttons, picker, camera);
       const note = el("p", "status-line files-note");
       const list = el("ul", "files-list");
       host.replaceChildren(head, list, note);
@@ -1149,6 +2770,7 @@
         if (current !== shown) return;
         const canAdd = data.storage && !data.closed && shell.atLeast("staff");
         add.hidden = !canAdd;
+        snap.hidden = !canAdd;
         host.classList.toggle("can-drop", canAdd);
         list.replaceChildren();
         for (const file of data.attachments) {
@@ -1181,6 +2803,22 @@
       }
 
       add.onclick = () => picker.click();
+      snap.onclick = () => camera.click();
+      camera.onchange = async () => {
+        const file = camera.files[0];
+        camera.value = "";
+        if (!file) return;
+        try {
+          say("Preparing the photo…");
+          // Phone photos are large; a receipt reads well at 2000 pixels as a JPEG.
+          const small = await shell.shrinkImage(file, { max: 2000, limit: 13_000_000, jpeg: true });
+          const bytes = Uint8Array.from(atob(small.data), (c) => c.charCodeAt(0));
+          const stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "-");
+          await upload([new File([bytes], `Receipt ${stamp}.jpg`, { type: "image/jpeg" })]);
+        } catch (err) {
+          say(err.message);
+        }
+      };
       picker.onchange = () => {
         upload(picker.files).catch((err) => say(err.message));
         picker.value = "";
@@ -1237,6 +2875,7 @@
     formDialog(title, lead, fields, acceptLabel, onSubmit, { wide = false } = {}) {
       return new Promise((resolve) => {
         const dialog = el("dialog", `cx-dialog pay-dialog${wide ? " wide-dialog" : ""}`);
+        dialog.setAttribute("aria-label", title);
         const form = el("form", "dialog-form");
         dialog.append(el("h2", "", title));
         if (lead) dialog.append(el("p", "cx-muted", lead));
@@ -1285,7 +2924,7 @@
           ok.disabled = true;
           note.textContent = "";
           try {
-            const values = Object.fromEntries(Object.entries(inputs).map(([k, x]) => [k, x.type === "checkbox" ? x.checked : x.value.trim()]));
+            const values = Object.fromEntries(Object.entries(inputs).map(([k, x]) => [k, x.type === "checkbox" ? x.checked : x.inputMode === "decimal" ? x.value.trim().replace(/,/g, "") : x.value.trim()]));
             result = (await onSubmit(values)) ?? values;
             dialog.close();
           } catch (error) {
@@ -1314,7 +2953,7 @@
       const box = el("textarea");
       box.rows = 3;
       box.maxLength = 2000;
-      box.placeholder = "Write a comment. Mention someone to let them know.";
+      box.placeholder = "Write a comment. Type @ to mention someone and let them know.";
       const pick = el("select", "comment-mention");
       const post = el("button", "cx-btn cx-btn-primary cx-btn-sm", "Post comment");
       post.type = "button";
@@ -1338,6 +2977,55 @@
         box.value = `${box.value}${box.value && !box.value.endsWith(" ") ? " " : ""}${label} `;
         box.focus();
       };
+      // Typing "@" suggests people; Enter, Tab or a click picks one.
+      const suggest = el("div", "comment-suggest");
+      suggest.hidden = true;
+      suggest.setAttribute("role", "listbox");
+      box.after(suggest);
+      let choices = [];
+      let pickAt = 0;
+      const token = () => {
+        const upto = box.value.slice(0, box.selectionStart);
+        const m = /(^|\s)@([^\s@]{0,30})$/.exec(upto);
+        return m ? { start: upto.length - m[2].length - 1, text: m[2].toLowerCase() } : null;
+      };
+      const closeSuggest = () => { suggest.hidden = true; choices = []; };
+      const choose = (p) => {
+        const t = token();
+        if (!t) return closeSuggest();
+        const label = `@${p.name || p.email.split("@")[0]}`;
+        mentions.set(p.email, label);
+        box.value = `${box.value.slice(0, t.start)}${label} ${box.value.slice(box.selectionStart)}`;
+        const caret = t.start + label.length + 1;
+        box.setSelectionRange(caret, caret);
+        closeSuggest();
+        box.focus();
+      };
+      const paintSuggest = () => {
+        suggest.replaceChildren(...choices.map((p, i) => {
+          const b = el("button", i === pickAt ? "comment-suggest-row on" : "comment-suggest-row");
+          b.type = "button";
+          b.append(shell.personAvatar(p.email, p.name), el("span", "", p.name || p.email), el("span", "muted small", p.name ? p.email : ""));
+          b.onmousedown = (e) => { e.preventDefault(); choose(p); };
+          return b;
+        }));
+      };
+      box.addEventListener("input", () => {
+        const t = token();
+        if (!t || !people) return closeSuggest();
+        choices = people.filter((p) => p.email.toLowerCase() !== String(shell.email).toLowerCase() && `${p.name} ${p.email}`.toLowerCase().includes(t.text)).slice(0, 6);
+        pickAt = 0;
+        suggest.hidden = !choices.length;
+        paintSuggest();
+      });
+      box.addEventListener("keydown", (e) => {
+        if (suggest.hidden || !choices.length) return;
+        if (e.key === "ArrowDown") { e.preventDefault(); pickAt = (pickAt + 1) % choices.length; paintSuggest(); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); pickAt = (pickAt - 1 + choices.length) % choices.length; paintSuggest(); }
+        else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); choose(choices[pickAt]); }
+        else if (e.key === "Escape") { e.preventDefault(); closeSuggest(); }
+      });
+      box.addEventListener("blur", () => setTimeout(closeSuggest, 150));
 
       async function paint() {
         if (!current) return;
@@ -1348,9 +3036,30 @@
         for (const c of data.comments) {
           const li = el("li", c.removed ? "comment removed" : "comment");
           const head = el("div", "comment-head");
-          head.append(el("strong", "", c.authorName || c.author), el("span", "muted small", shell.ago(c.createdAt)));
+          head.append(shell.personAvatar(c.author, c.authorName), el("strong", "", c.authorName || c.author), el("span", "muted small", shell.ago(c.createdAt)));
           li.append(head);
-          li.append(el("p", "comment-body", c.removed ? "Comment removed by its author." : c.body));
+          const bodyNode = el("p", "comment-body");
+          if (c.removed) bodyNode.textContent = "Comment removed by its author.";
+          else {
+            // Mentions stand out: "@Name" for each person mentioned.
+            const labels = (c.mentions || []).map((m) => {
+              const p = (people || []).find((x) => x.email.toLowerCase() === m.toLowerCase());
+              return `@${p && p.name ? p.name : m.split("@")[0]}`;
+            }).filter(Boolean).sort((a, b) => b.length - a.length);
+            let rest = c.body;
+            while (rest) {
+              let hitAt = -1;
+              let hit = "";
+              for (const label of labels) {
+                const i = rest.indexOf(label);
+                if (i >= 0 && (hitAt < 0 || i < hitAt)) { hitAt = i; hit = label; }
+              }
+              if (hitAt < 0) { bodyNode.append(rest); break; }
+              bodyNode.append(rest.slice(0, hitAt), el("span", "comment-mention-tag", hit));
+              rest = rest.slice(hitAt + hit.length);
+            }
+          }
+          li.append(bodyNode);
           if (!c.removed && c.author.toLowerCase() === String(shell.email).toLowerCase()) {
             const drop = el("button", "quiet cx-btn-sm", "Remove");
             drop.type = "button";
@@ -1436,9 +3145,14 @@
       const note = Object.assign(el("textarea"), { rows: 2, maxLength: 1000, placeholder: "Optional: a line of your own, added to the message" });
       const noteWrap = el("label", "field");
       noteWrap.append("Your note", note);
-      const pay = Object.assign(el("input"), { type: "checkbox", checked: d.canPayOnline && kind === "reminder" });
+      const cc = Object.assign(el("input"), { type: "text", placeholder: "e.g. md@client.com, procurement@client.com", maxLength: 500 });
+      cc.setAttribute("autocomplete", "off");
+      const ccWrap = el("label", "field");
+      ccWrap.append("Copy to (optional, up to five, separated by commas)", cc);
+      // Paystack: clients can pay from the email, so the link is in by default when it is set up.
+      const pay = Object.assign(el("input"), { type: "checkbox", checked: Boolean(d.canPayOnline) });
       const payWrap = el("label", "withhold");
-      payWrap.append(pay, " Include a payment link (mobile money or card). A new link replaces any earlier one.");
+      payWrap.append(pay, " Include a Pay online button (mobile money, card or bank). A new link replaces any earlier one.");
       payWrap.hidden = !d.canPayOnline;
       const preview = el("pre", "email-preview", d.text);
       const history = el("ul", "attempts");
@@ -1451,7 +3165,7 @@
       const send = Object.assign(el("button", "cx-btn cx-btn-primary", "Send"), { type: "submit" });
       cancel.onclick = () => dialog.close();
       actions.append(cancel, send);
-      form.append(toWrap, noteWrap, payWrap, el("h3", "", "The message"), preview);
+      form.append(toWrap, ccWrap, noteWrap, payWrap, el("h3", "", "The message"), preview);
       if (data.emails.length) form.append(el("h3", "", "Sent before"), history);
       form.append(msg, actions);
       dialog.append(form);
@@ -1460,7 +3174,7 @@
         send.disabled = true;
         msg.textContent = "Sending…";
         try {
-          const body = { kind, to: to.value.trim(), note: note.value.trim(), payLink: pay.checked };
+          const body = { kind, to: to.value.trim(), cc: cc.value.trim(), note: note.value.trim(), payLink: pay.checked };
           if (pdf) {
             const bytes = await pdf();
             let bin = "";
@@ -1646,12 +3360,18 @@
       }
       return;
     }
+    const pad = S.signaturePad({ saved: await S.savedSignature() });
     const done = await S.formDialog(`${step[1]} ${r.number}?`, lead, [
       { name: "choice", label: "Your answer", options: [[step[0], step[1]], ["sendBack", "Send back to the requester"]] },
       { name: "decision", label: "Comment (needed to send back)", attrs: { maxlength: "300" }, value: "Ok", focus: true },
+      { node: pad.el },
     ], "Save", async (v) => {
       if (v.choice === "sendBack" && (!v.decision || v.decision === "Ok")) throw new Error("Say what needs correcting before sending it back.");
-      return S.call("POST", `/api/expenses/${n.recordId}/act`, { action: v.choice, decision: v.decision }, n.unitId);
+      const signature = v.choice === "sendBack" ? "" : pad.value();
+      if (v.choice !== "sendBack" && !signature) throw new Error(`Sign to ${step[1].toLowerCase()} it.`);
+      const saved = await S.call("POST", `/api/expenses/${n.recordId}/act`, { action: v.choice, decision: v.decision, signature }, n.unitId);
+      await pad.remember(signature);
+      return saved;
     });
     if (done) {
       S.toast(`${r.number}: ${done.status === "returned" ? "sent back" : "done"}.`);

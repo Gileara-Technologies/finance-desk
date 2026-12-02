@@ -33,6 +33,43 @@ export async function peopleWithRoles(env: Env, tree: Tree, unitId: string, role
   return results.map((r) => r.email);
 }
 
+/** The kinds of notice people choose about, with the words the app shows. */
+export const NOTICE_CATEGORIES = {
+  approvals: "Requests waiting for your step",
+  requests: "Invoice requests",
+  invoices: "Invoices and payments",
+  mentions: "When someone mentions you",
+  comments: "Comments on things you raised",
+  reminders: "Reminders about waiting requests",
+  other: "Everything else",
+} as const;
+export type NoticeCategory = keyof typeof NOTICE_CATEGORIES;
+
+/** Which kind a notice is, from its record kind and wording. */
+export function categoryOf(notice: { kind: string; title: string }): NoticeCategory {
+  const t = notice.title || "";
+  if (/mentioned you/i.test(t)) return "mentions";
+  if (/commented on/i.test(t)) return "comments";
+  if (/^Reminder:/i.test(t)) return "reminders";
+  if (notice.kind === "expense") return "approvals";
+  if (notice.kind === "request") return "requests";
+  if (notice.kind === "invoice") return "invoices";
+  return "other";
+}
+
+/** A person's choices, cleaned: only known kinds, each "email" or "app". */
+export function cleanNoticePrefs(raw: unknown): Record<NoticeCategory, "email" | "app"> {
+  let src: Record<string, unknown> = {};
+  try {
+    src = typeof raw === "string" ? JSON.parse(raw || "{}") : (raw as Record<string, unknown>) || {};
+  } catch {
+    src = {};
+  }
+  const out = {} as Record<NoticeCategory, "email" | "app">;
+  for (const k of Object.keys(NOTICE_CATEGORIES) as NoticeCategory[]) out[k] = src[k] === "app" ? "app" : "email";
+  return out;
+}
+
 /** Notify each person once, leaving out whoever caused it. Never throws. */
 export async function notify(env: Env, recipients: string[], notice: Notice, exceptEmail = ""): Promise<number> {
   try {
@@ -72,12 +109,14 @@ export async function notify(env: Env, recipients: string[], notice: Notice, exc
         ),
       ),
     );
-    // People on the daily digest get it in tomorrow's email instead.
-    const { results: daily } = await env.DB.prepare(`SELECT email_norm FROM users WHERE digest = 'daily' AND email_norm IN (${chosen.map(() => "?").join(",")})`)
+    // People on the daily digest get it in tomorrow's email instead; people who chose
+    // "in Centra only" for this kind get no email at all.
+    const { results: prefs } = await env.DB.prepare(`SELECT email_norm, digest, notice_prefs FROM users WHERE email_norm IN (${chosen.map(() => "?").join(",")})`)
       .bind(...chosen.map((p) => p.norm))
-      .all<{ email_norm: string }>();
-    const later = new Set(daily.map((d) => d.email_norm));
-    await Promise.allSettled(chosen.filter((p) => !later.has(p.norm)).map((p) => sendNotice(env, p.email, notice)));
+      .all<{ email_norm: string; digest: string; notice_prefs: string }>();
+    const category = categoryOf(notice);
+    const noEmail = new Set(prefs.filter((r) => r.digest === "daily" || cleanNoticePrefs(r.notice_prefs)[category] === "app").map((r) => r.email_norm));
+    await Promise.allSettled(chosen.filter((p) => !noEmail.has(p.norm)).map((p) => sendNotice(env, p.email, notice)));
     return chosen.length;
   } catch (error) {
     console.error("notify failed", error);

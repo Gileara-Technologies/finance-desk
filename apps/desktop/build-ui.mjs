@@ -68,6 +68,7 @@ if (web) {
     "connect-src 'self'",
     "font-src 'self' data:",
     "object-src 'none'",
+    "frame-src 'self' blob:",
     "base-uri 'none'",
     "form-action 'self'",
     "frame-ancestors 'none'",

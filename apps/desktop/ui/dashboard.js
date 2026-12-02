@@ -50,13 +50,66 @@ window.startDesk = async () => {
   const { moving, waiting: localWaiting } = window.DeskLogic.dashboardQueues(requests, role, window.DeskShell.email);
   // Across every unit the person can see, when the tracker answered; this unit only otherwise.
   const waiting = track ? track.items.filter((i) => i.actionable) : localWaiting;
+  // Each role sees the numbers for its own work first.
+  const me = String(window.DeskShell.email || "").toLowerCase();
+  const myRequests = requests.filter((r) => String(r.requestedBy || "").toLowerCase() === me);
+  const myOpen = myRequests.filter((r) => !["paid", "reconciled", "rejected", "cancelled"].includes(r.status));
+  const returned = myRequests.filter((r) => r.status === "returned");
+  const myItems = track ? track.items.filter((i) => i.mine && i.open) : myOpen;
   const cards = byId("dash-cards");
-  cards.replaceChildren(
-    card("Outstanding", window.DeskShell.money(outstanding), "Issued invoices not yet received", "group.html"),
-    card("Invoices", String((invoices.invoices || []).length), "In this unit", "index.html"),
-    card("Expenditure", String(moving.length), "Still moving through approval", "expenditure.html"),
-    card("Your step", String(waiting.length), waiting.length ? "Requests waiting for you, in every unit" : "Nothing waiting on you", "tracker.html"),
-  );
+  const rank = { viewer: 1, staff: 2, approver: 3, finance: 4, admin: 5 }[role] || 0;
+  const S = window.DeskShell;
+  if (rank >= 4) {
+    cards.replaceChildren(
+      card("Outstanding", S.money(outstanding), "Issued invoices not yet received", "group.html"),
+      card("Invoices", String((invoices.invoices || []).length), "In this unit", "index.html"),
+      card("Expenditure", String(moving.length), "Still moving through approval", "expenditure.html"),
+      card("Your step", String(waiting.length), waiting.length ? "Requests waiting for you, in every unit" : "Nothing waiting on you", "tracker.html"),
+    );
+  } else if (rank === 3) {
+    cards.replaceChildren(
+      card("Your step", String(waiting.length), waiting.length ? "Requests waiting for your approval" : "Nothing waiting on you", "tracker.html"),
+      card("Moving", String(moving.length), "Requests in approval in this unit", "expenditure.html"),
+      card("Your requests", String(myItems.length), "Open requests you raised", "tracker.html"),
+      card("Budget", "View", "How spending compares with the budget", "budget.html"),
+    );
+  } else if (rank === 2) {
+    cards.replaceChildren(
+      card("Your requests", String(myItems.length), myItems.length ? "Open requests you raised" : "None open", "tracker.html"),
+      card("Back with you", String(returned.length), returned.length ? "Sent back to correct" : "Nothing to correct", "expenditure.html"),
+      card("Drafts", String(myRequests.filter((r) => r.status === "draft").length), "Not submitted yet", "expenditure.html"),
+      card("Paid this year", String(myRequests.filter((r) => ["paid", "reconciled"].includes(r.status)).length), "Your requests that were paid", "tracker.html"),
+    );
+  } else {
+    cards.replaceChildren(
+      card("Outstanding", S.money(outstanding), "Issued invoices not yet received", "index.html"),
+      card("Invoices", String((invoices.invoices || []).length), "In this unit", "index.html"),
+      card("Expenditure", String(moving.length), "In approval", "insights.html"),
+      card("Insights", "Open", "Income, spending and trends", "insights.html"),
+    );
+  }
+  // Quick actions for the work this role does.
+  const quick = byId("dash-quick");
+  if (quick) {
+    const actions = [];
+    if (rank >= 2) actions.push(["expenditure.html", "New expenditure request"], ["request.html", "Ask finance for an invoice"]);
+    if (rank >= 2 && S.canSee("orders")) actions.push(["orders.html", "New purchase order"]);
+    if (rank >= 4) actions.push(["index.html", "New invoice"], ["quotes.html", "New quote"]);
+    if (rank === 1 || rank === 3) actions.push(["insights.html", "See the numbers"]);
+    quick.replaceChildren(...actions.map(([href, label], i) => {
+      const a = document.createElement("a");
+      a.href = href;
+      a.className = i === 0 ? "cx-btn cx-btn-primary" : "cx-btn cx-btn-secondary";
+      a.textContent = label;
+      return a;
+    }));
+    quick.hidden = !actions.length;
+  }
+  // Viewers do not take steps; finance and admins see the tax notes.
+  const waitPanel = byId("wait-title").closest("section");
+  if (waitPanel) waitPanel.hidden = rank === 1;
+  const gra = byId("gra-note");
+  if (gra) gra.closest("aside").hidden = rank < 4;
 
   const vat = await shell().call("GET", "/api/vat").catch(() => null);
   const panel = byId("vat-panel");
@@ -134,7 +187,10 @@ function renderActivity(items) {
     when.textContent = [a.unitName, window.DeskShell.ago(a.at)].filter(Boolean).join(" · ");
     const line = document.createElement("span");
     line.append(who, what);
-    li.append(line, when);
+    const text = document.createElement("span");
+    text.className = "activity-text";
+    text.append(line, when);
+    li.append(window.DeskShell.personAvatar(a.actor, a.actorName), text);
     list.append(li);
   }
 }

@@ -23,7 +23,11 @@ import type { Env } from "./env";
 import { checkRequest } from "./budget";
 import { assertOpenFor } from "./ledger";
 import { rulesFor, signerFor } from "./controls";
-import { namesFor } from "./people";
+import { cleanSignature, namesFor, signatureOf } from "./people";
+import { actsAs, costCentreCheck, mdFor } from "./workflow";
+
+/** Steps that approve something: each carries the approver's signature. */
+const SIGNED_ACTIONS = new Set(["endorse", "review", "verify", "authorise", "signOff"]);
 import { checkNotStale, nowIso, savedAt } from "./http";
 import { type Role, type Tree } from "./units";
 
@@ -159,6 +163,7 @@ export class Expenses {
    * Both go through the same completeness check.
    */
   async submit(id: string, input: { opsRequired?: boolean } = {}) {
+    await this.checkLineManager(id);
     const current = await this.row(id);
     if (current.status !== "draft" && current.status !== "returned") throw new InvoiceError("Only a draft can be submitted", 409);
     const missing = missingForSubmit(current);
@@ -221,6 +226,30 @@ export class Expenses {
       // A named signer may hold any role on the unit; the sign-off itself is what counts.
       actor = () => ({ email: this.email, role: "approver" as FlowRole });
     }
+    // The agreed route: the named line manager endorses; the Company MD gives operational oversight.
+    if (action === "endorse") {
+      const named = String((current as unknown as { lineManagerEmail?: string }).lineManagerEmail || "");
+      if (named) {
+        if (!(await actsAs(this.env, this.email, named))) throw new InvoiceError("Only the line manager named on the request, or someone standing in for them, can approve it", 403);
+        actor = () => ({ email: this.email, role: "approver" as FlowRole });
+      }
+      // Over the cost centre's budget, or over a budget line under hard control: the MD must see it.
+      const centre = await costCentreCheck(this.env, this.tree, this.unitId, current);
+      if (centre?.over) input.opsRequired = true;
+    }
+    if (action === "review") {
+      const md = await mdFor(this.env, this.tree, this.unitId);
+      if (md) {
+        if (!(await actsAs(this.env, this.email, md))) throw new InvoiceError("Operational oversight is the Company MD's, or whoever stands in for them", 403);
+        actor = () => ({ email: this.email, role: "approver" as FlowRole });
+      }
+    }
+    // Approving steps are signed: the signature drawn now, or the one saved on the profile.
+    if (SIGNED_ACTIONS.has(action)) {
+      const signature = cleanSignature(body.signature) || (await signatureOf(this.env, this.email));
+      if (!signature) throw new InvoiceError("Sign to take this step: draw your signature, or save one under Your profile");
+      input.signature = signature;
+    } else input.signature = "";
     if (action === "retire") await assertOpenFor(this.env, this.tree, this.unitId, String((body.retirement as { date?: string } | undefined)?.date || ""), "This retirement");
     if (action === "pay") await assertOpenFor(this.env, this.tree, this.unitId, String((body.payment as { date?: string } | undefined)?.date || ""), "This payment");
     if (action === "authorise") await this.budgetGate({ ...current, approvedAmount: String(body.approvedAmount || "") } as ExpenseRequest);
@@ -232,6 +261,16 @@ export class Expenses {
       .run();
     if (!r.meta.changes) throw new InvoiceError("Someone else changed this request. Reload it.", 409);
     return this.present(await this.row(id));
+  }
+
+  /** A named line manager is someone in Centra with a role on this unit, and not the requester. */
+  private async checkLineManager(id: string) {
+    const r = await this.row(id);
+    const named = String((r as unknown as { lineManagerEmail?: string }).lineManagerEmail || "").trim();
+    if (!named) return;
+    if (normaliseEmail(named) === normaliseEmail(r.requestedBy || this.email)) throw new InvoiceError("Choose someone other than yourself as your line manager");
+    const ok = await this.env.DB.prepare("SELECT 1 AS x FROM users WHERE email_norm = ? AND active = 1").bind(normaliseEmail(named)).first();
+    if (!ok) throw new InvoiceError("The line manager must be someone who uses Centra");
   }
 
   private actor = (): { email: string; role: FlowRole } => {
@@ -251,10 +290,15 @@ export class Expenses {
     const { tiers } = await rulesFor(this.env, this.tree, this.unitId);
     const open = ["draft", "returned", "endorsement", "ops", "verification", "authorisation"].includes(flow.status);
     const pending = open ? pendingSignoffs(flow, tiers) : [];
-    const names = await namesFor(this.env, pending.flatMap((t) => t.approvers));
+    const steps = (flow.steps || []) as { by: string }[];
+    const names = await namesFor(this.env, [...pending.flatMap((t) => t.approvers), ...steps.map((st) => st.by)]);
     const signoffsNeeded = pending.map((t) => ({ ...t, approverNames: t.approvers.map((a) => names.get(normaliseEmail(a)) || a) }));
     const budgetCheck = open ? await checkRequest(this.env, this.unitId, record) : null;
+    const costCentre = open ? await costCentreCheck(this.env, this.tree, this.unitId, record) : null;
+    const md = await mdFor(this.env, this.tree, this.unitId);
     const outstanding = flow.types.includes("advance") ? dumps(advanceOutstanding(flow)) : null;
-    return { ...record, signoffs: flow.signoffs, retirements: flow.retirements, advanceOutstanding: outstanding, waiting: waitingOn(flow), signoffsNeeded, budgetCheck };
+    // Who took each step, by name, for the signatures on screen and on the form.
+    const namedSteps = steps.map((st) => ({ ...st, byName: names.get(normaliseEmail(st.by)) || st.by }));
+    return { ...record, costCentre, mdEmail: md, steps: namedSteps, signoffs: flow.signoffs, retirements: flow.retirements, advanceOutstanding: outstanding, waiting: waitingOn(flow), signoffsNeeded, budgetCheck };
   }
 }

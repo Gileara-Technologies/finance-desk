@@ -2,8 +2,180 @@
   {
     "version": "0.15.0",
     "date": "2026-12-01",
-    "title": "Quotes, purchase orders, petty cash, payroll, exports and backups",
+    "title": "Quotes, purchase orders, petty cash, payroll, and an easier Centra",
     "items": [
+      {
+        "kind": "changed",
+        "text": "Invoice requests are now tickets with their supporting documents. Finance accepts one and drafts the invoice to check and issue (never issued straight away); the ticket then follows it to paid, delivered and closed."
+      },
+      {
+        "kind": "changed",
+        "text": "Expenditure requests go to the line manager you name, who decides whether the Company MD must also see it. Requests over their cost centre's budget always go to the MD."
+      },
+      {
+        "kind": "added",
+        "text": "Cost centres follow the organogram: company, department or service component, then project. One press sets up the standard ones; each can have a budget."
+      },
+      {
+        "kind": "added",
+        "text": "Online payments page: every Paystack payment with its fee and net, refunds from Centra, and Paystack's payouts to the bank. Paystack's fee goes to the books as a cost, and invoice emails include the Pay online button by default."
+      },
+      {
+        "kind": "added",
+        "text": "Copy people in when emailing an invoice to a client."
+      },
+      {
+        "kind": "added",
+        "text": "Help: guides to every part of Centra, showing only what your role uses."
+      },
+      {
+        "kind": "changed",
+        "text": "A new sign-in screen."
+      },
+      {
+        "kind": "changed",
+        "text": "While Centra works it says what it is doing (Loading invoices, Saving) with a line at the top of the window."
+      },
+      {
+        "kind": "changed",
+        "text": "Pages update by themselves when a colleague changes something you have open."
+      },
+      {
+        "kind": "changed",
+        "text": "Clear a signature at any time, including the saved one, to sign afresh."
+      },
+      {
+        "kind": "added",
+        "text": "Help tips: a small ? beside NHIL, GETFund, VAT, withholding, PAYE, SSNIT and other terms explains them in a sentence."
+      },
+      {
+        "kind": "added",
+        "text": "Filters on the Invoices, Expenditure and Tracker lists, with dates, and saved views you can return to in one click."
+      },
+      {
+        "kind": "added",
+        "text": "Request templates: save a request you make again and again (rent, internet, fuel) and start the next one from it."
+      },
+      {
+        "kind": "added",
+        "text": "Take a photo of a receipt with your phone's camera straight onto a request."
+      },
+      {
+        "kind": "added",
+        "text": "A banner when the connection drops; drafts save when it is back."
+      },
+      {
+        "kind": "added",
+        "text": "A warning ten minutes before your sign-in ends, so you can save first."
+      },
+      {
+        "kind": "added",
+        "text": "A short tour of Centra for each role, once, and again from your menu."
+      },
+      {
+        "kind": "added",
+        "text": "Dark mode: choose Auto, Light or Dark from your menu. Documents stay white, as they print."
+      },
+      {
+        "kind": "added",
+        "text": "Keyboard shortcuts: N for new, Ctrl+S to save, G then H, T, I, E or P to move between pages, and ? to see them all."
+      },
+      {
+        "kind": "added",
+        "text": "Choose which kinds of notice also come by email, under Your profile."
+      },
+      {
+        "kind": "changed",
+        "text": "Easier to use with a keyboard or screen reader: a skip link, clearer focus, labelled dialogs and stronger contrast on grey text."
+      },
+      {
+        "kind": "added",
+        "text": "Copy lines from an earlier invoice or request."
+      },
+      {
+        "kind": "added",
+        "text": "Search everything with Ctrl+K (or the Search button): invoices, quotes, requests, purchase orders, suppliers, clients and colleagues. Pick a result to open it."
+      },
+      {
+        "kind": "added",
+        "text": "Drafts save themselves a few seconds after you stop typing, and Centra asks before you leave with unsaved changes."
+      },
+      {
+        "kind": "changed",
+        "text": "Home shows the numbers for your role, with quick buttons for the work you do: staff see their requests, approvers what waits on them, finance the money."
+      },
+      {
+        "kind": "changed",
+        "text": "Centra no longer asks which part a new document is for when you only work in one, and starts on the one you used last."
+      },
+      {
+        "kind": "added",
+        "text": "Approve several requests at once from the Tracker: tick them, add one comment, sign once."
+      },
+      {
+        "kind": "added",
+        "text": "Photos beside names in comments, activity, the Tracker and signatures."
+      },
+      {
+        "kind": "added",
+        "text": "Type @ in a comment to mention someone; mentions stand out and the person is told."
+      },
+      {
+        "kind": "changed",
+        "text": "Deleting a draft can be undone for ten seconds."
+      },
+      {
+        "kind": "changed",
+        "text": "Amounts show thousands separators once you leave the box, and invoices print the amount in words."
+      },
+      {
+        "kind": "added",
+        "text": "See a PDF in Centra before you save or download it."
+      },
+      {
+        "kind": "added",
+        "text": "New invoices and expenditure requests start as a few short steps, then open on the page as a preview you can still change before you issue or submit."
+      },
+      {
+        "kind": "added",
+        "text": "Expenditure requests can have up to 40 lines. Past four, the printed form shows a total for the rest and adds a schedule page with every line."
+      },
+      {
+        "kind": "added",
+        "text": "Signed approvals: endorsing, reviewing, verifying, authorising and signing off are signed with a finger, pen or mouse, or with a signature saved once under Your profile. Signatures show on the request and print in the approval blocks of the expenditure form."
+      },
+      {
+        "kind": "added",
+        "text": "A first-time setup for everyone: name, job title, a profile photo and how notices arrive. Photos show beside names across Centra."
+      },
+      {
+        "kind": "added",
+        "text": "Company details under Settings: legal name, TIN, address, bank, mobile money and VAT, with the company's logo and icon."
+      },
+      {
+        "kind": "changed",
+        "text": "Each person's menu shows only the pages their role uses, so staff, approvers, finance and viewers each see their own work."
+      },
+      {
+        "kind": "changed",
+        "text": "Each company's icon shows in the unit picker."
+      },
+      {
+        "kind": "changed",
+        "text": "A sharper Centra logo everywhere, and company logos keep their quality (up to about 1 MB) on documents."
+      },
+      {
+        "kind": "changed",
+        "text": "A new loading screen: Centra's mark inside a spinning ring, shown from the moment a page opens."
+      },
+      {
+        "kind": "added",
+        "text": "Refresh and Check for updates buttons."
+      },
+      {
+        "kind": "fixed",
+        "text": "On the web, the unit list no longer opens behind the menu on a phone."
+      },
       {
         "kind": "added",
         "text": "Quotes: draft a quote, send it (it takes its number then), mark it accepted or declined, and make the invoice from it with one press. The quote and the invoice stay linked. A PDF for the client."

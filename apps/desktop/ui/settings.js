@@ -1,28 +1,105 @@
 "use strict";
 
+const FIELDS = ["legalName", "tin", "mdEmail", "paymentTermsDays", "address", "phone", "email", "tagline", "bankName", "bankBranch", "bankAccountName", "bankAccountNumber", "momoNetwork", "momoNumber", "momoName"];
+// Held by the legal company: a service unit shows them but changes them on that company.
+const LEGAL_ONLY = ["legalName", "tin", "mdEmail", "bankName", "bankBranch", "bankAccountName", "bankAccountNumber", "momoNetwork", "momoNumber", "momoName"];
+
 window.startDesk = async () => {
   const unit = await window.DeskShell.load();
   if (!unit) return;
-  const settings = await window.DeskShell.call("GET", "/api/settings");
-  const legal = !settings.serviceOf;
-  document.getElementById("settings-lead").textContent = legal
+  const byId = (id) => document.getElementById(id);
+  let settings = await window.DeskShell.call("GET", "/api/settings");
+  const legal = Boolean(settings.isLegal);
+  const finance = window.DeskShell.atLeast("finance");
+  byId("settings-lead").textContent = legal
     ? `${unit.name} keeps its own legal details.`
-    : `${unit.name} uses the legal details of ${settings.serviceOf}. VAT switches are saved on that company.`;
-  const vat = document.getElementById("set-vat");
-  const online = document.getElementById("set-vat-online");
-  vat.checked = Boolean(settings.vatRegistered);
-  online.checked = Boolean(settings.onlineVatPayments);
-  const canSave = window.DeskShell.atLeast("finance") && legal;
-  vat.disabled = !canSave;
-  online.disabled = !canSave;
-  document.querySelector("#settings-form button").hidden = !canSave;
-  document.getElementById("settings-form").onsubmit = async (event) => {
-    event.preventDefault();
-    await window.DeskShell.call("PUT", "/api/settings", { ...settings, vatRegistered: vat.checked, onlineVatPayments: online.checked });
-    document.getElementById("settings-status").textContent = "Saved.";
+    : `${unit.name} is a service of ${settings.serviceOf}: its legal name, TIN, bank and VAT come from that company.`;
+  const note = byId("company-legal-note");
+  note.hidden = legal;
+  note.textContent = legal ? "" : `Switch to ${settings.serviceOf} to change its legal name, TIN, bank, mobile money or VAT. The address, phones, email and tagline here are ${unit.name}'s own.`;
+  // The Company MD is chosen from the people in Centra.
+  const people = (await window.DeskShell.call("GET", "/api/colleagues", undefined, "").catch(() => ({ people: [] }))).people || [];
+  byId("co-mdEmail").append(...people.map((p) => new Option(p.name ? `${p.name}${p.title ? `, ${p.title}` : ""}` : p.email, p.email)));
+  const vat = byId("set-vat");
+  const online = byId("set-vat-online");
+  const fill = () => {
+    for (const k of FIELDS) {
+      const input = byId(`co-${k}`);
+      input.value = settings[k] ?? "";
+      input.disabled = !finance || (!legal && LEGAL_ONLY.includes(k));
+    }
+    vat.checked = Boolean(settings.vatRegistered);
+    online.checked = Boolean(settings.onlineVatPayments);
+    vat.disabled = online.disabled = !finance || !legal;
   };
+  fill();
+  byId("company-save").hidden = !finance;
+  if (!finance) byId("company-lead").textContent = "Printed on every new document. Finance can change them.";
+  byId("settings-form").onsubmit = async (event) => {
+    event.preventDefault();
+    const say = (t) => { byId("settings-status").textContent = t; };
+    try {
+      const body = { ...settings, vatRegistered: vat.checked, onlineVatPayments: online.checked };
+      for (const k of FIELDS) body[k] = byId(`co-${k}`).value.trim();
+      settings = await window.DeskShell.call("PUT", "/api/settings", body);
+      fill();
+      say("Saved. New documents use these details.");
+    } catch (err) {
+      say(err.message);
+    }
+  };
+  paintBrand(unit);
   await paintRules(unit);
 };
+
+/** The unit's logo and icon: previews, and uploads for admins. */
+function paintBrand(unit) {
+  const byId = (id) => document.getElementById(id);
+  const S = window.DeskShell;
+  const admin = S.atLeast("admin");
+  const show = async (name) => {
+    const box = byId(`brand-${name}`);
+    const bytes = await fetch(`${window.DeskAuth.server}/api/units/${encodeURIComponent(unit.id)}/assets/${name}`, { headers: window.DeskAuth.headers() }).then((r) => (r.ok ? r.blob() : null)).catch(() => null);
+    box.replaceChildren();
+    if (bytes) {
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(bytes);
+      img.alt = `${unit.name} ${name}`;
+      box.append(img);
+    } else {
+      const none = document.createElement("span");
+      none.className = "muted small";
+      none.textContent = name === "logo" ? "No logo yet" : "No icon yet";
+      box.append(none);
+    }
+  };
+  let target = "logo";
+  for (const name of ["logo", "icon"]) {
+    const btn = byId(`brand-${name}-btn`);
+    btn.hidden = !admin;
+    btn.onclick = () => {
+      target = name;
+      byId("brand-file").click();
+    };
+    show(name);
+  }
+  if (!admin) byId("brand-lead").textContent += " Admins of this unit can change them.";
+  byId("brand-file").onchange = async () => {
+    const file = byId("brand-file").files[0];
+    byId("brand-file").value = "";
+    if (!file) return;
+    const say = (t) => { byId("brand-status").textContent = t; };
+    try {
+      say("Uploading…");
+      const image = await S.shrinkImage(file, { max: target === "icon" ? 1024 : 2048 });
+      await S.call("PUT", `/api/units/${encodeURIComponent(unit.id)}/assets/${target}`, image, "");
+      say(`Saved the ${target}. New documents for ${unit.name}, and units beneath it without their own, use it.`);
+      await show(target);
+    } catch (err) {
+      say(err.message);
+    }
+  };
+}
 
 /** Approval rules by amount: tiers, each with the people who can sign it. Admins edit; others read. */
 async function paintRules(unit) {

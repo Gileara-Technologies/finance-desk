@@ -16,6 +16,8 @@ export interface Session {
   email: string;
   /** The first 16 characters of the token's hash: safe to show, enough to name the session. */
   id: string;
+  /** When this sign-in ends; the app warns a few minutes before. */
+  expiresAt: string;
 }
 
 /** "Chrome on Windows", "Centra desktop app", from the request. Never the full user-agent. */
@@ -282,7 +284,7 @@ export async function sessionOf(request: Request, env: Env): Promise<Session | n
   if (!row.last_seen_at || now - Date.parse(row.last_seen_at) > 300_000) {
     await env.DB.prepare("UPDATE sessions SET last_seen_at = ? WHERE token_hash = ?").bind(new Date(now).toISOString(), hash).run();
   }
-  return { email: row.email, id: hash.slice(0, 16) };
+  return { email: row.email, id: hash.slice(0, 16), expiresAt: row.expires_at };
 }
 
 export async function signOut(request: Request, env: Env): Promise<Response> {

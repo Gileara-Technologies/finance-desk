@@ -162,3 +162,9 @@ export async function pettyEntries(env: Env, legalId: string, to: string) {
   }
   return out;
 }
+
+/** Whether this person keeps a petty cash box anywhere, so the app shows them Petty cash. */
+export async function keepsPettyCash(env: Env, email: string): Promise<boolean> {
+  const row = await env.DB.prepare("SELECT 1 AS x FROM petty_boxes b JOIN users u ON lower(u.email) = lower(b.custodian) WHERE u.email_norm = ? AND b.active = 1 LIMIT 1").bind(normaliseEmail(email)).first();
+  return Boolean(row);
+}

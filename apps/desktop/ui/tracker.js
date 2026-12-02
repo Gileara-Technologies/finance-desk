@@ -10,6 +10,12 @@ let data = { items: [], counts: {} };
 let tab = "needs";
 /** The rows on screen, for Export. */
 let shown = [];
+/** Requests ticked for approving together: id → item. */
+const picked = new Map();
+// Steps that can be taken together from here: endorse, review and verify. Authorising needs an
+// approved amount and paying needs payment details, so those open the request.
+const BULK = { endorsement: ["endorse", "Endorse"], ops: ["review", "Review"], verification: ["verify", "Verify"] };
+const bulkable = (i) => i.type === "expense" && i.actionable && BULK[i.status];
 
 const TABS = [
   ["needs", "Needs my action", (i) => i.actionable],
@@ -99,11 +105,15 @@ function paint() {
   const type = byId("track-type").value;
   const unit = byId("track-unit").value;
   const showClosed = byId("track-closed").checked || tab === "needs";
+  const from = byId("track-from").value;
+  const to = byId("track-to").value;
   const rows = data.items.filter((i) =>
     test(i) &&
     (showClosed || i.open) &&
     (!type || i.type === type) &&
     (!unit || i.unitId === unit) &&
+    (!from || String(i.createdAt || "").slice(0, 10) >= from) &&
+    (!to || String(i.createdAt || "").slice(0, 10) <= to) &&
     (!q || `${i.number || ""} ${i.title} ${i.requestedByName} ${i.requestedBy}`.toLowerCase().includes(q)));
 
   shown = rows;
@@ -115,9 +125,24 @@ function paint() {
     tr.onclick = () => open(item);
     tr.onkeydown = (event) => { if (event.key === "Enter") open(item); };
     const what = el("td");
+    if (bulkable(item)) {
+      const tick = el("input", "track-tick");
+      tick.type = "checkbox";
+      tick.checked = picked.has(item.id);
+      tick.setAttribute("aria-label", `Select ${item.number || "this request"} to approve with others`);
+      tick.onclick = (event) => event.stopPropagation();
+      tick.onchange = () => {
+        if (tick.checked) picked.set(item.id, item);
+        else picked.delete(item.id);
+        paintBulk();
+      };
+      what.append(tick);
+    }
     const ref = el("div", "track-ref");
     ref.append(el("span", `kind-chip ${item.type}`, item.type === "expense" ? "Expenditure" : "Invoice"), el("strong", "", item.number || "Draft"));
-    what.append(ref, el("div", "track-title", item.title), el("div", "muted small", `Raised by ${item.mine ? "you" : item.requestedByName || item.requestedBy}`));
+    const raised = el("div", "muted small track-by");
+    raised.append(window.DeskShell.personAvatar(item.requestedBy, item.requestedByName), document.createTextNode(`Raised by ${item.mine ? "you" : item.requestedByName || item.requestedBy}`));
+    what.append(ref, el("div", "track-title", item.title), raised);
     const unitCell = el("td", "", item.unitName);
     const stage = el("td");
     stage.append(stageBar(item));
@@ -130,6 +155,8 @@ function paint() {
     body.append(tr);
   }
   window.DeskShell.labelCells(byId("track-table"));
+  for (const id of [...picked.keys()]) if (!rows.some((r) => r.id === id && bulkable(r))) picked.delete(id);
+  paintBulk();
   const empty = byId("track-empty");
   empty.hidden = rows.length > 0;
   empty.textContent = tab === "needs" ? "Nothing needs you right now. When a request reaches your step, it appears here and in your notifications." : "No requests match.";
@@ -145,7 +172,20 @@ window.startDesk = async () => {
     o.value = u.id;
     units.append(o);
   }
-  for (const id of ["track-search", "track-type", "track-unit", "track-closed"]) byId(id).addEventListener("input", paint);
+  const FILTERS = ["track-search", "track-type", "track-unit", "track-closed", "track-from", "track-to"];
+  const views = window.DeskShell.savedViews(byId("track-views"), "tracker", () => ({ tab, ...Object.fromEntries(FILTERS.map((id) => [id, byId(id).type === "checkbox" ? byId(id).checked : byId(id).value])) }), (v) => {
+    for (const id of FILTERS) if (id in v) { if (byId(id).type === "checkbox") byId(id).checked = Boolean(v[id]); else byId(id).value = v[id]; }
+    if (v.tab) tab = v.tab;
+    paint();
+  });
+  for (const id of FILTERS) byId(id).addEventListener("input", () => { paint(); views.remember(); });
+  byId("track-bulk-clear").onclick = () => { picked.clear(); paint(); };
+  addEventListener("centra:changed", async () => {
+    if (document.querySelector("dialog[open]")) return;
+    data = await window.DeskShell.call("GET", "/api/tracker", undefined, "").catch(() => data);
+    paint();
+  });
+  byId("track-bulk-go").onclick = () => approvePicked().catch((err) => window.DeskShell.toast(err.message, "warn"));
   paint();
   window.DeskShell.addExport([{
     label: "Requests in this view",
@@ -168,3 +208,52 @@ window.startDesk = async () => {
     }),
   }]);
 };
+
+function paintBulk() {
+  const n = picked.size;
+  byId("track-bulk").hidden = !n;
+  if (!n) return;
+  const kinds = [...new Set([...picked.values()].map((i) => BULK[i.status][1]))];
+  byId("track-bulk-count").textContent = `${n} selected`;
+  byId("track-bulk-go").textContent = kinds.length === 1 ? `${kinds[0]} ${n} request${n === 1 ? "" : "s"}` : `Approve ${n} requests`;
+}
+
+/** Endorse, review or verify the ticked requests together, with one comment and one signature. */
+async function approvePicked() {
+  const S = window.DeskShell;
+  const items = [...picked.values()];
+  if (!items.length) return;
+  const total = items.reduce((t, i) => t + Number(i.amount || 0), 0);
+  const pad = S.signaturePad({ saved: await S.savedSignature() });
+  const list = el("ul", "bulk-list");
+  for (const i of items) list.append(el("li", "", `${BULK[i.status][1]} ${i.number} · ${i.title} · ${S.money(i.amount)}`));
+  let report = null;
+  await S.formDialog(`Approve ${items.length} request${items.length === 1 ? "" : "s"}?`, `Together they come to ${S.money(total)}. Each is signed and recorded as if you approved it on its own page.`, [
+    { node: list },
+    { name: "decision", label: "Comment for each", value: "Ok", attrs: { maxlength: "300" } },
+    { node: pad.el },
+  ], "Approve and sign", async (v) => {
+    const signature = pad.value();
+    if (!signature) throw new Error("Sign in the box first.");
+    if (!v.decision) throw new Error("Write a comment, e.g. Ok.");
+    const done = [];
+    const failed = [];
+    for (const i of items) {
+      try {
+        await S.call("POST", `/api/expenses/${i.id}/act`, { action: BULK[i.status][0], decision: v.decision, signature }, i.unitId);
+        done.push(i);
+      } catch (err) {
+        failed.push(`${i.number}: ${err.message}`);
+      }
+    }
+    if (done.length) await pad.remember(signature);
+    report = { done, failed };
+    return report;
+  });
+  if (!report) return;
+  picked.clear();
+  data = await S.call("GET", "/api/tracker", undefined, "");
+  paint();
+  S.toast(report.failed.length ? `Approved ${report.done.length}. Not approved: ${report.failed.join("; ")}` : `Approved ${report.done.length} request${report.done.length === 1 ? "" : "s"}, signed.`, report.failed.length ? "warn" : "info");
+  S.refreshInbox();
+}

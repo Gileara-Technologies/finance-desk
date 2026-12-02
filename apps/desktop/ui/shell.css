@@ -56,7 +56,7 @@ body[data-scope="holding"] .fd-topbar { border-top-color: #d4af37; }
 .update-bar .fd-btn.quiet { background: transparent; color: #0b3457; border-color: #0b3457; }
 
 #fd-boot { position: fixed; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 32px; background: #f8fafc; color: #0b192c; text-align: center; }
-#fd-boot img { height: 180px; width: auto; background: transparent; }
+#fd-boot > img { height: 180px; width: auto; background: transparent; }
 #fd-boot[hidden] { display: none; }
 #fd-boot h1 { margin: 0; font-size: 1.8rem; letter-spacing: -0.03em; }
 body { padding-bottom: 0; background: #f8fafc; }

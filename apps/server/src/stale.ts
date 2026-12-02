@@ -13,6 +13,7 @@ import type { Env } from "./env";
 import { rulesFor } from "./controls";
 import { nowIso } from "./http";
 import { notify, peopleWithRoles } from "./notify";
+import { mdFor } from "./workflow";
 import { Tree, type Role } from "./units";
 
 const STEP_SAID: Record<string, string> = {
@@ -74,7 +75,8 @@ export async function sendStaleReminders(env: Env, today = isoToday()) {
         body = `It has waited ${waited} working days for sign-off (${pending.map((t) => t.label).join(", ")}).`;
       } else {
         const roles: Role[] = r.status === "endorsement" || r.status === "ops" ? ["approver", "finance", "admin"] : ["finance", "admin"];
-        people = await peopleWithRoles(env, tree, r.entity_id, roles);
+        const named = r.status === "endorsement" ? String(d.lineManagerEmail || "") : r.status === "ops" ? await mdFor(env, tree, r.entity_id) : "";
+        people = named ? [named] : await peopleWithRoles(env, tree, r.entity_id, roles);
       }
       people = people.filter((p) => r.status === "verification" || r.status === "authorisation" || r.status === "payment" || normaliseEmail(p) !== normaliseEmail(r.requested_by));
       sent += await notify(env, people, { ...base, title: `Reminder: ${ref} is waiting for ${pending.length ? "sign-off" : STEP_SAID[r.status]}`, body });
@@ -92,7 +94,7 @@ export async function sendStaleReminders(env: Env, today = isoToday()) {
     const ref = r.number || "An invoice request";
     const base = { unitId: r.entity_id, kind: "request", recordId: r.id, link: "request.html" };
     if (waited >= 2 && (await once(env, "request", r.id, step, 1))) {
-      sent += await notify(env, await peopleWithRoles(env, tree, r.entity_id, ["finance", "admin"]), { ...base, title: `Reminder: ${ref} is waiting for finance`, body: `It has waited ${waited} working days. Prepare a proforma, issue the invoice, or send it back.` });
+      sent += await notify(env, await peopleWithRoles(env, tree, r.entity_id, ["finance", "admin"]), { ...base, title: `Reminder: ${ref} is waiting for finance`, body: `It has waited ${waited} working days. Accept it and draft the invoice, or send it back.` });
     }
     if (waited >= 5 && (await once(env, "request", r.id, step, 2))) {
       sent += await notify(env, await peopleWithRoles(env, tree, r.entity_id, ["admin"]), { ...base, title: `${ref} has waited ${waited} working days for finance`, body: "Check who should answer it, or set a stand-in if they are away." });

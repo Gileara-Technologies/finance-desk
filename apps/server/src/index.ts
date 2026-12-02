@@ -6,7 +6,12 @@ import { Expenses } from "./expenditure";
 import { InvoiceRequests } from "./requests";
 import { groupSummary } from "./group";
 import { body, json } from "./http";
-import { addUnit, grant, listPeople, listUnits, profileOf, putAsset, renameUnit, revoke, updatePerson, updateProfile } from "./people";
+import { search } from "./search";
+import { changesSince, seedCostCentres } from "./workflow";
+import { listOnlinePayments, refundPayment, listSettlements } from "./online";
+import { listTemplates, removeTemplate, saveTemplate } from "./templates";
+import { NOTICE_CATEGORIES } from "./notify";
+import { addUnit, finishOnboarding, grant, listPeople, listUnits, photoOf, photosFor, profileOf, putAsset, putPhoto, putSignature, signatureOf, renameUnit, revoke, updatePerson, updateProfile } from "./people";
 import { MAX_FILE_BYTES, downloadAttachment, listAttachments, parseKind, removeAttachment, uploadAttachment } from "./attachments";
 import { listForUnit } from "./receipts";
 import { Store } from "./store";
@@ -44,7 +49,7 @@ import { sendStaleReminders } from "./stale";
 import { mySubscriptions, sendReportNow, sendScheduledReports, setSubscription } from "./reports";
 import { actOnQuote, createQuote, deleteQuote, getQuote, listQuotes, updateQuote } from "./quotes";
 import { actOnOrder, getOrder, listOrders, requestFromOrder, saveOrder } from "./purchase-orders";
-import { addEntry, listBoxes, saveBox } from "./petty";
+import { addEntry, keepsPettyCash, listBoxes, saveBox } from "./petty";
 import { importPayroll, payrollMonth, recordPayrollPayment, reversePayroll } from "./payroll";
 import { exportBooks } from "./exporting";
 import { downloadBackup, listBackups, requireTopAdmin, runBackup } from "./backups";
@@ -72,7 +77,7 @@ async function expenseNotices(
   env: Env,
   tree: Tree,
   unitId: string,
-  saved: { id: string; number?: string | null; status: string; requestedBy?: string; signoffsNeeded?: { label: string; approvers: string[] }[] },
+  saved: { id: string; number?: string | null; status: string; requestedBy?: string; lineManagerEmail?: string; mdEmail?: string; signoffsNeeded?: { label: string; approvers: string[] }[] },
   actor: string,
 ) {
   const ref = saved.number || "An expenditure request";
@@ -85,6 +90,13 @@ async function expenseNotices(
     return;
   }
   const step = EXPENSE_STEP[saved.status];
+  // The named line manager, then the Company MD, hear by name rather than everyone with a role.
+  const named = saved.status === "endorsement" ? saved.lineManagerEmail : saved.status === "ops" ? saved.mdEmail : "";
+  if (step && named) {
+    const what = saved.status === "endorsement" ? "your approval as line manager" : "your operational oversight";
+    await notify(env, [named], { ...base, title: `${ref} is waiting for ${what}`, body: "Open it, check it and sign, or send it back." }, actor);
+    return;
+  }
   if (step) {
     const roles: Role[] = saved.status === "endorsement" || saved.status === "ops" ? ["approver", "finance", "admin"] : ["finance", "admin"];
     // The requester is never asked to endorse their own request.
@@ -109,10 +121,17 @@ async function requestNotices(env: Env, tree: Tree, unitId: string, saved: { id:
   const ref = saved.number || "An invoice request";
   const base = { unitId, kind: "request", recordId: saved.id, link: "request.html" };
   if (saved.status === "waiting") {
-    await notify(env, await peopleWithRoles(env, tree, unitId, ["finance", "admin"]), { ...base, title: `${ref} is waiting for finance`, body: "Prepare a proforma, issue the invoice, or send it back." }, actor);
+    await notify(env, await peopleWithRoles(env, tree, unitId, ["finance", "admin"]), { ...base, title: `${ref} is waiting for finance`, body: "Accept it and draft the invoice, or send it back." }, actor);
+    return;
+  }
+  if (saved.status === "delivered") {
+    await notify(env, await peopleWithRoles(env, tree, unitId, ["finance", "admin"]), { ...base, title: `The work on ${ref} was delivered`, body: "Close the ticket once the invoice is paid." }, actor);
     return;
   }
   const toRequester: Record<string, string> = {
+    accepted: `Finance accepted ${ref}`,
+    invoiced: `Finance is drafting the invoice for ${ref}`,
+    closed: `${ref} is closed`,
     returned: `${ref} was sent back to you`,
     declined: `${ref} was declined`,
     proforma: `Proforma ${saved.documentNumber || ""} is ready for ${ref}`.replace("  ", " "),
@@ -145,6 +164,7 @@ interface Ctx {
   env: Env;
   email: string;
   sessionId: string;
+  sessionEndsAt: string;
   tree: Tree;
   access: Map<string, Role>;
 }
@@ -154,7 +174,18 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
   const { request, env, tree, access, email } = ctx;
   const [, area, id, sub, name] = parts;
   const query = new URL(request.url).searchParams;
-  if (area === "me" && !id && method === "GET") return json({ ...(await profileOf(env, email)), units: listUnits(tree, access) });
+  if (area === "me" && !id && method === "GET") return json({ ...(await profileOf(env, email)), units: listUnits(tree, access), pettyCustodian: await keepsPettyCash(env, email), sessionEndsAt: ctx.sessionEndsAt, noticeCategories: NOTICE_CATEGORIES });
+  if (area === "me" && id === "templates") {
+    if (!sub && method === "GET") return json(await listTemplates(env, email, query.get("unit") || ""));
+    if (!sub && method === "POST") return json(await saveTemplate(env, tree, access, email, await body(request)), 201);
+    if (sub && method === "DELETE") return json(await removeTemplate(env, email, sub));
+  }
+  if (area === "me" && id === "photo" && method === "PUT") return json(await putPhoto(env, email, await body(request)));
+  if (area === "me" && id === "signature" && method === "GET") return json({ signature: await signatureOf(env, email) });
+  if (area === "me" && id === "signature" && method === "PUT") return json(await putSignature(env, email, await body(request)));
+  if (area === "me" && id === "onboarded" && method === "POST") return json(await finishOnboarding(env, email));
+  if (area === "people" && id === "photos" && method === "GET") return json({ photos: await photosFor(env, access) });
+  if (area === "people" && id === "photo" && method === "GET") return image(await photoOf(env, query.get("email") || email));
   if (area === "me" && !id && method === "PUT") return json({ ...(await updateProfile(env, email, await body(request))), units: listUnits(tree, access) });
   if (area === "group" && method === "GET") return json(await groupSummary(env, tree, access));
   if (area === "insights" && method === "GET") {
@@ -162,6 +193,8 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
     return json(await insights(env, tree, access, { scope: query.get("scope") === "unit" ? "unit" : "all", unitId, year: Number(query.get("year")) || undefined }));
   }
   if (area === "tracker" && method === "GET") return json(await tracker(env, tree, access, email));
+  if (area === "search" && method === "GET") return json(await search(env, tree, access, email, query.get("q") || ""));
+  if (area === "changes" && method === "GET") return json(await changesSince(env, access, query.get("since") || ""));
   if (area === "activity" && method === "GET") {
     return json(await listActivity(env, tree, access, { unitId: query.get("unit") || undefined, recordId: query.get("record") || undefined, limit: Number(query.get("limit")) || 30 }));
   }
@@ -300,8 +333,20 @@ async function payablesRoutes(ctx: Ctx, unitId: string, role: Role, parts: strin
       return json(sent, 201);
     }
   }
+  if (area === "online-payments") {
+    need("finance");
+    if (!a && method === "GET") return json(await listOnlinePayments(env, tree, unitId));
+    if (a === "settlements" && method === "GET") return json(await listSettlements(env, tree, unitId));
+    if (a && b === "refund" && method === "POST") return json(await refundPayment(env, tree, unitId, decodeURIComponent(a), (await body(request)).reason, email));
+  }
   if (area === "projects") {
     if (!a && method === "GET") return json(await listProjects(env, tree, unitId));
+    if (a === "standard" && method === "POST") {
+      need("finance");
+      const made = await seedCostCentres(env, tree, unitId, email);
+      await record(env, { unitId, kind: "budget", action: "project", summary: `Set up ${made.made} standard cost centres`, actor: email });
+      return json({ ...made, ...(await listProjects(env, tree, unitId)) });
+    }
     if ((!a && method === "POST") || (a && method === "PUT")) {
       need("finance");
       const saved = await saveProject(env, tree, unitId, await body(request), email, a || "");
@@ -754,10 +799,10 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       if (!settings.onlineVatPayments) return json({ enabled: false });
       return json({ enabled: true, ...(await vatPosition(env, tree, unitId)) });
     }
-    if (area === "invoice-requests" && method === "GET") return json(await new InvoiceRequests(env, tree, unitId, email).list());
+    if (area === "invoice-requests" && method === "GET") return json(await new InvoiceRequests(env, tree, unitId, email, role).list());
     if (area === "invoice-requests" && method === "POST") {
       need("staff");
-      return json(await new InvoiceRequests(env, tree, unitId, email).create(), 201);
+      return json(await new InvoiceRequests(env, tree, unitId, email, role).create(), 201);
     }
     if (area === "approval-rules" && method === "GET") return json(await readRules(env, tree, unitId));
     if (area === "approval-rules" && method === "PUT") {
@@ -859,9 +904,10 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     }
   }
   if (parts.length >= 3 && parts[1] === "invoice-requests") {
-    const requests = new InvoiceRequests(env, tree, unitId, email);
+    const requests = new InvoiceRequests(env, tree, unitId, email, role);
     const id = parts[2];
     const action = parts[3];
+    if (!action && method === "GET") return json(await requests.get(id));
     if (!action && method === "PUT") {
       need("staff");
       return json(await requests.update(id, await body(request)));
@@ -874,10 +920,10 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       return json(saved);
     }
     if (method === "POST" && action === "act") {
-      need("finance");
+      need("staff");
       const payload = await body(request);
       const saved = await requests.act(id, String(payload.action || ""), payload);
-      const said: Record<string, string> = { return: "Sent back", decline: "Declined", proforma: "Prepared a proforma for", issue: "Issued an invoice for" };
+      const said: Record<string, string> = { accept: "Accepted", return: "Sent back", decline: "Declined", draftInvoice: "Drafted the invoice for", delivered: "Marked the work delivered on", close: "Closed", reopen: "Reopened" };
       await record(env, { unitId, kind: "request", recordId: id, action: String(payload.action || ""), summary: `${said[String(payload.action)] || "Answered"} ${saved.number}`, actor: email });
       await requestNotices(env, tree, unitId, saved, email);
       return json(saved);
@@ -961,7 +1007,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       if (!session) return json({ error: "Sign in first" }, 401);
       const tree = await Tree.load(env);
       const access = await accessFor(env, tree, session.email);
-      const ctx: Ctx = { request, env, email: session.email, sessionId: session.id, tree, access };
+      const ctx: Ctx = { request, env, email: session.email, sessionId: session.id, sessionEndsAt: session.expiresAt, tree, access };
       const parts = path.split("/").filter(Boolean);
       const method = request.method;
       const grouped = await groupRoutes(ctx, parts, method);

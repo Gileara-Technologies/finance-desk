@@ -15,6 +15,9 @@ interface Row {
   code: string;
   name: string;
   kind: "project" | "cost_centre";
+  category: string;
+  parent_id: string | null;
+  unit_id: string | null;
   budget_pesewas: number;
   starts_on: string | null;
   ends_on: string | null;
@@ -24,7 +27,7 @@ interface Row {
 const key = (t: unknown) => String(t || "").trim().replace(/\s+/g, " ").toLowerCase();
 
 async function rows(env: Env, legalId: string): Promise<Row[]> {
-  const { results } = await env.DB.prepare("SELECT id, code, name, kind, budget_pesewas, starts_on, ends_on, active FROM projects WHERE entity_id = ? ORDER BY active DESC, code").bind(legalId).all<Row>();
+  const { results } = await env.DB.prepare("SELECT id, code, name, kind, category, parent_id, unit_id, budget_pesewas, starts_on, ends_on, active FROM projects WHERE entity_id = ? ORDER BY active DESC, code").bind(legalId).all<Row>();
   return results;
 }
 
@@ -74,6 +77,9 @@ export async function listProjects(env: Env, tree: Tree, unitId: string) {
         code: p.code,
         name: p.name,
         kind: p.kind,
+        category: p.category || (p.kind === "cost_centre" ? "department" : "project"),
+        parentId: p.parent_id,
+        unitId: p.unit_id,
         budget: fromPesewas(p.budget_pesewas),
         startsOn: p.starts_on,
         endsOn: p.ends_on,
@@ -96,7 +102,14 @@ export async function saveProject(env: Env, tree: Tree, unitId: string, body: Re
   if (!/^[A-Z0-9-]{2,20}$/.test(code)) throw new InvoiceError("Give it a short code of letters and digits, e.g. PRJ-OSU or CC-ADMIN");
   const name = String(body.name || "").trim();
   if (!name || name.length > 100) throw new InvoiceError("Give it a name");
-  const kind = body.kind === "cost_centre" ? "cost_centre" : "project";
+  // Company → department or service component → optional project (a project sits under one of them).
+  const category = ["department", "component", "project"].includes(String(body.category)) ? String(body.category) : body.kind === "cost_centre" ? "department" : "project";
+  const kind = category === "project" ? "project" : "cost_centre";
+  const parentId = category === "project" && body.parentId ? String(body.parentId) : null;
+  if (parentId) {
+    const parent = await env.DB.prepare("SELECT category FROM projects WHERE id = ? AND entity_id = ?").bind(parentId, legalId).first<{ category: string }>();
+    if (!parent || parent.category === "project") throw new InvoiceError("A project sits under a department or a service component");
+  }
   const budgetText = String(body.budget ?? "").replaceAll(",", "").trim() || "0";
   const budget = Dec.parse(budgetText);
   if (!budget || budget.cmp(Dec.zero()) < 0) throw new InvoiceError("Enter the budget as an amount, or 0");
@@ -109,14 +122,14 @@ export async function saveProject(env: Env, tree: Tree, unitId: string, body: Re
   if (twin) throw new InvoiceError("Another project already has that code or name", 409);
   const active = body.active === false ? 0 : 1;
   if (id) {
-    const r = await env.DB.prepare("UPDATE projects SET code = ?, name = ?, kind = ?, budget_pesewas = ?, starts_on = ?, ends_on = ?, active = ? WHERE id = ? AND entity_id = ?")
-      .bind(code, name, kind, toPesewas(budget), dates[0], dates[1], active, id, legalId)
+    const r = await env.DB.prepare("UPDATE projects SET code = ?, name = ?, kind = ?, category = ?, parent_id = ?, budget_pesewas = ?, starts_on = ?, ends_on = ?, active = ? WHERE id = ? AND entity_id = ?")
+      .bind(code, name, kind, category, parentId, toPesewas(budget), dates[0], dates[1], active, id, legalId)
       .run();
     if (!r.meta.changes) throw new InvoiceError("No such project", 404);
   } else {
     id = crypto.randomUUID();
-    await env.DB.prepare("INSERT INTO projects (id, entity_id, code, name, kind, budget_pesewas, starts_on, ends_on, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)")
-      .bind(id, legalId, code, name, kind, toPesewas(budget), dates[0], dates[1], by, nowIso())
+    await env.DB.prepare("INSERT INTO projects (id, entity_id, code, name, kind, category, parent_id, budget_pesewas, starts_on, ends_on, active, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)")
+      .bind(id, legalId, code, name, kind, category, parentId, toPesewas(budget), dates[0], dates[1], by, nowIso())
       .run();
   }
   return (await listProjects(env, tree, unitId)).projects.find((p) => p.id === id)!;

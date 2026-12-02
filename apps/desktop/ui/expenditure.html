@@ -10,16 +10,18 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>Centra · Expenditure</title>
-  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="expenditure.css">
   <link rel="stylesheet" href="shell.css">
   <link rel="stylesheet" href="theme.css">
 </head>
 <body data-page="expenditure">
+  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
  <div id="app" hidden>
   <header class="topbar">
     <a class="brand" href="index.html">
-      <img src="icon.png" alt="" width="36" height="28" id="unit-icon">
+      <img src="icon.svg" alt="" width="36" height="28" id="unit-icon">
       <span>
         <span class="brand-name">Centra</span>
         <span class="brand-legal" id="brand-legal"></span>
@@ -46,6 +48,12 @@
         <span class="sr-only">Find a request</span>
         <input type="search" id="search" placeholder="Find by reference, payee, purpose">
       </label>
+<div class="list-filters" id="exp-filters">
+        <select data-f="status" aria-label="Status"><option value="">Any status</option><option value="draft">Draft</option><option value="returned">Back with requester</option><option value="open">In approval</option><option value="paid">Paid</option><option value="closed">Rejected or cancelled</option></select>
+        <label class="list-date">From <input type="date" data-f="from" aria-label="From date"></label>
+        <label class="list-date">To <input type="date" data-f="to" aria-label="To date"></label>
+      </div>
+      <div id="exp-views"></div>
       <div id="request-list" class="request-list" role="list"></div>
     </aside>
 
@@ -66,6 +74,7 @@
           <button type="submit" class="quiet" id="save-button">Save</button>
           <button type="button" class="primary" id="submit-button">Submit request</button>
           <button type="button" class="quiet" id="open-pdf">Save PDF</button>
+          <button type="button" class="quiet" id="template-button">Save as template</button>
           <button type="button" class="quiet" id="duplicate-button">Duplicate</button>
           <span class="status-actions" id="status-actions"></span>
           <button type="button" class="danger" id="delete-button">Delete draft</button>
@@ -76,7 +85,7 @@
 
         <article class="paper">
           <header class="paper-head">
-            <img src="logo.png" alt="" class="paper-logo" id="form-logo">
+            <img src="logo.svg" alt="" class="paper-logo" id="form-logo">
             <div>
               <p class="eyebrow" id="unit-eyebrow">Finance</p>
               <h1>Internal Expenditure Request &amp; Approval</h1>
@@ -102,10 +111,10 @@
               <label class="field"><span>Request reference</span><input type="text" id="ref-input" readonly tabindex="-1"></label>
               <label class="field"><span>Date submitted</span><input type="date" name="dateSubmitted"></label>
               <label class="field"><span>Department / component <b>*</b></span><input type="text" name="department"></label>
-              <label class="field"><span>Project / cost centre</span><input type="text" name="project" list="project-list" maxlength="200"><datalist id="project-list"></datalist></label>
+              <label class="field"><span>Cost centre or project <b>*</b></span><input type="text" name="project" list="project-list" maxlength="200" placeholder="Choose from the list, e.g. GIL-MKT"><datalist id="project-list"></datalist><span class="hint cc-check" id="cc-check" hidden></span></label>
               <label class="field"><span>Requesting officer / position <b>*</b></span><input type="text" name="requester" placeholder="Name, position"></label>
-              <label class="field"><span>Approving line manager</span><input type="text" name="lineManager"></label>
-              <label class="field"><span>Supplier from the register</span><select name="supplierId" id="supplier-pick"><option value="">One-off payee (not in the register)</option></select></label>
+              <label class="field"><span>Your line manager <b>*</b></span><select name="lineManagerEmail" id="line-manager-pick"><option value="">Choose your line manager</option></select><input type="hidden" name="lineManager"><span class="hint">They approve it first, and decide whether the Company MD must also see it.</span></label>
+              <label class="field"><span>Supplier from the register</span><select name="supplierId" id="supplier-pick"><option value="">One-off payee (not in the register)</option></select><span class="hint">Pick a registered supplier to bring in their TIN, bank or MoMo details and withholding tax rate. Finance then deducts the right withholding tax, issues the certificate, and the payment shows on that supplier's account.</span></label>
               <label class="field"><span>Payee / intended recipient <b>*</b></span><input type="text" name="payee"></label>
               <label class="field"><span>Date funds required <b>*</b></span><input type="date" name="dateRequired"></label>
             </div>
@@ -120,7 +129,7 @@
                 <tr><th colspan="3">Total requested</th><td class="num grand">GHS <span id="grand">0.00</span></td></tr>
               </tfoot>
             </table>
-            <p class="hint">The official form has four lines. Group smaller costs on one line if you need more.</p>
+            <div class="items-tools"><button type="button" class="quiet" id="add-item">Add a line</button><button type="button" class="quiet" id="copy-items">Copy lines from an earlier request</button><p class="hint" id="items-hint"></p></div>
 
             <h2>Business purpose and evidence</h2>
             <label class="field"><span>Reason for request, how it supports approved work and any urgency <b>*</b></span>
@@ -155,7 +164,7 @@
             <p id="step-lead"></p>
             <div id="step-signoffs" class="signoffs" hidden></div>
             <label class="field"><span>Decision</span><input id="step-decision" type="text" maxlength="500"></label>
-            <label class="withhold" id="step-ops-wrap"><input id="step-ops" type="checkbox"> Operational review is required</label>
+            <label class="withhold" id="step-ops-wrap"><input id="step-ops" type="checkbox"> Needs operational oversight: send it to the Company MD next</label>
             <label class="field" id="step-amount-wrap" hidden><span>Approved amount (GHS)</span><input id="step-amount" inputmode="decimal"></label>
             <div id="step-pay" class="grid two" hidden>
               <label class="field"><span>Recipient</span><input id="pay-recipient"></label>
@@ -169,7 +178,7 @@
             </div>
             <label class="field"><span>Paper document (when there is no file to upload)</span><input id="evidence-name" placeholder="Signed receipt, kept in the finance file"></label>
             <p class="hint" id="evidence-list"></p>
-            <canvas id="step-sign" width="320" height="80" aria-label="Draw your signature"></canvas>
+            <div id="step-sign" class="step-sign"></div>
             <div class="actions">
               <button type="button" class="primary" id="step-go">Take this step</button>
               <button type="button" class="quiet" id="step-evidence">Record paper document</button>
@@ -181,6 +190,7 @@
           <details class="page-two" id="page-two">
             <summary><span>Steps already taken</span><small>Endorsement, review, finance and payment are recorded above. This block is the printout of those steps.</small></summary>
             <div class="grid two approvals" id="approvals"></div>
+            <div class="signed-steps" id="signed-steps" hidden></div>
           </details>
 
           <p class="history" id="history"></p>

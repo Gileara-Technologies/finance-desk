@@ -6,7 +6,7 @@
 // - "Raise the payment request" makes an expenditure request already filled from the order, linked
 //   to it. The order shows each linked request, what was asked and what was paid, and is closed
 //   when it is done. So the order, the request and the payment can be followed from each other.
-import { Dec, InvoiceError, ITEM_ROWS, dumps, isoToday, normaliseEmail, parseDate } from "@finance-desk/core";
+import { Dec, InvoiceError, MAX_ITEMS, dumps, isoToday, normaliseEmail, parseDate } from "@finance-desk/core";
 import type { Env } from "./env";
 import { Expenses } from "./expenditure";
 import { nowIso } from "./http";
@@ -159,12 +159,13 @@ export async function requestFromOrder(env: Env, tree: Tree, unitId: string, id:
   if (r.status !== "approved" && r.status !== "received") throw new InvoiceError("Raise the payment request once the order is approved", 409);
   const d = JSON.parse(r.data) as PoData;
   const supplier = await getSupplier(env, tree, unitId, r.supplier_id);
-  // The request form has room for a few lines; the rest go on one line that points to the order.
+  // Every order line goes on the request (its form prints a schedule past four); a very long
+  // order puts the tail on one line that points back to the order.
   const lines = d.lines.map((l) => ({ description: l.description, qty: l.qty, unit: l.unitPrice }));
   let items = lines;
-  if (lines.length > ITEM_ROWS) {
-    const rest = d.lines.slice(ITEM_ROWS - 1).reduce((s, l) => s + toPesewas((Dec.parse(l.qty) ?? Dec.zero()).mul(Dec.parse(l.unitPrice) ?? Dec.zero()).round(2)), 0);
-    items = [...lines.slice(0, ITEM_ROWS - 1), { description: `Other items on ${r.number} (${d.lines.length - ITEM_ROWS + 1} lines)`, qty: "1", unit: fromPesewas(rest) }];
+  if (lines.length > MAX_ITEMS) {
+    const rest = d.lines.slice(MAX_ITEMS - 1).reduce((s, l) => s + toPesewas((Dec.parse(l.qty) ?? Dec.zero()).mul(Dec.parse(l.unitPrice) ?? Dec.zero()).round(2)), 0);
+    items = [...lines.slice(0, MAX_ITEMS - 1), { description: `Other items on ${r.number} (${d.lines.length - MAX_ITEMS + 1} lines)`, qty: "1", unit: fromPesewas(rest) }];
   }
   const expenses = new Expenses(env, tree, unitId, by, role);
   const made = await expenses.create();

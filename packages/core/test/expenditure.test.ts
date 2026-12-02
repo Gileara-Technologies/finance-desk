@@ -120,3 +120,82 @@ describe("official form PDF", () => {
     expect(pages[0]).toMatch(/FORTITIER\s+\|\s+INTERNAL DOCUMENT/);
   });
 });
+
+describe("more lines than the form's four", () => {
+  const nine = () => applyRequestFields(blankExpense("id-9", "gileara-marketing", "2026-12-01", "amos.gileara@gmail.com", "now"), {
+    items: [...Array.from({ length: 9 }, (_, i) => ({ description: `Line ${i + 1}`, qty: "1", unit: "100" })), { description: "", qty: "", unit: "" }],
+  });
+
+  it("keeps up to 40 lines, drops trailing empty rows, keeps four rows at least, and refuses more", () => {
+    const r = nine();
+    expect(r.items).toHaveLength(9);
+    expect(r.totals.requested).toBe("900.00");
+    const short = applyRequestFields(r, { items: [{ description: "One", qty: "1", unit: "5" }] });
+    expect(short.items).toHaveLength(4);
+    expect(() => applyRequestFields(r, { items: Array.from({ length: 41 }, () => ({ description: "a", qty: "1", unit: "1" })) })).toThrow(/up to 40/);
+  });
+
+  it("prints the first three, a total for the rest on row four, and a schedule page with every line", async () => {
+    const r = nine();
+    const v = formValues(r);
+    expect(v.Item3_Description).toBe("Line 3");
+    expect(v.Item4_Description).toMatch(/Lines 4 to 9 \(6 lines\)/);
+    expect(v.Item4_Total_GHS).toBe("600.00");
+    expect(v.Item5_Description).toBeUndefined();
+    const doc = await PDFDocument.load(await renderExpenseForm(r, template, { unitName: "Gileara Marketing" }));
+    expect(doc.getPageCount()).toBe(3);
+    const pdf = await getDocument({ data: await doc.save() }).promise;
+    const text = (await (await pdf.getPage(3)).getTextContent()).items.map((i: any) => i.str).join(" ");
+    expect(text).toContain("Schedule of expenditure lines");
+    expect(text).toContain("Line 9");
+    expect(text).toContain("900.00");
+  });
+
+  it("stays at two pages with four lines or fewer", async () => {
+    const r = applyRequestFields(nine(), { items: Array.from({ length: 4 }, (_, i) => ({ description: `L${i}`, qty: "1", unit: "1" })) });
+    expect((await PDFDocument.load(await renderExpenseForm(r, template, { unitName: "X" }))).getPageCount()).toBe(2);
+  });
+});
+
+describe("signatures on the form", () => {
+  // A 60 x 20 signature: a dark stroke on a clear background.
+  const sig = (() => {
+    const { deflateSync } = require("node:zlib") as typeof import("node:zlib");
+    const w = 60, h = 20;
+    const raw = Buffer.alloc((w * 4 + 1) * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.abs(y - 10 - Math.round(6 * Math.sin(x / 6))) < 2) raw.writeUInt32BE(0x0b1f3aff, y * (w * 4 + 1) + 1 + x * 4);
+    const crc = (b: Buffer) => { let c = ~0; for (const v of b) { c ^= v; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; } return ~c >>> 0; };
+    const chunk = (type: string, data: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+    return `data:image/png;base64,${png.toString("base64")}`;
+  })();
+
+  it("fills each approval block from its signed step, by name, and draws the signatures", async () => {
+    const r = { ...filled(), steps: [
+      { step: "submit", by: "amos.gileara@gmail.com", on: "2026-11-28", decision: "" },
+      { step: "endorse", by: "rodney@x.com", byName: "Rodney Hagan", on: "2026-11-29", decision: "Approved", signature: sig },
+      { step: "verify", by: "fin@x.com", byName: "Ama Owusu", on: "2026-11-30", decision: "Budget ok", signature: sig },
+    ] } as any;
+    const v = formValues(r);
+    expect(v.Dept_Name_Position).toBe("Rodney Hagan");
+    expect(v.Dept_Date).toBe("29/11/2026");
+    expect(v.Finance_Name_Position).toBe("Ama Owusu");
+    expect(v.Finance_Decision_Remarks).toBe("Budget ok");
+    expect(v.Authorisation_Name_Position).toBeFalsy();
+    const plain = await renderExpenseForm({ ...r, steps: r.steps.map((s: any) => ({ ...s, signature: "" })) }, template, { unitName: "X" });
+    const signed = await renderExpenseForm(r, template, { unitName: "X" });
+    const doc = await PDFDocument.load(signed);
+    expect(doc.getPageCount()).toBe(2);
+    // Two signature images on page 2 make the signed file larger than the unsigned one.
+    expect(signed.length).toBeGreaterThan(plain.length + 200);
+  });
+
+  it("drops signatures given before the request was sent back", () => {
+    const r = { ...filled(), steps: [
+      { step: "endorse", by: "a@x.com", on: "2026-11-29", decision: "Ok", signature: sig },
+      { step: "sendBack", by: "f@x.com", on: "2026-11-30", decision: "Fix" },
+    ] } as any;
+    expect(formValues(r).Dept_Name_Position).toBe(r.approvals.dept.name);
+  });
+});

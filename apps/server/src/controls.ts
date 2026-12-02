@@ -8,6 +8,7 @@
 //   notices are unchanged.
 import { Dec, InvoiceError, dumps, isoToday, normaliseEmail, type ApprovalTier } from "@finance-desk/core";
 import type { Env } from "./env";
+import { categoryOf, cleanNoticePrefs } from "./notify";
 import { nowIso } from "./http";
 import { appUrl, layout, sendMail } from "./mail";
 import { namesFor } from "./people";
@@ -229,21 +230,26 @@ const DIGEST_MAX = 25;
 
 /** One email per person on the daily digest, listing the notices since the last one. */
 export async function sendDigests(env: Env, now = new Date()): Promise<{ sent: number }> {
-  const { results: people } = await env.DB.prepare("SELECT email_norm, email, name, digest_sent_at FROM users WHERE active = 1 AND digest = 'daily'").all<{
+  const { results: people } = await env.DB.prepare("SELECT email_norm, email, name, digest_sent_at, notice_prefs FROM users WHERE active = 1 AND digest = 'daily'").all<{
     email_norm: string;
     email: string;
     name: string;
     digest_sent_at: string | null;
+    notice_prefs: string;
   }>();
   let sent = 0;
   const fallback = new Date(now.getTime() - 86400000).toISOString();
   for (const p of people) {
     const since = p.digest_sent_at || fallback;
     const { results } = await env.DB.prepare(
-      "SELECT title, link, created_at FROM notifications WHERE email_norm = ? AND read_at IS NULL AND created_at > ? ORDER BY created_at DESC LIMIT ?",
+      "SELECT title, link, kind, created_at FROM notifications WHERE email_norm = ? AND read_at IS NULL AND created_at > ? ORDER BY created_at DESC LIMIT ?",
     )
-      .bind(p.email_norm, since, DIGEST_MAX + 1)
-      .all<{ title: string; link: string; created_at: string }>();
+      .bind(p.email_norm, since, DIGEST_MAX * 3)
+      .all<{ title: string; link: string; kind: string; created_at: string }>();
+    // Kinds this person keeps in Centra only stay out of the digest too.
+    const choices = cleanNoticePrefs(p.notice_prefs);
+    const wanted = results.filter((r) => choices[categoryOf(r)] !== "app");
+    results.splice(0, results.length, ...wanted.slice(0, DIGEST_MAX + 1));
     await env.DB.prepare("UPDATE users SET digest_sent_at = ? WHERE email_norm = ?").bind(now.toISOString(), p.email_norm).run();
     if (!results.length) continue;
     const ok = await sendMail(env, p.email, digestEmail(env, p.name, results.slice(0, DIGEST_MAX), results.length > DIGEST_MAX));

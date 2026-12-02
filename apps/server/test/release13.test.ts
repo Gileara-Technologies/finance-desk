@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { crc32, makeZip } from "../src/zip";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const TEST_SIGNATURE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 let mf: Miniflare;
 let db: D1Database;
 const tokens: Record<string, string> = {};
@@ -47,6 +48,8 @@ async function signIn(email: string, agent = "Mozilla/5.0 (Windows NT 10.0) Chro
 async function person(email: string, entity: string, role: string) {
   const norm = email.replace(/\./g, "").replace("@gmailcom", "@gmail.com");
   await db.prepare("INSERT INTO users (email_norm, email, created_at) VALUES (?, ?, 'now') ON CONFLICT DO NOTHING").bind(norm, email).run();
+  // Approvals are signed: every test person has a saved signature.
+  await db.prepare("INSERT INTO user_signatures (email_norm, data, updated_at) VALUES (?, ?, 'now') ON CONFLICT DO NOTHING").bind(norm, TEST_SIGNATURE).run();
   await db.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES (?, ?, ?)").bind(norm, entity, role).run();
   tokens[email] = await signIn(email);
 }

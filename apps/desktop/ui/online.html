@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c1d31">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Centra">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>Centra · Online payments</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.png" type="image/png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="online">
+  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
+  <div id="app" class="dash" hidden>
+    <header class="fd-topbar">
+      <a class="brand" href="dashboard.html"><img src="icon.svg" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
+      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
+    </header>
+    <main class="dash-main">
+      <header class="dash-hello">
+        <p class="eyebrow" id="op-company">Online payments</p>
+        <h1>Online payments</h1>
+        <p class="muted" id="op-lead">Clients pay invoices by mobile money, card or bank through Paystack, from the Pay online button in the invoice email or a payment link. Each payment is recorded on its invoice by itself; Paystack's fee goes to the books as a cost.</p>
+      </header>
+      <section class="dash-grid" id="op-kpis" aria-label="Totals"></section>
+      <section class="dash-panel">
+        <div class="panel-head">
+          <div>
+            <h2>Payments</h2>
+            <p class="muted small">Paid, failed, and refused (paid after the invoice was settled another way: refund these). A refund goes back to the client through Paystack and puts the amount back on the invoice as owed.</p>
+          </div>
+          <select id="op-filter" aria-label="Show">
+            <option value="">Every payment</option>
+            <option value="paid">Paid</option>
+            <option value="refused">Refused: refund these</option>
+            <option value="failed">Failed or abandoned</option>
+            <option value="refund">Refunded</option>
+          </select>
+        </div>
+        <div class="table-scroll"><table class="group-table" id="op-table">
+          <thead><tr><th>When</th><th>Invoice</th><th>Paid by</th><th>Channel</th><th class="num">Amount</th><th class="num">Fee</th><th class="num">Net</th><th>State</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="status-line" id="op-status"></p>
+      </section>
+      <section class="dash-panel">
+        <h2>Payouts to the bank</h2>
+        <p class="muted small">Paystack pays what it collected, less its fees, into the company's bank account. Match each payout on the Bank page against the statement.</p>
+        <div class="table-scroll"><table class="group-table" id="op-settlements">
+          <thead><tr><th>Paid out on</th><th>State</th><th class="num">Collected</th><th class="num">Fees</th><th class="num">To the bank</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </section>
+    </main>
+  </div>
+  <script src="config.js"></script>
+  <script src="logic.js"></script>
+  <script src="shell.js"></script>
+  <script src="news.js"></script>
+  <script src="signin.js"></script>
+  <script src="online.js"></script>
+</body>
+</html>

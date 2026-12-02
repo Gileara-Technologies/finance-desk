@@ -98,7 +98,7 @@ async function recordStatus(env: Env, unitId: string, kind: RecordKind, recordId
 /** Closed records keep their files as they are. */
 function isClosed(kind: RecordKind, status: string): boolean {
   if (kind === "expense") return ["paid", "reconciled", "rejected", "cancelled"].includes(status);
-  if (kind === "request") return ["declined", "issued", "proforma"].includes(status);
+  if (kind === "request") return ["declined", "closed"].includes(status);
   return status === "void";
 }
 

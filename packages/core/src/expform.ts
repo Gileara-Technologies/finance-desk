@@ -3,7 +3,7 @@
 // the request. The output stays fillable so approvers and Finance can complete page 2.
 import { PDFCheckBox, PDFDocument, PDFFont, PDFImage, PDFPage, PDFTextField, StandardFonts, rgb } from "pdf-lib";
 import { Dec } from "./money";
-import type { ExpenseRequest } from "./expenditure";
+import { ITEM_ROWS, type ExpenseRequest } from "./expenditure";
 
 const TYPE_BOXES: Record<string, string> = {
   allowance: "Type_Allowance",
@@ -69,18 +69,34 @@ export function formValues(record: ExpenseRequest): Record<string, string | bool
     Missing_Evidence_Explanation: record.missingEvidence,
     Total_Requested_GHS: record.totals.requested,
   };
-  record.items.forEach((item, i) => {
+  const scheduled = needsSchedule(record);
+  record.items.slice(0, scheduled ? ITEM_ROWS - 1 : ITEM_ROWS).forEach((item, i) => {
     const n = i + 1;
     v[`Item${n}_Description`] = item.description;
     v[`Item${n}_Qty`] = plainQty(item.qty);
     v[`Item${n}_Unit_GHS`] = plainAmount(item.unit);
     v[`Item${n}_Total_GHS`] = record.totals.items[i] || "";
   });
+  if (scheduled) {
+    // The form's last row carries the rest; the schedule page lists each line.
+    const rest = record.totals.items.slice(ITEM_ROWS - 1).reduce((sum, t) => sum.add(Dec.parse(t) ?? Dec.zero()), Dec.zero()).toFixed(2);
+    const count = record.items.length - (ITEM_ROWS - 1);
+    v[`Item${ITEM_ROWS}_Description`] = `Lines ${ITEM_ROWS} to ${record.items.length} (${count} lines): see the schedule attached`;
+    v[`Item${ITEM_ROWS}_Qty`] = "1";
+    v[`Item${ITEM_ROWS}_Unit_GHS`] = rest;
+    v[`Item${ITEM_ROWS}_Total_GHS`] = rest;
+  }
   for (const [key, prefix] of Object.entries(APPROVAL_PREFIX)) {
     const block = record.approvals[key as keyof typeof APPROVAL_PREFIX];
     v[`${prefix}_Name_Position`] = block?.name || "";
     v[`${prefix}_Decision_Remarks`] = block?.decision || "";
     v[`${prefix}_Date`] = ghanaDate(block?.date || "");
+  }
+  // Each signed step fills its block with who signed (by name when known), what they said and when.
+  for (const [prefix, step] of signedBlocks(record)) {
+    v[`${prefix}_Name_Position`] = step.byName || step.by;
+    if (step.decision) v[`${prefix}_Decision_Remarks`] = step.decision;
+    v[`${prefix}_Date`] = ghanaDate(step.on);
   }
   const ticked = new Set(record.types.map((t) => TYPE_BOXES[t]).filter(Boolean));
   if (DOC_BOXES[record.documents]) ticked.add(DOC_BOXES[record.documents]);
@@ -171,6 +187,113 @@ function rebrand(page: PDFPage, index: number, font: PDFFont, bold: PDFFont, bra
   page.drawText(String(index + 1), { x: 533.3, y: PAGE_H - 808.4, size: 9, font, color: INK });
 }
 
+interface SignedStep { step: string; by: string; byName?: string; on: string; decision: string; signature?: string }
+
+/** The form's four approval blocks and the step that fills each one: the latest of its kind. */
+const BLOCK_OF_STEP: Record<string, string> = { endorse: "Dept", review: "OpsReview", verify: "Finance", authorise: "Authorisation" };
+export function signedBlocks(record: ExpenseRequest): [string, SignedStep][] {
+  const steps = ((record as ExpenseRequest & { steps?: SignedStep[] }).steps || []);
+  const latest = new Map<string, SignedStep>();
+  for (const st of steps) {
+    const block = BLOCK_OF_STEP[st.step];
+    if (block) latest.set(block, st);
+    // Sent back or rejected after a block was signed: that signature no longer stands.
+    if (st.step === "sendBack") latest.clear();
+  }
+  return [...latest.entries()];
+}
+
+function pngFromDataUrl(url?: string): Uint8Array | null {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(String(url || ""));
+  if (!m) return null;
+  const bin = atob(m[1]);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+/** Draw each block's signature over its signature line on page 2. */
+async function drawSignatures(doc: PDFDocument, record: ExpenseRequest) {
+  const form = doc.getForm();
+  const page = doc.getPages()[1];
+  if (!page) return;
+  for (const [prefix, step] of signedBlocks(record)) {
+    const bytes = pngFromDataUrl(step.signature);
+    if (!bytes) continue;
+    let field: PDFTextField;
+    try {
+      field = form.getTextField(`${prefix}_Signature`);
+    } catch {
+      continue;
+    }
+    const rect = field.acroField.getWidgets()[0].getRectangle();
+    let image: PDFImage;
+    try {
+      image = await doc.embedPng(bytes);
+    } catch {
+      continue;
+    }
+    // Room from just under the line up to the field above: signatures are wider than tall.
+    const box = { x: rect.x + 2, y: rect.y - 1, w: rect.width - 4, h: 17 };
+    const scale = Math.min(box.w / image.width, box.h / image.height);
+    page.drawImage(image, { x: box.x, y: box.y, width: image.width * scale, height: image.height * scale });
+  }
+}
+
+/** More lines than the form's rows: they go on a schedule page. */
+export function needsSchedule(record: ExpenseRequest): boolean {
+  return record.items.length > ITEM_ROWS;
+}
+
+/** A page after the form listing every line, for requests with more than the form's four. */
+function drawSchedule(doc: PDFDocument, record: ExpenseRequest, font: PDFFont, bold: PDFFont) {
+  const cols = [{ x: 54, w: 24, label: "#" }, { x: 80, w: 262, label: "Description" }, { x: 346, w: 50, label: "Qty", right: true }, { x: 400, w: 66, label: "Unit (GHS)", right: true }, { x: 470, w: 72, label: "Total (GHS)", right: true }];
+  let page = doc.addPage([595.28, PAGE_H]);
+  let y = PAGE_H - 110;
+  const header = () => {
+    page.drawText(safe(bold, "Schedule of expenditure lines"), { x: 54, y: PAGE_H - 96, size: 13, font: bold, color: INK });
+    page.drawText(safe(font, `Request ${record.number || "DRAFT"}  ·  continues the expenditure lines on page 1`), { x: 54, y: PAGE_H - 110, size: 8, font, color: SLATE });
+    y = PAGE_H - 132;
+    for (const c of cols) {
+      const t = safe(bold, c.label);
+      page.drawText(t, { x: c.right ? c.x + c.w - bold.widthOfTextAtSize(t, 8) : c.x, y, size: 8, font: bold, color: SLATE });
+    }
+    y -= 6;
+    page.drawLine({ start: { x: 54, y }, end: { x: 542, y }, thickness: 0.6, color: SLATE });
+    y -= 12;
+  };
+  header();
+  const size = 8.5;
+  record.items.forEach((item, i) => {
+    // Wrap the description into the column.
+    const words = safe(font, item.description || "").split(/\s+/);
+    const lines: string[] = [];
+    let cur = "";
+    for (const w of words) {
+      const trial = `${cur} ${w}`.trim();
+      if (font.widthOfTextAtSize(trial, size) <= cols[1].w || !cur) cur = trial;
+      else { lines.push(cur); cur = w; }
+    }
+    lines.push(cur);
+    const height = lines.length * (size + 2.5) + 4;
+    if (y - height < 120) {
+      page = doc.addPage([595.28, PAGE_H]);
+      header();
+    }
+    const cells = [String(i + 1), "", plainQty(item.qty), plainAmount(item.unit), record.totals.items[i] || ""];
+    cells.forEach((t, k) => {
+      if (k === 1) return;
+      const c = cols[k];
+      const text = safe(font, t);
+      page.drawText(text, { x: c.right ? c.x + c.w - font.widthOfTextAtSize(text, size) : c.x, y, size, font, color: INK });
+    });
+    lines.forEach((l, k) => page.drawText(l, { x: cols[1].x, y: y - k * (size + 2.5), size, font, color: INK }));
+    y -= height;
+    page.drawLine({ start: { x: 54, y: y + 6 }, end: { x: 542, y: y + 6 }, thickness: 0.3, color: rgb(0.85, 0.87, 0.9) });
+  });
+  y -= 6;
+  const total = safe(bold, `Total requested  GHS ${record.totals.requested || "0.00"}`);
+  page.drawText(total, { x: 542 - bold.widthOfTextAtSize(total, 10), y, size: 10, font: bold, color: INK });
+}
+
 /** Fill the template for a request. `template` is the bytes of expenditure-form.pdf. */
 export async function renderExpenseForm(record: ExpenseRequest, template: Uint8Array, brand: FormBrand): Promise<Uint8Array> {
   const doc = await PDFDocument.load(template);
@@ -197,6 +320,8 @@ export async function renderExpenseForm(record: ExpenseRequest, template: Uint8A
     }
   }
   form.updateFieldAppearances(font);
+  await drawSignatures(doc, record);
+  if (needsSchedule(record)) drawSchedule(doc, record, font, bold);
   const logo = await embedImage(doc, brand.logo);
   doc.getPages().forEach((page, i) => rebrand(page, i, font, bold, brand, logo));
   doc.setTitle(`Expenditure request ${record.number || "draft"}`);

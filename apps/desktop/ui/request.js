@@ -1,267 +1,396 @@
 "use strict";
 
-const byId = (id) => document.getElementById(id);
-const DRAFT_KEY = "financeDesk.requestDraft";
-const FIELDS = { client: "req-client", what: "req-what", by: "req-by", wanted: "req-wanted", line: "req-line", price: "req-price" };
+// Invoice tickets: staff ask finance for an invoice, with the supporting documents. Finance accepts,
+// drafts the invoice (it opens on the Invoices page to check and issue), and the ticket follows the
+// invoice through payment and delivery to closing.
+const tk = { list: [], stages: [], current: null, clients: [], centres: [], files: null, comments: null };
+const $t = (id) => document.getElementById(id);
+const S = () => window.DeskShell;
+const gh = (v) => Number(v || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const dayOf = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "");
+const STEP_SAID = { submitted: "Sent to finance", resubmitted: "Sent to finance again", accepted: "Accepted by finance", returned: "Sent back", declined: "Declined", invoiced: "Invoice drafted", delivered: "Work delivered", closed: "Closed", reopened: "Reopened" };
+const STATUS_SAID = { draft: "Draft", waiting: "With finance", returned: "Back with you", declined: "Declined", accepted: "Accepted", invoiced: "Invoiced", delivered: "Delivered", closed: "Closed", proforma: "Proforma (old)", issued: "Issued (old)" };
 
-/** The saved clients of this unit, and the request being changed (null when raising a new one). */
-let clients = [];
-let editing = null;
-
-function say(text) {
-  byId("req-status").textContent = text || "";
+function node(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
 }
 
-/** Run a click once at a time, and show the server's answer instead of failing silently. */
-function guarded(button, work) {
-  return async () => {
-    if (button.disabled) return;
-    button.disabled = true;
+function button(label, cls, work) {
+  const b = node("button", cls, label);
+  b.type = "button";
+  b.onclick = async () => {
+    if (b.disabled) return;
+    b.disabled = true;
     try {
       await work();
     } catch (err) {
-      say(err.message);
+      S().toast(err.message, "warn");
     } finally {
-      button.disabled = false;
+      b.disabled = false;
     }
   };
+  return b;
 }
 
-function actionButton(label, quiet, work) {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = quiet ? "fd-btn quiet" : "fd-btn";
-  button.textContent = label;
-  button.onclick = guarded(button, work);
-  return button;
-}
-
-/** A small in-page dialog. Resolves with the typed text (when asked for), true, or null if cancelled. */
-function askDialog(title, lead, confirmLabel, wantText) {
-  return new Promise((resolve) => {
-    const dialog = document.createElement("dialog");
-    dialog.className = "part-dialog";
-    const h = document.createElement("h2");
-    h.textContent = title;
-    const p = document.createElement("p");
-    p.textContent = lead;
-    dialog.append(h, p);
-    let input = null;
-    if (wantText) {
-      input = document.createElement("textarea");
-      input.rows = 3;
-      input.maxLength = 500;
-      input.style.width = "100%";
-      dialog.append(input);
-    }
-    const actions = document.createElement("div");
-    actions.className = "part-actions";
-    const cancel = document.createElement("button");
-    cancel.type = "button";
-    cancel.className = "fd-btn quiet";
-    cancel.textContent = "Cancel";
-    const go = document.createElement("button");
-    go.type = "button";
-    go.className = "fd-btn";
-    go.textContent = confirmLabel;
-    let answer = null;
-    cancel.onclick = () => dialog.close();
-    go.onclick = () => {
-      if (input && !input.value.trim()) return input.focus();
-      answer = input ? input.value.trim() : true;
-      dialog.close();
-    };
-    actions.append(cancel, go);
-    dialog.append(actions);
-    dialog.addEventListener("close", () => { dialog.remove(); resolve(answer); }, { once: true });
-    document.body.append(dialog);
-    dialog.showModal();
-    if (input) input.focus();
-  });
-}
-
-async function act(row, action, extra = {}) {
-  return window.DeskShell.call("POST", `/api/invoice-requests/${row.id}/act`, { action, ...extra });
-}
-
-function readForm() {
-  return Object.fromEntries(Object.entries(FIELDS).map(([key, id]) => [key, byId(id).value]));
-}
-
-function fillForm(values) {
-  for (const [key, id] of Object.entries(FIELDS)) if (typeof values[key] === "string") byId(id).value = values[key];
-  showClientHint();
-}
-
-/** Say whether the typed name is a saved client, so the invoice will carry their TIN and address. */
-function showClientHint() {
-  const saved = window.DeskLogic.matchClient(clients, byId("req-client").value);
-  byId("req-client-hint").textContent = saved
-    ? `Saved client${saved.tin ? `, TIN ${saved.tin}` : ""}${saved.withholdingAgent ? ", withholding agent" : ""}. The invoice uses their saved details.`
-    : byId("req-client").value.trim()
-      ? "Not a saved client. Finance will add their TIN and address."
-      : "";
-}
-
-async function loadClients() {
-  const data = await window.DeskShell.call("GET", "/api/clients").catch(() => ({ clients: [] }));
-  clients = data.clients || [];
-  const list = byId("req-clients");
-  list.replaceChildren(...clients.map((c) => {
-    const option = document.createElement("option");
-    option.value = c.name;
-    return option;
-  }));
-}
-
-function startEditing(row) {
-  editing = row;
-  fillForm(window.DeskLogic.formFromRequest(row));
-  const banner = byId("req-editing");
-  banner.hidden = false;
-  banner.textContent = row.status === "returned"
-    ? `Changing ${row.number}. Finance sent it back${row.notes ? `: ${row.notes}` : "."} Send it again when it is right. The reference stays the same.`
-    : `Changing ${row.number || "a draft that was not sent"}.`;
-  byId("req-send").textContent = row.status === "returned" ? "Send again" : "Send to finance";
-  byId("req-cancel").hidden = false;
-  byId("request-form").scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function stopEditing() {
-  editing = null;
-  byId("request-form").reset();
-  byId("req-editing").hidden = true;
-  byId("req-send").textContent = "Send to finance";
-  byId("req-cancel").hidden = true;
-  showClientHint();
-}
+const linesTotal = (lines) => (lines || []).reduce((t, l) => t + (Number(String(l.quantity || "1").replace(/,/g, "")) || 0) * (Number(String(l.unitPrice || "0").replace(/,/g, "")) || 0), 0);
+const isMine = (t) => String(t.requestedBy).toLowerCase() === String(S().email).toLowerCase();
 
 async function loadList() {
-  const data = await window.DeskShell.call("GET", "/api/invoice-requests");
-  const list = byId("req-list");
-  list.replaceChildren();
-  const isFinance = window.DeskShell.atLeast("finance");
-  const canWrite = window.DeskShell.atLeast("staff");
-  for (const row of data.requests || []) {
-    const li = document.createElement("li");
-    const text = document.createElement("span");
-    text.textContent = `${row.number || "Draft"} · ${row.clientName || "No client"} · ${row.status}${row.documentNumber ? " · " + row.documentNumber : ""}`;
-    li.append(text);
-    if (row.id) li.append(actionButton("Files", true, async () => window.DeskShell.filesDialog("request", row.id, `Files on ${row.number || "this draft"}`)));
-    if (row.id) li.append(actionButton("Comments", true, async () => window.DeskShell.commentsDialog("request", row.id, `Comments on ${row.number || "this draft"}`)));
-    if (canWrite && window.DeskLogic.canEditRequest(row, window.DeskShell.email, isFinance)) {
-      li.append(actionButton(row.status === "returned" ? "Correct" : "Change", true, async () => startEditing(row)));
+  const d = await S().call("GET", "/api/invoice-requests");
+  tk.list = d.requests;
+  tk.stages = d.stages || [];
+  paintList();
+}
+
+function matches(t) {
+  const q = $t("ticket-search").value.trim().toLowerCase();
+  const f = document.querySelector("#ticket-filters [data-f=stage]").value;
+  if (q && !`${t.number || ""} ${t.clientName} ${t.description}`.toLowerCase().includes(q)) return false;
+  if (f === "mine") return isMine(t);
+  if (f === "finance") return t.status === "waiting" || t.status === "accepted";
+  if (f === "invoiced") return t.status === "invoiced" || t.status === "delivered";
+  if (f === "unpaid") return t.invoiceStatus === "issued" && t.payment !== "paid";
+  if (f === "closed") return t.status === "closed" || t.status === "declined";
+  return true;
+}
+
+function paintList() {
+  const host = $t("ticket-list");
+  const rows = tk.list.filter(matches);
+  host.replaceChildren();
+  if (!rows.length) host.append(node("p", "list-empty", tk.list.length ? "No ticket matches." : "No tickets yet."));
+  for (const t of rows) {
+    const b = node("button", "ticket-item");
+    b.type = "button";
+    b.setAttribute("role", "listitem");
+    b.setAttribute("aria-current", String(tk.current && tk.current.id === t.id));
+    const top = node("span", "ticket-item-top");
+    top.append(node("strong", "", t.clientName || "No client yet"), node("span", "muted small", t.number || "Draft"));
+    const stage = t.stage >= 0 ? tk.stages[t.stage] : STATUS_SAID[t.status];
+    const pill = node("span", `pill t-${t.status}`, stage || STATUS_SAID[t.status] || t.status);
+    b.append(top, node("span", "ticket-item-what", t.description || "Nothing written yet"), pill);
+    b.onclick = () => openTicket(t.id).catch((err) => S().toast(err.message, "warn"));
+    host.append(b);
+  }
+}
+
+async function openTicket(id) {
+  const t = await S().call("GET", `/api/invoice-requests/${id}`);
+  show(t);
+  S().showPane("desk");
+}
+
+function show(t) {
+  tk.current = t;
+  $t("ticket-empty").hidden = true;
+  $t("ticket").hidden = false;
+  $t("t-ref").textContent = [t.number || "Draft ticket", STATUS_SAID[t.status]].filter(Boolean).join(" · ");
+  $t("t-client").textContent = t.clientName || "No client yet";
+  $t("t-sub").textContent = `Raised by ${isMine(t) ? "you" : t.requestedBy} on ${dayOf(t.createdAt)}${t.neededBy ? ` · needed by ${dayOf(t.neededBy)}` : ""}`;
+  paintPipeline(t);
+  paintActions(t);
+  // The latest note from finance, when it was sent back or declined.
+  const last = (t.steps || []).slice().reverse().find((s) => s.note && (s.step === "returned" || s.step === "declined"));
+  const note = $t("t-note");
+  note.hidden = !(last && (t.status === "returned" || t.status === "declined"));
+  if (!note.hidden) note.textContent = `${t.status === "returned" ? "Finance asks" : "Declined"}: ${last.note}`;
+  $t("t-what").textContent = t.description || "Nothing written yet.";
+  const facts = $t("t-facts");
+  facts.replaceChildren();
+  for (const [k, v] of [["Client email", t.clientEmail], ["Cost centre", t.costCentre], ["Needed by", dayOf(t.neededBy)], ["Notes", t.notes]]) {
+    if (!v) continue;
+    facts.append(node("dt", "", k), node("dd", "", v));
+  }
+  const lines = $t("t-lines");
+  lines.replaceChildren();
+  if ((t.lines || []).length) {
+    const table = node("table", "cx-wiz-review-lines");
+    const head = node("tr");
+    for (const h of ["Line", "Qty", "Price (GHS)"]) head.append(node("th", "", h));
+    table.append(head);
+    for (const l of t.lines) {
+      const tr = node("tr");
+      tr.append(node("td", "", l.description), node("td", "num", l.quantity || "1"), node("td", "num", l.unitPrice ? gh(l.unitPrice) : "To be priced"));
+      table.append(tr);
     }
-    if (isFinance && (row.status === "waiting" || row.status === "proforma")) {
-      const issue = actionButton(row.status === "proforma" ? "Issue official" : "Issue", false, async () => {
-        const saved = await act(row, "issue");
-        say(`Issued ${saved.documentNumber}. It is not a GRA-certified invoice.`);
-        await loadList();
-      });
-      const buttons = [issue];
-      if (row.status === "waiting") {
-        buttons.unshift(
-          actionButton("Proforma", true, async () => {
-            const saved = await act(row, "proforma");
-            say(`Proforma ${saved.documentNumber} prepared.`);
-            await loadList();
-          }),
-          actionButton("Send back", true, async () => {
-            const reason = await askDialog(`Send ${row.number} back?`, "Say what finance needs before it can invoice this.", "Send back", true);
-            if (!reason) return;
-            await act(row, "return", { decision: reason });
-            say(`${row.number} was sent back to the requester.`);
-            await loadList();
-          }),
+    const foot = node("tr", "total");
+    foot.append(node("td", "", "Estimate before tax"), node("td"), node("td", "num", gh(linesTotal(t.lines))));
+    table.append(foot);
+    lines.append(table);
+  }
+  paintInvoice(t);
+  if (!tk.files) tk.files = S().filesPanel($t("t-files"));
+  tk.files.show("request", t.id);
+  if (!tk.comments) tk.comments = S().commentsPanel($t("t-comments"));
+  tk.comments.show("request", t.id);
+  const hist = $t("t-history");
+  hist.replaceChildren(...(t.steps || []).map((s) => {
+    const li = node("li");
+    li.append(S().personAvatar(s.by), node("strong", "", STEP_SAID[s.step] || s.step), node("span", "muted small", ` ${dayOf(s.on)} · ${s.by}`));
+    if (s.note) li.append(node("p", "small", s.note));
+    return li;
+  }));
+  if (!(t.steps || []).length) hist.append(node("li", "muted small", t.legacy ? "Raised before tickets; its history was not kept." : "Nothing yet. Send it to finance when it is ready."));
+  paintList();
+}
+
+/** The seven stages, with the one it is at highlighted. */
+function paintPipeline(t) {
+  const host = $t("t-pipeline");
+  host.replaceChildren();
+  const stages = t.stages || tk.stages;
+  stages.forEach((name, i) => {
+    const li = node("li", i < t.stage ? "done" : i === t.stage ? "now" : "");
+    let label = name;
+    if (i === 4) label = t.payment === "part" ? "Part paid" : "Paid";
+    li.append(node("span", "pipeline-dot"), node("span", "pipeline-label", label));
+    host.append(li);
+  });
+  host.classList.toggle("off", t.stage < 0);
+}
+
+function paintInvoice(t) {
+  const host = $t("t-invoice");
+  host.replaceChildren();
+  if (!t.invoiceId && !t.invoiceNumber) {
+    host.append(node("p", "muted", t.status === "waiting" || t.status === "accepted" ? "Not drafted yet. Finance drafts it from this ticket." : "No invoice yet."));
+    return;
+  }
+  const facts = node("dl", "ticket-facts");
+  const paySaid = t.payment === "paid" ? "Paid in full" : t.payment === "part" ? `Part paid: GHS ${gh(t.received)} of ${gh(t.invoiceGross)}` : t.invoiceStatus === "issued" ? "Not paid yet" : "";
+  for (const [k, v] of [["Invoice", t.invoiceNumber || "Draft (no number until issued)"], ["State", t.invoiceStatus === "draft" ? "Draft, finance is checking it" : t.invoiceStatus === "void" ? "Void" : "Issued"], ["Amount", t.invoiceGross ? `GHS ${gh(t.invoiceGross)}` : ""], ["Sent to the client", t.invoiceStatus === "issued" ? (t.emailed ? "Yes, by email from Centra" : "Not from Centra yet") : ""], ["Payment", paySaid], ["Work delivered", t.deliveredOn ? dayOf(t.deliveredOn) : ""]]) {
+    if (!v) continue;
+    facts.append(node("dt", "", k), node("dd", "", v));
+  }
+  host.append(facts);
+  if (t.invoiceId && S().canSee("invoices")) {
+    const open = node("a", "cx-btn cx-btn-secondary cx-btn-sm", t.invoiceStatus === "draft" ? "Open the draft to check and issue" : "Open the invoice");
+    open.href = `index.html?open=${encodeURIComponent(t.invoiceId)}`;
+    host.append(open);
+  }
+}
+
+function paintActions(t) {
+  const host = $t("t-actions");
+  host.replaceChildren();
+  const finance = S().atLeast("finance");
+  const mine = isMine(t);
+  const act = (action, body = {}) => S().call("POST", `/api/invoice-requests/${t.id}/act`, { action, ...body }).then(async (saved) => {
+    await loadList();
+    show(saved);
+    return saved;
+  });
+  const withNote = (title, lead, label, action, required = true) => async () => {
+    const done = await S().formDialog(title, lead, [{ name: "decision", label: required ? "Reason" : "Note (optional)", multiline: true, attrs: { maxlength: "1000", ...(required ? { required: "" } : {}) }, focus: true }], label, (v) => act(action, v));
+    if (done) S().toast(`${label}: done.`);
+  };
+  if ((t.status === "draft" || t.status === "returned") && (mine || finance)) {
+    host.append(button("Edit", "quiet", () => guidedTicket(t)));
+    host.append(button("Send to finance", "primary", async () => {
+      const saved = await S().call("POST", `/api/invoice-requests/${t.id}/submit`, {});
+      await loadList();
+      show(saved);
+      S().toast(`${saved.number} sent to finance.`);
+    }));
+  }
+  if (finance && t.status === "waiting") host.append(button("Accept", "quiet", () => act("accept")));
+  if (finance && (t.status === "waiting" || t.status === "accepted")) {
+    host.append(button("Draft the invoice", "primary", async () => {
+      const saved = await act("draftInvoice");
+      S().toast("The draft invoice is ready. Check it and issue it on the Invoices page.");
+      if (saved.invoiceId) location.href = `index.html?open=${encodeURIComponent(saved.invoiceId)}`;
+    }));
+    host.append(button("Send back", "quiet", withNote("Send the ticket back", "Say what the requester should add or correct. They are told by email.", "Send back", "return")));
+    host.append(button("Decline", "danger", withNote("Decline this ticket", "Say why no invoice will be raised.", "Decline", "decline")));
+  }
+  if (t.status === "invoiced" && t.invoiceStatus === "issued" && (mine || finance)) {
+    host.append(button("Mark the work delivered", "primary", async () => {
+      const done = await S().formDialog("Mark the work delivered", "Finance closes the ticket once the invoice is paid.", [
+        { name: "date", label: "Delivered on", type: "date", value: new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" }) },
+        { name: "note", label: "Note (optional)", attrs: { maxlength: "500", placeholder: "e.g. Handed over to the client's marketing lead" } },
+      ], "Mark delivered", (v) => act("delivered", v));
+      if (done) S().toast("Marked delivered. Finance has been told.");
+    }));
+  }
+  if (finance && (t.status === "delivered" || (t.status === "invoiced" && t.invoiceStatus === "issued"))) host.append(button("Close the ticket", t.status === "delivered" ? "primary" : "quiet", withNote("Close this ticket", t.payment === "paid" ? "The invoice is paid." : "The invoice is not fully paid yet; close only if nothing more is expected.", "Close", "close", false)));
+  if (finance && (t.status === "closed" || t.status === "declined")) host.append(button("Reopen", "quiet", withNote("Reopen this ticket", "", "Reopen", "reopen", false)));
+}
+
+/** A new ticket, or changing one, one step at a time. The draft exists first, so files can be attached. */
+async function guidedTicket(existing = null) {
+  const shell = S();
+  const record = existing || (await shell.call("POST", "/api/invoice-requests", {}));
+  const data = {
+    clientId: record.clientId || "",
+    clientName: record.clientName || "",
+    clientEmail: record.clientEmail || "",
+    description: record.description || "",
+    neededBy: record.neededBy || "",
+    costCentre: record.costCentre || "",
+    notes: record.notes || "",
+    lines: (record.lines || []).map((l) => ({ description: l.description, qty: l.quantity || "1", unitPrice: l.unitPrice || "" })),
+  };
+  let files = null;
+  const steps = [
+    {
+      label: "Client",
+      title: "Who is the invoice for?",
+      render(body) {
+        const nameField = shell.wizField("Client name", data.clientName, { attrs: { maxlength: "160", list: "t-client-list", autocomplete: "off" }, onInput: (v) => {
+          data.clientName = v;
+          const c = tk.clients.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
+          data.clientId = c ? c.id : "";
+          if (c && c.email && !data.clientEmail) {
+            data.clientEmail = c.email;
+            emailField.querySelector("input").value = c.email;
+          }
+        } });
+        const list = node("datalist");
+        list.id = "t-client-list";
+        list.append(...tk.clients.map((c) => new Option(c.name, c.name)));
+        nameField.append(list);
+        const emailField = shell.wizField("Client's email (for sending the invoice)", data.clientEmail, { kind: "email", onInput: (v) => { data.clientEmail = v; } });
+        body.append(nameField, emailField);
+      },
+      check() {
+        if (!data.clientName.trim()) throw new Error("Enter the client's name.");
+      },
+    },
+    {
+      label: "The work",
+      title: "What should the invoice cover?",
+      lead: "Describe what was agreed. Amounts help finance, but they can price it from the documents.",
+      render(body) {
+        body.append(shell.wizField("What was agreed or delivered", data.description, { kind: "textarea", attrs: { rows: 4, maxlength: "2000", placeholder: "e.g. Social media management for December, as in the signed proposal" }, onInput: (v) => { data.description = v; } }));
+        const grid = node("div", "cx-wiz-grid");
+        grid.append(
+          shell.wizField("Needed by (optional)", data.neededBy, { kind: "date", onInput: (v) => { data.neededBy = v; } }),
+          shell.wizField("Cost centre or project", data.costCentre, { attrs: { list: "t-centre-list", maxlength: "100", placeholder: "e.g. GIL-MKT" }, onInput: (v) => { data.costCentre = v; } }),
         );
-      }
-      buttons.unshift(
-        actionButton("Decline", true, async () => {
-          if (!(await askDialog(`Decline ${row.number}?`, "The requester will see it as declined. It cannot be reopened.", "Decline", false))) return;
-          await act(row, "decline");
-          say(`${row.number} was declined.`);
-          await loadList();
-        }),
-      );
-      li.append(...buttons);
-    }
-    list.append(li);
+        const centres = node("datalist");
+        centres.id = "t-centre-list";
+        centres.append(...tk.centres.map((c) => new Option(c.name, c.code)));
+        grid.append(centres);
+        body.append(grid, node("p", "cx-wiz-sub", "Amounts, if you know them"), shell.wizLines(data.lines, { max: 40, emptyNote: "No amounts yet: finance prices it from the documents." }));
+      },
+      check() {
+        if (!data.description.trim()) throw new Error("Say what the invoice should cover.");
+      },
+    },
+    {
+      label: "Documents",
+      title: "Attach the supporting documents",
+      lead: "Terms of reference, the proposal, the contract, or a delivery note: whatever finance needs to raise the invoice.",
+      render(body) {
+        const host = node("section");
+        body.append(host);
+        files = shell.filesPanel(host);
+        files.show("request", record.id);
+      },
+    },
+    {
+      label: "Review",
+      title: "Check it over",
+      lead: "Finance is told as soon as you send it. You can follow it here, and on the Tracker.",
+      render(body) {
+        body.append(shell.wizSummary([
+          ["Client", data.clientName],
+          ["Client email", data.clientEmail],
+          ["The work", data.description],
+          ["Needed by", dayOf(data.neededBy)],
+          ["Cost centre", data.costCentre],
+          ["Estimate", data.lines.length ? `GHS ${gh(linesTotal(data.lines.map((l) => ({ quantity: l.qty, unitPrice: l.unitPrice }))))} before tax` : "To be priced by finance"],
+        ]));
+      },
+    },
+  ];
+  let sent = false;
+  const saved = await shell.stepForm({
+    title: existing ? `Change ${existing.number || "the ticket"}` : "New invoice ticket",
+    steps,
+    data,
+    finishLabel: "Send to finance",
+    skipLabel: "Save as a draft",
+    skip: async () => {
+      await save();
+      await loadList();
+      await openTicket(record.id);
+    },
+    finish: async () => {
+      await save();
+      sent = true;
+      return shell.call("POST", `/api/invoice-requests/${record.id}/submit`, {});
+    },
+  });
+  async function save() {
+    const fresh = await shell.call("GET", `/api/invoice-requests/${record.id}`);
+    return shell.call("PUT", `/api/invoice-requests/${record.id}`, {
+      expectedUpdatedAt: fresh.updatedAt,
+      clientId: data.clientId,
+      clientName: data.clientName.trim(),
+      clientEmail: data.clientEmail.trim(),
+      description: data.description.trim(),
+      neededBy: data.neededBy,
+      costCentre: data.costCentre.trim(),
+      notes: data.notes,
+      lines: data.lines.filter((l) => l.description || l.unitPrice).map((l) => ({ description: l.description, quantity: String(l.qty || "1").replace(/,/g, ""), unitPrice: String(l.unitPrice || "").replace(/,/g, "") })),
+    });
   }
-  if (!list.children.length) {
-    const li = document.createElement("li");
-    li.textContent = "No requests yet.";
-    list.append(li);
+  if (saved && sent) {
+    await loadList();
+    show(saved);
+    shell.toast(`${saved.number} sent to finance.`);
+    return;
   }
-}
-
-function keepDraft() {
-  sessionStorage.setItem(DRAFT_KEY, JSON.stringify(readForm()));
-}
-
-/** After switching unit, put back what the person typed and carry on with the request. */
-function restoreDraft() {
-  const raw = sessionStorage.getItem(DRAFT_KEY);
-  sessionStorage.removeItem(DRAFT_KEY);
-  if (!raw) return false;
-  try {
-    fillForm(JSON.parse(raw));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** Save the form to a new request (or the one being changed), then send it to finance. */
-async function send(button) {
-  button.disabled = true;
-  say("Sending to finance…");
-  let id = editing ? editing.id : null;
-  try {
-    const payload = window.DeskLogic.requestFromForm(readForm(), clients, editing ? editing.lines : []);
-    if (editing && editing.updatedAt) payload.expectedUpdatedAt = editing.updatedAt;
-    if (!id) id = (await window.DeskShell.call("POST", "/api/invoice-requests")).id;
-    await window.DeskShell.call("PUT", `/api/invoice-requests/${id}`, payload);
-    const sent = await window.DeskShell.call("POST", `/api/invoice-requests/${id}/submit`);
-    say(`${sent.number} is with finance. It is not an invoice number.`);
-    stopEditing();
-  } catch (err) {
-    say(id && !editing ? `${err.message} The request was kept as a draft. Use Change to finish it.` : err.message);
-  } finally {
-    button.disabled = false;
-    await loadList().catch(() => undefined);
+  if (!saved && !existing) {
+    // Closed without saving: an untouched draft goes; one with files stays as a draft.
+    const fresh = await shell.call("GET", `/api/invoice-requests/${record.id}`).catch(() => null);
+    if (fresh && fresh.status === "draft" && !fresh.clientName) await loadList();
+    else await loadList();
   }
 }
 
 window.startDesk = async () => {
-  const unit = await window.DeskShell.load();
+  const unit = await S().load();
   if (!unit) return;
-  const form = byId("request-form");
-  const submit = byId("req-send");
-  byId("req-client").addEventListener("input", showClientHint);
-  byId("req-cancel").onclick = () => {
-    stopEditing();
-    say("");
-  };
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    // A request being changed already belongs to this unit.
-    if (!editing) {
-      const part = await window.DeskShell.pickPart();
-      if (!part) return;
-      if (part !== window.DeskShell.unitId()) {
-        keepDraft();
-        localStorage.setItem("financeDesk.unit", part);
-        sessionStorage.setItem("financeDesk.afterPick", "request");
-        location.reload();
-        return;
-      }
-    }
-    await send(submit);
-  };
-  const resumed = sessionStorage.getItem("financeDesk.afterPick") === "request";
-  sessionStorage.removeItem("financeDesk.afterPick");
-  await loadClients();
-  const restored = restoreDraft();
+  const [clients, centres] = await Promise.all([
+    S().call("GET", "/api/clients").catch(() => ({ clients: [] })),
+    S().call("GET", "/api/projects").catch(() => ({ projects: [] })),
+  ]);
+  tk.clients = clients.clients || [];
+  tk.centres = (centres.projects || []).filter((p) => p.active);
+  const canRaise = S().atLeast("staff");
+  for (const id of ["new-ticket", "empty-new"]) {
+    $t(id).hidden = !canRaise;
+    $t(id).onclick = () => guidedTicket().catch((err) => S().toast(err.message, "warn"));
+  }
+  const views = S().savedViews($t("ticket-views"), "tickets", () => ({ q: $t("ticket-search").value, stage: document.querySelector("#ticket-filters [data-f=stage]").value }), (v) => {
+    $t("ticket-search").value = v.q || "";
+    document.querySelector("#ticket-filters [data-f=stage]").value = v.stage || "";
+    paintList();
+  });
+  for (const x of [$t("ticket-search"), document.querySelector("#ticket-filters [data-f=stage]")]) x.addEventListener("input", () => { paintList(); views.remember(); });
   await loadList();
-  if (resumed && restored && form.checkValidity()) await send(submit);
+  const wanted = new URLSearchParams(location.search).get("open");
+  if (wanted) {
+    history.replaceState(null, "", location.pathname);
+    await openTicket(wanted).catch(() => undefined);
+  }
+  // Live: when someone moves a ticket, the list and the open ticket follow.
+  addEventListener("centra:changed", async (event) => {
+    if (!(event.detail || []).some((c) => c.kind === "request" || c.kind === "invoice")) return;
+    await loadList().catch(() => undefined);
+    if (tk.current && !document.querySelector("dialog[open]")) await openTicket(tk.current.id).catch(() => undefined);
+  });
+  S().addExport([{
+    label: "Invoice tickets",
+    run: async () => ({
+      name: "Invoice-tickets",
+      headers: ["Ticket", "Client", "Work", "Cost centre", "Raised by", "Raised on", "Where it is", "Invoice", "Invoice state", "Payment", "Delivered"],
+      rows: tk.list.map((t) => [t.number || "Draft", t.clientName, t.description, t.costCentre, t.requestedBy, String(t.createdAt).slice(0, 10), t.stage >= 0 ? tk.stages[t.stage] : STATUS_SAID[t.status], t.invoiceNumber || "", t.invoiceStatus || "", t.payment, t.deliveredOn]),
+    }),
+  }]);
 };

@@ -213,6 +213,11 @@ window.startDesk = async () => {
     }
   };
   $q("qt-search").oninput = paintList;
+  const wanted = new URLSearchParams(location.search).get("open");
+  if (wanted) {
+    history.replaceState(null, "", location.pathname);
+    setTimeout(() => openQuote(wanted).catch((e) => say(e.message)), 0);
+  }
   $q("qt-add-line").onclick = () => $q("qt-lines").querySelector("tbody").append(lineRow());
   $q("qt-client").onchange = () => {
     const c = qt.clients.find((x) => x.name === $q("qt-client").value);

@@ -15,6 +15,7 @@ const unit = "gileara-marketing";
 const fin = "group.finance@gmail.com";
 // What the fake Paystack knows: reference -> transaction.
 const paystack = new Map<string, { amount: number; email: string; status: string; channel: string }>();
+const refunds: string[] = [];
 
 async function call(method: string, path: string, opts: { as?: string; unit?: string; body?: unknown } = {}) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -86,6 +87,14 @@ beforeAll(async () => {
         const t = paystack.get(decodeURIComponent(verify[1]));
         if (!t) return Response.json({ status: false, message: "not found" }, { status: 404 });
         return Response.json({ status: true, data: { reference: verify[1], status: t.status, amount: t.amount, currency: "GHS", channel: t.channel, paid_at: "2026-11-30T10:00:00Z" } });
+      }
+      if (url.pathname === "/refund" && req.method === "POST") {
+        const b = (await req.json()) as { transaction: string };
+        refunds.push(b.transaction);
+        return Response.json({ status: true, data: { id: 9001, status: "pending", transaction: { reference: b.transaction } } });
+      }
+      if (url.pathname === "/settlement") {
+        return Response.json({ status: true, data: [{ id: 77, status: "success", total_amount: 100000, total_fees: 1950, effective_amount: 98050, settlement_date: "2026-12-01T12:00:00Z" }] });
       }
       return new Response("{}", { status: 404 });
     },
@@ -196,3 +205,44 @@ describe("client statements", () => {
     expect((await call("GET", "/api/clients/statement?client=Nobody&from=2026-01-01&to=2026-12-31", { as: fin, unit })).status).toBe(404);
   });
 });
+
+describe("Paystack for finance", () => {
+  it("keeps Paystack's fee, posts it as a cost, lists payments with net, refunds once and reverses the receipt", async () => {
+    const inv = await issue("Fee Client", "1000");
+    const token = new URL((await call("POST", `/api/invoices/${inv.id}/pay-link`, { as: fin, unit })).data.url).searchParams.get("t")!;
+    const start = await call("POST", `/pay/api/${token}/start`, { body: { email: "payer@example.com" } });
+    const amount = paystack.get(start.data.reference)!.amount;
+    const fee = 1950;
+    await webhook({ event: "charge.success", data: { reference: start.data.reference, status: "success", amount, currency: "GHS", channel: "card", paid_at: "2026-12-01T10:00:00Z", fees: fee } });
+    const list = await call("GET", "/api/online-payments", { as: fin, unit });
+    expect(list.status).toBe(200);
+    const row = list.data.payments.find((x: any) => x.reference === start.data.reference);
+    expect(row).toMatchObject({ status: "paid", fee: "19.50", invoiceNumber: inv.number, canRefund: true });
+    expect(row.net).toBe((amount / 100 - 19.5).toFixed(2));
+    // Staff cannot see online payments.
+    expect((await call("GET", "/api/online-payments", { as: "mark.staff@gmail.com", unit })).status).toBe(403);
+    // The fee is in the books as a cost.
+    const tb = (await call("GET", "/api/books/trial-balance?to=2026-12-31", { as: fin, unit })).data;
+    const fees = (tb.accounts || tb.rows || []).find((a: any) => a.code === "5950");
+    expect(fees && Number(fees.debit || fees.balance || 0)).toBeGreaterThan(0);
+    // A refund needs a reason, goes to Paystack once, and puts the balance back on the invoice.
+    expect((await call("POST", `/api/online-payments/${encodeURIComponent(start.data.reference)}/refund`, { as: fin, unit, body: {} })).status).toBe(400);
+    const refund = await call("POST", `/api/online-payments/${encodeURIComponent(start.data.reference)}/refund`, { as: fin, unit, body: { reason: "Paid twice" } });
+    expect(refund.status).toBe(200);
+    expect((await call("POST", `/api/online-payments/${encodeURIComponent(start.data.reference)}/refund`, { as: fin, unit, body: { reason: "Again" } })).status).toBe(409);
+    expect(refunds.filter((r) => r === start.data.reference)).toHaveLength(1);
+    const after = (await call("GET", `/api/invoices/${inv.id}`, { as: fin, unit })).data;
+    expect(after.status).toBe("issued");
+    // Paystack confirms the refund by webhook.
+    await webhook({ event: "refund.processed", data: { transaction_reference: start.data.reference, status: "processed" } });
+    const again = (await call("GET", "/api/online-payments", { as: fin, unit })).data.payments.find((x: any) => x.reference === start.data.reference);
+    expect(again.refund).toBe("processed");
+    expect(again.canRefund).toBe(false);
+  });
+
+  it("lists Paystack's payouts to the bank", async () => {
+    const s = await call("GET", "/api/online-payments/settlements", { as: fin, unit });
+    expect(s.data.settlements[0]).toMatchObject({ id: "77", total: "1000.00", fees: "19.50", net: "980.50", settledOn: "2026-12-01" });
+  });
+});
+

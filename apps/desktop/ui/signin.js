@@ -78,6 +78,9 @@
     $("signin-email-form").hidden = false;
     $("signin-code-form").hidden = true;
     $("signin-lead").textContent = "Enter your approved email. We will send you a 6-digit code.";
+    $("signin-step-1")?.classList.add("on");
+    $("signin-step-1")?.classList.remove("done");
+    $("signin-step-2")?.classList.remove("on");
     status(message);
   }
 
@@ -88,6 +91,9 @@
     appStep = false;
     $("signin-email-form").hidden = true;
     $("signin-code-form").hidden = false;
+    $("signin-step-1")?.classList.remove("on");
+    $("signin-step-1")?.classList.add("done");
+    $("signin-step-2")?.classList.add("on");
     $("signin-lead").textContent = `We sent a code to ${sentTo}. It works once and expires in 10 minutes.`;
     $("signin-code").value = "";
     $("signin-code").focus();
@@ -102,6 +108,9 @@
       return;
     }
     $("app").hidden = true;
+    // Nothing from the signed-out session stays on top of the sign-in screen.
+    document.querySelectorAll(".cx-tour, .cx-tip-pop, #cx-busy").forEach((n) => n.remove());
+    document.querySelectorAll("dialog[open]").forEach((d) => d.close());
     $("signin").hidden = false;
     window.DeskShell.hideBoot();
     emailStep(message);
@@ -110,7 +119,7 @@
   async function showDesk() {
     if ($("signin")) $("signin").hidden = true;
     $("app").hidden = false;
-    window.DeskShell.boot("Opening your desk");
+    window.DeskShell.boot("Opening your desk…");
     try {
       await window.startDesk();
     } catch (err) {
@@ -130,6 +139,8 @@
     window.DeskShell.hideBoot();
     // What's new comes after the desk is on screen, for the person who just signed in.
     if (window.DeskNews) window.DeskShell.queueModal(() => window.DeskNews.showIfNew(window.DeskShell.email));
+    // Then, once, a short tour of the parts this person uses.
+    window.DeskShell.queueModal(() => window.DeskShell.tour(false));
   }
 
   async function post(path, body) {
@@ -239,7 +250,7 @@
   };
 
   async function start() {
-    window.DeskShell.boot("");
+    window.DeskShell.boot("Checking your sign-in…");
     // The update check runs alongside sign-in instead of holding up the window. An update is
     // offered in a dialog when the answer comes; a failed check is said, not hidden. The web
     // app is always the latest version, so it skips this.

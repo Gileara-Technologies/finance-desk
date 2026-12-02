@@ -6,6 +6,7 @@
 import { normaliseEmail, pendingSignoffs, type ApprovalTier } from "@finance-desk/core";
 import { rulesFor, standingInFor } from "./controls";
 import type { Env } from "./env";
+import { mdFor } from "./workflow";
 import { namesFor } from "./people";
 import { atLeast, type Role, type Tree } from "./units";
 
@@ -13,15 +14,15 @@ const EXPENSE_STAGES = ["Draft", "Endorsement", "Operational review", "Finance v
 const EXPENSE_INDEX: Record<string, number> = { draft: 0, returned: 0, endorsement: 1, submitted: 1, ops: 2, verification: 3, authorisation: 4, payment: 5, approved: 5, paid: 6, reconciled: 7 };
 const EXPENSE_CLOSED = new Set(["paid", "reconciled", "rejected", "cancelled"]);
 
-const REQUEST_STAGES = ["Draft", "With finance", "Proforma sent", "Invoice issued"];
-const REQUEST_INDEX: Record<string, number> = { draft: 0, returned: 0, waiting: 1, proforma: 2, issued: 3 };
-const REQUEST_CLOSED = new Set(["issued", "declined"]);
+const REQUEST_STAGES = ["Draft", "Submitted", "Accepted", "Invoice drafted", "Issued", "Work delivered", "Closed"];
+const REQUEST_INDEX: Record<string, number> = { draft: 0, returned: 0, waiting: 1, accepted: 2, invoiced: 3, proforma: 2, issued: 4, delivered: 5, closed: 6 };
+const REQUEST_CLOSED = new Set(["issued", "declined", "closed"]);
 
 const STATUS_LABEL: Record<string, string> = {
   draft: "Draft", returned: "Sent back", endorsement: "Endorsement", submitted: "Endorsement", ops: "Operational review",
   verification: "Finance verification", authorisation: "Authorisation", payment: "Payment", approved: "Payment",
   paid: "Paid", reconciled: "Reconciled", rejected: "Rejected", cancelled: "Cancelled",
-  waiting: "With finance", proforma: "Proforma sent", issued: "Invoice issued", declined: "Declined",
+  waiting: "Submitted", accepted: "Accepted", invoiced: "Invoiced", delivered: "Work delivered", closed: "Closed", proforma: "Proforma sent", issued: "Invoice issued", declined: "Declined",
 };
 
 export interface TrackerItem {
@@ -67,11 +68,12 @@ function lineTotal(lines: unknown): string {
 }
 
 /** What happens next on an expenditure request, and whether this person can do it. */
-export function expenseNext(status: string, role: Role | undefined, isRequester: boolean): { step: string; actionable: boolean } {
+export function expenseNext(status: string, role: Role | undefined, isRequester: boolean, named: { lineManager?: boolean | null; md?: boolean | null } = {}): { step: string; actionable: boolean } {
   if (status === "draft") return { step: "Finish and submit", actionable: isRequester && atLeast(role, "staff") };
   if (status === "returned") return { step: "Correct and submit again", actionable: isRequester && atLeast(role, "staff") };
-  if (status === "endorsement" || status === "submitted") return { step: "Endorsement by an approver", actionable: !isRequester && atLeast(role, "approver") };
-  if (status === "ops") return { step: "Operational review by an approver", actionable: !isRequester && atLeast(role, "approver") };
+  // A named line manager or MD acts in person; null means nobody is named, so the role decides.
+  if (status === "endorsement" || status === "submitted") return named.lineManager === null || named.lineManager === undefined ? { step: "Endorsement by an approver", actionable: !isRequester && atLeast(role, "approver") } : { step: "Line manager's approval", actionable: !isRequester && named.lineManager };
+  if (status === "ops") return named.md === null || named.md === undefined ? { step: "Operational review by an approver", actionable: !isRequester && atLeast(role, "approver") } : { step: "Company MD's oversight", actionable: !isRequester && named.md };
   if (status === "verification") return { step: "Verification by finance", actionable: atLeast(role, "finance") };
   if (status === "authorisation") return { step: "Authorisation by finance", actionable: atLeast(role, "finance") };
   if (status === "payment" || status === "approved") return { step: "Payment by finance", actionable: atLeast(role, "finance") };
@@ -80,11 +82,14 @@ export function expenseNext(status: string, role: Role | undefined, isRequester:
 }
 
 /** What happens next on an invoice request, and whether this person can do it. */
-export function requestNext(status: string, role: Role | undefined, isRequester: boolean): { step: string; actionable: boolean } {
+export function requestNext(status: string, role: Role | undefined, isRequester: boolean, invoiceStatus: string | null = null): { step: string; actionable: boolean } {
   if (status === "draft") return { step: "Finish and send to finance", actionable: isRequester && atLeast(role, "staff") };
-  if (status === "returned") return { step: "Correct and send again", actionable: isRequester && atLeast(role, "staff") };
-  if (status === "waiting") return { step: "Finance prepares a proforma or issues the invoice", actionable: atLeast(role, "finance") };
-  if (status === "proforma") return { step: "Finance issues the official invoice", actionable: atLeast(role, "finance") };
+  if (status === "returned") return { step: "Add what finance asked for and send again", actionable: isRequester && atLeast(role, "staff") };
+  if (status === "waiting") return { step: "Finance accepts the ticket", actionable: atLeast(role, "finance") };
+  if (status === "accepted") return { step: "Finance drafts the invoice", actionable: atLeast(role, "finance") };
+  if (status === "invoiced") return invoiceStatus === "draft" ? { step: "Finance checks and issues the invoice", actionable: atLeast(role, "finance") } : { step: "Deliver the work and collect payment", actionable: isRequester };
+  if (status === "delivered") return { step: "Finance closes the ticket", actionable: atLeast(role, "finance") };
+  if (status === "proforma") return { step: "Finance drafts the invoice", actionable: atLeast(role, "finance") };
   return { step: "Closed", actionable: false };
 }
 
@@ -109,7 +114,7 @@ export async function tracker(env: Env, tree: Tree, access: Map<string, Role>, e
     env.DB.prepare(`SELECT id, entity_id, number, status, data, requested_by, created_at, updated_at FROM expenditures WHERE entity_id IN (${marks}) AND (status <> 'draft' OR requested_by = ?) ORDER BY updated_at DESC LIMIT 500`)
       .bind(...ids, email)
       .all<Row>(),
-    env.DB.prepare(`SELECT id, entity_id, number, status, data, requested_by, created_at, updated_at FROM invoice_requests WHERE entity_id IN (${marks}) AND (status <> 'draft' OR requested_by = ?) ORDER BY updated_at DESC LIMIT 500`)
+    env.DB.prepare(`SELECT r.id, r.entity_id, r.number, r.status, r.data, r.requested_by, r.created_at, r.updated_at, i.status AS inv_status FROM invoice_requests r LEFT JOIN invoices i ON i.id = r.invoice_id WHERE r.entity_id IN (${marks}) AND (r.status <> 'draft' OR r.requested_by = ?) ORDER BY r.updated_at DESC LIMIT 500`)
       .bind(...ids, email)
       .all<Row>(),
   ]);
@@ -119,11 +124,16 @@ export async function tracker(env: Env, tree: Tree, access: Map<string, Role>, e
   // Amount rules: a request at authorisation may first need named people to sign it off.
   const rules = new Map<string, ApprovalTier[]>();
   const signFor = new Set([me, ...(await standingInFor(env, email)).map((e) => normaliseEmail(e))]);
+  const mdOf = new Map<string, string>();
   for (const r of expenses.results) {
     const data = JSON.parse(r.data || "{}");
     const unit = tree.byId.get(r.entity_id);
     const requester = normaliseEmail(r.requested_by) === me;
-    let next = expenseNext(r.status, access.get(r.entity_id), requester);
+    // The named line manager and Company MD act in person.
+    if (!mdOf.has(r.entity_id)) mdOf.set(r.entity_id, await mdFor(env, tree, r.entity_id));
+    const lm = String(data.lineManagerEmail || "");
+    const md = mdOf.get(r.entity_id) || "";
+    let next = expenseNext(r.status, access.get(r.entity_id), requester, { lineManager: lm ? signFor.has(normaliseEmail(lm)) : null, md: md ? signFor.has(normaliseEmail(md)) : null });
     if (r.status === "authorisation") {
       if (!rules.has(r.entity_id)) rules.set(r.entity_id, (await rulesFor(env, tree, r.entity_id)).tiers);
       const pending = pendingSignoffs({ totals: data.totals || {}, signoffs: data.signoffs || [] }, rules.get(r.entity_id) || []);
@@ -155,7 +165,7 @@ export async function tracker(env: Env, tree: Tree, access: Map<string, Role>, e
       mine: requester,
       actionable: next.actionable,
       nextStep: next.step,
-      link: "expenditure.html",
+      link: `expenditure.html?open=${encodeURIComponent(r.id)}`,
     });
   }
 
@@ -163,7 +173,7 @@ export async function tracker(env: Env, tree: Tree, access: Map<string, Role>, e
     const data = JSON.parse(r.data || "{}");
     const unit = tree.byId.get(r.entity_id);
     const requester = normaliseEmail(r.requested_by) === me;
-    const next = requestNext(r.status, access.get(r.entity_id), requester);
+    const next = requestNext(r.status, access.get(r.entity_id), requester, (r as Row & { inv_status?: string | null }).inv_status ?? null);
     items.push({
       type: "request",
       id: r.id,
@@ -186,7 +196,7 @@ export async function tracker(env: Env, tree: Tree, access: Map<string, Role>, e
       mine: requester,
       actionable: next.actionable,
       nextStep: next.step,
-      link: "request.html",
+      link: `request.html?open=${encodeURIComponent(r.id)}`,
     });
   }
 

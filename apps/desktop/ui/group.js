@@ -75,28 +75,9 @@ function fillUnitSelect(select, units, filter = () => true) {
 }
 
 /** Shrink an image so it fits D1's per-statement limit: PNG up to 600 px, then JPEG if still large. */
-async function shrink(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((resolve, reject) => {
-      const i = new Image();
-      i.onload = () => resolve(i);
-      i.onerror = () => reject(new Error("That image could not be read. Use a PNG or JPEG."));
-      i.src = url;
-    });
-    for (const max of [600, 480, 360, 240]) {
-      const scale = Math.min(1, max / Math.max(img.width, img.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-      const png = canvas.toDataURL("image/png");
-      if (png.length - 22 < 88_000) return { contentType: "image/png", data: png.split(",")[1] };
-    }
-    throw new Error("The image is still too large after shrinking. Use a simpler PNG.");
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+/** Logos stay sharp: up to 2048 px, PNG. */
+function shrink(file) {
+  return shell().shrinkImage(file, { max: 2048 });
 }
 
 function wireAdmin() {

@@ -3,6 +3,7 @@
 // the charge table, totals, withholding settlement, how to pay, notes, legal note, and
 // "What you're paying for" on its own page.
 import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb, type RGB } from "pdf-lib";
+import { cedisInWords } from "./words";
 import { Dec } from "./money";
 import { ghs, formatQty } from "./money";
 import type { Invoice } from "./invoice";
@@ -553,6 +554,10 @@ export async function renderInvoicePdf(invoice: Invoice, options: RenderOptions 
       { fill: emphasis ? NAVY : i % 2 ? PAPER : undefined, border: emphasis ? NAVY : RULE },
     );
   });
+
+  // The amount payable in words, as on a cheque.
+  const inWords = cedisInWords(String(totals.gross));
+  if (inWords) w.para(`Amount in words: ${inWords}`, { size: 9.5, style: "bold", color: INK, before: 6, after: 2 });
 
   if (totals.withholding) {
     w.para("Settlement where the client is a withholding agent", { size: 11, style: "bold", color: NAVY, before: 8, after: 2 });

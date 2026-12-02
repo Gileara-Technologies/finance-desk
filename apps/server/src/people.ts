@@ -3,6 +3,7 @@
 import { InvoiceError, isApprovedFormat, normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
+import { cleanNoticePrefs } from "./notify";
 import { ROLES, Tree, publicUnit, requireRole, type Role } from "./units";
 
 const PREFIX_RE = /^[A-Z]{2,5}$/;
@@ -54,18 +55,28 @@ export async function renameUnit(env: Env, tree: Tree, access: Map<string, Role>
 }
 
 /** Save a unit's logo or icon. The app shrinks images before upload; D1 caps a statement at 100 KB. */
-export async function putAsset(env: Env, access: Map<string, Role>, id: string, name: string, body: Record<string, unknown>) {
-  requireRole(access, id, "admin");
-  if (name !== "icon" && name !== "logo") throw new InvoiceError("Only an icon or a logo can be uploaded");
+/** Base64 image text: about 1 MB for unit logos (sharp on paper), less for profile photos. */
+const ASSET_MAX = 1_400_000;
+const PHOTO_MAX = 400_000;
+
+/** Check an uploaded image: a PNG or JPEG whose bytes match its type, under a size. */
+export function cleanImage(body: Record<string, unknown>, max: number, sizeWords: string) {
   const contentType = String(body.contentType || "");
   if (contentType !== "image/png" && contentType !== "image/jpeg") throw new InvoiceError("Upload a PNG or JPEG image");
   const data = String(body.data || "");
   if (!/^[A-Za-z0-9+/]+=*$/.test(data)) throw new InvoiceError("The image data is damaged");
-  if (data.length > 90_000) throw new InvoiceError("The image is too large after shrinking (over about 65 KB)");
+  if (data.length > max) throw new InvoiceError(`The image is too large after shrinking (over ${sizeWords})`);
   const head = atob(data.slice(0, 12));
   const png = head.charCodeAt(0) === 0x89 && head.slice(1, 4) === "PNG";
   const jpg = head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8;
   if (!(png && contentType === "image/png") && !(jpg && contentType === "image/jpeg")) throw new InvoiceError("The file is not the image type it claims to be");
+  return { contentType, data };
+}
+
+export async function putAsset(env: Env, access: Map<string, Role>, id: string, name: string, body: Record<string, unknown>) {
+  requireRole(access, id, "admin");
+  if (name !== "icon" && name !== "logo") throw new InvoiceError("Only an icon or a logo can be uploaded");
+  const { contentType, data } = cleanImage(body, ASSET_MAX, "about 1 MB");
   await env.DB.prepare("INSERT INTO assets (entity_id, name, content_type, data) VALUES (?, ?, ?, ?) ON CONFLICT (entity_id, name) DO UPDATE SET content_type = excluded.content_type, data = excluded.data")
     .bind(id, name, contentType, data)
     .run();
@@ -190,8 +201,45 @@ export async function updatePerson(env: Env, access: Map<string, Role>, callerEm
 
 /** The signed-in person's own name and job title. */
 export async function profileOf(env: Env, email: string) {
-  const row = await env.DB.prepare("SELECT email, name, title, digest FROM users WHERE email_norm = ?").bind(normaliseEmail(email)).first<{ email: string; name: string; title: string; digest: string }>();
-  return { email: row?.email ?? email, name: row?.name ?? "", title: row?.title ?? "", digest: row?.digest === "daily" ? "daily" : "instant" };
+  const norm = normaliseEmail(email);
+  const row = await env.DB.prepare("SELECT u.email, u.name, u.title, u.digest, u.notice_prefs, u.onboarded_at, p.updated_at AS photo_at, s.updated_at AS signed_at FROM users u LEFT JOIN user_photos p ON p.email_norm = u.email_norm LEFT JOIN user_signatures s ON s.email_norm = u.email_norm WHERE u.email_norm = ?")
+    .bind(norm)
+    .first<{ email: string; name: string; title: string; digest: string; notice_prefs: string; onboarded_at: string | null; photo_at: string | null; signed_at: string | null }>();
+  const photoAt = row?.photo_at ?? null;
+  return {
+    email: row?.email ?? email,
+    name: row?.name ?? "",
+    title: row?.title ?? "",
+    digest: row?.digest === "daily" ? "daily" : "instant",
+    photoAt,
+    hasSignature: Boolean(row?.signed_at),
+    noticePrefs: cleanNoticePrefs(row?.notice_prefs),
+    // Set up means a name, a job title and a photo; until then the app walks them through it.
+    onboarded: Boolean(row?.onboarded_at && row?.name && row?.title && photoAt),
+  };
+}
+
+/** A person's own profile photo: a square image made in the app. */
+export async function putPhoto(env: Env, email: string, body: Record<string, unknown>) {
+  const { contentType, data } = cleanImage(body, PHOTO_MAX, "about 300 KB");
+  await env.DB.prepare("INSERT INTO user_photos (email_norm, content_type, data, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT (email_norm) DO UPDATE SET content_type = excluded.content_type, data = excluded.data, updated_at = excluded.updated_at")
+    .bind(normaliseEmail(email), contentType, data, nowIso())
+    .run();
+  return profileOf(env, email);
+}
+
+export async function photoOf(env: Env, email: string): Promise<{ content_type: string; data: string } | null> {
+  return env.DB.prepare("SELECT content_type, data FROM user_photos WHERE email_norm = ?").bind(normaliseEmail(email)).first<{ content_type: string; data: string }>();
+}
+
+/** Finish first-time setup. Needs the name, job title and photo in place first. */
+export async function finishOnboarding(env: Env, email: string) {
+  const current = await profileOf(env, email);
+  if (!current.name) throw new InvoiceError("Enter your name as colleagues know it");
+  if (!current.title) throw new InvoiceError("Enter your job title");
+  if (!current.photoAt) throw new InvoiceError("Add a profile photo, so colleagues know who they are working with");
+  await env.DB.prepare("UPDATE users SET onboarded_at = COALESCE(onboarded_at, ?) WHERE email_norm = ?").bind(nowIso(), normaliseEmail(email)).run();
+  return profileOf(env, email);
 }
 
 /** A person updates their own display name and job title. */
@@ -202,8 +250,9 @@ export async function updateProfile(env: Env, email: string, body: Record<string
   if (!name) throw new InvoiceError("Enter your name as colleagues know it");
   const digest = body.digest === undefined ? current.digest : body.digest === "daily" ? "daily" : body.digest === "instant" ? "instant" : null;
   if (!digest) throw new InvoiceError("Choose an email for each notice, or one digest a day");
-  await env.DB.prepare("UPDATE users SET name = ?, title = ?, digest = ?, updated_at = ? WHERE email_norm = ?").bind(name, title, digest, nowIso(), normaliseEmail(email)).run();
-  return { ...current, name, title, digest };
+  const noticePrefs = body.noticePrefs === undefined ? current.noticePrefs : cleanNoticePrefs(body.noticePrefs);
+  await env.DB.prepare("UPDATE users SET name = ?, title = ?, digest = ?, notice_prefs = ?, updated_at = ? WHERE email_norm = ?").bind(name, title, digest, JSON.stringify(noticePrefs), nowIso(), normaliseEmail(email)).run();
+  return { ...current, name, title, digest, noticePrefs };
 }
 
 /** Display names for a set of emails, for showing who raised or did something. */
@@ -231,4 +280,47 @@ export async function revoke(env: Env, access: Map<string, Role>, callerEmail: s
   const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM memberships WHERE email_norm = ?").bind(norm).first<{ n: number }>();
   if (!left?.n) await env.DB.prepare("DELETE FROM sessions WHERE email = (SELECT email FROM users WHERE email_norm = ?)").bind(norm).run();
   return { revoked: { unitId }, remainingRoles: left?.n ?? 0 };
+}
+
+/** A drawn signature: a PNG data URL, small enough to stamp on each approval step. */
+export const SIGNATURE_MAX = 40_000;
+export function cleanSignature(raw: unknown): string {
+  const text = String(raw ?? "").trim();
+  if (!text) return "";
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(text);
+  if (!m) throw new InvoiceError("The signature is not a drawn image. Sign again.");
+  if (text.length > SIGNATURE_MAX) throw new InvoiceError("The signature image is too large. Clear it and sign again.");
+  const head = atob(m[1].slice(0, 12));
+  if (head.charCodeAt(0) !== 0x89 || head.slice(1, 4) !== "PNG") throw new InvoiceError("The signature is not a drawn image. Sign again.");
+  return text;
+}
+
+export async function signatureOf(env: Env, email: string): Promise<string> {
+  const row = await env.DB.prepare("SELECT data FROM user_signatures WHERE email_norm = ?").bind(normaliseEmail(email)).first<{ data: string }>();
+  return row?.data ?? "";
+}
+
+/** Save (or with an empty value, remove) a person's own signature. */
+export async function putSignature(env: Env, email: string, body: Record<string, unknown>) {
+  const data = cleanSignature(body.signature);
+  if (!data) {
+    await env.DB.prepare("DELETE FROM user_signatures WHERE email_norm = ?").bind(normaliseEmail(email)).run();
+  } else {
+    await env.DB.prepare("INSERT INTO user_signatures (email_norm, data, updated_at) VALUES (?, ?, ?) ON CONFLICT (email_norm) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at")
+      .bind(normaliseEmail(email), data, nowIso())
+      .run();
+  }
+  return { signature: data };
+}
+
+/** Who has a profile photo, among the people in units this person can see: email → version. */
+export async function photosFor(env: Env, access: Map<string, Role>): Promise<Record<string, string>> {
+  const ids = [...access.keys()];
+  if (!ids.length) return {};
+  const { results } = await env.DB.prepare(`SELECT DISTINCT u.email, p.updated_at FROM user_photos p JOIN users u ON u.email_norm = p.email_norm JOIN memberships m ON m.email_norm = p.email_norm WHERE m.entity_id IN (${ids.map(() => "?").join(",")})`)
+    .bind(...ids)
+    .all<{ email: string; updated_at: string }>();
+  const out: Record<string, string> = {};
+  for (const r of results) out[r.email.toLowerCase()] = r.updated_at;
+  return out;
 }

@@ -10,45 +10,65 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>Centra</title>
-  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="shell.css">
   <link rel="stylesheet" href="theme.css">
 </head>
 <body data-page="home">
+  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
   <section id="signin" class="signin" aria-labelledby="signin-title">
-    <div class="signin-card">
-      <img src="icon.png" alt="" class="signin-logo">
-      <h1 id="signin-title">CENTRA</h1>
-      <p class="signin-sub">Holdings Finance</p>
-      <p id="signin-lead">Enter your approved email. We will send you a 6-digit code.</p>
-      <form id="signin-email-form">
-        <label class="field">Email
-          <input id="signin-email" type="email" autocomplete="email" placeholder="name.gileara@gmail.com" required>
-        </label>
-        <button type="submit" class="primary" id="signin-send">Send code</button>
-      </form>
-      <form id="signin-code-form" hidden>
-        <label class="field">Code from the email
-          <input id="signin-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" required>
-        </label>
-        <button type="submit" class="primary" id="signin-verify">Sign in</button>
-        <button type="button" class="quiet" id="signin-back">Use a different email</button>
-      </form>
-      <form id="signin-dev" hidden>
-        <label class="field">Developer sign-in (local server only)
-          <input id="signin-dev-email" type="email" placeholder="name.gileara@gmail.com">
-        </label>
-        <button type="submit" class="quiet">Sign in locally</button>
-      </form>
-      <p id="signin-status" class="signin-status" role="status"></p>
+    <div class="signin-brand" aria-hidden="true">
+      <div class="signin-brand-inner">
+        <img src="icon.svg" alt="" class="signin-brand-mark">
+        <p class="signin-brand-name">CENTRA</p>
+        <p class="signin-brand-sub">Holdings Finance</p>
+        <ul class="signin-points">
+          <li>Invoices, requests and approvals in one place</li>
+          <li>Every step signed, every figure in the books</li>
+          <li>For each company in the AFH group</li>
+        </ul>
+      </div>
+    </div>
+    <div class="signin-side">
+      <div class="signin-card">
+        <img src="icon.svg" alt="" class="signin-logo">
+        <ol class="signin-steps" aria-label="Signing in">
+          <li class="on" id="signin-step-1">Your email</li>
+          <li id="signin-step-2">The code</li>
+        </ol>
+        <h1 id="signin-title">Sign in to Centra</h1>
+        <p id="signin-lead">Enter your approved email. We will send you a 6-digit code.</p>
+        <form id="signin-email-form">
+          <label class="field">Work email
+            <input id="signin-email" type="email" autocomplete="email" placeholder="name@company.com" required>
+          </label>
+          <button type="submit" class="primary" id="signin-send">Send me a code</button>
+        </form>
+        <form id="signin-code-form" hidden>
+          <label class="field">The 6-digit code from the email
+            <input id="signin-code" class="signin-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" required>
+          </label>
+          <button type="submit" class="primary" id="signin-verify">Sign in</button>
+          <button type="button" class="quiet" id="signin-back">Use a different email</button>
+        </form>
+        <form id="signin-dev" hidden>
+          <label class="field">Developer sign-in (local server only)
+            <input id="signin-dev-email" type="email" placeholder="name@company.com">
+          </label>
+          <button type="submit" class="quiet">Sign in locally</button>
+        </form>
+        <p id="signin-status" class="signin-status" role="status"></p>
+        <p class="signin-foot">Only approved addresses can sign in. Ask your admin if yours is not on the list.</p>
+      </div>
     </div>
   </section>
 
   <div id="app" class="dash" hidden>
     <header class="fd-topbar">
       <a class="brand" href="dashboard.html">
-        <img src="icon.png" alt="" width="36" height="28">
+        <img src="icon.svg" alt="" width="36" height="28">
         <span class="brand-name">Centra</span>
       </a>
       <nav class="desk-nav" aria-label="Sections">
@@ -77,6 +97,7 @@
         <p id="dash-lead" class="muted"></p>
       </header>
 
+      <nav class="dash-quick" id="dash-quick" aria-label="Quick actions" hidden></nav>
       <section class="dash-grid" id="dash-cards" aria-label="Today"></section>
 
       <section class="dash-panel" aria-labelledby="wait-title">

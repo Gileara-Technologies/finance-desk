@@ -10,15 +10,17 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>Centra</title>
-  <link rel="icon" href="icon.png" type="image/png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.png" type="image/png">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="shell.css">
   <link rel="stylesheet" href="theme.css">
 </head>
 <body data-page="invoices">
+  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
   <section id="signin" class="signin" aria-labelledby="signin-title">
     <div class="signin-card">
-      <img src="icon.png" alt="" class="signin-logo">
+      <img src="icon.svg" alt="" class="signin-logo">
       <h1 id="signin-title">CENTRA</h1>
       <p class="signin-sub">Holdings Finance</p>
       <p id="signin-lead">Enter your approved email. We will send you a 6-digit code.</p>
@@ -47,7 +49,7 @@
   <div class="app" id="app" hidden>
     <header class="topbar">
       <a class="brand" href="#">
-        <img src="icon.png" alt="" width="36" height="28">
+        <img src="icon.svg" alt="" width="36" height="28">
         <span>
           <span class="brand-name">Centra</span>
           <span class="brand-legal" id="brand-legal"></span>
@@ -63,7 +65,7 @@
       <span class="topbar-actions">
         <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
         <span class="signed-in-as" id="signed-in-as"></span>
-        <button type="button" class="quiet" id="open-settings">Unit details</button>
+        <button type="button" class="quiet" id="open-settings">Company details</button>
         <button type="button" class="quiet" id="sign-out">Sign out</button>
       </span>
     </header>
@@ -73,6 +75,13 @@
         <div class="rail-head">
           <button type="button" class="primary" id="new-invoice">New invoice</button>
         </div>
+        <label class="search"><span class="sr-only">Find an invoice</span><input type="search" id="invoice-search" placeholder="Find by number or client"></label>
+        <div class="list-filters" id="inv-filters">
+        <select data-f="status" aria-label="Status"><option value="">Any status</option><option value="draft">Draft</option><option value="issued">Issued, not paid</option><option value="paid">Paid</option><option value="void">Void</option></select>
+        <label class="list-date">From <input type="date" data-f="from" aria-label="From date"></label>
+        <label class="list-date">To <input type="date" data-f="to" aria-label="To date"></label>
+      </div>
+        <div id="inv-views"></div>
         <div id="invoice-list" class="invoice-list"></div>
       </aside>
 
@@ -82,7 +91,7 @@
           <p>Your account has no role on any unit yet. Ask an admin to add you.</p>
         </section>
         <section id="empty" class="empty">
-          <img src="logo.png" alt="" class="empty-logo">
+          <img src="logo.svg" alt="" class="empty-logo">
           <h1>No invoice open</h1>
           <p>Start a draft, pick the work from the catalogue, and issue it when the figures are right. A number is assigned only when you issue.</p>
           <button type="button" class="primary" id="empty-new">New invoice</button>
@@ -107,12 +116,13 @@
           </div>
 
           <p class="presence-note" id="invoice-presence" hidden></p>
+          <p class="ticket-link" id="ticket-link" hidden></p>
           <div id="warnings" class="warnings"></div>
 
           <article class="paper" aria-label="Invoice">
             <header class="paper-head">
               <div>
-                <img src="logo.png" alt="" class="paper-logo">
+                <img src="logo.svg" alt="" class="paper-logo">
                 <p id="paper-brand" class="paper-brand"></p>
               </div>
               <div class="paper-title">
@@ -181,6 +191,7 @@
               <div class="line-actions">
                 <button type="button" class="quiet" id="add-catalogue">Add from catalogue</button>
                 <button type="button" class="quiet" id="add-line">Add a custom line</button>
+                <button type="button" class="quiet" id="copy-lines">Copy lines from an earlier invoice</button>
               </div>
             </div>
             <div class="line-table" id="line-table"></div>
@@ -253,7 +264,7 @@
 
           <article class="paper paying-sheet" id="paying" hidden aria-label="What you're paying for">
             <header class="paper-head">
-              <img src="logo.png" alt="" class="paper-logo">
+              <img src="logo.svg" alt="" class="paper-logo">
               <div class="paper-title">
                 <h2 class="sheet-title">What you're paying for</h2>
               </div>

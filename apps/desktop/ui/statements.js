@@ -123,6 +123,11 @@ window.startDesk = async () => {
   $s("st-to").onchange = $s("st-from").onchange;
   $s("st-pdf").onclick = () => savePdf().catch((e) => { $s("st-status").textContent = e.message; });
   await loadClients();
+  const wantedClient = new URLSearchParams(location.search).get("name");
+  if (wantedClient) {
+    history.replaceState(null, "", location.pathname);
+    await openStatement(wantedClient).catch((e) => { $s("st-status").textContent = e.message; });
+  }
   if (window.DeskShell.atLeast("finance")) await loadReminders().catch((e) => { $s("rem-status").textContent = e.message; });
   await loadRecurring().catch((e) => { $s("rec-status").textContent = e.message; });
   await loadCreditNotes().catch(() => undefined);

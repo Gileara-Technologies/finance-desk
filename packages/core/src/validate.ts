@@ -178,6 +178,8 @@ export interface Settings {
   serviceOf?: string;
   /** Optional strapline. */
   tagline?: string;
+  /** The Company MD: gives operational oversight on expenditure requests. */
+  mdEmail?: string;
 }
 
 /** Blank defaults. Real company details live only in the server database. */
@@ -220,5 +222,6 @@ export function parseSettings(payload: unknown): Settings {
     vatRegistered: Boolean(p.vatRegistered),
     onlineVatPayments: Boolean(p.onlineVatPayments),
     tagline: cleanText(p.tagline, "Tagline", 120),
+    mdEmail: cleanEmail(p.mdEmail),
   };
 }

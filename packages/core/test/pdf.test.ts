@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { quote, type Invoice, type Settings } from "../src/index";
 import { renderInvoicePdf } from "../src/pdf";
+import { cedisInWords } from "../src/words";
 
 // Made-up company details. Real ones live only in the server database.
 const issuer: Settings = {
@@ -89,6 +90,8 @@ describe("invoice PDF", () => {
     expect(first).toContain("not registered for VAT");
     expect(first).not.toContain("NHIL 2.5%");
     expect(first).toContain("Page 1 of 2");
+    // The amount payable, in words.
+    expect(first.replace(/\s+/g, " ")).toContain(`Amount in words: ${cedisInWords(inv.totals!.gross)}`);
   });
 
   it("puts What you're paying for on its own page", async () => {

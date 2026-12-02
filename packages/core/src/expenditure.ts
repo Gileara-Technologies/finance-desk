@@ -6,6 +6,8 @@ import { Dec, InvoiceError, dumps } from "./money";
 export const TYPES = ["allowance", "advance", "reimbursement", "operational", "other"] as const;
 export const DOCUMENTS = ["attached", "pending", "not_available"] as const;
 export const ITEM_ROWS = 4;
+/** A request can carry more lines than the paper form's four; the rest print on a schedule page. */
+export const MAX_ITEMS = 40;
 export const APPROVAL_BLOCKS = ["dept", "ops"] as const;
 const MAX_TEXT = 2000;
 
@@ -21,10 +23,11 @@ export const REQUEST_TEXT = [
   "budgetLine",
   "missingEvidence",
   "supplierId",
+  "lineManagerEmail",
 ] as const;
 export const REQUEST_DATES = ["dateSubmitted", "dateRequired"] as const;
 /** Fields copied from the requester's previous request into a new one. */
-export const CARRIED = ["requester", "department", "lineManager", "paymentRoute"] as const;
+export const CARRIED = ["requester", "department", "lineManager", "lineManagerEmail", "paymentRoute"] as const;
 
 export type ExpenseStatus =
   | "draft"
@@ -70,6 +73,8 @@ export interface ExpenseRequest {
   project: string;
   requester: string;
   lineManager: string;
+  /** The line manager as a Centra user: they approve the request first. */
+  lineManagerEmail: string;
   payee: string;
   reason: string;
   paymentRoute: string;
@@ -148,6 +153,7 @@ export function blankExpense(id: string, entityId: string, today: string, by: st
     project: "",
     requester: "",
     lineManager: "",
+    lineManagerEmail: "",
     payee: "",
     reason: "",
     paymentRoute: "",
@@ -179,7 +185,9 @@ export function applyRequestFields(record: ExpenseRequest, body: Record<string, 
   if ("items" in body) {
     const raw = Array.isArray(body.items) ? body.items : [];
     const items: ExpenseItem[] = [];
-    for (let i = 0; i < ITEM_ROWS; i++) {
+    if (raw.length > MAX_ITEMS) throw new InvoiceError(`A request can have up to ${MAX_ITEMS} lines. Split it into two requests.`);
+    const rows = Math.max(ITEM_ROWS, raw.length);
+    for (let i = 0; i < rows; i++) {
       const src = raw[i] && typeof raw[i] === "object" ? (raw[i] as Record<string, unknown>) : {};
       items.push({
         description: text(src.description, `Description on row ${i + 1}`),
@@ -187,6 +195,8 @@ export function applyRequestFields(record: ExpenseRequest, body: Record<string, 
         unit: text(src.unit, `Unit price on row ${i + 1}`),
       });
     }
+    // Empty rows past the form's four are dropped, so the schedule lists only real lines.
+    while (items.length > ITEM_ROWS && !items[items.length - 1].description && !items[items.length - 1].qty && !items[items.length - 1].unit) items.pop();
     computeExpenseTotals(items); // refuse bad numbers before they are stored
     next.items = items;
   }

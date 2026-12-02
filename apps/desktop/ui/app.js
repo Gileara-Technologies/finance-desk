@@ -75,8 +75,45 @@ function say(message) {
 
 function setDirty(dirty) {
   state.dirty = dirty;
+  if (dirty) state.edits = (state.edits || 0) + 1;
   $("save-state").textContent = dirty ? "Unsaved changes" : (state.current ? "Saved" : "");
+  clearTimeout(state.autosaveTimer);
+  if (dirty) state.autosaveTimer = setTimeout(autosave, 2500);
 }
+
+/** Drafts save themselves a few seconds after the last change. Issued invoices never change here. */
+async function autosave() {
+  if (!state.dirty || state.saving || !state.current || state.current.status !== "draft") return;
+  if (document.querySelector("dialog[open]")) {
+    state.autosaveTimer = setTimeout(autosave, 2500);
+    return;
+  }
+  const edits = state.edits;
+  state.saving = true;
+  $("save-state").textContent = "Saving…";
+  try {
+    const invoice = await api(`/api/invoices/${state.current.id}`, { method: "PUT", body: JSON.stringify(readPayload()) });
+    state.current = invoice;
+    // A change made while saving keeps the page marked unsaved, and saves next.
+    if (state.edits === edits) setDirty(false);
+    else setDirty(true);
+    if (invoice.totals) renderTotals(invoice.totals, invoice.pending);
+    refreshList().catch(() => undefined);
+  } catch (error) {
+    $("save-state").textContent = "Not saved";
+    say(error.message);
+  } finally {
+    state.saving = false;
+  }
+}
+
+// Leaving with unsaved changes asks first.
+addEventListener("beforeunload", (event) => {
+  if (state.dirty && state.current && state.current.status === "draft") {
+    event.preventDefault();
+    event.returnValue = "";
+  }
+});
 
 async function boot() {
   const unit = await window.DeskShell.load();
@@ -92,13 +129,32 @@ async function boot() {
   state.nextNumber = data.nextNumber;
   $("brand-legal").textContent = data.settings.serviceOf ? `${data.settings.brandName}, a service of ${data.settings.serviceOf}` : data.settings.legalName || unit.name;
   renderClientPick("");
+  const invViews = window.DeskShell.savedViews($("inv-views"), "invoices", () => ({ q: $("invoice-search").value, ...Object.fromEntries([...document.querySelectorAll("#inv-filters [data-f]")].map((x) => [x.dataset.f, x.value])) }), (v) => {
+    $("invoice-search").value = v.q || "";
+    for (const x of document.querySelectorAll("#inv-filters [data-f]")) x.value = v[x.dataset.f] || "";
+    renderList();
+  });
+  for (const x of [$("invoice-search"), ...document.querySelectorAll("#inv-filters [data-f]")]) x.addEventListener("input", () => { renderList(); invViews.remember(); });
+  addEventListener("centra:online", () => { if (state.dirty) autosave(); });
+  addEventListener("centra:changed", async (event) => {
+    const changes = (event.detail || []).filter((c) => c.kind === "invoice");
+    if (!changes.length) return;
+    await refreshList().catch(() => undefined);
+    if (state.current && changes.some((c) => c.recordId === state.current.id) && !state.dirty && !document.querySelector("dialog[open]")) await selectInvoice(state.current.id).catch(() => undefined);
+  });
   renderList();
   addInvoiceExports();
   $("catalogue-as-of").textContent = state.catalogueSource
     || "Premium work and quotes are a custom line.";
   if (sessionStorage.getItem("financeDesk.afterPick") === "invoice") {
     sessionStorage.removeItem("financeDesk.afterPick");
-    createInvoice().catch((error) => say(error.message));
+    guidedInvoice().catch((error) => say(error.message));
+  }
+  // A link straight to one invoice (from search or a notice): index.html?open=<id>.
+  const wanted = new URLSearchParams(location.search).get("open");
+  if (wanted) {
+    history.replaceState(null, "", location.pathname);
+    selectInvoice(wanted).then(() => window.DeskShell.showPane("desk")).catch((error) => say(error.message));
   }
 }
 
@@ -112,7 +168,20 @@ function renderList() {
     list.append(empty);
     return;
   }
-  for (const item of state.invoices) {
+  const q = ($("invoice-search") ? $("invoice-search").value : "").trim().toLowerCase();
+  const f = (k) => { const x = document.querySelector(`#inv-filters [data-f=${k}]`); return x ? x.value : ""; };
+  const [status, from, to] = [f("status"), f("from"), f("to")];
+  const shown = state.invoices.filter((item) => (!q || `${item.number || ""} ${item.clientName || ""}`.toLowerCase().includes(q))
+    && (!status || item.status === status)
+    && (!from || String(item.issuedOn || item.supplyDate || "") >= from)
+    && (!to || String(item.issuedOn || item.supplyDate || "") <= to));
+  if (!shown.length) {
+    const none = document.createElement("p");
+    none.className = "invoice-meta";
+    none.textContent = "No invoice matches.";
+    list.append(none);
+  }
+  for (const item of shown) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = `invoice-item${item.status === "void" ? " void" : ""}${state.current && state.current.id === item.id ? " selected" : ""}`;
@@ -193,6 +262,17 @@ function fillForm(invoice) {
     banner.hidden = false;
     banner.classList.add("void");
     banner.textContent = "Void. This number is retired and must not be sent.";
+  }
+  const fromTicket = $("ticket-link");
+  if (fromTicket) {
+    fromTicket.hidden = !invoice.requestId;
+    if (invoice.requestId) {
+      fromTicket.replaceChildren(document.createTextNode(`Drafted from invoice ticket ${invoice.requestNumber || ""}. `));
+      const a = document.createElement("a");
+      a.href = `request.html?open=${encodeURIComponent(invoice.requestId)}`;
+      a.textContent = "Open the ticket and its documents";
+      fromTicket.append(a);
+    }
   }
   const lines = invoice.lines.length ? invoice.lines : [blankLine()];
   renderLines(lines);
@@ -873,6 +953,7 @@ async function createInvoice() {
 
 async function saveDraft() {
   if (!state.current || state.current.status !== "draft") return state.current;
+  clearTimeout(state.autosaveTimer);
   const invoice = await api(`/api/invoices/${state.current.id}`, {
     method: "PUT",
     body: JSON.stringify(readPayload()),
@@ -1229,7 +1310,7 @@ async function removeClient() {
 }
 
 sheet.addEventListener("input", (event) => {
-  if (event.target.closest("dialog")) return;
+  if (event.target.closest("dialog, .comments-panel, .files-panel")) return;
   if (event.target.closest("#line-table")) {
     paintLineAmounts();
     renderPaying(readLines());
@@ -1267,7 +1348,255 @@ async function startInvoice() {
     location.reload();
     return;
   }
-  await createInvoice();
+  await guidedInvoice();
+}
+
+function isoPlusDays(iso, days) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const due = new Date(y, m - 1, d);
+  due.setDate(due.getDate() + Number(days || 0));
+  return `${due.getFullYear()}-${String(due.getMonth() + 1).padStart(2, "0")}-${String(due.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * A new invoice, one step at a time: who it is for, the work, the dates, then a review. Finishing
+ * makes the draft and opens it on the page, where anything can still be changed before it is issued.
+ */
+async function guidedInvoice() {
+  if (!(await guardDirty())) return;
+  const S = window.DeskShell;
+  const today = todayLocal();
+  const data = {
+    clientId: "",
+    client: { name: "", address: "", tin: "", phone: "", email: "" },
+    saveClient: false,
+    withholding: false,
+    lines: [],
+    supplyDate: today,
+    terms: String(state.settings.paymentTermsDays ?? 14),
+    discount: "0",
+    notes: "",
+  };
+  const node = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  };
+  const subtotal = () => data.lines.reduce((t, l) => {
+    const q = Number(String(l.qty || "").replace(/,/g, ""));
+    const u = Number(String(l.unitPrice || "").replace(/,/g, ""));
+    return t + (Number.isFinite(q) && Number.isFinite(u) ? Math.round(q * u * 100) / 100 : 0);
+  }, 0);
+
+  const steps = [
+    {
+      label: "Client",
+      title: "Who is this invoice for?",
+      lead: "Pick a saved client, or type a new one.",
+      render(body) {
+        const fields = {};
+        const set = (k) => (v) => { data.client[k] = v; };
+        if (state.clients.length) {
+          body.append(S.wizField("Saved client", data.clientId, {
+            kind: "select",
+            options: [["", "A new client"], ...state.clients.map((c) => [c.id, c.name])],
+            onInput: (id) => {
+              data.clientId = id;
+              const c = state.clients.find((x) => x.id === id);
+              if (c) {
+                data.client = { name: c.name || "", address: c.address || "", tin: c.tin || "", phone: c.phone || "", email: c.email || "" };
+                data.withholding = Boolean(c.withholdingAgent);
+              } else data.client = { name: "", address: "", tin: "", phone: "", email: "" };
+              for (const [k, f] of Object.entries(fields)) f.querySelector("input, textarea").value = data.client[k];
+              wht.querySelector("input").checked = data.withholding;
+              keep.hidden = Boolean(id);
+            },
+          }));
+        }
+        fields.name = S.wizField("Client name", data.client.name, { attrs: { maxlength: "160", autocomplete: "organization", required: "" }, onInput: set("name") });
+        fields.address = S.wizField("Address", data.client.address, { kind: "textarea", attrs: { rows: 2 }, onInput: set("address") });
+        fields.tin = S.wizField("TIN", data.client.tin, { hint: "Needed for a client that claims VAT or withholds tax.", onInput: set("tin") });
+        fields.phone = S.wizField("Phone", data.client.phone, { kind: "tel", onInput: set("phone") });
+        fields.email = S.wizField("Email", data.client.email, { kind: "email", onInput: set("email") });
+        const grid = node("div", "cx-wiz-grid");
+        grid.append(fields.name, fields.tin, fields.phone, fields.email);
+        fields.address.classList.add("wide");
+        grid.append(fields.address);
+        body.append(grid);
+        const wht = node("label", "withhold");
+        const whtBox = Object.assign(node("input"), { type: "checkbox", checked: data.withholding });
+        whtBox.onchange = () => { data.withholding = whtBox.checked; };
+        wht.append(whtBox, node("span", "", "This client is a withholding agent (shows the 7.5% settlement split)."));
+        const keep = node("label", "withhold");
+        const keepBox = Object.assign(node("input"), { type: "checkbox", checked: data.saveClient });
+        keepBox.onchange = () => { data.saveClient = keepBox.checked; };
+        keep.append(keepBox, node("span", "", "Save this client for next time."));
+        keep.hidden = Boolean(data.clientId);
+        body.append(wht, keep);
+      },
+      check() {
+        if (!data.client.name.trim()) throw new Error("Enter the client's name.");
+      },
+    },
+    {
+      label: "Work",
+      title: "What are you billing for?",
+      lead: "Add work from the catalogue, or a line of your own.",
+      render(body) {
+        const lines = S.wizLines(data.lines, { emptyNote: "Nothing yet. Pick from the catalogue below, or add a line." });
+        body.append(lines);
+        if (state.invoices.length) {
+          const copy = node("button", "cx-btn cx-btn-secondary cx-btn-sm", "Copy lines from an earlier invoice");
+          copy.type = "button";
+          copy.onclick = async () => {
+            try {
+              const got = await pickEarlierInvoiceLines();
+              if (!got) return;
+              data.lines.push(...got.map((l) => ({ ...l, qty: l.quantity, unitPrice: l.unitPrice })));
+              lines.repaint();
+            } catch (err) {
+              window.DeskShell.toast(err.message, "warn");
+            }
+          };
+          body.append(copy);
+        }
+        if (state.catalogue.length) {
+          const pick = node("div", "cx-wiz-catalogue");
+          const search = Object.assign(node("input"), { type: "search", placeholder: "Search the catalogue" });
+          search.setAttribute("aria-label", "Search the catalogue");
+          search.dataset.noEnter = "";
+          const list = node("div", "cx-wiz-catalogue-list");
+          const paint = () => {
+            const q = search.value.trim().toLowerCase();
+            list.replaceChildren();
+            for (const item of state.catalogue) {
+              const hay = `${item.package} ${item.name} ${item.description}`.toLowerCase();
+              if (q && !hay.includes(q)) continue;
+              const b = node("button", "cx-wiz-cat-item");
+              b.type = "button";
+              b.append(node("span", "", item.name), node("span", "cx-muted", `${ghs(item.unitPrice)} / ${item.unit}`));
+              b.onclick = () => {
+                const l = catalogueLine(item);
+                data.lines.push({ ...l, qty: l.quantity, unitPrice: l.unitPrice });
+                lines.repaint();
+              };
+              list.append(b);
+            }
+            if (!list.children.length) list.append(node("p", "cx-muted", "Nothing matches. Add it as a line of your own."));
+          };
+          search.oninput = paint;
+          paint();
+          pick.append(node("p", "cx-wiz-sub", "From the catalogue"), search, list);
+          body.append(pick);
+        }
+      },
+      check() {
+        const good = data.lines.filter((l) => l.description.trim() && Number(String(l.unitPrice).replace(/,/g, "")) > 0 && Number(String(l.qty).replace(/,/g, "")) > 0);
+        if (!good.length) throw new Error("Add at least one line with a description, quantity and price.");
+        data.lines = data.lines.filter((l) => l.description.trim() || l.unitPrice);
+      },
+    },
+    {
+      label: "Dates",
+      title: "When, and on what terms?",
+      render(body) {
+        const due = node("p", "cx-hint");
+        const paintDue = () => { due.textContent = data.supplyDate ? `Due on ${longDate(isoPlusDays(data.supplyDate, data.terms))}.` : ""; };
+        const grid = node("div", "cx-wiz-grid");
+        grid.append(
+          S.wizField("Date of supply", data.supplyDate, { kind: "date", onInput: (v) => { data.supplyDate = v; paintDue(); } }),
+          S.wizField("Payment terms (days)", data.terms, { kind: "number", onInput: (v) => { data.terms = v; paintDue(); } }),
+          S.wizField("Discount %", data.discount, { kind: "number", hint: "Leave 0 for none.", onInput: (v) => { data.discount = v; } }),
+        );
+        body.append(grid, due);
+        body.append(S.wizField("Notes for the client (optional)", data.notes, { kind: "textarea", attrs: { rows: 3, maxlength: "2000" }, onInput: (v) => { data.notes = v; } }));
+        paintDue();
+      },
+      check() {
+        if (!data.supplyDate) throw new Error("Enter the date of supply.");
+        if (!/^\d{1,3}$/.test(String(data.terms).trim())) throw new Error("Payment terms are a number of days, e.g. 14.");
+        const d = Number(data.discount || 0);
+        if (!Number.isFinite(d) || d < 0 || d >= 100) throw new Error("The discount is a percentage between 0 and 100.");
+      },
+    },
+    {
+      label: "Review",
+      title: "Check it over",
+      lead: "Taxes and the final total are worked out on the next screen, where you can still change anything before you issue it.",
+      render(body) {
+        body.append(S.wizSummary([
+          ["Client", data.client.name],
+          ["TIN", data.client.tin],
+          ["Email", data.client.email],
+          ["Date of supply", longDate(data.supplyDate)],
+          ["Due", longDate(isoPlusDays(data.supplyDate, data.terms))],
+          ["Discount", Number(data.discount) ? `${data.discount}%` : ""],
+          ["Withholding agent", data.withholding ? "Yes" : ""],
+        ]));
+        const table = node("table", "cx-wiz-review-lines");
+        const head = node("tr");
+        for (const h of ["Work", "Qty", "Unit", "Amount"]) head.append(node("th", "", h));
+        table.append(head);
+        for (const l of data.lines) {
+          const tr = node("tr");
+          const q = Number(String(l.qty).replace(/,/g, ""));
+          const u = Number(String(l.unitPrice).replace(/,/g, ""));
+          tr.append(node("td", "", l.description), node("td", "num", String(l.qty)), node("td", "num", ghs(u || 0)), node("td", "num", ghs(Math.round(q * u * 100) / 100 || 0)));
+          table.append(tr);
+        }
+        const foot = node("tr", "total");
+        foot.append(node("td", "", "Before tax and discount"), node("td"), node("td"), node("td", "num", ghs(subtotal())));
+        table.append(foot);
+        body.append(table);
+      },
+    },
+  ];
+
+  const made = await S.stepForm({
+    title: "New invoice",
+    steps,
+    data,
+    skip: () => createInvoice(),
+    skipLabel: "Use the full form instead",
+    finish: async () => {
+      const blank = await api("/api/invoices", { method: "POST" });
+      const payload = {
+        expectedUpdatedAt: blank.updatedAt,
+        id: blank.id,
+        client: { ...data.client, name: data.client.name.trim() },
+        lines: data.lines.map((l) => ({
+          id: l.id || uid(),
+          catalogueId: l.catalogueId || null,
+          description: l.description.trim(),
+          quantity: String(l.qty).replace(/,/g, "") || "1",
+          unit: l.unit || "each",
+          unitPrice: String(l.unitPrice).replace(/,/g, ""),
+          includes: l.includes || [],
+          group: l.group || "",
+        })),
+        discountRate: String(data.discount || "0"),
+        amountReceived: "0",
+        withholdingAgent: data.withholding,
+        supplyDate: data.supplyDate,
+        supplyTime: "09:00",
+        dueDate: isoPlusDays(data.supplyDate, data.terms),
+        paymentTermsDays: Number(data.terms),
+        notes: data.notes.trim(),
+      };
+      const saved = await api(`/api/invoices/${blank.id}`, { method: "PUT", body: JSON.stringify(payload) });
+      if (data.saveClient && !data.clientId) {
+        const kept = await api("/api/clients", { method: "PUT", body: JSON.stringify({ ...payload.client, withholdingAgent: data.withholding }) }).catch(() => null);
+        if (kept) state.clients = kept.clients;
+      }
+      return saved;
+    },
+  });
+  if (!made) return;
+  await refreshList();
+  showInvoice(made);
+  window.DeskShell.showPane("desk");
+  say("Here is your invoice. Change anything on the page, then save it or issue it.");
 }
 $("new-invoice").addEventListener("click", () => startInvoice().catch((error) => say(error.message)));
 $("empty-new").addEventListener("click", () => startInvoice().catch((error) => say(error.message)));
@@ -1318,6 +1647,7 @@ async function invoicePdfBytes(id) {
 $("save-client").addEventListener("click", () => saveClient().catch((error) => say(error.message)));
 $("remove-client").addEventListener("click", () => removeClient().catch((error) => say(error.message)));
 $("add-line").addEventListener("click", addCustomLine);
+$("copy-lines").addEventListener("click", () => copyLinesIntoSheet().catch((error) => say(error.message)));
 $("add-catalogue").addEventListener("click", openCatalogue);
 $("catalogue-search").addEventListener("input", (event) => renderCatalogue(event.target.value));
 $("catalogue-search").addEventListener("keydown", (event) => {
@@ -1356,17 +1686,24 @@ $("copy-button").addEventListener("click", async () => {
 });
 
 $("delete-button").addEventListener("click", async () => {
-  const accepted = await ask("Delete this draft?", "A draft has no number, so deleting it leaves no gap in the series.", "Delete draft");
-  if (!accepted) return;
-  try {
-    await api(`/api/invoices/${state.current.id}`, { method: "DELETE" });
-    state.dirty = false;
-    await refreshList();
-    showEmpty();
-    say("Draft deleted.");
-  } catch (error) {
-    say(error.message);
-  }
+  // Deleted at once on screen, for real after a few seconds unless Undo is pressed.
+  const gone = state.current;
+  if (!gone) return;
+  clearTimeout(state.autosaveTimer);
+  setDirty(false);
+  state.invoices = state.invoices.filter((x) => x.id !== gone.id);
+  renderList();
+  showEmpty();
+  window.DeskShell.withUndo(`Deleted the draft for ${gone.client.name || "no client yet"}.`, {
+    commit: async () => {
+      await api(`/api/invoices/${gone.id}`, { method: "DELETE" });
+      await refreshList();
+    },
+    undo: async () => {
+      await refreshList();
+      await selectInvoice(gone.id);
+    },
+  });
 });
 
 $("paid-button").addEventListener("click", () => paymentDialog({ settle: true }));
@@ -1506,7 +1843,7 @@ function formDialog(title, lead, fields, acceptLabel, onSubmit) {
     ok.disabled = true;
     note.textContent = "";
     try {
-      const values = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]));
+      const values = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.inputMode === "decimal" ? el.value.trim().replace(/,/g, "") : el.value.trim()]));
       await onSubmit(values);
       dialog.close();
     } catch (error) {
@@ -1760,3 +2097,30 @@ async function repeatInvoice() {
 
 $("credit-button").addEventListener("click", () => creditNote().catch((error) => say(error.message)));
 $("repeat-button").addEventListener("click", () => repeatInvoice().catch((error) => say(error.message)));
+
+
+// ---- Copy lines from an earlier invoice ---------------------------------------------------
+/** Choose an earlier invoice and get its lines (with fresh ids). Resolves with lines or null. */
+async function pickEarlierInvoiceLines() {
+  const earlier = state.invoices.filter((x) => !state.current || x.id !== state.current.id).slice(0, 50);
+  if (!earlier.length) throw new Error("There is no earlier invoice to copy from yet.");
+  const done = await window.DeskShell.formDialog("Copy lines from an earlier invoice", "Its lines are added after the ones you have. Prices come across as they were; change them if they moved.", [
+    { name: "id", label: "Invoice", options: earlier.map((x) => [x.id, `${x.number || "Draft"} · ${x.clientName || "no client"} · ${ghs(x.gross)}`]) },
+  ], "Copy lines", async (v) => {
+    const inv = await api(`/api/invoices/${v.id}`);
+    const lines = (inv.lines || []).filter((l) => l.description).map((l) => ({ ...l, id: uid() }));
+    if (!lines.length) throw new Error("That invoice has no lines to copy.");
+    return { lines };
+  });
+  return done ? done.lines : null;
+}
+
+async function copyLinesIntoSheet() {
+  if (!state.current || state.current.status !== "draft") return;
+  const lines = await pickEarlierInvoiceLines();
+  if (!lines) return;
+  const now = readLines().filter((l) => l.description || l.unitPrice);
+  renderLines([...now, ...lines]);
+  markEdited();
+  say(`Copied ${lines.length} line${lines.length === 1 ? "" : "s"}. Check the prices.`);
+}
