@@ -642,6 +642,9 @@ async function guidedRequest() {
     project: record.project || "",
     supplierId: "",
     payee: record.payee || "",
+    billCurrency: record.billCurrency || "GHS",
+    billAmount: record.billAmount || "",
+    billRate: record.billRate || "",
     paymentRoute: record.paymentRoute || "",
     dateRequired: record.dateRequired || "",
     lines: [],
@@ -786,8 +789,34 @@ async function guidedRequest() {
         const grid = node("div", "cx-wiz-grid");
         grid.append(payee, S.wizField("Date funds are needed", data.dateRequired, { kind: "date", onInput: (v) => { data.dateRequired = v; } }));
         body.append(grid, S.wizField("Payment route or account details", data.paymentRoute, { kind: "textarea", attrs: { rows: 2, placeholder: "e.g. MoMo number (name), or bank and account" }, onInput: (v) => { data.paymentRoute = v; } }));
+        // A supplier's bill in another currency: the request itself is in cedis at the day's rate.
+        const per = (code) => {
+          const r = S.rates && S.rates.rates ? S.rates.rates[code] : 0;
+          return r ? (1 / r).toFixed(4) : "";
+        };
+        const fx = node("div", "cx-wiz-grid");
+        const amountField = S.wizField("Bill amount", data.billAmount, { attrs: { inputmode: "decimal", placeholder: "As on the supplier's bill" }, onInput: (v) => { data.billAmount = v; } });
+        const rateField = S.wizField("Cedis for 1 unit", data.billRate, { attrs: { inputmode: "decimal" }, hint: "Bank of Ghana rate today; change it to the rate you will pay at.", onInput: (v) => { data.billRate = v; } });
+        const toggle = () => {
+          const foreign = data.billCurrency !== "GHS";
+          amountField.hidden = !foreign;
+          rateField.hidden = !foreign;
+          if (foreign && !data.billRate) {
+            data.billRate = per(data.billCurrency);
+            rateField.querySelector("input").value = data.billRate;
+          }
+        };
+        fx.append(S.wizField("The supplier's bill is in", data.billCurrency, {
+          kind: "select",
+          options: [["GHS", "Cedis"], ["USD", "US dollars"], ["EUR", "Euros"], ["GBP", "Pounds sterling"]],
+          hint: "For a bill in another currency, the lines are entered in cedis at the rate.",
+          onInput: (v) => { data.billCurrency = v; data.billRate = ""; toggle(); },
+        }), amountField, rateField);
+        body.append(fx);
+        toggle();
       },
       check() {
+        if (data.billCurrency !== "GHS" && !(Number(String(data.billAmount).replace(/,/g, "")) > 0)) throw new Error("Enter the bill's amount in its currency.");
         if (!data.payee.trim()) throw new Error("Enter who gets paid.");
         if (!data.dateRequired) throw new Error("Enter the date the funds are needed.");
       },
@@ -797,9 +826,14 @@ async function guidedRequest() {
       title: "What is the money for?",
       lead: `One line per cost. Up to ${MAX_ITEMS} lines; past ${ITEM_ROWS}, the printed form adds a schedule page.`,
       render(body) {
+        if (data.billCurrency !== "GHS" && Number(data.billAmount) > 0 && Number(data.billRate) > 0) {
+          const ghsTotal = (Number(String(data.billAmount).replace(/,/g, "")) * Number(data.billRate)).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          body.append(node("p", "cx-wiz-note", `The bill is ${data.billCurrency} ${data.billAmount} at ${data.billRate}: GHS ${ghsTotal}. Enter the lines in cedis so they add up to this.`));
+        }
         if (!data.lines.length) data.lines.push({ description: "", qty: "1", unitPrice: "" });
         const linesBox = S.wizLines(data.lines, { max: MAX_ITEMS });
         body.append(linesBox);
+        if (S.me && S.me.receiptReading) body.append(readReceiptButton(data, linesBox, record));
         if (state.list.length) {
           const copy = node("button", "cx-btn cx-btn-secondary cx-btn-sm", "Copy lines from an earlier request");
           copy.type = "button";
@@ -911,6 +945,9 @@ async function guidedRequest() {
         project: data.project.trim(),
         supplierId: data.supplierId,
         payee: data.payee.trim(),
+        billCurrency: data.billCurrency,
+        billAmount: data.billCurrency === "GHS" ? "" : String(data.billAmount).replace(/,/g, ""),
+        billRate: data.billCurrency === "GHS" ? "" : String(data.billRate).replace(/,/g, ""),
         paymentRoute: data.paymentRoute.trim(),
         dateRequired: data.dateRequired,
         budgetLine: data.budgetLine.trim(),
@@ -1252,4 +1289,70 @@ async function saveAsTemplate() {
     { name: "name", label: "Template name", value: suggested, attrs: { required: "", maxlength: "60", placeholder: "e.g. Office rent" }, focus: true },
   ], "Save template", (v) => window.DeskShell.call("POST", "/api/me/templates", { unitId: window.DeskShell.unitId(), name: v.name, request }, ""));
   if (done) showBanner(done.replaced ? `Updated the template ${done.name}.` : `Saved the template ${done.name}. Choose it when you start a new request.`, "ok");
+}
+
+/**
+ * "Read a receipt": a photo of a receipt or supplier invoice, read by Workers AI on the server,
+ * fills the payee and the lines for the person to check. The photo is attached to the request.
+ */
+function readReceiptButton(data, linesBox, record) {
+  const S = window.DeskShell;
+  const wrap = node("div", "read-receipt");
+  const button = node("button", "cx-btn cx-btn-secondary cx-btn-sm", "Read a receipt or bill from a photo");
+  button.type = "button";
+  const picker = node("input");
+  picker.type = "file";
+  picker.accept = "image/*";
+  picker.setAttribute("capture", "environment");
+  picker.hidden = true;
+  const note = node("p", "muted small");
+  note.textContent = "Take or choose a photo; Centra fills in the supplier and lines for you to check.";
+  button.onclick = () => picker.click();
+  picker.onchange = async () => {
+    const file = picker.files[0];
+    picker.value = "";
+    if (!file) return;
+    button.disabled = true;
+    try {
+      note.textContent = "Reading the photo…";
+      const small = await S.shrinkImage(file, { max: 1600, limit: 700_000, jpeg: true });
+      const out = await S.call("POST", "/api/receipts/read", { image: small.data, contentType: "image/jpeg", unitId: S.unitId() });
+      const r = out.reading;
+      if (!out.found) {
+        note.textContent = "Nothing could be read from that photo. Try a sharper, flatter photo, or type the lines in.";
+        return;
+      }
+      // Lines in another currency are entered in cedis at today's Bank of Ghana rate.
+      let rate = 1;
+      if (r.currency !== "GHS") {
+        const per = S.rates && S.rates.rates ? S.rates.rates[r.currency] : 0;
+        rate = per ? Number((1 / per).toFixed(4)) : 0;
+        data.billCurrency = r.currency;
+        data.billAmount = r.total;
+        data.billRate = rate ? String(rate) : "";
+      }
+      if (r.supplier && !data.payee.trim()) data.payee = r.supplier;
+      const read = r.lines.length ? r.lines : r.total ? [{ description: r.supplier ? `Bill from ${r.supplier}` : "Bill", qty: "1", unitPrice: r.total }] : [];
+      const blank = data.lines.length === 1 && !data.lines[0].description && !data.lines[0].unitPrice;
+      if (blank) data.lines.splice(0, 1);
+      for (const l of read) data.lines.push({ description: l.description, qty: l.qty || "1", unitPrice: rate && rate !== 1 ? (Number(l.unitPrice) * rate).toFixed(2) : l.unitPrice });
+      data.lines.splice(MAX_ITEMS);
+      linesBox.repaint();
+      note.textContent = `Read ${read.length} line${read.length === 1 ? "" : "s"}${r.supplier ? ` from ${r.supplier}` : ""}${r.total ? `, total ${r.currency} ${r.total}` : ""}${r.currency !== "GHS" && rate ? `, entered in cedis at ${rate}` : ""}. Check every line: a reading can be wrong.`;
+      // Keep the photo with the request, as evidence.
+      const bytes = Uint8Array.from(atob(small.data), (c) => c.charCodeAt(0));
+      const name = `Receipt ${new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "-")}.jpg`;
+      await fetch(`${window.DeskAuth.server}/api/attachments?kind=expense&record=${encodeURIComponent(record.id)}&name=${encodeURIComponent(name)}`, {
+        method: "POST",
+        headers: { "Content-Type": "image/jpeg", ...window.DeskAuth.headers(), "X-Unit": S.unitId() },
+        body: bytes,
+      }).catch(() => undefined);
+    } catch (err) {
+      note.textContent = err.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+  wrap.append(button, picker, note);
+  return wrap;
 }

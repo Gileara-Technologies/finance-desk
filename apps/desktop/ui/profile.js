@@ -22,6 +22,8 @@ window.startDesk = async () => {
   paintNoticePrefs(me);
   paintSignature().catch(() => undefined);
   paintReporting(me);
+  paintPasskeys().catch(() => undefined);
+  paintPush().catch(() => undefined);
   paintPrivate().catch((e) => { byId("private-status").textContent = e.message; });
   await paintAway(me);
   await paintSessions();
@@ -453,5 +455,119 @@ async function paintPrivate() {
     } catch (err) {
       status.textContent = err.message;
     }
+  };
+}
+
+/** Passkeys on Profile: listed, added on this device, removed. Web app only. */
+async function paintPasskeys() {
+  const S = window.DeskShell;
+  const panel = document.getElementById("passkey-panel");
+  if (!window.DeskPasskey || !window.DeskPasskey.supported()) return;
+  panel.hidden = false;
+  const list = document.getElementById("passkey-list");
+  const status = document.getElementById("passkey-status");
+  const draw = (data) => {
+    list.replaceChildren();
+    for (const k of data.passkeys) {
+      const li = document.createElement("li");
+      const text = document.createElement("span");
+      text.textContent = `${k.name} · added ${String(k.createdAt).slice(0, 10)}${k.lastUsedAt ? ` · last used ${String(k.lastUsedAt).slice(0, 10)}` : ""}`;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "quiet cx-btn-sm";
+      remove.textContent = "Remove";
+      remove.onclick = async () => {
+        try {
+          draw(await S.call("DELETE", `/api/me/passkeys/${encodeURIComponent(k.id)}`, undefined, ""));
+          status.textContent = "Removed. Delete it from the device too, in its passwords or passkeys settings.";
+        } catch (err) {
+          status.textContent = err.message;
+        }
+      };
+      li.append(text, remove);
+      list.append(li);
+    }
+    if (!data.passkeys.length) {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = "No passkeys yet.";
+      list.append(li);
+    }
+  };
+  draw(await S.call("GET", "/api/me/passkeys", undefined, ""));
+  document.getElementById("passkey-add").onclick = async () => {
+    try {
+      status.textContent = "Follow your device's prompt…";
+      const { options, challengeId } = await S.call("POST", "/api/me/passkeys/options", {}, "");
+      const response = await window.DeskPasskey.create(options);
+      const ua = navigator.userAgent;
+      const device = /iPhone|iPad/.test(ua) ? "iPhone or iPad" : /Android/.test(ua) ? "Android phone" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows computer" : "This device";
+      draw(await S.call("POST", "/api/me/passkeys", { challengeId, response, name: device }, ""));
+      status.textContent = "Passkey added. Next time, choose Sign in with a passkey.";
+    } catch (err) {
+      status.textContent = err.fromServer ? err.message : window.DeskPasskey.explain(err);
+    }
+  };
+}
+
+/** Lock-screen notices: this device subscribes through the service worker. Web app only. */
+async function paintPush() {
+  const S = window.DeskShell;
+  const web = window.FINANCE_DESK_CONFIG && (window.FINANCE_DESK_CONFIG.platform === "web" || !window.__TAURI__);
+  if (!web || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+  const panel = document.getElementById("push-panel");
+  const list = document.getElementById("push-list");
+  const status = document.getElementById("push-status");
+  const on = document.getElementById("push-on");
+  const test = document.getElementById("push-test");
+  let state = await S.call("GET", "/api/me/push", undefined, "");
+  panel.hidden = false;
+  if (!state.enabled) {
+    on.disabled = true;
+    status.textContent = "Not switched on for Centra yet: the administrator adds the notice keys on the server first.";
+    return;
+  }
+  const toBytes = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
+  const reg = await navigator.serviceWorker.register("/sw.js");
+  const draw = () => {
+    list.replaceChildren();
+    for (const d of state.devices) {
+      const li = document.createElement("li");
+      const text = document.createElement("span");
+      text.textContent = `${d.device || "A device"} · since ${String(d.createdAt).slice(0, 10)}${d.lastOkAt ? ` · last notice ${String(d.lastOkAt).slice(0, 10)}` : ""}`;
+      const off = document.createElement("button");
+      off.type = "button";
+      off.className = "quiet cx-btn-sm";
+      off.textContent = "Turn off";
+      off.onclick = async () => {
+        state = await S.call("DELETE", "/api/me/push", { id: d.id }, "");
+        const mine = await reg.pushManager.getSubscription();
+        if (mine && !state.devices.length) await mine.unsubscribe().catch(() => undefined);
+        draw();
+      };
+      li.append(text, off);
+      list.append(li);
+    }
+    test.hidden = !state.devices.length;
+  };
+  draw();
+  on.onclick = async () => {
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        status.textContent = "Notices are blocked for Centra in this browser. Allow them in the browser's site settings, then try again.";
+        return;
+      }
+      const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(state.key) }));
+      state = await S.call("POST", "/api/me/push", sub.toJSON(), "");
+      draw();
+      status.textContent = "On. Notices now reach this device's lock screen.";
+    } catch (err) {
+      status.textContent = err.message;
+    }
+  };
+  test.onclick = async () => {
+    await S.call("POST", "/api/me/push/test", {}, "");
+    status.textContent = "Sent. It should appear in a few seconds.";
   };
 }

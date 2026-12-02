@@ -277,6 +277,38 @@
       return "Saving";
     },
 
+    /**
+     * Errors on this screen reach the server, so admins hear of problems before anyone reports
+     * them. Refusals the server explained, lost connections and repeats are left out; at most ten
+     * per page.
+     */
+    watchErrors() {
+      if (shell.errorsWatched) return;
+      shell.errorsWatched = true;
+      const seen = new Set();
+      const send = (message, detail) => {
+        const text = String(message || "").slice(0, 300);
+        if (!text || seen.has(text) || seen.size >= 10) return;
+        if (/ResizeObserver loop|Script error\.?$|Can't reach the server|Failed to fetch|NetworkError|Load failed|session has ended/i.test(text)) return;
+        seen.add(text);
+        const version = window.FINANCE_DESK_CONFIG && window.FINANCE_DESK_CONFIG.version;
+        fetch(window.DeskAuth.server + "/api/errors", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...window.DeskAuth.headers() },
+          body: JSON.stringify({ message: text, detail: String(detail || "").slice(0, 3000), page: location.pathname + location.hash, version }),
+        }).catch(() => undefined);
+      };
+      addEventListener("error", (event) => {
+        const e = event.error;
+        send(event.message || (e && e.message), e && e.stack ? e.stack : `${event.filename || ""}:${event.lineno || ""}:${event.colno || ""}`);
+      });
+      addEventListener("unhandledrejection", (event) => {
+        const e = event.reason;
+        if (e && e.fromServer) return;
+        send(e && e.message ? e.message : String(e), e && e.stack ? e.stack : "");
+      });
+    },
+
     /** Count calls in flight; after a moment, show the line and the words. Returns the "done" function. */
     busy(method, path) {
       // Background checks (notices, who else is editing) never show the line.
@@ -336,7 +368,12 @@
         throw new Error("Your session has ended. Sign in again.");
       }
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Centra could not do that.");
+      if (!res.ok) {
+        // A refusal the server explained is not a fault in the app: it is not reported.
+        const refused = new Error(data.error || "Centra could not do that.");
+        refused.fromServer = true;
+        throw refused;
+      }
       return data;
     },
 
@@ -373,6 +410,7 @@
       shell.watchTips();
       shell.watchSession(me.sessionEndsAt);
       shell.watchChanges();
+      shell.watchErrors();
       // First sign-in: set up the profile (name, job title, photo) before anything else.
       if (!me.onboarded) await shell.onboard(me);
       const page = document.body.dataset.page || "home";
@@ -2659,7 +2697,7 @@
       if (!actions || byId("currency-switch")) return;
       const label = el("label", "cx-currency");
       label.id = "currency-switch";
-      label.title = "Show figures in another currency. Invoices and requests stay in cedis.";
+      label.title = "Show cedi figures in another currency, for reading only. To bill in USD, EUR or GBP, choose the currency on the invoice itself.";
       const select = el("select");
       select.setAttribute("aria-label", "Show figures in");
       for (const code of ["GHS", "USD", "EUR", "GBP"]) {

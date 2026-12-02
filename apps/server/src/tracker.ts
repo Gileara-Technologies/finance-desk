@@ -110,14 +110,18 @@ export async function tracker(env: Env, tree: Tree, access: Map<string, Role>, e
   if (!ids.length) return empty;
   const marks = ids.map(() => "?").join(",");
   const me = normaliseEmail(email);
-  const [expenses, requests] = await Promise.all([
-    env.DB.prepare(`SELECT id, entity_id, number, status, data, requested_by, created_at, updated_at FROM expenditures WHERE entity_id IN (${marks}) AND (status <> 'draft' OR requested_by = ?) ORDER BY updated_at DESC LIMIT 500`)
-      .bind(...ids, email)
-      .all<Row>(),
-    env.DB.prepare(`SELECT r.id, r.entity_id, r.number, r.status, r.data, r.requested_by, r.created_at, r.updated_at, i.status AS inv_status FROM invoice_requests r LEFT JOIN invoices i ON i.id = r.invoice_id WHERE r.entity_id IN (${marks}) AND (r.status <> 'draft' OR r.requested_by = ?) ORDER BY r.updated_at DESC LIMIT 500`)
-      .bind(...ids, email)
-      .all<Row>(),
+  const EXP_DONE = "('reconciled', 'rejected', 'cancelled')";
+  const REQ_DONE = "('closed', 'declined')";
+  const expCols = "id, entity_id, number, status, data, requested_by, created_at, updated_at";
+  const reqCols = "r.id, r.entity_id, r.number, r.status, r.data, r.requested_by, r.created_at, r.updated_at, i.status AS inv_status";
+  const [expOpen, expDone, reqOpen, reqDone] = await Promise.all([
+    env.DB.prepare(`SELECT ${expCols} FROM expenditures WHERE entity_id IN (${marks}) AND status NOT IN ${EXP_DONE} AND (status <> 'draft' OR requested_by = ?) ORDER BY updated_at DESC`).bind(...ids, email).all<Row>(),
+    env.DB.prepare(`SELECT ${expCols} FROM expenditures WHERE entity_id IN (${marks}) AND status IN ${EXP_DONE} ORDER BY updated_at DESC LIMIT 200`).bind(...ids).all<Row>(),
+    env.DB.prepare(`SELECT ${reqCols} FROM invoice_requests r LEFT JOIN invoices i ON i.id = r.invoice_id WHERE r.entity_id IN (${marks}) AND r.status NOT IN ${REQ_DONE} AND (r.status <> 'draft' OR r.requested_by = ?) ORDER BY r.updated_at DESC`).bind(...ids, email).all<Row>(),
+    env.DB.prepare(`SELECT ${reqCols} FROM invoice_requests r LEFT JOIN invoices i ON i.id = r.invoice_id WHERE r.entity_id IN (${marks}) AND r.status IN ${REQ_DONE} ORDER BY r.updated_at DESC LIMIT 200`).bind(...ids).all<Row>(),
   ]);
+  const expenses = { results: [...expOpen.results, ...expDone.results] };
+  const requests = { results: [...reqOpen.results, ...reqDone.results] };
   const names = await namesFor(env, [...expenses.results, ...requests.results].map((r) => r.requested_by));
   const items: TrackerItem[] = [];
 

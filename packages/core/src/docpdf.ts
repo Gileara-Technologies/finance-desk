@@ -30,6 +30,13 @@ export interface DocTable {
   footer?: string[][];
 }
 
+export interface SignatureLine {
+  label: string;
+  name?: string;
+  date?: string;
+  image?: Uint8Array;
+}
+
 export interface DocSpec {
   company: { legalName: string; tin?: string; address?: string; phone?: string; email?: string };
   title: string;
@@ -38,8 +45,11 @@ export interface DocSpec {
   facts?: [string, string][];
   tables: DocTable[];
   notes?: string[];
-  /** Signature lines at the end, e.g. ["Prepared by", "Approved by"]. */
-  signatures?: string[];
+  /**
+   * Signature lines at the end, e.g. ["Prepared by", "Approved by"]. A line can carry who signed,
+   * when, and their signature (a PNG) drawn above it.
+   */
+  signatures?: (string | SignatureLine)[];
   footer?: string;
   icon?: Uint8Array;
 }
@@ -197,15 +207,34 @@ export async function renderDocPdf(spec: DocSpec): Promise<Uint8Array> {
   }
 
   if (spec.signatures?.length) {
-    ensure(70);
-    y -= 40;
-    const sw = W / spec.signatures.length;
-    spec.signatures.forEach((label, i) => {
+    const lines = spec.signatures.map((x) => (typeof x === "string" ? { label: x } : x));
+    const signed = lines.some((l) => l.image);
+    ensure(signed ? 110 : 70);
+    y -= signed ? 64 : 40;
+    const sw = W / lines.length;
+    for (const [i, line] of lines.entries()) {
       const x = MX + i * sw;
+      if (line.image) {
+        try {
+          const img = await doc.embedPng(line.image);
+          const ratio = img.width / img.height || 1;
+          let h = 46;
+          let w = ratio * h;
+          if (w > sw - 30) {
+            w = sw - 30;
+            h = w / ratio;
+          }
+          page.drawImage(img, { x, y: y + 3, width: w, height: h });
+        } catch {
+          /* an unreadable signature leaves the line blank */
+        }
+      }
       page.drawLine({ start: { x, y }, end: { x: x + sw - 24, y }, thickness: 0.6, color: INK });
-      page.drawText(safe(label), { x, y: y - 12, size: 8.5, font: regular, color: GREY });
-    });
-    y -= 24;
+      page.drawText(safe(line.label), { x, y: y - 12, size: 8.5, font: regular, color: GREY });
+      const who = [line.name, line.date].filter(Boolean).join(" · ");
+      if (who) page.drawText(safe(who), { x, y: y - 23, size: 8.5, font: regular, color: INK });
+    }
+    y -= 34;
   }
 
   pages.forEach((p, i) => {

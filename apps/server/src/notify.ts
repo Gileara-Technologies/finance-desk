@@ -2,6 +2,7 @@
 // written first; a failed email never removes it, and neither ever undoes the action itself.
 import { normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
+import { pushTo } from "./push";
 import { nowIso } from "./http";
 import { standInsFor } from "./controls";
 import { sendNotice } from "./mail";
@@ -116,7 +117,11 @@ export async function notify(env: Env, recipients: string[], notice: Notice, exc
       .all<{ email_norm: string; digest: string; notice_prefs: string }>();
     const category = categoryOf(notice);
     const noEmail = new Set(prefs.filter((r) => r.digest === "daily" || cleanNoticePrefs(r.notice_prefs)[category] === "app").map((r) => r.email_norm));
-    await Promise.allSettled(chosen.filter((p) => !noEmail.has(p.norm)).map((p) => sendNotice(env, p.email, notice)));
+    await Promise.allSettled([
+      ...chosen.filter((p) => !noEmail.has(p.norm)).map((p) => sendNotice(env, p.email, notice)),
+      // Lock-screen notices on the devices that turned them on.
+      pushTo(env, chosen.map((p) => p.norm)),
+    ]);
     return chosen.length;
   } catch (error) {
     console.error("notify failed", error);

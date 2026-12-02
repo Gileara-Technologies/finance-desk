@@ -3,7 +3,7 @@
 // the charge table, totals, withholding settlement, how to pay, notes, legal note, and
 // "What you're paying for" on its own page.
 import { PDFDocument, PDFFont, PDFImage, PDFPage, StandardFonts, rgb, type RGB } from "pdf-lib";
-import { cedisInWords } from "./words";
+import { amountInWords, ghsTotals, type Currency } from "./currency";
 import { Dec } from "./money";
 import { ghs, formatQty } from "./money";
 import type { Invoice } from "./invoice";
@@ -91,7 +91,7 @@ function shortNameOf(legal: string): string {
   return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
 }
 
-export function totalRows(totals: Totals, registered: boolean): [string, string, boolean][] {
+export function totalRows(totals: Totals, registered: boolean, currency = "GHS"): [string, string, boolean][] {
   const rate = Dec.parse(String(totals.discountRate || "0")) ?? Dec.zero();
   const positive = rate.cmp(Dec.zero()) > 0;
   const rows: [string, string, boolean][] = [
@@ -111,7 +111,7 @@ export function totalRows(totals: Totals, registered: boolean): [string, string,
         ["Total NHIL, GETFund levy and VAT", ghs(totals.totalTax), false],
       );
     }
-    rows.push(["Amount payable (GHS)", ghs(totals.gross), true]);
+    rows.push([`Amount payable (${currency})`, ghs(totals.gross), true]);
   }
   const received = Dec.parse(String(totals.amountReceived || "0")) ?? Dec.zero();
   if (received.cmp(Dec.zero()) > 0) {
@@ -543,7 +543,8 @@ export async function renderInvoicePdf(invoice: Invoice, options: RenderOptions 
   // Totals.
   w.y -= 8;
   const tw = [4.5 * PT_PER_IN, 1.8 * PT_PER_IN];
-  totalRows(totals, registered).forEach(([label, amount, emphasis], i) => {
+  const currency = (invoice.currency || "GHS") as Currency;
+  totalRows(totals, registered, currency).forEach(([label, amount, emphasis], i) => {
     tableRow(
       w,
       tw,
@@ -556,8 +557,22 @@ export async function renderInvoicePdf(invoice: Invoice, options: RenderOptions 
   });
 
   // The amount payable in words, as on a cheque.
-  const inWords = cedisInWords(String(totals.gross));
+  const inWords = amountInWords(String(totals.gross), currency);
   if (inWords) w.para(`Amount in words: ${inWords}`, { size: 9.5, style: "bold", color: INK, before: 6, after: 2 });
+
+  // A foreign-currency invoice: the rate, and the tax in cedis, which is what the GRA accounts in.
+  if (currency !== "GHS") {
+    const rate = invoice.fx?.rate || invoice.fxRate || "";
+    if (rate) {
+      const g = invoice.totalsGhs || ghsTotals(totals, rate);
+      const when = invoice.fx?.rateDate ? ` on ${invoice.fx.rateDate}` : "";
+      w.para(`Exchange rate: 1 ${currency} = GHS ${rate} (Bank of Ghana interbank middle rate${when}).`, { size: 9.5, color: INK, before: 6, after: 2 });
+      const parts = [`taxable value GHS ${ghs(g.taxable)}`];
+      if (registered) parts.push(`NHIL GHS ${ghs(g.nhil)}`, `GETFund levy GHS ${ghs(g.getfund)}`, `VAT GHS ${ghs(g.vat)}`);
+      parts.push(`amount payable GHS ${ghs(g.gross)}`);
+      w.para(`In Ghana cedis: ${parts.join(", ")}.`, { size: 9, color: GREY, after: 2 });
+    }
+  }
 
   if (totals.withholding) {
     w.para("Settlement where the client is a withholding agent", { size: 11, style: "bold", color: NAVY, before: 8, after: 2 });

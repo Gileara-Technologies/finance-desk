@@ -15,10 +15,29 @@ const state = {
 const sheet = $("sheet");
 const toast = $("toast");
 
-function ghs(value) {
+// The currency of the invoice on screen; amounts show in it.
+let shownCurrency = "GHS";
+
+function ghs(value, code = shownCurrency) {
   const [whole, frac] = Number(value).toFixed(2).split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `GHS ${grouped}.${frac}`;
+  return `${code} ${grouped}.${frac}`;
+}
+
+/** Cedis for 1 unit of a currency from the Bank of Ghana rates the shell loaded ("" if unknown). */
+function bogRate(code) {
+  const per = window.DeskShell.rates && window.DeskShell.rates.rates ? window.DeskShell.rates.rates[code] : 0;
+  return per ? (1 / per).toFixed(4) : "";
+}
+
+/** Show or hide the rate box for the chosen currency. */
+function showCurrency() {
+  const code = $("currency").value || "GHS";
+  shownCurrency = code;
+  $("fx-field").hidden = code === "GHS";
+  $("fx-code").textContent = code;
+  const today = bogRate(code);
+  $("fx-rate").placeholder = today ? `Today: ${today}` : "Bank of Ghana rate when issued";
 }
 
 function longDate(iso) {
@@ -126,15 +145,26 @@ async function boot() {
   state.catalogueSource = data.catalogueSource || "";
   state.clients = data.clients || [];
   state.invoices = data.invoices;
+  state.invoicesMore = Boolean(data.invoicesMore);
+  state.invoicesNext = data.invoicesNext || null;
+  state.invoicesTotal = data.invoicesTotal ?? data.invoices.length;
   state.nextNumber = data.nextNumber;
   $("brand-legal").textContent = data.settings.serviceOf ? `${data.settings.brandName}, a service of ${data.settings.serviceOf}` : data.settings.legalName || unit.name;
   renderClientPick("");
   const invViews = window.DeskShell.savedViews($("inv-views"), "invoices", () => ({ q: $("invoice-search").value, ...Object.fromEntries([...document.querySelectorAll("#inv-filters [data-f]")].map((x) => [x.dataset.f, x.value])) }), (v) => {
     $("invoice-search").value = v.q || "";
     for (const x of document.querySelectorAll("#inv-filters [data-f]")) x.value = v[x.dataset.f] || "";
-    renderList();
+    refreshList().catch((error) => say(error.message));
   });
-  for (const x of [$("invoice-search"), ...document.querySelectorAll("#inv-filters [data-f]")]) x.addEventListener("input", () => { renderList(); invViews.remember(); });
+  let searchTimer = 0;
+  for (const x of [$("invoice-search"), ...document.querySelectorAll("#inv-filters [data-f]")]) {
+    x.addEventListener("input", () => {
+      renderList();
+      invViews.remember();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => refreshList().catch((error) => say(error.message)), 300);
+    });
+  }
   addEventListener("centra:online", () => { if (state.dirty) autosave(); });
   addEventListener("centra:changed", async (event) => {
     const changes = (event.detail || []).filter((c) => c.kind === "invoice");
@@ -188,13 +218,24 @@ function renderList() {
     const name = document.createElement("strong");
     name.textContent = item.clientName || "No client yet";
     const amount = document.createElement("span");
-    amount.textContent = ghs(item.gross);
+    amount.textContent = ghs(item.gross, item.currency || "GHS");
     const meta = document.createElement("span");
     meta.className = "invoice-meta";
     meta.textContent = item.number ? `${item.number}, ${item.status}` : "Draft";
     button.append(name, amount, meta);
     button.addEventListener("click", () => selectInvoice(item.id));
     list.append(button);
+  }
+  if (state.invoicesMore) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "quiet cx-btn-sm invoice-more";
+    more.textContent = `Show more (${state.invoices.length} of ${state.invoicesTotal})`;
+    more.addEventListener("click", () => {
+      more.disabled = true;
+      loadMoreInvoices().catch((error) => say(error.message));
+    });
+    list.append(more);
   }
 }
 
@@ -244,6 +285,11 @@ function fillForm(invoice) {
   $("discount").value = String(invoice.discountRate).replace(/\.00$/, "");
   $("received").value = String(invoice.amountReceived || "0").replace(/\.00$/, "");
   $("withholding").checked = Boolean(invoice.withholdingAgent);
+  $("currency").value = invoice.currency || "GHS";
+  $("fx-rate").value = invoice.currency && invoice.currency !== "GHS" ? (invoice.fx && invoice.fx.rate) || invoice.fxRate || "" : "";
+  showCurrency();
+  if (invoice.fx && invoice.fx.rate) $("fx-hint").textContent = `Fixed when issued: Bank of Ghana rate${invoice.fx.rateDate ? ` of ${invoice.fx.rateDate}` : ""}.`;
+  else $("fx-hint").textContent = "Leave blank to use the Bank of Ghana rate on the day it is issued. VAT and the books stay in cedis.";
   $("notes").value = invoice.notes || "";
   renderClientPick(matchingClientId(invoice.client));
   $("doc-number").textContent = invoice.number || "Draft";
@@ -319,6 +365,7 @@ function setLocked(locked) {
     control.disabled = locked;
   });
   $("received").disabled = state.current.status === "void";
+  $("currency").disabled = locked;
   $("client-pick").disabled = locked;
   $("save-client").disabled = false;
   $("remove-client").disabled = false;
@@ -838,6 +885,8 @@ function readPayload() {
     discountRate: $("discount").value.trim() || "0",
     amountReceived: $("received").value.trim() || "0",
     withholdingAgent: $("withholding").checked,
+    currency: $("currency").value || "GHS",
+    fxRate: $("currency").value === "GHS" ? "" : $("fx-rate").value.trim().replace(/,/g, ""),
     supplyDate: $("supply-date").value,
     supplyTime: $("supply-time").value || "09:00",
     dueDate: $("due-date").value,
@@ -922,6 +971,15 @@ function renderTotals(totals, pending) {
     rows.push(["Received", ghs(totals.amountReceived), false, false]);
     rows.push(["Balance due", ghs(totals.balanceDue), false, false]);
   }
+  if (shownCurrency !== "GHS") {
+    const inv = state.current || {};
+    const rate = Number((inv.fx && inv.fx.rate) || $("fx-rate").value.replace(/,/g, "") || bogRate(shownCurrency) || 0);
+    if (rate > 0) {
+      const g = inv.totalsGhs;
+      rows.push([`In cedis at ${rate} (${inv.fx ? "fixed" : "for now"})`, ghs(g ? g.gross : Number(totals.gross) * rate, "GHS"), false, false]);
+      if (totals.vatRegistered) rows.push(["Of which tax in cedis", ghs(g ? g.totalTax : Number(totals.totalTax) * rate, "GHS"), false, false]);
+    }
+  }
   rows.forEach(([label, amount, grand, percent]) => {
     const name = document.createElement("div");
     name.className = grand ? "label grand" : "label";
@@ -936,10 +994,33 @@ function renderTotals(totals, pending) {
   note.textContent = "A line is still incomplete, so it is not in the total.";
 }
 
+/** The search and filters, as the server takes them. */
+function listQuery(extra = {}) {
+  const f = (k) => { const x = document.querySelector(`#inv-filters [data-f=${k}]`); return x ? x.value : ""; };
+  const params = new URLSearchParams({ q: $("invoice-search") ? $("invoice-search").value.trim() : "", status: f("status"), from: f("from"), to: f("to"), ...extra });
+  for (const [k, v] of [...params]) if (!v) params.delete(k);
+  return params.toString();
+}
+
+/** The first page of invoices for the search and filters (100 at a time, newest change first). */
 async function refreshList() {
-  const listing = await api("/api/invoices");
+  const listing = await api(`/api/invoices?${listQuery()}`);
   state.invoices = listing.invoices;
+  state.invoicesMore = Boolean(listing.more);
+  state.invoicesNext = listing.next || null;
+  state.invoicesTotal = listing.total ?? listing.invoices.length;
   state.nextNumber = listing.nextNumber;
+  renderList();
+}
+
+/** The next page, added under the ones already shown. */
+async function loadMoreInvoices() {
+  if (!state.invoicesNext) return;
+  const listing = await api(`/api/invoices?${listQuery({ before: state.invoicesNext })}`);
+  const have = new Set(state.invoices.map((i) => i.id));
+  state.invoices.push(...listing.invoices.filter((i) => !have.has(i.id)));
+  state.invoicesMore = Boolean(listing.more);
+  state.invoicesNext = listing.next || null;
   renderList();
 }
 
@@ -1315,6 +1396,7 @@ sheet.addEventListener("input", (event) => {
     paintLineAmounts();
     renderPaying(readLines());
   }
+  if (event.target.id === "currency") showCurrency();
   if (event.target.id === "supply-date" || event.target.id === "terms") {
     const supply = $("supply-date").value;
     const days = Number($("terms").value || 0);
@@ -1867,7 +1949,10 @@ function paymentDialog({ settle = false } = {}) {
       : `${invoice.client.name || "The client"} still owes ${ghs(balance)}. This records money you have received; it does not collect it.`,
     [
       { name: "receivedOn", label: "Date received", type: "date", value: todayLocal(), attrs: { required: "", max: todayLocal() } },
-      { name: "amount", label: "Amount (GHS)", value: balance.toFixed(2), attrs: { inputmode: "decimal", required: "", ...(settle ? { readonly: "" } : {}) }, focus: !settle },
+      { name: "amount", label: `Amount (${invoice.currency || "GHS"})`, value: balance.toFixed(2), attrs: { inputmode: "decimal", required: "", ...(settle ? { readonly: "" } : {}) }, focus: !settle },
+      ...(invoice.currency && invoice.currency !== "GHS"
+        ? [{ name: "rate", label: `Cedis for 1 ${invoice.currency} on the day it arrived`, value: bogRate(invoice.currency), attrs: { inputmode: "decimal", required: "" }, hint: `The invoice was issued at ${invoice.fx ? invoice.fx.rate : "its rate"}. The difference is an exchange gain or loss in the books.` }]
+        : []),
       { name: "method", label: "How it was paid", options: PAY_METHODS },
       { name: "reference", label: "Reference", attrs: { maxlength: "80", placeholder: "Bank or MoMo transaction ID, cheque number" }, hint: "So the payment can be found on the statement later." },
       { name: "note", label: "Note (optional)", attrs: { maxlength: "200" } },
@@ -1982,14 +2067,13 @@ function addInvoiceExports() {
     {
       label: "All invoices",
       run: async () => {
-        const listing = await api("/api/invoices");
-        state.invoices = listing.invoices;
+        const listing = await api("/api/invoices?all=1");
         return {
           name: "Invoices",
-          headers: ["Number", "Status", "Client", "Client TIN", "Supply date", "Issued", "Due", "Paid", "Before tax (GHS)", "Tax (GHS)", "Amount payable (GHS)", "Received (GHS)", "Balance due (GHS)"],
+          headers: ["Number", "Status", "Client", "Client TIN", "Supply date", "Issued", "Due", "Paid", "Currency", "Before tax", "Tax", "Amount payable", "Received", "Balance due", "Amount payable (GHS)"],
           rows: listing.invoices.map((i) => [
-            i.number || "Draft", cap(i.status), i.clientName, i.clientTin, i.supplyDate, i.issuedOn || "", i.dueDate || "", i.paidOn || "",
-            i.taxable, i.tax, i.gross, i.status === "draft" ? "" : i.received, i.status === "draft" || i.status === "void" ? "" : i.balance,
+            i.number || "Draft", cap(i.status), i.clientName, i.clientTin, i.supplyDate, i.issuedOn || "", i.dueDate || "", i.paidOn || "", i.currency || "GHS",
+            i.taxable, i.tax, i.gross, i.status === "draft" ? "" : i.received, i.status === "draft" || i.status === "void" ? "" : i.balance, i.grossGhs || i.gross,
           ]),
         };
       },

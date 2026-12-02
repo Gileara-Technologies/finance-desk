@@ -14,7 +14,8 @@ import { Dec, InvoiceError, normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { companyUnits, paidExpenses } from "./payables";
-import { creditsForUnits } from "./credits";
+import { creditsInGhs } from "./credits";
+import { ghsTotalsOf, pesewasAt, rateOf } from "./currency";
 import { pettyEntries } from "./petty";
 import { fromPesewas, settledPesewas, toPesewas } from "./receipts";
 import { atLeast, type Role, type Tree } from "./units";
@@ -54,6 +55,7 @@ export const CHART: Account[] = [
   { code: "3100", name: "Retained earnings brought forward", type: "equity", line: "Retained earnings" },
   { code: "4000", name: "Sales", type: "income", line: "Revenue" },
   { code: "4900", name: "Other income", type: "income", line: "Other income" },
+  { code: "4950", name: "Exchange gains and losses", type: "income", line: "Other income" },
   { code: "5100", name: "Staff allowances", type: "expense", line: "Staff costs" },
   { code: "5200", name: "Salaries and wages", type: "expense", line: "Staff costs" },
   { code: "5210", name: "Employer SSNIT", type: "expense", line: "Staff costs" },
@@ -146,22 +148,22 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
   const { results: invoices } = await env.DB.prepare(`SELECT id, entity_id, number, data FROM invoices WHERE status IN ('issued', 'paid') AND entity_id IN (${marks})`)
     .bind(...unitIds)
     .all<{ id: string; entity_id: string; number: string | null; data: string }>();
-  const invoiceInfo = new Map<string, { number: string; client: string }>();
+  const invoiceInfo = new Map<string, { number: string; client: string; rate: string; currency: string }>();
   for (const r of invoices) {
     const d = JSON.parse(r.data);
     const date = String(d.issuedOn || "");
-    invoiceInfo.set(r.id, { number: r.number || "", client: d.client?.name || "" });
+    invoiceInfo.set(r.id, { number: r.number || "", client: d.client?.name || "", rate: rateOf(d), currency: d.currency || "GHS" });
     if (!date || date > to) continue;
-    const t = d.totals || {};
+    const t = ghsTotalsOf(d);
     const gross = p(t.gross);
     const tax = p(t.nhil) + p(t.getfund) + p(t.vat);
     const postings: Posting[] = [{ code: "1200", debit: gross, credit: 0 }, { code: "4000", debit: 0, credit: gross - tax }];
     if (tax) postings.push({ code: "2100", debit: 0, credit: tax });
     entries.push({ id: `invoice:${r.id}`, date, kind: "invoice", ref: r.number || "", memo: `Invoice to ${d.client?.name || "a client"}`, unitId: r.entity_id, postings });
   }
-  const { results: receipts } = await env.DB.prepare(`SELECT id, entity_id, invoice_id, received_on, amount_pesewas, method, reference FROM receipts WHERE reversed_at IS NULL AND entity_id IN (${marks}) AND received_on <= ?`)
+  const { results: receipts } = await env.DB.prepare(`SELECT id, entity_id, invoice_id, received_on, amount_pesewas, method, reference, ghs_pesewas FROM receipts WHERE reversed_at IS NULL AND entity_id IN (${marks}) AND received_on <= ?`)
     .bind(...unitIds, to)
-    .all<{ id: string; entity_id: string; invoice_id: string; received_on: string; amount_pesewas: number; method: string; reference: string }>();
+    .all<{ id: string; entity_id: string; invoice_id: string; received_on: string; amount_pesewas: number; method: string; reference: string; ghs_pesewas: number | null }>();
   // Paystack keeps its fee from each online payment: a cost, and less in the bank.
   const { results: feeRows } = await env.DB.prepare(`SELECT receipt_id, fee_pesewas FROM payment_attempts WHERE status = 'paid' AND fee_pesewas > 0 AND receipt_id IS NOT NULL AND refund_status = '' AND entity_id IN (${marks})`)
     .bind(...unitIds)
@@ -171,9 +173,16 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
     const info = invoiceInfo.get(r.invoice_id);
     if (!info) continue;
     const bank = matchedTo.get(`receipt:${r.id}`) || "1090";
+    // A foreign-currency payment clears the receivable at the invoice's rate; the cedis that
+    // actually arrived differ by the exchange gain or loss.
+    const cleared = pesewasAt(r.amount_pesewas, info.rate);
+    const arrived = r.ghs_pesewas ?? cleared;
+    const postings: Posting[] = [{ code: bank, debit: arrived, credit: 0 }, { code: "1200", debit: 0, credit: cleared }];
+    if (arrived > cleared) postings.push({ code: "4950", debit: 0, credit: arrived - cleared });
+    if (arrived < cleared) postings.push({ code: "4950", debit: cleared - arrived, credit: 0 });
     entries.push({
-      id: `receipt:${r.id}`, date: r.received_on, kind: "receipt", ref: info.number, memo: `Payment from ${info.client}${r.reference ? ` (${r.reference})` : ""}`, unitId: r.entity_id,
-      postings: [{ code: bank, debit: r.amount_pesewas, credit: 0 }, { code: "1200", debit: 0, credit: r.amount_pesewas }],
+      id: `receipt:${r.id}`, date: r.received_on, kind: "receipt", ref: info.number, memo: `Payment from ${info.client}${r.reference ? ` (${r.reference})` : ""}${info.currency !== "GHS" ? ` in ${info.currency}` : ""}`, unitId: r.entity_id,
+      postings,
     });
     const fee = feeOf.get(r.id) || 0;
     if (fee > 0) {
@@ -182,7 +191,7 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
   }
 
   // Credit notes: sales and taxes taken back; any refund paid out of cash.
-  for (const c of await creditsForUnits(env, unitIds, to)) {
+  for (const c of await creditsInGhs(env, unitIds, to)) {
     const info = invoiceInfo.get(c.invoice_id);
     if (!info) continue;
     const tax = c.nhil_pesewas + c.getfund_pesewas + c.vat_pesewas;
@@ -395,11 +404,12 @@ export async function groupEntries(env: Env, tree: Tree, companies: string[], to
       const d = JSON.parse(r.data);
       const other = tins.get(tinKey(d.client?.tin));
       if (!other || other === id || !d.issuedOn || d.issuedOn > to) continue;
-      const t = d.totals || {};
+      const t = ghsTotalsOf(d);
+      const rate = rateOf(d);
       const cr = await env.DB.prepare("SELECT COALESCE(SUM(taxable_pesewas), 0) AS t FROM credit_notes WHERE invoice_id = ? AND issued_on <= ?").bind(r.id, to).first<{ t: number }>();
-      const net = p(t.gross) - p(t.nhil) - p(t.getfund) - p(t.vat) - Number(cr?.t || 0);
+      const net = p(t.gross) - p(t.nhil) - p(t.getfund) - p(t.vat) - pesewasAt(Number(cr?.t || 0), rate);
       all.push({ id: `elim-sale:${r.id}`, date: d.issuedOn, kind: "elimination", ref: r.number || "", memo: `Sale between group companies removed (${name} to ${tree.get(other).legalName})`, unitId: null, postings: [{ code: "4000", debit: net, credit: 0 }, { code: "2900", debit: 0, credit: net }] });
-      const owed = p(t.gross) - (await settledPesewas(env, r.id, to));
+      const owed = p(t.gross) - pesewasAt(await settledPesewas(env, r.id, to), rate);
       if (owed > 0) all.push({ id: `elim-owed:${r.id}`, date: to, kind: "elimination", ref: r.number || "", memo: `Amount owed between group companies removed`, unitId: null, postings: [{ code: "2900", debit: owed, credit: 0 }, { code: "1200", debit: 0, credit: owed }] });
     }
     // Purchases from another group company.

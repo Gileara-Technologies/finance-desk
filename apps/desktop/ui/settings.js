@@ -231,6 +231,7 @@ async function paintBackups() {
     await start(...args);
     await paintBackups();
     paintModules();
+    paintErrors().catch(() => undefined);
   };
 }
 
@@ -274,4 +275,78 @@ function paintModules() {
     host.append(row);
   }
   if (!admin) status.textContent = "Only an admin of this unit can switch modules.";
+}
+
+/** Problems reported from screens and the server: the group's top admin sees and clears them. */
+async function paintErrors() {
+  const S = window.DeskShell;
+  const $e = (id) => document.getElementById(id);
+  const show = $e("errors-show");
+  let data;
+  try {
+    data = await S.call("GET", `/api/errors?show=${show.value}`, undefined, "");
+  } catch {
+    return;
+  }
+  $e("errors-panel").hidden = false;
+  show.onchange = () => paintErrors().catch(() => undefined);
+  $e("errors-status").textContent = data.open ? `${data.open} open, seen ${data.times} time${data.times === 1 ? "" : "s"} in all.` : "Nothing open. Centra has not seen a problem it has not been told is dealt with.";
+  const body = $e("errors-table").querySelector("tbody");
+  body.replaceChildren();
+  for (const e of data.errors) {
+    const tr = document.createElement("tr");
+    const cell = (text, cls = "") => {
+      const td = document.createElement("td");
+      td.className = cls;
+      td.textContent = text;
+      tr.append(td);
+      return td;
+    };
+    cell(new Date(e.lastAt).toLocaleString("en-GB"));
+    cell(`${e.source === "server" ? "Server" : "Screen"} · ${e.page || "-"}`, "wrap");
+    const what = cell(e.message, "wrap");
+    if (e.detail) {
+      const more = document.createElement("details");
+      const sum = document.createElement("summary");
+      sum.textContent = "Details";
+      const pre = document.createElement("pre");
+      pre.className = "error-detail";
+      pre.textContent = `${e.detail}${e.lastEmail ? `
+
+Last seen by ${e.lastEmail}` : ""}${e.userAgent ? `
+${e.userAgent}` : ""}`;
+      more.append(sum, pre);
+      what.append(more);
+    }
+    cell(String(e.count), "num");
+    cell(e.version || "-");
+    const act = document.createElement("td");
+    if (!e.resolvedAt) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "quiet cx-btn-sm";
+      b.textContent = "Dealt with";
+      b.onclick = async () => {
+        try {
+          await S.call("POST", `/api/errors/${encodeURIComponent(e.id)}/resolve`, {}, "");
+          await paintErrors();
+        } catch (err) {
+          $e("errors-status").textContent = err.message;
+        }
+      };
+      act.append(b);
+    } else act.textContent = "Dealt with";
+    tr.append(act);
+    body.append(tr);
+  }
+  if (!data.errors.length) {
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = 6;
+    td.className = "muted";
+    td.textContent = show.value === "open" ? "No open problems." : "No problems reported.";
+    tr.append(td);
+    body.append(tr);
+  }
+  S.labelCells($e("errors-table"));
 }

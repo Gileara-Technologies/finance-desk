@@ -60,7 +60,11 @@ export function formValues(record: ExpenseRequest): Record<string, string | bool
     Project_Cost_Centre: record.project,
     Requesting_Officer_Position: record.requester,
     Approving_Line_Manager: record.lineManager,
-    Payee_Recipient: record.payee,
+    // A supplier's bill in another currency is shown with the payee: the request is in cedis.
+    Payee_Recipient: (() => {
+      const b = record as ExpenseRequest & { billCurrency?: string; billRate?: string; billAmount?: string };
+      return b.billCurrency && b.billAmount ? `${record.payee} (bill ${b.billCurrency} ${b.billAmount}${b.billRate ? ` at GHS ${b.billRate}` : ""})` : record.payee;
+    })(),
     Date_Funds_Required: ghanaDate(record.dateRequired),
     Type_Other_Specify: record.typeOther,
     Reason_For_Request: record.reason,

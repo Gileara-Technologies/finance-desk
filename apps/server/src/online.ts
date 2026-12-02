@@ -69,11 +69,18 @@ function grossOf(row: InvoiceRow): number {
   return toPesewas(String(JSON.parse(row.data).totals?.gross || "0"));
 }
 
+/** Paystack takes cedis: a foreign-currency invoice is paid by bank transfer instead. */
+function requireCedis(row: InvoiceRow) {
+  const c = JSON.parse(row.data).currency;
+  if (c && c !== "GHS") throw new InvoiceError(`This invoice is in ${c}. Pay online takes cedis only: the client pays it by bank transfer.`, 409);
+}
+
 /** Make (or remake) the payment link for an issued invoice on this unit. */
 export async function createLink(env: Env, tree: Tree, unitId: string, invoiceId: string, by: string) {
   const row = await invoiceRow(env, invoiceId);
   if (!row || row.entity_id !== unitId) throw new InvoiceError("No such invoice", 404);
   if (row.status !== "issued") throw new InvoiceError(row.status === "paid" ? "This invoice is already paid" : "Only an issued invoice can be paid online", 409);
+  requireCedis(row);
   if (!secretFor(env, tree, unitId)) throw new InvoiceError("Online payment is not set up for this company yet. Ask the administrator to add its Paystack key.", 503);
   const token = randomToken();
   const now = nowIso();

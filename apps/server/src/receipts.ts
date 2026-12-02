@@ -26,6 +26,9 @@ export interface Receipt {
   invoiceId: string;
   receivedOn: string;
   amount: string;
+  /** Foreign-currency invoices: cedis for 1 unit on the day, and the cedis received. */
+  rate: string | null;
+  ghsAmount: string | null;
   method: Method;
   methodLabel: string;
   reference: string;
@@ -53,6 +56,8 @@ interface ReceiptRow {
   reversed_at: string | null;
   reversed_by: string | null;
   reversal_reason: string;
+  rate?: string | null;
+  ghs_pesewas?: number | null;
 }
 
 /** "1234.50" → 123450. Amounts are already validated to two places. */
@@ -109,6 +114,8 @@ export interface NewReceipt {
   method: Method;
   reference: string;
   note: string;
+  /** For a foreign-currency invoice: cedis for 1 unit on the day it was received. */
+  rate?: string;
 }
 
 /** Check what someone typed into the Record a payment dialog. */
@@ -132,12 +139,12 @@ export function parseReceipt(body: Record<string, unknown>, today = isoToday()):
  */
 export function insertReceipt(env: Env, unitId: string, invoiceId: string, grossPesewas: number, r: NewReceipt, by: string, id = crypto.randomUUID()) {
   return env.DB.prepare(
-    `INSERT INTO receipts (id, entity_id, invoice_id, received_on, amount_pesewas, method, reference, note, recorded_by, created_at)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10
+    `INSERT INTO receipts (id, entity_id, invoice_id, received_on, amount_pesewas, method, reference, note, recorded_by, created_at, rate, ghs_pesewas)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?12, ?13
      WHERE EXISTS (SELECT 1 FROM invoices WHERE id = ?3 AND entity_id = ?2 AND status IN ('issued', 'paid'))
        AND (SELECT COALESCE(SUM(amount_pesewas), 0) FROM receipts WHERE invoice_id = ?3 AND reversed_at IS NULL)
          + (SELECT COALESCE(SUM(amount_pesewas - refund_pesewas), 0) FROM credit_notes WHERE invoice_id = ?3) + ?5 <= ?11`,
-  ).bind(id, unitId, invoiceId, r.receivedOn, toPesewas(r.amount), r.method, r.reference, r.note, by, nowIso(), grossPesewas);
+  ).bind(id, unitId, invoiceId, r.receivedOn, toPesewas(r.amount), r.method, r.reference, r.note, by, nowIso(), grossPesewas, r.rate && r.rate !== "1" ? r.rate : null, r.rate && r.rate !== "1" ? toPesewas(r.amount.mul(Dec.parse(r.rate) ?? Dec.zero())) : null);
 }
 
 export async function receivedPesewas(env: Env, invoiceId: string): Promise<number> {
@@ -161,10 +168,10 @@ export async function settledPesewas(env: Env, invoiceId: string, to = "9999-12-
 }
 
 /** Record one payment and bring the invoice in line, in one batch. */
-export async function addReceipt(env: Env, unitId: string, invoiceId: string, grossPesewas: number, r: NewReceipt, by: string): Promise<void> {
+export async function addReceipt(env: Env, unitId: string, invoiceId: string, grossPesewas: number, r: NewReceipt, by: string, currency = "GHS"): Promise<void> {
   const balance = grossPesewas - (await settledPesewas(env, invoiceId));
   if (balance <= 0) throw new InvoiceError("This invoice is already paid in full", 409);
-  if (toPesewas(r.amount) > balance) throw new InvoiceError(`That is more than the balance due of GHS ${fromPesewas(balance)}`);
+  if (toPesewas(r.amount) > balance) throw new InvoiceError(`That is more than the balance due of ${currency} ${fromPesewas(balance)}`);
   const [ins] = await env.DB.batch([insertReceipt(env, unitId, invoiceId, grossPesewas, r, by), resync(env, unitId, invoiceId, grossPesewas)]);
   if (!ins.meta.changes) throw new InvoiceError("Someone else recorded a payment on this invoice just now. Reload it and check the balance.", 409);
 }
@@ -192,6 +199,8 @@ function shape(rows: ReceiptRow[], names: Map<string, string>): Receipt[] {
     invoiceId: r.invoice_id,
     receivedOn: r.received_on,
     amount: fromPesewas(r.amount_pesewas),
+    rate: r.rate || null,
+    ghsAmount: r.ghs_pesewas === null || r.ghs_pesewas === undefined ? null : fromPesewas(r.ghs_pesewas),
     method: r.method,
     methodLabel: METHOD_LABEL[r.method] || r.method,
     reference: r.reference,
@@ -207,7 +216,7 @@ function shape(rows: ReceiptRow[], names: Map<string, string>): Receipt[] {
   }));
 }
 
-const COLUMNS = "id, invoice_id, received_on, amount_pesewas, method, reference, note, recorded_by, created_at, reversed_at, reversed_by, reversal_reason";
+const COLUMNS = "id, invoice_id, received_on, amount_pesewas, method, reference, note, recorded_by, created_at, reversed_at, reversed_by, reversal_reason, rate, ghs_pesewas";
 
 export async function listForInvoice(env: Env, unitId: string, invoiceId: string): Promise<Receipt[]> {
   const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM receipts WHERE invoice_id = ? AND entity_id = ? ORDER BY received_on, created_at`)
@@ -221,19 +230,21 @@ export async function listForInvoice(env: Env, unitId: string, invoiceId: string
 export async function listForUnit(env: Env, unitId: string, from: string, to: string) {
   const { results } = await env.DB.prepare(
     `SELECT r.id, r.invoice_id, r.received_on, r.amount_pesewas, r.method, r.reference, r.note, r.recorded_by, r.created_at,
-            r.reversed_at, r.reversed_by, r.reversal_reason, i.number AS number, json_extract(i.data, '$.client.name') AS client
+            r.reversed_at, r.reversed_by, r.reversal_reason, r.rate, r.ghs_pesewas, i.number AS number, json_extract(i.data, '$.client.name') AS client,
+            COALESCE(json_extract(i.data, '$.currency'), 'GHS') AS currency
      FROM receipts r JOIN invoices i ON i.id = r.invoice_id
      WHERE r.entity_id = ? AND r.received_on BETWEEN ? AND ?
      ORDER BY r.received_on DESC, r.created_at DESC`,
   )
     .bind(unitId, from, to)
-    .all<ReceiptRow & { number: string | null; client: string | null }>();
+    .all<ReceiptRow & { number: string | null; client: string | null; currency: string }>();
   const names = await namesFor(env, results.flatMap((r) => [r.recorded_by, r.reversed_by || ""]));
   const shaped = shape(results, names);
   let total = 0;
   const receipts = shaped.map((r, i) => {
-    if (!r.reversed) total += results[i].amount_pesewas;
-    return { ...r, invoiceNumber: results[i].number, client: results[i].client || "" };
+    // The total is in cedis: what arrived for a foreign-currency payment.
+    if (!r.reversed) total += results[i].ghs_pesewas ?? results[i].amount_pesewas;
+    return { ...r, invoiceNumber: results[i].number, client: results[i].client || "", currency: results[i].currency || "GHS" };
   });
   return { from, to, receipts, total: fromPesewas(total) };
 }

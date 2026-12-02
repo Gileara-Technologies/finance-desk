@@ -107,6 +107,25 @@
         <ul class="away-list" id="sessions-list"></ul>
         <p class="status-line" id="sessions-status"></p>
       </section>
+      <section class="dash-panel" id="push-panel" hidden>
+        <h2>Lock-screen notices</h2>
+        <p class="muted small" id="push-lead">Get Centra's notices on this phone or computer's lock screen, even with Centra closed: approvals waiting for you, requests sent back, payments made. On an iPhone, first add Centra to the home screen (Share, then Add to Home Screen) and open it from there.</p>
+        <ul class="passkey-list" id="push-list"></ul>
+        <div class="company-actions">
+          <button type="button" class="fd-btn" id="push-on">Turn on for this device</button>
+          <button type="button" class="quiet" id="push-test" hidden>Send a test notice</button>
+          <p class="status-line" id="push-status"></p>
+        </div>
+      </section>
+      <section class="dash-panel" id="passkey-panel" hidden>
+        <h2>Passkeys</h2>
+        <p class="muted small">Sign in with this device's fingerprint, face or PIN instead of an emailed code. A passkey stays on your device (or your phone's or computer's password manager); Centra keeps only a public key. It also stands in for the authenticator app.</p>
+        <ul class="passkey-list" id="passkey-list"></ul>
+        <div class="company-actions">
+          <button type="button" class="fd-btn" id="passkey-add">Add a passkey on this device</button>
+          <p class="status-line" id="passkey-status"></p>
+        </div>
+      </section>
       <section class="dash-panel" id="factor-panel">
         <h2>Authenticator app</h2>
         <p class="muted small" id="factor-lead">Add a second step at sign-in: after the emailed code, a code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password and others). Someone who gets into your email still cannot sign in as you.</p>
@@ -134,6 +153,7 @@
   <script src="core.js"></script>
   <script src="shell.js"></script>
   <script src="news.js"></script>
+  <script src="passkey.js"></script>
   <script src="signin.js"></script>
   <script src="profile.js"></script>
 </body>

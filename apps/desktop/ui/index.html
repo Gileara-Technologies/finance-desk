@@ -29,6 +29,7 @@
           <input id="signin-email" type="email" autocomplete="email" placeholder="name.gileara@gmail.com" required>
         </label>
         <button type="submit" class="primary" id="signin-send">Send code</button>
+        <button type="button" class="quiet signin-passkey" id="signin-passkey" hidden>Sign in with a passkey</button>
       </form>
       <form id="signin-code-form" hidden>
         <label class="field">Code from the email
@@ -183,6 +184,18 @@
               </label>
               <label class="field">Discount %
                 <input id="discount" name="discount" inputmode="decimal" value="0">
+              </label>
+              <label class="field">Currency
+                <select id="currency" name="currency">
+                  <option value="GHS">GHS, Ghana cedis</option>
+                  <option value="USD">USD, US dollars</option>
+                  <option value="EUR">EUR, euros</option>
+                  <option value="GBP">GBP, pounds sterling</option>
+                </select>
+              </label>
+              <label class="field" id="fx-field" hidden>Cedis for 1 <span id="fx-code">USD</span>
+                <input id="fx-rate" name="fxRate" inputmode="decimal" placeholder="Today's Bank of Ghana rate">
+                <span class="muted small block" id="fx-hint">Leave blank to use the Bank of Ghana rate on the day it is issued. VAT and the books stay in cedis.</span>
               </label>
             </div>
 
@@ -385,6 +398,7 @@
   <script src="logic.js"></script>
   <script src="shell.js"></script>
   <script src="news.js"></script>
+  <script src="passkey.js"></script>
   <script src="signin.js"></script>
   <script src="app.js"></script>
 </body>

@@ -3,7 +3,8 @@
 // Void invoices and reversed payments are left out; drafts are never on a statement.
 import { InvoiceError, isoToday } from "@finance-desk/core";
 import type { Env } from "./env";
-import { creditsForUnits } from "./credits";
+import { creditsInGhs } from "./credits";
+import { ghsTotalsOf, pesewasAt, rateOf } from "./currency";
 import { fromPesewas, toPesewas } from "./receipts";
 
 interface InvoiceRow {
@@ -27,8 +28,11 @@ async function load(env: Env, unitId: string) {
   const [{ results: invoices }, { results: paid }, credits] = await Promise.all([
     env.DB.prepare("SELECT id, number, status, data FROM invoices WHERE entity_id = ? AND status IN ('issued', 'paid')").bind(unitId).all<InvoiceRow>(),
     env.DB.prepare("SELECT invoice_id, received_on, amount_pesewas, method, reference FROM receipts WHERE entity_id = ? AND reversed_at IS NULL").bind(unitId).all<ReceiptRow>(),
-    creditsForUnits(env, [unitId]),
+    creditsInGhs(env, [unitId]),
   ]);
+  // Statements are in cedis: a foreign-currency invoice and its payments at the invoice's rate.
+  const rates = new Map(invoices.map((r) => [r.id, rateOf(JSON.parse(r.data))]));
+  for (const r of paid) r.amount_pesewas = pesewasAt(r.amount_pesewas, rates.get(r.invoice_id) || "1");
   // A credit note lowers what is owed like a payment; a refund paid back raises it again.
   const receipts: (ReceiptRow & { credit?: string })[] = [...paid];
   for (const c of credits) {
@@ -44,7 +48,7 @@ async function load(env: Env, unitId: string) {
       clientEmail: String(d.client?.email || ""),
       issuedOn: String(d.issuedOn || d.supplyDate || ""),
       dueDate: String(d.dueDate || ""),
-      gross: toPesewas(String(d.totals?.gross || "0")),
+      gross: toPesewas(String(ghsTotalsOf(d).gross || "0")),
     };
   });
   return { invoices: shaped, receipts };

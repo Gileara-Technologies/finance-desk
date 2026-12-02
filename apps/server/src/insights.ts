@@ -71,7 +71,7 @@ export async function insights(env: Env, tree: Tree, access: Map<string, Role>, 
     env.DB.prepare(`SELECT amount FROM vat_remittances WHERE entity_id IN (${marks}) AND paid_on LIKE ?`).bind(...ids, `${year}-%`).all<{ amount: string }>(),
     // Money in, by the day it arrived (the receipts ledger), not by when an invoice was issued.
     env.DB.prepare(
-      `SELECT substr(received_on, 1, 7) AS month, SUM(amount_pesewas) AS p FROM receipts
+      `SELECT substr(received_on, 1, 7) AS month, SUM(COALESCE(ghs_pesewas, amount_pesewas)) AS p FROM receipts
        WHERE entity_id IN (${marks}) AND reversed_at IS NULL AND received_on BETWEEN ? AND ? GROUP BY month`,
     ).bind(...ids, `${year}-01-01`, `${year}-12-31`).all<{ month: string; p: number }>(),
   ]);
@@ -96,9 +96,10 @@ export async function insights(env: Env, tree: Tree, access: Map<string, Role>, 
 
   for (const row of invoices.results) {
     const data = JSON.parse(row.data || "{}");
-    const totals = data.totals || {};
+    const totals = data.totalsGhs || data.totals || {};
     const gross = num(totals.gross);
-    const got = row.status === "paid" ? gross : num(data.amountReceived);
+    // Received is in the invoice's currency; at the invoice's rate it is in cedis like the rest.
+    const got = row.status === "paid" ? gross : num(data.amountReceived).mul(num(data.totalsGhs ? data.fx?.rate || "1" : "1")).round(2);
     const thisYear = row.year === year;
     if (String(data.issuedOn || "") >= since90) invoicedLast90 = invoicedLast90.add(gross);
     if (thisYear) {

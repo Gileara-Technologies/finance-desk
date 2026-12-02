@@ -49,15 +49,16 @@ export async function groupSummary(env: Env, tree: Tree, access: Map<string, Rol
   if (visible.length) {
     const marks = visible.map(() => "?").join(",");
     const inv = await env.DB.prepare(
-      `SELECT entity_id, status, json_extract(data, '$.totals.gross') AS gross, json_extract(data, '$.amountReceived') AS received FROM invoices WHERE year = ? AND status IN ('issued', 'paid') AND entity_id IN (${marks})`,
+      `SELECT entity_id, status, COALESCE(json_extract(data, '$.totalsGhs.gross'), json_extract(data, '$.totals.gross')) AS gross, json_extract(data, '$.amountReceived') AS received,
+              COALESCE(json_extract(data, '$.fx.rate'), '1') AS rate FROM invoices WHERE year = ? AND status IN ('issued', 'paid') AND entity_id IN (${marks})`,
     )
       .bind(year, ...visible)
-      .all<{ entity_id: string; status: string; gross: string; received: string }>();
+      .all<{ entity_id: string; status: string; gross: string; received: string; rate: string }>();
     for (const r of inv.results) {
       const f = own.get(r.entity_id)!;
       f.invoices += 1;
       f.invoiced = f.invoiced.add(num(r.gross));
-      f.received = f.received.add(r.status === "paid" ? num(r.gross) : num(r.received));
+      f.received = f.received.add(r.status === "paid" ? num(r.gross) : num(r.received).mul(num(r.rate)).round(2));
     }
     const exp = await env.DB.prepare(
       `SELECT entity_id, status, json_extract(data, '$.totals.requested') AS total, json_extract(data, '$.approvedAmount') AS approved, json_extract(data, '$.payment.amount') AS paid FROM expenditures WHERE year = ? AND status IN ('endorsement', 'ops', 'verification', 'authorisation', 'payment', 'paid', 'reconciled', 'submitted', 'approved') AND entity_id IN (${marks})`,

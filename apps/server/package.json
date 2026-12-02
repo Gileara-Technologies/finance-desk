@@ -14,7 +14,8 @@
     "build:web": "node ../desktop/build-ui.mjs --web public"
   },
   "dependencies": {
-    "@finance-desk/core": "workspace:*"
+    "@finance-desk/core": "workspace:*",
+    "@simplewebauthn/server": "13.1.1"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251120.0",

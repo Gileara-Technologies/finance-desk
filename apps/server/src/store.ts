@@ -1,27 +1,10 @@
 // The invoice register on D1. Same behaviour as the Store in the earlier Python desk
 // (model.py), with one change: the number is assigned inside a single D1 batch, so two
 // people issuing at the same moment get two different, consecutive numbers.
-import {
-  Dec,
-  InvoiceError,
-  blankInvoice,
-  dumps,
-  formatNumber,
-  isoToday,
-  parseClient,
-  parseDate,
-  parseEditable,
-  parseLines,
-  parseReceived,
-  parseSettings,
-  quote,
-  requireIssuable,
-  sameClient,
-  withReceipt,
-  type Invoice,
-} from "@finance-desk/core";
+import { Dec, InvoiceError, blankInvoice, dumps, formatNumber, isoToday, parseClient, parseDate, parseEditable, parseLines, parseReceived, parseSettings, quote, requireIssuable, sameClient, withReceipt, type Invoice, ghsTotals, parseCurrency, parseRate, toGhs } from "@finance-desk/core";
 import type { Env } from "./env";
 import { checkNotStale, nowIso, savedAt } from "./http";
+import { cedisPer } from "./currency";
 import { addReceipt, fromPesewas, insertReceipt, listForInvoice, parseReceipt, receivedPesewas, resync, reverseReceipt, settledPesewas, toPesewas } from "./receipts";
 import { effectiveSettings, resolveCatalogue, saveUnitSettings, type EffectiveSettings, type Tree } from "./units";
 import { appointCompanyMd, clearCompanyMd } from "./org";
@@ -123,12 +106,49 @@ export class Store {
     return formatNumber(this.prefix, year, (row?.last ?? 0) + 1);
   }
 
-  async listInvoices() {
+  /**
+   * Invoices a page at a time (newest change first), searched and filtered on the server. `all`
+   * returns every invoice (exports). `before` is the cursor the last page gave.
+   */
+  async listInvoices(opts: { limit?: number; before?: string; q?: string; status?: string; from?: string; to?: string; all?: boolean } = {}) {
     const registered = (await this.settings()).vatRegistered;
-    const { results } = await this.db
-      .prepare("SELECT id, entity_id, number, status, data, issued_by, updated_at FROM invoices WHERE entity_id = ? ORDER BY updated_at DESC")
-      .bind(this.company)
-      .all<InvoiceRow>();
+    const where = ["entity_id = ?"];
+    const binds: (string | number)[] = [this.company];
+    const q = String(opts.q || "").trim().toLowerCase().slice(0, 80);
+    if (q) {
+      where.push("lower(COALESCE(number, '') || ' ' || COALESCE(json_extract(data, '$.client.name'), '')) LIKE ? ESCAPE '!'");
+      binds.push(`%${q.replace(/[!%_]/g, (c) => `!${c}`)}%`);
+    }
+    if (opts.status && ["draft", "issued", "paid", "void"].includes(opts.status)) {
+      where.push("status = ?");
+      binds.push(opts.status);
+    }
+    const day = /^\d{4}-\d{2}-\d{2}$/;
+    const dated = "COALESCE(json_extract(data, '$.issuedOn'), json_extract(data, '$.supplyDate'), '')";
+    if (opts.from && day.test(opts.from)) {
+      where.push(`${dated} >= ?`);
+      binds.push(opts.from);
+    }
+    if (opts.to && day.test(opts.to)) {
+      where.push(`${dated} <= ?`);
+      binds.push(opts.to);
+    }
+    const filtered = [...where];
+    const filterBinds = [...binds];
+    // The cursor: updated_at|id of the last invoice on the previous page.
+    const [afterAt, afterId] = String(opts.before || "").split("|");
+    if (afterAt && afterId) {
+      where.push("(updated_at < ? OR (updated_at = ? AND id < ?))");
+      binds.push(afterAt, afterAt, afterId);
+    }
+    const limit = opts.all ? 100000 : Math.min(Math.max(Number(opts.limit) || 100, 1), 500);
+    const [{ results }, count] = await Promise.all([
+      this.db.prepare(`SELECT id, entity_id, number, status, data, issued_by, updated_at FROM invoices WHERE ${where.join(" AND ")} ORDER BY updated_at DESC, id DESC LIMIT ?`).bind(...binds, limit + 1).all<InvoiceRow>(),
+      this.db.prepare(`SELECT COUNT(*) AS n FROM invoices WHERE ${filtered.join(" AND ")}`).bind(...filterBinds).first<{ n: number }>(),
+    ]);
+    const more = results.length > limit;
+    if (more) results.length = limit;
+    const last = results[results.length - 1];
     const invoices = results.map((r) => {
       const item = this.present(fromRow(r), registered);
       return {
@@ -148,9 +168,13 @@ export class Store {
         tax: item.totals!.totalTax,
         received: item.totals!.amountReceived,
         balance: item.totals!.balanceDue,
+        currency: item.currency || "GHS",
+        // In cedis, for totals across invoices (at the invoice's rate).
+        grossGhs: item.totalsGhs ? item.totalsGhs.gross : toGhs(item.totals!.gross, item.fx?.rate || item.fxRate || "1"),
+        balanceGhs: toGhs(item.totals!.balanceDue, item.fx?.rate || (item.currency && item.currency !== "GHS" ? item.fxRate || "1" : "1")),
       };
     });
-    return { invoices, nextNumber: await this.nextNumber() };
+    return { invoices, nextNumber: await this.nextNumber(), total: count?.n ?? invoices.length, more, next: more && last ? `${last.updated_at}|${last.id}` : null };
   }
 
   async get(id: string) {
@@ -196,6 +220,8 @@ export class Store {
       paymentTermsDays: e.paymentTermsDays,
       notes: e.notes,
       amountReceived: e.amountReceived,
+      currency: e.currency,
+      fxRate: e.fxRate,
       updatedAt: savedAt(),
     };
     const result = await this.db
@@ -222,10 +248,22 @@ export class Store {
     const today = this.today();
     const year = Number(today.slice(0, 4));
     const now = nowIso();
+    // A foreign-currency invoice fixes its rate now: the one typed on the draft, or today's
+    // Bank of Ghana rate. Its cedi figures are kept beside it for the books, VAT and reports.
+    const currency = parseCurrency(invoice.currency);
+    let fx: Invoice["fx"] = null;
+    if (currency !== "GHS") {
+      const bog = invoice.fxRate ? null : await cedisPer(this.env, currency);
+      fx = { currency, rate: invoice.fxRate || bog!.rate, rateDate: bog ? bog.rateDate : today, source: bog ? bog.source : "Typed on the invoice" };
+    }
     const frozen: Invoice = {
       ...invoice,
       lines: priced.lines.map(({ amount: _a, ...rest }) => (void _a, rest)),
       totals: priced.totals,
+      currency,
+      fxRate: fx ? fx.rate : "1",
+      fx,
+      totalsGhs: fx ? ghsTotals(priced.totals, fx.rate) : null,
       issuedOn: today,
       issuer,
       updatedAt: now,
@@ -251,7 +289,7 @@ export class Store {
       // Money taken before issue (a deposit typed on the draft) becomes the first receipt.
       ...(deposit.cmp(Dec.zero()) > 0
         ? [
-            insertReceipt(this.env, this.company, id, gross, { receivedOn: today, amount: deposit, method: "other", reference: "", note: "Received before the invoice was issued" }, issuedBy),
+            insertReceipt(this.env, this.company, id, gross, { receivedOn: today, amount: deposit, method: "other", reference: "", note: "Received before the invoice was issued", rate: fx ? fx.rate : undefined }, issuedBy),
             resync(this.env, this.company, id, gross, now),
           ]
         : []),
@@ -274,7 +312,8 @@ export class Store {
     if (balance > 0) {
       const r = parseReceipt({ method: "bank", ...payload, receivedOn, amount: fromPesewas(balance) }, this.today());
       await assertOpenFor(this.env, this.tree, this.company, r.receivedOn, "This payment");
-      await addReceipt(this.env, this.company, id, gross, r, by);
+      r.rate = await this.receiptRate(invoice, payload);
+      await addReceipt(this.env, this.company, id, gross, r, by, invoice.currency || "GHS");
     } else {
       await this.env.DB.batch([resync(this.env, this.company, id, gross)]);
     }
@@ -342,8 +381,20 @@ export class Store {
     }
     const receipt = parseReceipt(payload, this.today());
     await assertOpenFor(this.env, this.tree, this.company, receipt.receivedOn, "This payment");
-    await addReceipt(this.env, this.company, id, this.gross(invoice), receipt, by);
+    receipt.rate = await this.receiptRate(invoice, payload);
+    await addReceipt(this.env, this.company, id, this.gross(invoice), receipt, by, invoice.currency || "GHS");
     return this.get(id);
+  }
+
+  /**
+   * A payment on a foreign-currency invoice: cedis for 1 unit on the day it arrived, as typed, or
+   * today's Bank of Ghana rate. Undefined for an invoice in cedis.
+   */
+  private async receiptRate(invoice: Invoice, payload: Record<string, unknown>): Promise<string | undefined> {
+    const currency = parseCurrency(invoice.currency);
+    if (currency === "GHS") return undefined;
+    if (payload.rate !== undefined && String(payload.rate).trim() !== "") return parseRate(payload.rate, currency, "Rate on the day");
+    return (await cedisPer(this.env, currency)).rate;
   }
 
   async reversePayment(id: string, receiptId: string, reason: unknown, by: string) {
@@ -414,7 +465,7 @@ export class Store {
       const inv = fromRow(r);
       if (!String(inv.issuedOn || "").startsWith(year)) continue;
       if (!sameClient(inv.client || {}, client)) continue;
-      total = total.add(Dec.parse(String(inv.totals?.gross || "0")) ?? Dec.zero());
+      total = total.add(Dec.parse(String((inv.totalsGhs || inv.totals)?.gross || "0")) ?? Dec.zero());
     }
     return total;
   }

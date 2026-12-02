@@ -36,9 +36,15 @@ bucket_name = "centra-files"
 
 # Nightly backups. Optional: until this is added, backups go to the files bucket under backups/.
 # Create once with  npx wrangler r2 bucket create centra-backups  and then uncomment:
-# [[r2_buckets]]
-# binding = "BACKUPS"
-# bucket_name = "centra-backups"
+[[r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "centra-backups"
+
+# Workers AI: reads receipts and supplier invoices from photos (Llama 4 Scout, on Cloudflare).
+# Nothing to create: every Cloudflare account has Workers AI. Usage beyond the daily free
+# allowance is billed to the account.
+[ai]
+binding = "AI"
 
 [triggers]
 crons = ["17 3 * * *", "0 6 * * *"]
@@ -49,6 +55,8 @@ ALLOWED_ORIGINS = "http://tauri.localhost,https://tauri.localhost,tauri://localh
 APP_URL = "https://centra.gileara.org"
 # Must be an address on a domain verified in Resend.
 MAIL_FROM = "Centra <no-reply@gileara.org>"
+VAPID_PUBLIC_KEY = "BALQhHj8sxZsyJGWMC07nN0AVuTZlLAHRL9Y3sUbLmfAzNrCdczvRQeU9blRhmP8tfS8-H5bD60hLCpT-oedscs"           
+VAPID_SUBJECT = "mailto:no-reply@gileara.org"
 
 # Secret (set with `wrangler secret put`): RESEND_API_KEY.
 # DEV_AUTH is never set here. It exists only in a local .dev.vars file.

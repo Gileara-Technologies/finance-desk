@@ -11,6 +11,7 @@ import { CODE_MAX_ATTEMPTS, CODE_MIN_GAP_SECONDS, CODE_MINUTES, CODES_PER_HOUR, 
 import { body, json, nowIso } from "./http";
 import { sendCode } from "./mail";
 import { hasSecondFactor, useCode } from "./totp";
+import { verifyLogin } from "./passkeys";
 
 export interface Session {
   email: string;
@@ -121,6 +122,21 @@ async function startSession(env: Env, email: string, appVersion: unknown, web = 
   // The web app gets the session as an HttpOnly cookie and never sees the token itself.
   if (web) return json({ email, expiresAt: expires.toISOString(), web: true }, 200, { "Set-Cookie": sessionCookie(token, SESSION_HOURS * 3600) });
   return json({ token, email, expiresAt: expires.toISOString() });
+}
+
+/**
+ * POST /auth/passkey/verify: a passkey stands in for the emailed code and the authenticator app
+ * (the device has checked the person). The address must still be approved.
+ */
+export async function passkeySignIn(request: Request, env: Env): Promise<Response> {
+  const p = await body(request);
+  const email = await verifyLogin(env, request, p);
+  const address = await approvedAddress(env, email);
+  if (!address) {
+    await logSignIn(env, email, "refused", p.appVersion);
+    return json({ error: NOT_APPROVED }, 403);
+  }
+  return startSession(env, address, p.appVersion, p.web === true, request);
 }
 
 /** POST /auth/code {email, appVersion} */

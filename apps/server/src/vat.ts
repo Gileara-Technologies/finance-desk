@@ -16,8 +16,9 @@ export async function vatPosition(env: Env, tree: Tree, unitId: string) {
   const year = new Date().getUTCFullYear();
   const marks = ids.map(() => "?").join(",");
   const { results } = await env.DB.prepare(
-    `SELECT json_extract(data, '$.totals.nhil') nhil, json_extract(data, '$.totals.getfund') getfund,
-            json_extract(data, '$.totals.vat') vat, json_extract(data, '$.totals.vatRegistered') registered
+    `SELECT COALESCE(json_extract(data, '$.totalsGhs.nhil'), json_extract(data, '$.totals.nhil')) nhil,
+            COALESCE(json_extract(data, '$.totalsGhs.getfund'), json_extract(data, '$.totals.getfund')) getfund,
+            COALESCE(json_extract(data, '$.totalsGhs.vat'), json_extract(data, '$.totals.vat')) vat, json_extract(data, '$.totals.vatRegistered') registered
      FROM invoices WHERE year = ? AND status IN ('issued', 'paid') AND entity_id IN (${marks})`,
   )
     .bind(year, ...ids)

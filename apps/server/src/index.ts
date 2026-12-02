@@ -1,5 +1,7 @@
 import { InvoiceError, normaliseEmail } from "@finance-desk/core";
-import { devSignIn, requestCode, sessionOf, signOut, verifyCode } from "./auth";
+import { devices, subscribe, unsubscribe } from "./push";
+import { deviceOf, devSignIn, passkeySignIn, requestCode, sessionOf, signOut, verifyCode } from "./auth";
+import { listPasskeys, loginOptions, registerPasskey, registrationOptions, removePasskey } from "./passkeys";
 import { cleanup } from "./cleanup";
 import type { Env } from "./env";
 import { Expenses } from "./expenditure";
@@ -57,6 +59,9 @@ import { clearPresence, heartbeat } from "./presence";
 import { grantModuleRole, moduleRolesFor, moduleViewFor, MODULE_ROLE_GUIDE, revokeModuleRole, setModule } from "./modules";
 import { assignOffice, endLine, managerOf, orgView, reportsOf, saveOrgUnit, setLine, syncMdSetting, vacateOffice } from "./org";
 import { chainHistory, listChains, resolveChain, saveChain } from "./approvals";
+import { readReceipt, readerReady } from "./reader";
+import { listErrors, pruneErrors, recordError, reportFromScreen, resolveError } from "./errors";
+import { allow, limitsFrom } from "./ratelimit";
 import { accessAudit, grantVault, listGrants, myVault, readVault, revokeVault, saveMyVault, updateVault, vaultReach } from "./vault";
 
 const DIGEST_CRON = "0 6 * * *";
@@ -138,7 +143,6 @@ async function requestNotices(env: Env, tree: Tree, unitId: string, saved: { id:
     closed: `${ref} is closed`,
     returned: `${ref} was sent back to you`,
     declined: `${ref} was declined`,
-    proforma: `Proforma ${saved.documentNumber || ""} is ready for ${ref}`.replace("  ", " "),
     issued: `Invoice ${saved.documentNumber || ""} was issued for ${ref}`.replace("  ", " "),
   };
   if (toRequester[saved.status] && saved.requestedBy) await notify(env, [saved.requestedBy], { ...base, title: toRequester[saved.status] }, actor);
@@ -197,6 +201,7 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
       functionalSupervisor: functional,
       reportsCount: reports.length,
       vault,
+      receiptReading: readerReady(env),
     });
   }
   if (area === "me" && id === "vault") {
@@ -205,6 +210,29 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
       const saved = await saveMyVault(env, email, await body(request));
       await record(env, { unitId: null, kind: "people", action: "vault", summary: "Updated their own private details", actor: email });
       return json(saved);
+    }
+  }
+  if (area === "me" && id === "passkeys") {
+    if (!sub && method === "GET") return json(await listPasskeys(env, email));
+    if (sub === "options" && method === "POST") return json(await registrationOptions(env, request, email));
+    if (!sub && method === "POST") {
+      const done = await registerPasskey(env, request, email, await body(request));
+      await record(env, { unitId: null, kind: "people", action: "passkey", summary: "Added a passkey for signing in", actor: email });
+      return json(done, 201);
+    }
+    if (sub && method === "DELETE") {
+      const done = await removePasskey(env, email, sub);
+      await record(env, { unitId: null, kind: "people", action: "passkey", summary: "Removed a passkey", actor: email });
+      return json(done);
+    }
+  }
+  if (area === "me" && id === "push") {
+    if (!sub && method === "GET") return json(await devices(env, email));
+    if (!sub && method === "POST") return json(await subscribe(env, email, await body(request), deviceOf(request, true)), 201);
+    if (!sub && method === "DELETE") return json(await unsubscribe(env, email, await body(request)));
+    if (sub === "test" && method === "POST") {
+      await notify(env, [email], { unitId: null, kind: "people", title: "Lock-screen notices are on", body: "This is how notices from Centra arrive on this device.", link: "profile.html" });
+      return json({ sent: true });
     }
   }
   if (area === "me" && id === "reports" && method === "GET") return json({ reports: await reportsOf(env, email) });
@@ -240,6 +268,16 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
       await record(env, { unitId: null, kind: "org", action: "line", summary: `Ended the ${done.line} line of ${String(payload.email || "")}`, actor: email });
       return json(done);
     }
+  }
+  if (area === "receipts" && id === "read" && method === "POST") {
+    const payload = await body(request);
+    requireRole(access, String(payload.unitId || request.headers.get("X-Unit") || ""), "staff");
+    return json(await readReceipt(env, email, payload));
+  }
+  if (area === "errors") {
+    if (!id && method === "POST") return json(await reportFromScreen(env, email, await body(request), request.headers.get("User-Agent") || ""), 202);
+    if (!id && method === "GET") return json(await listErrors(env, tree, access, query.get("show") || "open"));
+    if (id && sub === "resolve" && method === "POST") return json(await resolveError(env, tree, access, email, id));
   }
   if (area === "approvals") {
     if (!id && method === "GET") return json(await listChains(env, tree, access, email));
@@ -870,6 +908,9 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
         clients,
         invoices: listing.invoices,
         nextNumber: listing.nextNumber,
+        invoicesTotal: listing.total,
+        invoicesMore: listing.more,
+        invoicesNext: listing.next,
         user: { email, role },
         unit: tree.get(unitId),
         units: listUnits(tree, access),
@@ -883,7 +924,10 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       return json(saved);
     }
     if (area === "quote" && method === "POST") return json(await store.preview(await body(request)));
-    if (area === "invoices" && method === "GET") return json(await store.listInvoices());
+    if (area === "invoices" && method === "GET") {
+      const q = new URL(request.url).searchParams;
+      return json(await store.listInvoices({ limit: Number(q.get("limit")) || undefined, before: q.get("before") || "", q: q.get("q") || "", status: q.get("status") || "", from: q.get("from") || "", to: q.get("to") || "", all: q.get("all") === "1" }));
+    }
     if (area === "attachments") {
       const q = new URL(request.url).searchParams;
       const kind = parseKind(q.get("kind"));
@@ -1116,6 +1160,8 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (path === "/auth/verify" && request.method === "POST") return await verifyCode(request, env);
     if (path === "/auth/dev" && request.method === "POST") return await devSignIn(request, env);
     if (path === "/auth/signout" && request.method === "POST") return await signOut(request, env);
+    if (path === "/auth/passkey/options" && request.method === "POST") return json(await loginOptions(env, request));
+    if (path === "/auth/passkey/verify" && request.method === "POST") return await passkeySignIn(request, env);
     if (path === "/auth/me" && request.method === "GET") {
       const session = await sessionOf(request, env);
       return session ? json({ email: session.email }) : json({ error: "Sign in first" }, 401);
@@ -1125,6 +1171,8 @@ async function route(request: Request, env: Env): Promise<Response> {
     const pixel = /^\/o\/([0-9a-f]+)\.gif$/.exec(path);
     if (pixel && request.method === "GET") return await openPixel(env, pixel[1]);
     if (path.startsWith("/pay/api/")) {
+      const ip = request.headers.get("CF-Connecting-IP") || "local";
+      if (!allow(`pay:${ip}`, limitsFrom(env).publicPerIp, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
       const [, , , token, step] = path.split("/");
       const tree = await Tree.load(env);
       if (!step && request.method === "GET") return json(await publicView(env, tree, token));
@@ -1135,6 +1183,11 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (path.startsWith("/api/")) {
       const session = await sessionOf(request, env);
       if (!session) return json({ error: "Sign in first" }, 401);
+      const limits = limitsFrom(env);
+      const write = request.method !== "GET" && request.method !== "HEAD";
+      if (!allow(`r:${session.id}`, limits.reads, 60_000) || (write && !allow(`w:${session.id}`, limits.writes, 60_000))) {
+        return json({ error: "Too many requests at once. Wait a minute and try again." }, 429);
+      }
       const tree = await Tree.load(env);
       const access = await accessFor(env, tree, session.email);
       const ctx: Ctx = { request, env, email: session.email, sessionId: session.id, sessionEndsAt: session.expiresAt, tree, access };
@@ -1156,6 +1209,8 @@ async function route(request: Request, env: Env): Promise<Response> {
   } catch (error) {
     if (error instanceof InvoiceError) return json({ error: error.message }, error.status);
     console.error(error);
+    const e = error as Error;
+    await recordError(env, { source: "server", message: e?.message || String(error), detail: e?.stack || "", page: `${request.method} ${path}` });
     return json({ error: "Centra could not do that. Try again." }, 500);
   }
 }
@@ -1178,6 +1233,7 @@ export default {
       return;
     }
     await cleanup(env);
+    await pruneErrors(env).catch(() => undefined);
     await latestRates(env).catch(() => undefined);
     await runDueRecurring(env).catch((e) => console.error("recurring invoices failed", e));
     await clearPresence(env).catch(() => undefined);

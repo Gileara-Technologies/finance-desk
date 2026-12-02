@@ -45,6 +45,7 @@
             <input id="signin-email" type="email" autocomplete="email" placeholder="name@company.com" required>
           </label>
           <button type="submit" class="primary" id="signin-send">Send me a code</button>
+          <button type="button" class="quiet signin-passkey" id="signin-passkey" hidden>Sign in with a passkey</button>
         </form>
         <form id="signin-code-form" hidden>
           <label class="field">The 6-digit code from the email
@@ -135,6 +136,7 @@
   <script src="logic.js"></script>
   <script src="shell.js"></script>
   <script src="news.js"></script>
+  <script src="passkey.js"></script>
   <script src="signin.js"></script>
   <script src="dashboard.js"></script>
 </body>

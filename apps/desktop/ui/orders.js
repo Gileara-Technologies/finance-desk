@@ -154,10 +154,35 @@ async function save() {
 
 async function step(action, label) {
   if (po.current.status === "draft" && action !== "cancel") await save();
+  if (action === "approve") return approve();
   const done = await window.DeskShell.call("POST", `/api/purchase-orders/${po.current.id}/${action}`, {});
   show(done);
   await loadList();
   say(action === "submit" ? "Sent to the approvers." : action === "approve" ? `Approved as ${done.number}. Place the order with the supplier.` : `${label}: done.`);
+}
+
+/** Approving is signed: the saved signature, or one drawn now. It is printed on the order. */
+async function approve() {
+  const S = window.DeskShell;
+  const pad = S.signaturePad({ saved: await S.savedSignature() });
+  const done = await S.formDialog("Approve this purchase order?", `GHS ${gh(po.current.total)} to ${po.current.supplier?.name || "the supplier"}. It takes its number now, and your signature is printed on the order.`, [{ node: pad.el }], "Approve and sign", async () => {
+    const signature = pad.value();
+    if (!signature) throw new Error("Sign in the box to approve the order.");
+    const saved = await S.call("POST", `/api/purchase-orders/${po.current.id}/approve`, { signature });
+    await pad.remember(signature);
+    return saved;
+  });
+  if (!done) return;
+  show(await S.call("GET", `/api/purchase-orders/${done.id}`));
+  await loadList();
+  say(`Approved as ${done.number}. Place the order with the supplier.`);
+}
+
+/** A data URL as bytes, for the PDF. */
+function dataBytes(url) {
+  const m = /^data:image\/png;base64,(.+)$/.exec(String(url || ""));
+  if (!m) return undefined;
+  return Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
 }
 
 async function receive() {
@@ -175,7 +200,8 @@ async function raiseRequest() {
 }
 
 async function pdf() {
-  const o = po.current;
+  // The full order, with the approver's signature.
+  const o = await window.DeskShell.call("GET", `/api/purchase-orders/${po.current.id}`);
   const name = `${o.number}.pdf`;
   const where = await window.DeskShell.saveDocPdf("Orders", name, {
     title: "Purchase order",
@@ -183,7 +209,11 @@ async function pdf() {
     facts: [["Order", o.number], ["Approved", oDay(String(o.approvedAt || "").slice(0, 10))], ["Supplier", o.supplier?.name || ""], ["Supplier TIN", o.supplier?.tin || "-"], ["Needed by", oDay(o.neededBy) || "-"], ["Deliver to", o.deliverTo || "-"]],
     tables: [{ headers: ["Description", "Quantity", "Unit price", "Amount"], align: ["l", "r", "r", "r"], widths: [4, 1, 1.4, 1.4], rows: o.lines.map((l) => [l.description, l.qty, gh(l.unitPrice), gh(Number(l.qty) * Number(l.unitPrice))]), footer: [["Total", "", "", `GHS ${gh(o.total)}`]] }],
     notes: [o.notes, `Please quote ${o.number} on your invoice and delivery note.`].filter(Boolean),
-    signatures: ["Approved by"],
+    signatures: [
+      { label: "Prepared by", name: o.createdBy, date: oDay(String(o.createdAt || "").slice(0, 10)) },
+      { label: "Approved by", name: o.approvedByName || o.approvedBy || "", date: oDay(String(o.approvedAt || "").slice(0, 10)), image: dataBytes(o.approvalSignature) },
+      { label: "Received for the supplier" },
+    ],
   });
   say(window.DeskAuth.isWeb() ? `Downloaded ${name}.` : `Saved and opened ${where}.`);
 }

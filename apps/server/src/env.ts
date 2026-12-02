@@ -28,6 +28,18 @@ export interface Env {
   PAYSTACK_SECRET_KEY?: string;
   /** Overridable for tests. */
   PAYSTACK_API_URL?: string;
+  /** Request limits per session per minute (defaults 1200 reads, 300 writes) and per address on public pages (60). */
+  RATE_READS_PER_MIN?: string;
+  RATE_WRITES_PER_MIN?: string;
+  RATE_PUBLIC_PER_MIN?: string;
+  /** Workers AI, for reading receipts from photos. Optional: without it, reading answers 503. */
+  AI?: { run(model: string, input: unknown): Promise<unknown> };
+  /** The vision model that reads receipts (default Llama 4 Scout). */
+  RECEIPT_MODEL?: string;
+  /** Web push (lock-screen notices): the public and private VAPID keys, and who to contact. */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 }
 
 export const COMPANY = "gileara";

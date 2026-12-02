@@ -34,4 +34,18 @@ describe("document PDF", () => {
     expect(pages.length).toBeGreaterThan(1);
     expect(pages.at(-1)).toContain(`Page ${pages.length} of ${pages.length}`);
   });
+
+  it("prints who signed each line, when, and their signature image", async () => {
+    // A 1x1 PNG stands in for a drawn signature.
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="), (c) => c.charCodeAt(0));
+    const spec = { company: { legalName: "X" }, title: "Purchase order", tables: [{ headers: ["Item"], rows: [["Chairs"]] }] };
+    const plain = await renderDocPdf({ ...spec, signatures: ["Approved by"] });
+    const signed = await renderDocPdf({ ...spec, signatures: [{ label: "Prepared by", name: "staff@example.test", date: "2 Dec 2026" }, { label: "Approved by", name: "Ama Owusu", date: "2 Dec 2026", image: png }, "Received for the supplier"] });
+    const [text] = await textOf(signed);
+    expect(text).toContain("Ama Owusu · 2 Dec 2026");
+    expect(text).toContain("Received for the supplier");
+    const raw = new TextDecoder("latin1").decode(signed);
+    expect(raw).toContain("/Subtype /Image");
+    expect(new TextDecoder("latin1").decode(plain)).not.toContain("/Subtype /Image");
+  });
 });

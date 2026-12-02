@@ -12,6 +12,7 @@ import { Expenses } from "./expenditure";
 import { nowIso } from "./http";
 import { notify, peopleWithRoles } from "./notify";
 import { getSupplier } from "./payables";
+import { cleanSignature, signatureOf } from "./people";
 import { fromPesewas, toPesewas } from "./receipts";
 import { atLeast, type Role, type Tree } from "./units";
 
@@ -84,8 +85,11 @@ export async function listOrders(env: Env, tree: Tree, unitId: string) {
   return { orders };
 }
 
+/** One order, with the approver's name and signature for printing. */
 export async function getOrder(env: Env, tree: Tree, unitId: string, id: string) {
-  return shape(env, tree, await rowOf(env, unitId, id));
+  const order = await shape(env, tree, await rowOf(env, unitId, id));
+  const extra = await env.DB.prepare("SELECT p.approval_signature, u.name FROM purchase_orders p LEFT JOIN users u ON lower(u.email) = lower(p.approved_by) WHERE p.id = ?").bind(id).first<{ approval_signature: string | null; name: string | null }>();
+  return { ...order, approvalSignature: extra?.approval_signature || "", approvedByName: extra?.name || order.approvedBy || "" };
 }
 
 export async function saveOrder(env: Env, tree: Tree, unitId: string, body: Record<string, unknown>, by: string, id = "") {
@@ -122,13 +126,16 @@ export async function actOnOrder(env: Env, tree: Tree, access: Map<string, Role>
     if (r.status !== "draft") throw new InvoiceError("Only a draft order is approved", 409);
     if (!atLeast(role, "approver")) throw new InvoiceError("Approving an order needs the approver role or above", 403);
     if (normaliseEmail(r.created_by) === normaliseEmail(by)) throw new InvoiceError("Someone other than the person who drafted the order approves it", 403);
+    // Approving is signed, like the other approvals: drawn now, or the one saved on the profile.
+    const signature = cleanSignature(body.signature) || (await signatureOf(env, by));
+    if (!signature) throw new InvoiceError("Sign to approve the order: draw your signature, or save one under Your profile");
     const year = isoToday().slice(0, 4);
     const prefix = tree.get(unitId).prefix;
     const u = await env.DB.prepare(
-      `UPDATE purchase_orders SET status = 'approved', approved_by = ?1, approved_at = ?2, updated_at = ?2,
+      `UPDATE purchase_orders SET status = 'approved', approved_by = ?1, approved_at = ?2, updated_at = ?2, approval_signature = ?7,
          number = 'PO-' || ?3 || '-' || ?4 || '-' || printf('%03d', (SELECT COUNT(*) + 1 FROM purchase_orders WHERE entity_id = ?5 AND number LIKE 'PO-' || ?3 || '-' || ?4 || '-%'))
        WHERE id = ?6 AND status = 'draft'`,
-    ).bind(by, now, prefix, year, unitId, id).run();
+    ).bind(by, now, prefix, year, unitId, id, signature).run();
     if (!u.meta.changes) throw new InvoiceError("Someone else changed this order. Reload it.", 409);
     await notify(env, [r.created_by], { unitId, kind: "purchase", recordId: id, title: `Your purchase order was approved`, body: "Place the order with the supplier. When it arrives, mark it received and raise the payment request from it.", link: "orders.html" }, by);
   } else if (action === "submit") {

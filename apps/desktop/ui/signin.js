@@ -213,6 +213,24 @@
     }
   }
 
+  /** Sign in with a passkey on this device: no email, no code. */
+  async function passkeySignIn() {
+    const button = $("signin-passkey");
+    button.disabled = true;
+    status("Waiting for your passkey…");
+    try {
+      const { options, challengeId } = await post("/auth/passkey/options", {});
+      const response = await window.DeskPasskey.get(options);
+      const session = await post("/auth/passkey/verify", { challengeId, response, appVersion: config.version });
+      status("");
+      await accept(session);
+    } catch (error) {
+      status(error.status ? error.message : window.DeskPasskey.explain(error));
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function devSignIn(event) {
     event.preventDefault();
     try {
@@ -264,6 +282,10 @@
       $("signin-email-form").addEventListener("submit", sendCode);
       $("signin-code-form").addEventListener("submit", verify);
       $("signin-back").addEventListener("click", () => emailStep(""));
+      if ($("signin-passkey") && window.DeskPasskey && window.DeskPasskey.supported()) {
+        $("signin-passkey").hidden = false;
+        $("signin-passkey").addEventListener("click", passkeySignIn);
+      }
       $("signin-dev").addEventListener("submit", devSignIn);
       $("signin-dev").hidden = !config.devAuth;
     }

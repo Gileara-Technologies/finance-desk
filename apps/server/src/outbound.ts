@@ -52,6 +52,10 @@ export interface Draft {
 export async function composeEmail(env: Env, tree: Tree, unitId: string, invoiceId: string, kind: "invoice" | "reminder", note = "", payUrl = "") {
   const { row, d, gross, balance } = await invoiceOf(env, unitId, invoiceId);
   if (row.status !== "issued" && row.status !== "paid") throw new InvoiceError("Only an issued invoice can be emailed", 409);
+  // Amounts in the invoice's own currency; Pay online only for invoices in cedis.
+  const currency = String(d.currency || "GHS");
+  const ghs = (p: number) => `${currency} ${Number(fromPesewas(p)).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (currency !== "GHS") payUrl = "";
   if (kind === "reminder" && (row.status !== "issued" || balance <= 0)) throw new InvoiceError("This invoice is paid; there is nothing to remind about", 409);
   const s = await effectiveSettings(env, tree, unitId);
   const company = s.brandName && s.brandName !== s.legalName ? `${s.brandName} (${s.legalName})` : s.legalName;
@@ -59,7 +63,7 @@ export async function composeEmail(env: Env, tree: Tree, unitId: string, invoice
   const due = String(d.dueDate || "");
   const late = due ? Math.floor((Date.parse(isoToday()) - Date.parse(due)) / 86400000) : 0;
   const app = appUrl(env);
-  const pay = payUrl || (secretFor(env, tree, unitId) ? "(a payment link is added when it is sent)" : "");
+  const pay = payUrl || (secretFor(env, tree, unitId) && currency === "GHS" ? "(a payment link is added when it is sent)" : "");
   const bank = [s.bankName && s.bankAccountNumber ? `${s.bankName}, ${s.bankAccountName || s.legalName}, account ${s.bankAccountNumber}` : "", s.momoNumber ? `${s.momoNetwork || "Mobile money"} ${s.momoNumber} (${s.momoName || s.legalName})` : ""].filter(Boolean);
   const greeting = `Dear ${client || "customer"},`;
   const lines =
@@ -116,7 +120,7 @@ export async function sendInvoiceEmail(env: Env, tree: Tree, unitId: string, inv
   if (kind === "invoice" && !attachment) throw new InvoiceError("Attach the invoice PDF");
   const { row } = await invoiceOf(env, unitId, invoiceId);
   let payUrl = "";
-  if (body.payLink && secretFor(env, tree, unitId) && row.status === "issued") payUrl = (await createLink(env, tree, unitId, invoiceId, by)).url;
+  if (body.payLink && secretFor(env, tree, unitId) && row.status === "issued" && (!JSON.parse(row.data).currency || JSON.parse(row.data).currency === "GHS")) payUrl = (await createLink(env, tree, unitId, invoiceId, by)).url;
   const mail = await composeEmail(env, tree, unitId, invoiceId, kind, note, payUrl);
   const token = [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const pixel = `<img src="${appUrl(env)}/o/${token}.gif" width="1" height="1" alt="" style="display:block;border:0">`;

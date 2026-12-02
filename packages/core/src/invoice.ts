@@ -1,3 +1,4 @@
+import { parseCurrency, parseRate, type Currency } from "./currency";
 import { Dec, InvoiceError } from "./money";
 import { quote, type Quote, type Totals } from "./quote";
 import {
@@ -34,6 +35,13 @@ export interface Invoice {
   voidedOn: string | null;
   issuer: Settings | null;
   totals: Totals | null;
+  /** The currency the invoice is priced and paid in (GHS when missing), and cedis for 1 unit. */
+  currency?: string;
+  fxRate?: string;
+  /** Fixed at issue for a foreign-currency invoice: the rate's date and source. */
+  fx?: { currency: string; rate: string; rateDate: string; source: string } | null;
+  /** The totals in cedis at the invoice's rate, for the books, VAT and reports. */
+  totalsGhs?: Totals | null;
   issuedBy?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -50,6 +58,8 @@ export interface Editable {
   dueDate: string;
   paymentTermsDays: number;
   notes: string;
+  currency: Currency;
+  fxRate: string;
   quote: Quote;
 }
 
@@ -59,6 +69,7 @@ export function parseEditable(payload: unknown, chargeVat = true): Editable {
   const lines = parseLines(p.lines ?? []);
   const withholding = Boolean(p.withholdingAgent);
   const priced = quote(lines, p.discountRate ?? "0", withholding, chargeVat, p.amountReceived);
+  const currency = parseCurrency(p.currency);
   return {
     client: parseClient(p.client),
     lines,
@@ -70,6 +81,9 @@ export function parseEditable(payload: unknown, chargeVat = true): Editable {
     dueDate: parseDate(p.dueDate, "Due date"),
     paymentTermsDays: parseTerms(p.paymentTermsDays ?? 14),
     notes: cleanBlock(p.notes, "Notes", 1000),
+    currency,
+    // A draft may leave the rate blank; it is filled from the Bank of Ghana rate when issued.
+    fxRate: currency === "GHS" || p.fxRate === undefined || p.fxRate === null || String(p.fxRate).trim() === "" ? (currency === "GHS" ? "1" : "") : parseRate(p.fxRate, currency),
     quote: priced,
   };
 }
@@ -106,6 +120,8 @@ export function blankInvoice(company: string, today: string, terms: number, nowI
     voidedOn: null,
     issuer: null,
     totals: null,
+    currency: "GHS",
+    fxRate: "1",
     createdAt: nowIso,
     updatedAt: nowIso,
   };

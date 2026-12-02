@@ -1,6 +1,7 @@
 // Expenditure request rules, ported from the expenditure desk (ExpenditureTool/model.py).
 // Page 1 is the request; page 2's requesting-side blocks (departmental endorsement and
 // operational review) are recorded here. Finance's blocks stay blank on the form.
+import { parseCurrency, parseRate } from "./currency";
 import { Dec, InvoiceError, dumps } from "./money";
 
 export const TYPES = ["allowance", "advance", "reimbursement", "operational", "other"] as const;
@@ -180,6 +181,23 @@ export function applyRequestFields(record: ExpenseRequest, body: Record<string, 
   if ("types" in body) {
     const raw = Array.isArray(body.types) ? body.types : [];
     next.types = TYPES.filter((t) => raw.includes(t));
+  }
+  // A supplier's bill in another currency: kept beside the request, which stays in cedis.
+  if ("billCurrency" in body) {
+    const currency = parseCurrency(body.billCurrency);
+    const r = next as ExpenseRequest & { billCurrency?: string; billRate?: string; billAmount?: string };
+    if (currency === "GHS") {
+      delete r.billCurrency;
+      delete r.billRate;
+      delete r.billAmount;
+    } else {
+      r.billCurrency = currency;
+      r.billRate = String(body.billRate ?? "").trim() ? parseRate(body.billRate, currency, "Rate for the bill") : "";
+      const amount = String(body.billAmount ?? "").replace(/,/g, "").trim();
+      const d = amount ? Dec.parse(amount) : null;
+      if (amount && (!d || d.cmp(Dec.zero()) <= 0)) throw new InvoiceError(`Give the bill's amount in ${currency}`);
+      r.billAmount = d ? d.round(2).toFixed(2) : "";
+    }
   }
   if ("documents" in body) next.documents = (DOCUMENTS as readonly string[]).includes(String(body.documents)) ? String(body.documents) : "";
   if ("items" in body) {

@@ -3,7 +3,8 @@
 // month, and what is left to pay. It prepares the figures for the GRA portal; it does not file.
 import { InvoiceError } from "@finance-desk/core";
 import type { Env } from "./env";
-import { creditsForUnits } from "./credits";
+import { creditsInGhs } from "./credits";
+import { ghsTotalsOf } from "./currency";
 import { companyUnits, getSupplier, paidExpenses } from "./payables";
 import { fromPesewas, toPesewas } from "./receipts";
 import type { Tree } from "./units";
@@ -38,7 +39,7 @@ export async function vatReturn(env: Env, tree: Tree, unitId: string, month: str
     const d = JSON.parse(r.data);
     const issuedOn = String(d.issuedOn || "");
     if (!issuedOn || issuedOn < `${month}-01` || issuedOn > last) continue;
-    const t = d.totals || {};
+    const t = ghsTotalsOf(d) as Record<string, string>;
     sales.push({
       id: r.id,
       number: r.number || "",
@@ -57,7 +58,7 @@ export async function vatReturn(env: Env, tree: Tree, unitId: string, month: str
   sales.sort((a, b) => a.issuedOn.localeCompare(b.issuedOn) || a.number.localeCompare(b.number));
   // Credit notes dated in the month take their tax off this month's output tax.
   const numbers = new Map(results.map((r) => [r.id, { number: r.number || "", client: JSON.parse(r.data).client?.name || "", tin: JSON.parse(r.data).client?.tin || "" }]));
-  const credits = (await creditsForUnits(env, unitIds, last))
+  const credits = (await creditsInGhs(env, unitIds, last))
     .filter((c) => c.issued_on >= `${month}-01`)
     .map((c) => ({ id: c.id, number: c.number, issuedOn: c.issued_on, invoiceNumber: numbers.get(c.invoice_id)?.number || "", client: numbers.get(c.invoice_id)?.client || "", clientTin: numbers.get(c.invoice_id)?.tin || "", reason: c.reason, taxable: fromPesewas(c.taxable_pesewas), nhil: fromPesewas(c.nhil_pesewas), getfund: fromPesewas(c.getfund_pesewas), vat: fromPesewas(c.vat_pesewas), amount: fromPesewas(c.amount_pesewas), vatCharged: c.vat_pesewas > 0 }))
     .sort((a, b) => a.issuedOn.localeCompare(b.issuedOn) || a.number.localeCompare(b.number));

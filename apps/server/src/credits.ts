@@ -10,6 +10,7 @@
 //   The VAT return takes its tax off the month it is dated in.
 import { InvoiceError, isoToday, money, parseDate } from "@finance-desk/core";
 import type { Env } from "./env";
+import { pesewasAt, rateOf } from "./currency";
 import { nowIso } from "./http";
 import { assertOpenFor } from "./ledger";
 import { fromPesewas, METHODS, receivedPesewas, resync, toPesewas, type Method } from "./receipts";
@@ -183,6 +184,28 @@ export async function listCreditNotes(env: Env, unitId: string, from: string, to
 }
 
 /** Credit notes of several units up to a date, for the books, statements and the VAT return. */
+/**
+ * The same credit notes with every amount in cedis: a credit note on a foreign-currency invoice is
+ * in that currency, and converts at the invoice's rate.
+ */
+export async function creditsInGhs(env: Env, unitIds: string[], to = "9999-12-31"): Promise<CreditRow[]> {
+  if (!unitIds.length) return [];
+  const rows = await creditsForUnits(env, unitIds, to);
+  const ids = [...new Set(rows.map((r) => r.invoice_id))];
+  const rates = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 80) {
+    const part = ids.slice(i, i + 80);
+    const { results } = await env.DB.prepare(`SELECT id, data FROM invoices WHERE id IN (${part.map(() => "?").join(",")})`).bind(...part).all<{ id: string; data: string }>();
+    for (const r of results) rates.set(r.id, rateOf(JSON.parse(r.data)));
+  }
+  return rows.map((c) => {
+    const rate = rates.get(c.invoice_id) || "1";
+    if (rate === "1") return c;
+    const at = (n: number) => pesewasAt(n, rate);
+    return { ...c, amount_pesewas: at(c.amount_pesewas), taxable_pesewas: at(c.taxable_pesewas), nhil_pesewas: at(c.nhil_pesewas), getfund_pesewas: at(c.getfund_pesewas), vat_pesewas: at(c.vat_pesewas), refund_pesewas: at(c.refund_pesewas) };
+  });
+}
+
 export async function creditsForUnits(env: Env, unitIds: string[], to = "9999-12-31"): Promise<CreditRow[]> {
   if (!unitIds.length) return [];
   const { results } = await env.DB.prepare(`SELECT ${CREDIT_COLUMNS} FROM credit_notes WHERE entity_id IN (${unitIds.map(() => "?").join(",")}) AND issued_on <= ?`).bind(...unitIds, to).all<CreditRow>();

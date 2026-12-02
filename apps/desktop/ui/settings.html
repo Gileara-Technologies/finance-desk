@@ -114,6 +114,20 @@
         <p class="muted small">To restore: download a backup, then run <code>node scripts/restore-backup.mjs &lt;file&gt; &gt; restore.sql</code> and load it into a new database with <code>wrangler d1 execute</code>. Sign-in sessions and authenticator apps are not in backups.</p>
         <p class="status-line" id="backup-status"></p>
       </section>
+      <section class="dash-panel" id="errors-panel" hidden>
+        <div class="panel-head">
+          <div>
+            <h2>Problems reported</h2>
+            <p class="muted small" id="errors-lead">Errors on people's screens and on the server, kept so they can be fixed before anyone has to report them. Each problem is counted when it happens again. Mark one dealt with once it is fixed; it opens again if it comes back.</p>
+          </div>
+          <select id="errors-show" aria-label="Show"><option value="open">Open</option><option value="all">All</option></select>
+        </div>
+        <div class="table-scroll"><table class="group-table" id="errors-table">
+          <thead><tr><th>Last seen</th><th>Where</th><th>What happened</th><th class="num">Times</th><th>Version</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <p class="status-line" id="errors-status"></p>
+      </section>
       <section class="dash-panel" id="modules-panel">
         <h2>Modules</h2>
         <p class="muted small" id="modules-lead">Which parts of Centra this unit uses. A setting covers the units beneath it. Finance is always on. Who holds which HR and Procurement role is set under People; the organisation and approval chains are on the Organisation page.</p>
@@ -140,6 +154,7 @@
   <script src="logic.js"></script>
   <script src="shell.js"></script>
   <script src="news.js"></script>
+  <script src="passkey.js"></script>
   <script src="signin.js"></script>
   <script src="settings.js"></script>
 </body>

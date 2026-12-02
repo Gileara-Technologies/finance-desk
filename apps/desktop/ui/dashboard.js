@@ -37,7 +37,7 @@ window.startDesk = async () => {
 
   const role = shell().role();
   const [invoices, expenses, group, track, activity] = await Promise.all([
-    shell().call("GET", "/api/invoices").catch(() => ({ invoices: [] })),
+    shell().call("GET", "/api/invoices?limit=1").catch(() => ({ invoices: [] })),
     shell().call("GET", "/api/expenses").catch(() => ({ requests: [] })),
     shell().call("GET", "/api/group", undefined, "").catch(() => null),
     shell().call("GET", "/api/tracker", undefined, "").catch(() => null),
@@ -62,7 +62,7 @@ window.startDesk = async () => {
   if (rank >= 4) {
     cards.replaceChildren(
       card("Outstanding", S.money(outstanding), "Issued invoices not yet received", "group.html"),
-      card("Invoices", String((invoices.invoices || []).length), "In this unit", "index.html"),
+      card("Invoices", String(invoices.total ?? (invoices.invoices || []).length), "In this unit", "index.html"),
       card("Expenditure", String(moving.length), "Still moving through approval", "expenditure.html"),
       card("Your step", String(waiting.length), waiting.length ? "Requests waiting for you, in every unit" : "Nothing waiting on you", "tracker.html"),
     );
@@ -83,7 +83,7 @@ window.startDesk = async () => {
   } else {
     cards.replaceChildren(
       card("Outstanding", S.money(outstanding), "Issued invoices not yet received", "index.html"),
-      card("Invoices", String((invoices.invoices || []).length), "In this unit", "index.html"),
+      card("Invoices", String(invoices.total ?? (invoices.invoices || []).length), "In this unit", "index.html"),
       card("Expenditure", String(moving.length), "In approval", "insights.html"),
       card("Insights", "Open", "Income, spending and trends", "insights.html"),
     );

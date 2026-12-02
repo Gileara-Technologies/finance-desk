@@ -137,6 +137,24 @@ const DOCS = [
       ["p", "Your own private details (date of birth, identification, bank, SSNIT, emergency contact) are under Profile. Only you and the named people can see them."],
     ],
   },
+  {
+    id: "currency", page: "invoices", title: "Invoices in dollars, euros or pounds", who: "Finance",
+    body: [
+      ["p", "On the invoice, choose the currency next to the discount. Leave the rate blank and Centra uses the Bank of Ghana rate on the day the invoice is issued, or type the rate you agreed. The invoice shows the rate and the tax in cedis, which is what the GRA accounts in."],
+      ["p", "Record payments in the invoice's currency, with the rate on the day the money arrived. The books, VAT and reports stay in cedis; a payment at a different rate makes an exchange gain or loss in the books (account 4950). Pay online is for invoices in cedis only."],
+    ],
+  },
+  {
+    id: "reading", page: "expenditure", title: "Reading a receipt from a photo", who: "Everyone who raises requests",
+    body: [["p", "On a new expenditure request, at Lines, choose Read a receipt or bill from a photo. Centra fills in the supplier and the lines and attaches the photo. Check every line before you go on: a reading can be wrong. A bill in another currency is entered in cedis at today's rate."]],
+  },
+  {
+    id: "passkeys", page: "profile", title: "Passkeys and lock-screen notices", who: "Everyone (web app)",
+    body: [
+      ["p", "Under Profile, add a passkey to sign in with your fingerprint, face or PIN instead of an emailed code. It also stands in for the authenticator app."],
+      ["p", "Turn on lock-screen notices to get approvals and other notices on your phone even with Centra closed. On an iPhone, add Centra to the home screen first and open it from there."],
+    ],
+  },
   { id: "people", page: "people", title: "People and access", who: "Admins", body: [["p", "Add people, give them a role on each company or component (viewer, staff, approver, finance or admin), and see who did what. Open a person to give them an HR role (employee, manager, HR officer, HR admin) or a Procurement role as well."]] },
   { id: "settings", page: "settings", title: "Settings", who: "Finance and admins", body: [["p", "Company details printed on documents (legal name, TIN, address, bank, mobile money), the Company MD who gives operational oversight, VAT, the logo and icon, approval rules by amount, and backups."]] },
   {

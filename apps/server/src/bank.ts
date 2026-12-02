@@ -199,7 +199,7 @@ async function openItems(env: Env, tree: Tree, unitId: string, from: string, to:
   const { unitIds } = companyUnits(tree, unitId);
   const marks = unitIds.map(() => "?").join(",");
   const { results: receipts } = await env.DB.prepare(
-    `SELECT r.id, r.received_on, r.amount_pesewas, r.method, r.reference, i.number, i.data FROM receipts r JOIN invoices i ON i.id = r.invoice_id
+    `SELECT r.id, r.received_on, COALESCE(r.ghs_pesewas, r.amount_pesewas) AS amount_pesewas, r.method, r.reference, i.number, i.data FROM receipts r JOIN invoices i ON i.id = r.invoice_id
       WHERE r.entity_id IN (${marks}) AND r.reversed_at IS NULL AND r.received_on BETWEEN ? AND ?
         AND NOT EXISTS (SELECT 1 FROM bank_lines b WHERE b.match_kind = 'receipt' AND b.match_id = r.id)`,
   )
