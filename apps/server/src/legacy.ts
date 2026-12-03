@@ -14,6 +14,7 @@ import { listOnlinePayments, refundPayment, listSettlements } from "./online";
 import { listTemplates, removeTemplate, saveTemplate } from "./templates";
 import { NOTICE_CATEGORIES } from "./notify";
 import { addUnit, finishOnboarding, grant, listPeople, listUnits, photoOf, photosFor, profileOf, putAsset, putPhoto, putSignature, signatureOf, renameUnit, revoke, updatePerson, updateProfile } from "./people";
+import { sendHrAlerts } from "./hr/alerts";
 import { MAX_FILE_BYTES, downloadAttachment, listAttachments, parseKind, removeAttachment, uploadAttachment } from "./attachments";
 import { listForUnit } from "./receipts";
 import { Store } from "./store";
@@ -1168,6 +1169,7 @@ export async function scheduled(event: ScheduledController, env: Env): Promise<v
   if (event.cron === DIGEST_CRON) {
     // Reminders first, so they are in this morning's digest; then the reports by email.
     await sendStaleReminders(env).catch((e) => console.error("stale reminders failed", e));
+    await sendHrAlerts(env).catch((e) => console.error("HR alerts failed", e));
     await sendScheduledReports(env).catch((e) => console.error("scheduled reports failed", e));
     await sendDigests(env);
     return;

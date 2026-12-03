@@ -128,3 +128,53 @@ export type HrOptions = z.infer<typeof HrOptions>;
 
 /** GET /api/hr/me: the signed-in person's own record, if HR has one for them. */
 export const MyRecord = z.object({ record: EmployeeRecord.nullable() });
+
+/** The details a person may ask HR to change on their own record. */
+export const SELF_FIELDS = ["firstName", "lastName", "otherNames", "preferredName", "workPhone"] as const;
+export type SelfField = (typeof SELF_FIELDS)[number];
+export const SELF_FIELD_LABEL: Record<SelfField, string> = { firstName: "First name", lastName: "Last name", otherNames: "Other names", preferredName: "Known as", workPhone: "Work phone" };
+
+const selfValues = z.object({ firstName: z.string(), lastName: z.string(), otherNames: z.string(), preferredName: z.string(), workPhone: z.string() });
+
+/** A request to change one's own details, and what HR decided. */
+export const DetailChange = z.object({
+  id: z.string(),
+  employeeId: z.string(),
+  employeeName: z.string(),
+  entityName: z.string(),
+  requestedBy: z.string(),
+  before: selfValues,
+  proposed: selfValues.partial(),
+  note: z.string(),
+  status: z.enum(["pending", "approved", "declined", "withdrawn"]),
+  decidedBy: z.string().nullable(),
+  decidedAt: z.string().nullable(),
+  decisionNote: z.string(),
+  createdAt: z.string(),
+});
+export type DetailChange = z.infer<typeof DetailChange>;
+
+/** POST /api/hr/me/changes: the new values (only those changing) and a note for HR. */
+export const AskDetailChange = z
+  .object({
+    firstName: name("first name").optional(),
+    lastName: name("last name").optional(),
+    otherNames: z.string().trim().max(120).optional(),
+    preferredName: z.string().trim().max(60).optional(),
+    workPhone: z.string().trim().max(30).optional(),
+    note: z.string().trim().max(300).optional().default(""),
+  })
+  .refine((v) => SELF_FIELDS.some((f) => v[f] !== undefined), { message: "Change at least one detail" });
+export type AskDetailChange = z.input<typeof AskDetailChange>;
+
+/** POST /api/hr/changes/:id/decide */
+export const DecideDetailChange = z
+  .object({ decision: z.enum(["approve", "decline"]), note: z.string().trim().max(300).optional().default("") })
+  .refine((v) => v.decision === "approve" || v.note.length > 0, { message: "Say why it is declined", path: ["note"] });
+export type DecideDetailChange = z.input<typeof DecideDetailChange>;
+
+/** GET /api/hr/changes: requests waiting for this HR officer, and recent decisions. */
+export const DetailChangeList = z.object({ pending: z.array(DetailChange), recent: z.array(DetailChange) });
+
+/** GET /api/hr/me/changes: the person's own requests, newest first. */
+export const MyDetailChanges = z.object({ changes: z.array(DetailChange) });

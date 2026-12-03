@@ -1,12 +1,14 @@
+import * as Drawer from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Building, CircleHelp, Contact, Home, IdCard, LogOut, Monitor, Moon, Sun, User, Users } from "lucide-react";
-import type { ReactNode } from "react";
-import { auth } from "@/lib/api";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, Sun, User, Users, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
 import { useMe } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
+import { DesktopUpdate } from "./DesktopUpdate";
 import { NotificationsBell } from "./NotificationsBell";
 import { UnitPicker } from "./UnitPicker";
 
@@ -28,7 +30,28 @@ function hrNav(keepsRecords: boolean): NavItem[] {
   return [
     { label: "HR home", icon: <Home className="h-4 w-4" />, to: "/hr" },
     { label: "My record", icon: <IdCard className="h-4 w-4" />, to: "/hr/me" },
-    ...(keepsRecords ? [{ label: "People", icon: <Contact className="h-4 w-4" />, to: "/hr/people" }] : []),
+    { label: "My leave", icon: <TreePalm className="h-4 w-4" />, to: "/hr/leave" },
+    { label: "Leave to approve", icon: <CalendarCheck className="h-4 w-4" />, to: "/hr/leave/approvals" },
+    { label: "Leave calendar", icon: <CalendarDays className="h-4 w-4" />, to: "/hr/leave/calendar" },
+    { label: "My tasks", icon: <ListTodo className="h-4 w-4" />, to: "/hr/tasks" },
+    { label: "HR approvals", icon: <Stamp className="h-4 w-4" />, to: "/hr/approvals" },
+    { label: "Reviews and goals", icon: <Target className="h-4 w-4" />, to: "/hr/reviews" },
+    { label: "Recruitment", icon: <Briefcase className="h-4 w-4" />, to: "/hr/recruitment" },
+    { label: "Attendance", icon: <Clock3 className="h-4 w-4" />, to: "/hr/attendance" },
+    { label: "Cases", icon: <ShieldAlert className="h-4 w-4" />, to: "/hr/cases" },
+    ...(keepsRecords
+      ? [
+          { label: "People", icon: <Contact className="h-4 w-4" />, to: "/hr/people" },
+          { label: "Contracts and documents", icon: <FileClock className="h-4 w-4" />, to: "/hr/contracts" },
+          { label: "Detail changes", icon: <ClipboardCheck className="h-4 w-4" />, to: "/hr/changes" },
+          { label: "Onboarding and exits", icon: <Waypoints className="h-4 w-4" />, to: "/hr/lifecycle" },
+          { label: "Pay and payroll", icon: <Banknote className="h-4 w-4" />, to: "/hr/pay" },
+          { label: "Performance", icon: <Gauge className="h-4 w-4" />, to: "/hr/performance" },
+          { label: "Reports", icon: <FileBarChart className="h-4 w-4" />, to: "/hr/reports" },
+          { label: "Leave settings", icon: <Settings2 className="h-4 w-4" />, to: "/hr/leave/settings" },
+          { label: "Checklist settings", icon: <ListChecks className="h-4 w-4" />, to: "/hr/checklists" },
+        ]
+      : []),
     { label: "Organisation", icon: <Building className="h-4 w-4" />, href: "/org.html" },
   ];
 }
@@ -52,42 +75,18 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   return (
     <div className="flex h-full" style={{ ["--cx-module" as string]: mod.accent }}>
       <aside className="hidden w-62 shrink-0 flex-col bg-side md:flex">
-        <div className="flex items-center gap-3 px-5 py-5">
-          <img src={mod.mark} alt="" className="h-8 w-8" />
-          <span className="text-base font-semibold text-white">{mod.title}</span>
-        </div>
-        <nav className="flex flex-1 flex-col gap-0.5 px-3" aria-label={mod.title}>
-          {module !== "centra" && (
-            <Link to="/" className={`${navClass} mb-2 text-side-muted`}>
-              <ArrowLeft className="h-4 w-4" />
-              All of Centra
-            </Link>
-          )}
-          {nav.map((item) =>
-            item.to ? (
-              <Link key={item.label} to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" }}>
-                {item.icon}
-                {item.label}
-              </Link>
-            ) : (
-              <a key={item.label} href={item.href} className={navClass}>
-                {item.icon}
-                {item.label}
-              </a>
-            ),
-          )}
-        </nav>
-        <p className="px-5 py-4 text-xs text-side-muted">New Centra app · preview</p>
+        <SideNav module={module} nav={nav} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-15 shrink-0 items-center gap-3 border-b border-border bg-surface px-4 md:px-6">
+          <PhoneMenu module={module} nav={nav} />
           <UnitPicker />
           <div className="flex-1" />
           <NotificationsBell />
           <Menu.Root>
             <Menu.Trigger aria-label="Your account" className="inline-flex h-9 items-center gap-2 rounded-md px-2 hover:bg-surface-2">
               {me?.photoAt ? (
-                <img src={`/api/people/photo?email=${encodeURIComponent(me.email)}&v=${encodeURIComponent(me.photoAt)}`} alt="" className="h-8 w-8 rounded-full object-cover" />
+                <Photo src={`/api/people/photo?email=${encodeURIComponent(me.email)}&v=${encodeURIComponent(me.photoAt)}`} alt="" className="h-8 w-8 rounded-full object-cover" />
               ) : (
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">{(me?.name || me?.email || "?").slice(0, 1).toUpperCase()}</span>
               )}
@@ -124,7 +123,86 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
           </Menu.Root>
         </header>
         <main className="flex-1 overflow-y-auto">{children}</main>
+        <DesktopUpdate />
       </div>
     </div>
   );
+}
+
+/** The module's name and menu: the sidebar on wide screens, and the phone menu's panel. */
+function SideNav({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
+  const mod = MODULES[module];
+  return (
+    <>
+      <div className="flex items-center gap-3 px-5 py-5">
+        <img src={mod.mark} alt="" className="h-8 w-8" />
+        <span className="text-base font-semibold text-white">{mod.title}</span>
+      </div>
+      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-4" aria-label={mod.title}>
+        {module !== "centra" && (
+          <Link to="/" className={`${navClass} mb-2 text-side-muted`}>
+            <ArrowLeft className="h-4 w-4" />
+            All of Centra
+          </Link>
+        )}
+        {nav.map((item) =>
+          item.to ? (
+            <Link key={item.label} to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" }}>
+              {item.icon}
+              {item.label}
+            </Link>
+          ) : (
+            <a key={item.label} href={item.href} className={navClass}>
+              {item.icon}
+              {item.label}
+            </a>
+          ),
+        )}
+      </nav>
+    </>
+  );
+}
+
+/** On a phone the menu opens from a button in the header and closes when a page is chosen. */
+function PhoneMenu({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
+  const [open, setOpen] = useState(false);
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  useEffect(() => setOpen(false), [path]);
+  return (
+    <Drawer.Root open={open} onOpenChange={setOpen}>
+      <Drawer.Trigger aria-label="Menu" className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-surface-2 md:hidden">
+        <MenuIcon className="h-5 w-5" />
+      </Drawer.Trigger>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40 md:hidden" />
+        <Drawer.Content className="fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col bg-side shadow-xl md:hidden" style={{ ["--cx-module" as string]: MODULES[module].accent }}>
+          <Drawer.Title className="sr-only">{MODULES[module].title} menu</Drawer.Title>
+          <Drawer.Description className="sr-only">Pages in {MODULES[module].title}</Drawer.Description>
+          <Drawer.Close aria-label="Close the menu" className="absolute right-3 top-5 rounded-md p-1 text-side-muted hover:text-white">
+            <X className="h-5 w-5" />
+          </Drawer.Close>
+          <div className="flex min-h-0 flex-1 flex-col" onClick={(e) => (e.target as HTMLElement).closest("a") && setOpen(false)}>
+            <SideNav module={module} nav={nav} />
+          </div>
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}
+
+/** A picture from the server; on the desktop it is fetched with the sign-in token. */
+function Photo({ src, ...rest }: { src: string; alt: string; className?: string }) {
+  const [url, setUrl] = useState(() => serverUrl(src).direct);
+  useEffect(() => {
+    const { direct, fetchBlob } = serverUrl(src);
+    if (direct) return setUrl(direct);
+    let gone = false;
+    let made = "";
+    fetchBlob().then((u) => (gone ? URL.revokeObjectURL(u) : setUrl((made = u))), () => undefined);
+    return () => {
+      gone = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [src]);
+  return url ? <img src={url} {...rest} /> : <span className={rest.className} />;
 }

@@ -13,6 +13,11 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { day, hrKeys, today, useHrOptions } from "@/lib/hr";
 import { JobFields } from "./JobFields";
+import { PersonLeave } from "./PersonLeave";
+import { PersonLifecycle } from "./PersonLifecycle";
+import { PersonPay } from "./PersonPay";
+import { PersonReviews } from "./PersonReviews";
+import { PersonnelFile } from "./PersonnelFile";
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -115,6 +120,12 @@ export function EmployeeView({ record }: { record: EmployeeRecord }) {
           ))}
         </ol>
       </Card>
+
+      {record.current && <PersonLeave employeeId={record.id} name={record.name} />}
+      <PersonnelFile employeeId={record.id} name={record.name} />
+      {record.current && <PersonLifecycle employeeId={record.id} name={record.name} />}
+      <PersonReviews employeeId={record.id} name={record.name} />
+      <PersonPay employeeId={record.id} name={record.name} />
 
       {record.can.edit && <EditDetails record={record} open={editing} onOpenChange={setEditing} />}
       {record.can.edit && <ChangeJob record={record} open={changing} onOpenChange={setChanging} />}

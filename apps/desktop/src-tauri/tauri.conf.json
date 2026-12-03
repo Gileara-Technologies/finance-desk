@@ -5,8 +5,8 @@
   "identifier": "org.gileara.financedesk",
   "build": {
     "frontendDist": "../ui",
-    "beforeDevCommand": "node build-ui.mjs",
-    "beforeBuildCommand": "node build-ui.mjs"
+    "beforeDevCommand": "pnpm --filter @finance-desk/web build && node build-ui.mjs",
+    "beforeBuildCommand": "pnpm --filter @finance-desk/web build && node build-ui.mjs"
   },
   "app": {
     "withGlobalTauri": true,
@@ -20,7 +20,7 @@
         "resizable": true,
         "maximized": true,
         "center": true,
-        "url": "hub.html"
+        "url": "next/index.html"
       }
     ],
     "security": {

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { ApiError, auth } from "@/lib/api";
+import { desktop } from "@/lib/platform";
 
 export const Route = createFileRoute("/signin")({
   validateSearch: z.object({ next: z.string().optional() }),
@@ -103,7 +104,7 @@ function SignIn() {
             {step.kind === "email" ? "Send me a code" : "Sign in"}
           </Button>
         </form>
-        {step.kind === "email" && browserSupportsWebAuthn() && (
+        {step.kind === "email" && !desktop && browserSupportsWebAuthn() && (
           <Button variant="secondary" className="mt-3 w-full" onClick={passkey} disabled={busy}>
             <KeyRound className="h-4 w-4" />
             Sign in with a passkey

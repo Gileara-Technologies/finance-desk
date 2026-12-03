@@ -1,4 +1,5 @@
 import * as Popover from "@radix-ui/react-popover";
+import { pageLink } from "@/lib/platform";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import { api } from "@/lib/api";
@@ -32,7 +33,7 @@ export function NotificationsBell() {
           <ul className="max-h-96 overflow-y-auto">
             {(data?.notifications ?? []).slice(0, 20).map((n) => (
               <li key={n.id}>
-                <a href={n.link ? `/${n.link.replace(/^\//, "")}` : "#"} className={cn("block border-b border-border px-4 py-3 hover:bg-surface-2", !n.read && "bg-surface-2")}>
+                <a href={n.link ? pageLink(n.link) : "#"} className={cn("block border-b border-border px-4 py-3 hover:bg-surface-2", !n.read && "bg-surface-2")}>
                   <p className={cn("text-sm", !n.read && "font-semibold")}>{n.title}</p>
                   {n.body && <p className="mt-0.5 text-xs text-muted">{n.body}</p>}
                 </a>

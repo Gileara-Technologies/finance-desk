@@ -23,8 +23,9 @@ type App = AppEnv;
 /** The signed-in person's context, set by the /api middleware. */
 const ctxOf = (c: Context<App>) => c.get("ctx");
 
-// Centra's hub is the front door; each module has its own address.
-const MODULE_HOMES: Record<string, string> = { "/": "/hub.html", "/finance": "/dashboard.html", "/hr": "/hr.html", "/procurement": "/procurement.html" };
+// The new app (apps/web) is the front door: Centra's hub and Centra HR. Finance and Procurement
+// stay on the old pages until they move (docs/UPGRADE-PLAN.md).
+const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/dashboard.html", "/hr": "/next/hr", "/procurement": "/procurement.html" };
 
 export const app = new Hono<App>();
 

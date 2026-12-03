@@ -9,7 +9,12 @@ export type AppEnv = { Bindings: Env; Variables: { ctx: Ctx } };
 
 /** A request body checked against its contract; a refusal says what was wrong and where. */
 export async function valid<T extends z.ZodType>(request: Request, schema: T): Promise<z.output<T>> {
-  const parsed = schema.safeParse(await body(request));
+  return validValue(await body(request), schema);
+}
+
+/** Any value (a query string, say) checked against its contract, refused in the same words. */
+export function validValue<T extends z.ZodType>(value: unknown, schema: T): z.output<T> {
+  const parsed = schema.safeParse(value);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path.length ? ` (${issue.path.join(".")})` : "";

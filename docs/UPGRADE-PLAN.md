@@ -130,13 +130,133 @@ stack works, and it uses Drizzle for its new tables.
 - **Screens:** under `/next/hr`: HR home, My record, People (search, company and status filters),
   Add an employee, and the employee record with job history, change details and record a job
   change. The shell takes HR's colour and menu. 12 server tests.
+- **Detail changes (migration 0029):** people ask HR to change their own details from My record.
+  HR officers for their company are notified and approve, or decline with a reason, on the Detail
+  changes page. The values before and after are kept, and nobody approves their own request.
+  4 more server tests.
+
+*Step 2, contracts and documents (migration 0030):*
+- **Contracts:** each person's contracts (type, reference, dates, probation), kept by HR officers
+  where they work, never for their own. Whether a contract is upcoming, in force or ended follows
+  from its dates, and contracts may not overlap. HR decides renewal (not renewing needs a reason),
+  extends the end date, and confirms probation.
+- **Personnel file:** documents in R2, checked like attachments (type, size, really a PDF). Each has
+  one of four tiers: standard, managers and HR, HR only, or restricted. The server enforces them.
+  Opening someone else's restricted document needs a vault grant and a reason, and is logged with
+  the vault's reads. A document someone adds to their own file waits for HR to verify it.
+- **Alerts:** each morning, before the digest. A contract still undecided gets an alert 60, 30 and
+  7 days before it ends. A probation not yet confirmed gets one 14 days before and on the day; this
+  one also goes to the line manager. A document gets one 30 days before it expires and again once
+  it has expired; this one also goes to the person. Each alert goes out once.
+- **Screens:** Contracts and Documents on the employee record and My record. HR also gets a
+  Contracts and documents page listing what is due. 10 more server tests.
+
+*Step 3, leave (migration 0031):*
+- **Kinds of leave:** annual (15 days a year, with a balance), sick, maternity (84 calendar days),
+  paternity, compassionate, study and unpaid. The group HR admin edits them.
+- **Entitlement policies:** set for the group or one company, and for every employment category or
+  just one. Each gives days a year, yearly or monthly accrual, and how many days carry over. The
+  most specific one applies.
+- **Ledger:** balances come from a ledger and are never overwritten. It holds the entitlement
+  (prorated in the year someone joins), carry-over in and out, days that expire, leave taken, leave
+  returned, and HR adjustments with a name and reason. Each automatic entry is written once.
+- **Requests:** Centra counts working days, leaving out weekends and public holidays, and allows half
+  days. It shows the balance and who decides before the request is sent. Requests follow the
+  approval chains: Leave; Unpaid leave over 14 days; and Leave, independent offices. Nobody decides
+  their own request. Where a step has nobody, HR officers stand in, and where there are none either,
+  the request cannot be sent. People can withdraw a request that is still waiting, and HR or the
+  person can cancel approved leave that hasn't started; the days go back.
+- **Holidays:** Ghana's 2026 public holidays are seeded from a secondary source. HR must check them
+  against the government's notice and add Eid dates and moved days as they are announced. A holiday
+  can also be for one company only.
+- **Screens:** My leave (balances, ask for leave, my requests), Leave to approve, a month calendar of
+  the leave each person can see, and Leave settings. The employee record has a Leave card with the
+  ledger and balance adjustments. 12 more server tests.
+
+*Step 4, onboarding, exits and assets (migration 0032):*
+- **Checklists:** onboarding and exit steps are set for the group, and a company can add its own.
+  Each step has an owner (HR officers, the employee, their line manager, or an office such as Head
+  of IT) and is due a number of days from the start or leaving date. A checklist copies the steps
+  when it starts, so later changes don't rewrite it. Where an owner has nobody, HR officers stand in,
+  and HR can hand any step to a named person. Each person moves their own steps (not started, in
+  progress, done, blocked with a reason); only HR waives, with a reason.
+- **Onboarding** starts by itself when HR adds someone who joined in the last 30 days or later; HR
+  can also start one by hand. People added long after they joined get none.
+- **Exit:** HR starts it with the last day and a reason. It completes only when every step is done
+  or waived, every item is returned, lost or written off, and the leaving date has come. Completing
+  it marks the person as left from that date. It warns when people still report to the leaver.
+  Cancelling it (a resignation withdrawn) needs a reason.
+- **Assets:** HR issues equipment from Finance's fixed asset register (one holder at a time, only
+  for the person's company) or a loose item such as a key, with condition and an optional return
+  date, and records it as returned, lost or written off.
+- **Alerts:** each morning, a step overdue goes once to whoever does it, and an item not back by its
+  date goes once to HR and the person.
+- **Screens:** My tasks for everyone; on the employee record, Onboarding and exit, and Equipment and
+  items held; for HR, Onboarding and exits (who is joining and leaving, items not back) and
+  Checklist settings. 10 more server tests.
+
+*Step 5, pay (migration 0033):*
+- **Pay on the record:** salary, allowances and pay details sit behind the vault. Opening them needs
+  a reason and goes in the access log. HR records pay directly the first time; after that, a change
+  is proposed and goes through the pay change chain, taking effect from its date once approved.
+- **Salary bands** by grade and company. The record shows where a salary sits in its band and flags
+  pay outside it.
+- **Payroll from HR:** for a month and company, the preview works out gross pay, SSNIT and PAYE from
+  HR records (joiners and leavers pro-rated, unpaid leave deducted). Preparing it produces a CSV for
+  Finance's payroll. The PAYE table in use is shown, and must be checked against GRA before go-live.
+- **HR approvals** page for pay changes, vacancies, offers, probation and disciplinary decisions.
+  8 more server tests.
+
+*Step 6, recruitment and performance (migration 0034):*
+- **Vacancies:** a manager asks for one, and it opens once its chain agrees. A budgeted vacancy ends
+  with the company MD; an unbudgeted one ends with the CEO. Candidates move through the stages
+  (applied, screening, interview, assessment) to an offer.
+- **Offers:** HR makes the offer. One outside the grade's band goes to the CEO instead of the MD. An
+  accepted offer becomes a new employee, with pay from the offer and onboarding started.
+- **Reviews:** HR admins start a cycle for everyone with a line manager. The employee writes their
+  part, the reviewer theirs, and the employee acknowledges it. Probation reviews at 30, 60 and 90
+  days start with the reviewer. The 90-day review's recommendation goes through the probation chain,
+  and confirming it records the confirmation date on the contract.
+- **Goals** for each person, with progress. Screens: Recruitment, Reviews and goals, Performance,
+  and a Reviews and goals card on the record. 8 more server tests.
+
+*Step 7, cases, attendance and insight (migration 0035):*
+- **Cases:** grievances, harassment complaints, whistleblowing (optionally anonymous) and
+  disciplinary cases, each seen only by the person who raised it, the investigator and vault
+  holders. A vault holder not on the case gives a reason, which is logged. Disciplinary action goes
+  through the disciplinary chain (the suspension chain when it suspends) before it stands.
+- **Attendance:** people clock in and out; late is judged from the company's working day and grace
+  minutes. HR sees everyone by day, corrects a day (the original is kept with who changed it and
+  why), and imports a time clock CSV.
+- **HR dashboard** on the HR home for HR officers: headcount, joiners and leavers, turnover, open
+  vacancies, leave and attendance today, reviews, and alerts for contracts ending and steps overdue.
+- **Reports:** 12, each downloadable as CSV. Payroll cost and the access audit need a vault grant,
+  and running them is logged. 9 more server tests.
+
+**Before deploying:** apply migrations 0029 to 0035 to the live database.
+
+*Release pieces:*
+- **Front door:** `/` and `/hr` open the new app. The old `hub.html` and `hr.html` are now redirect
+  pages (`door.js`), so old links, sign-in and sign-out land there. Finance and Procurement stay on
+  the old pages until they move.
+- **Phone menu:** a menu button in the header opens the module's menu in a slide-in panel.
+- **Desktop:** the window opens `next/index.html`, and the build copies `apps/web/dist` into
+  `ui/next/`. The new app calls the configured server with the saved token (`lib/platform.ts`),
+  uses `#` addresses, saves files under Documents/FinanceDesk/Centra HR and offers updates.
+  Passkeys stay web-only.
+- **Leavers:** completing an exit closes their sign-in and sessions, ends their reporting lines and
+  offices from the day after their last day, and tells HR who now has no line manager.
 
 Still to come in Phase 1:
-- the rest of step 1: self-service detail changes verified by HR, and importing the HRIS registers
-- HR-FRAMEWORK steps 2 to 7
-- the desktop app loading the new app
-- the phone menu
-- the new app taking over the front door
+- checking the PAYE table and SSNIT rates against GRA and SSNIT before payroll is used for real
+- saving a file from the new app in the desktop (CSV and documents go through the same save
+  commands as the old pages, but haven't been tried from the new app)
+
+*Desktop check (3 December 2026):* a release-style Windows build, run against the local server,
+opened the new app's sign-in. Signing in with a code reached the hub and HR, showed the profile
+photo, and left the old pages (Organisation) signed in with the same token. `hub.html` led back to
+the new home. Note: `tauri dev` serves pages from `127.0.0.1:1430`, which is not an allowed origin,
+so test the desktop with `pnpm tauri build --debug --no-bundle` instead.
 
 **Phase 2: Centra Procurement (release 0.18)**
 Built in React. Purchase orders, quotes and requests move from the old pages.
@@ -170,3 +290,7 @@ clean addresses as each page moves.
 3. **Drizzle ORM** for new tables, adopted gradually (recommended), or keep hand-written SQL.
 4. **shadcn/ui with today's look**, or a fresh visual design while we are at it. A fresh design
    adds design time to Phase 0.
+
+All four were decided on 3 December 2026 as recommended, including shadcn/ui with today's look:
+Radix-based parts whose code lives in `apps/web/src/components/ui`, styled with Tailwind and
+today's colours, module accents and dark mode.

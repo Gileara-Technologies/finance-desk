@@ -2,9 +2,22 @@
 // The server checks requests against these schemas; the screens get their types from them and
 // check answers while developing. See docs/UPGRADE-PLAN.md.
 import { z } from "zod";
-import { EmployeeDetails, EmployeeList, EmployeeRecord, EmploymentChange, HrOptions, MyRecord, NewEmployee } from "./hr";
+import { AskDetailChange, DecideDetailChange, DetailChange, DetailChangeList, EmployeeDetails, EmployeeList, EmployeeRecord, EmploymentChange, HrOptions, MyDetailChanges, MyRecord, NewEmployee } from "./hr";
+
+import { DecideLeave, LeaveAdjustment, LeaveApprovals, LeaveCalendar, LeavePolicy, LeavePolicyInput, LeaveQuote, LeaveQuoteInput, LeaveRequest, LeaveSettings, LeaveType, LeaveTypeEdit, MyLeave, NewHoliday, NewLeaveRequest, PersonLeave, Holiday } from "./hr-leave";
+import { AssignInvestigator, AttendanceDay, AttendanceEntry, AttendanceSettingsInput, CaseDetail, CaseList, CaseNote, Clock, CorrectAttendance, DecideCase, HrDashboard, HrReport, ImportAttendance, ImportResult, MyAttendance, NewCase } from "./hr-relations";
+import { AcknowledgeReview, Application, Goal, GoalInput, Hire, ManagerReview, MoveApplication, MyReviews, NewApplication, NewCycle, NewOffer, NewVacancy, Offer, OfferResponse, PerformanceBoard, Review, ReviewCycle, SelfReview, StartProbationReviews, Vacancy, VacancyList, VacancyStatusChange } from "./hr-recruit";
+import { BandInput, HrApproval, HrApprovals, PaySettings, PayrollPreview, PersonPay, PreparePayroll, ProposePay, RecordPay, SalaryBand } from "./hr-pay";
+import { AssetAssignment, AssignTask, Checklist, ChecklistSettings, ChecklistTask, ChecklistTemplate, CloseChecklist, IssueAsset, LifecycleBoard, MyTasks, PersonLifecycle, SettleAsset, StartExit, StartOnboarding, TaskUpdate, TemplateInput } from "./hr-lifecycle";
+import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
+export * from "./hr-files";
+export * from "./hr-leave";
+export * from "./hr-lifecycle";
+export * from "./hr-pay";
+export * from "./hr-recruit";
+export * from "./hr-relations";
 
 export const Role = z.enum(["viewer", "staff", "approver", "finance", "admin"]);
 export type Role = z.infer<typeof Role>;
@@ -108,5 +121,100 @@ export const endpoints = {
   "GET /api/hr/people/:id": { response: EmployeeRecord },
   "PUT /api/hr/people/:id": { body: EmployeeDetails, response: EmployeeRecord },
   "POST /api/hr/people/:id/employment": { body: EmploymentChange, response: EmployeeRecord },
+  "GET /api/hr/me/changes": { response: MyDetailChanges },
+  "POST /api/hr/me/changes": { body: AskDetailChange, response: DetailChange },
+  "POST /api/hr/me/changes/:id/withdraw": { response: DetailChange },
+  "GET /api/hr/changes": { response: DetailChangeList },
+  "POST /api/hr/changes/:id/decide": { body: DecideDetailChange, response: DetailChange },
+  "GET /api/hr/people/:id/file": { response: PersonnelFile },
+  "POST /api/hr/people/:id/contracts": { body: NewContract, response: Contract },
+  "PUT /api/hr/contracts/:id": { body: ContractEdit, response: Contract },
+  "POST /api/hr/contracts/:id/renewal": { body: RenewalDecision, response: Contract },
+  "POST /api/hr/contracts/:id/confirm-probation": { body: ConfirmProbation, response: Contract },
+  /** The request body is the file itself (see DocumentUpload); send it with upload() in the web app. */
+  "POST /api/hr/people/:id/documents": { response: EmployeeDocument },
+  "POST /api/hr/documents/:id/verify": { response: EmployeeDocument },
+  "POST /api/hr/documents/:id/remove": { response: EmployeeDocument },
+  "GET /api/hr/due": { response: HrDue },
+  "GET /api/hr/leave/me": { response: MyLeave },
+  "POST /api/hr/leave/quote": { body: LeaveQuoteInput, response: LeaveQuote },
+  "POST /api/hr/leave/requests": { body: NewLeaveRequest, response: LeaveRequest },
+  "POST /api/hr/leave/requests/:id/withdraw": { response: LeaveRequest },
+  "POST /api/hr/leave/requests/:id/cancel": { response: LeaveRequest },
+  "POST /api/hr/leave/requests/:id/decide": { body: DecideLeave, response: LeaveRequest },
+  "GET /api/hr/leave/approvals": { response: LeaveApprovals },
+  "GET /api/hr/leave/calendar": { response: LeaveCalendar },
+  "GET /api/hr/people/:id/leave": { response: PersonLeave },
+  "POST /api/hr/people/:id/leave/adjust": { body: LeaveAdjustment, response: PersonLeave },
+  "GET /api/hr/leave/settings": { response: LeaveSettings },
+  "PUT /api/hr/leave/types/:id": { body: LeaveTypeEdit, response: LeaveType },
+  "POST /api/hr/leave/policies": { body: LeavePolicyInput, response: LeavePolicy },
+  "PUT /api/hr/leave/policies/:id": { body: LeavePolicyInput, response: LeavePolicy },
+  "POST /api/hr/leave/policies/:id/remove": { response: LeavePolicy },
+  "POST /api/hr/leave/holidays": { body: NewHoliday, response: Holiday },
+  "POST /api/hr/leave/holidays/:id/remove": { response: Holiday },
+  "GET /api/hr/people/:id/lifecycle": { response: PersonLifecycle },
+  "POST /api/hr/people/:id/onboarding": { body: StartOnboarding, response: Checklist },
+  "POST /api/hr/people/:id/exit": { body: StartExit, response: Checklist },
+  "POST /api/hr/checklists/:id/complete": { body: CloseChecklist, response: Checklist },
+  "POST /api/hr/checklists/:id/cancel": { body: CloseChecklist, response: Checklist },
+  "PUT /api/hr/tasks/:id": { body: TaskUpdate, response: ChecklistTask },
+  "POST /api/hr/tasks/:id/assign": { body: AssignTask, response: ChecklistTask },
+  "GET /api/hr/tasks/me": { response: MyTasks },
+  "GET /api/hr/lifecycle": { response: LifecycleBoard },
+  "POST /api/hr/people/:id/assets": { body: IssueAsset, response: AssetAssignment },
+  "POST /api/hr/assets/:id/settle": { body: SettleAsset, response: AssetAssignment },
+  "GET /api/hr/checklists/settings": { response: ChecklistSettings },
+  "POST /api/hr/checklists/templates": { body: TemplateInput, response: ChecklistTemplate },
+  "PUT /api/hr/checklists/templates/:id": { body: TemplateInput, response: ChecklistTemplate },
+  "POST /api/hr/checklists/templates/:id/remove": { response: ChecklistTemplate },
+  "GET /api/hr/people/:id/pay": { response: PersonPay },
+  "POST /api/hr/people/:id/pay": { body: RecordPay, response: PersonPay },
+  "POST /api/hr/people/:id/pay-changes": { body: ProposePay, response: HrApproval },
+  "GET /api/hr/pay/settings": { response: PaySettings },
+  "POST /api/hr/pay/bands": { body: BandInput, response: SalaryBand },
+  "PUT /api/hr/pay/bands/:id": { body: BandInput, response: SalaryBand },
+  "POST /api/hr/pay/bands/:id/remove": { response: SalaryBand },
+  "GET /api/hr/payroll": { response: PayrollPreview },
+  "POST /api/hr/payroll": { body: PreparePayroll, response: PayrollPreview },
+  "GET /api/hr/approvals": { response: HrApprovals },
+  "POST /api/hr/approvals/:id/decide": { body: DecideLeave, response: HrApproval },
+  "POST /api/hr/approvals/:id/withdraw": { response: HrApproval },
+  "GET /api/hr/vacancies": { response: VacancyList },
+  "POST /api/hr/vacancies": { body: NewVacancy, response: Vacancy },
+  "GET /api/hr/vacancies/:id": { response: Vacancy },
+  "POST /api/hr/vacancies/:id/status": { body: VacancyStatusChange, response: Vacancy },
+  "POST /api/hr/vacancies/:id/applications": { body: NewApplication, response: Application },
+  "POST /api/hr/applications/:id/move": { body: MoveApplication, response: Application },
+  "POST /api/hr/applications/:id/offers": { body: NewOffer, response: Offer },
+  "POST /api/hr/offers/:id/respond": { body: OfferResponse, response: Offer },
+  "POST /api/hr/applications/:id/hire": { body: Hire, response: EmployeeRecord },
+  "GET /api/hr/reviews/me": { response: MyReviews },
+  "GET /api/hr/performance": { response: PerformanceBoard },
+  "POST /api/hr/review-cycles": { body: NewCycle, response: ReviewCycle },
+  "POST /api/hr/review-cycles/:id/close": { response: ReviewCycle },
+  "POST /api/hr/people/:id/probation-reviews": { body: StartProbationReviews, response: z.object({ reviews: z.array(Review) }) },
+  "GET /api/hr/people/:id/reviews": { response: z.object({ reviews: z.array(Review), goals: z.array(Goal), can: z.object({ startProbation: z.boolean() }) }) },
+  "POST /api/hr/reviews/:id/self": { body: SelfReview, response: Review },
+  "POST /api/hr/reviews/:id/manager": { body: ManagerReview, response: Review },
+  "POST /api/hr/reviews/:id/acknowledge": { body: AcknowledgeReview, response: Review },
+  "POST /api/hr/reviews/:id/cancel": { response: Review },
+  "POST /api/hr/goals": { body: GoalInput, response: Goal },
+  "PUT /api/hr/goals/:id": { body: GoalInput, response: Goal },
+  "GET /api/hr/cases": { response: CaseList },
+  "POST /api/hr/cases": { body: NewCase, response: CaseDetail },
+  "GET /api/hr/cases/:id": { response: CaseDetail },
+  "POST /api/hr/cases/:id/investigator": { body: AssignInvestigator, response: CaseDetail },
+  "POST /api/hr/cases/:id/notes": { body: CaseNote, response: CaseDetail },
+  "POST /api/hr/cases/:id/decide": { body: DecideCase, response: CaseDetail },
+  "POST /api/hr/cases/:id/close": { response: CaseDetail },
+  "GET /api/hr/attendance/me": { response: MyAttendance },
+  "POST /api/hr/attendance/clock": { body: Clock, response: AttendanceEntry },
+  "GET /api/hr/attendance": { response: AttendanceDay },
+  "POST /api/hr/attendance/correct": { body: CorrectAttendance, response: AttendanceEntry },
+  "POST /api/hr/attendance/import": { body: ImportAttendance, response: ImportResult },
+  "PUT /api/hr/attendance/settings": { body: AttendanceSettingsInput, response: z.object({ ok: z.literal(true) }) },
+  "GET /api/hr/dashboard": { response: HrDashboard },
+  "GET /api/hr/reports/:key": { response: HrReport },
 } as const;
 export type Endpoint = keyof typeof endpoints;

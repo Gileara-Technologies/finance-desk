@@ -24,14 +24,14 @@ type EmployeeRow = typeof employees.$inferSelect;
 type EmploymentRow = typeof employment.$inferSelect;
 
 const db = (env: Env) => drizzle(env.DB);
-const displayName = (e: Pick<EmployeeRow, "firstName" | "lastName" | "preferredName">) => `${e.preferredName || e.firstName} ${e.lastName}`.trim();
+export const displayName = (e: Pick<EmployeeRow, "firstName" | "lastName" | "preferredName">) => `${e.preferredName || e.firstName} ${e.lastName}`.trim();
 
 /** The person's HR role on each unit they can reach, a role covering the units below it. */
 export async function hrAccess(env: Env, tree: Tree, email: string) {
   return moduleAccessFor(env, tree, email, "hr");
 }
 
-const keeps = (access: Map<string, string>, unitId: string) => moduleAtLeast("hr", access.get(unitId), "officer");
+export const keeps = (access: Map<string, string>, unitId: string) => moduleAtLeast("hr", access.get(unitId), "officer");
 
 /** The choices the HR forms offer, limited to what this person may use. */
 export async function hrOptions(env: Env, tree: Tree, email: string): Promise<HrOptions> {
@@ -56,7 +56,7 @@ export async function hrOptions(env: Env, tree: Tree, email: string): Promise<Hr
 }
 
 /** The job that applies today: the latest entry from today or before, else the first one ahead. */
-function currentOf(rows: EmploymentRow[], today = isoToday()): EmploymentRow | null {
+export function currentOf(rows: EmploymentRow[], today = isoToday()): EmploymentRow | null {
   const sorted = [...rows].sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.recordedAt.localeCompare(b.recordedAt));
   const past = sorted.filter((r) => r.effectiveFrom <= today);
   return past.at(-1) ?? sorted[0] ?? null;
@@ -136,7 +136,7 @@ async function linkedEmails(env: Env, people: EmployeeRow[]) {
 }
 
 /** Whether `email` manages the person with `employeeNorm` today, on either reporting line. */
-async function manages(env: Env, email: string, employeeNorm: string | null, today = isoToday()) {
+export async function manages(env: Env, email: string, employeeNorm: string | null, today = isoToday()) {
   if (!employeeNorm) return false;
   const row = await db(env)
     .select({ id: reportingLines.id })
@@ -146,7 +146,7 @@ async function manages(env: Env, email: string, employeeNorm: string | null, tod
   return row.length > 0;
 }
 
-async function lineManagerOf(env: Env, employeeNorm: string | null, today = isoToday()) {
+export async function lineManagerOf(env: Env, employeeNorm: string | null, today = isoToday()) {
   if (!employeeNorm) return null;
   const rows = await db(env)
     .select({ email: users.email, name: users.name })

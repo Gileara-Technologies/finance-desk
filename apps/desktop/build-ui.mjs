@@ -1,8 +1,9 @@
 // Builds the pages for the desktop app or for the web.
 //
-//   node build-ui.mjs                 desktop: writes ui/core.js and ui/config.js in place
-//   node build-ui.mjs --web <dir>     web: copies ui/ to <dir> with a web config.js, core.js
-//                                     and _headers (security headers for Cloudflare)
+//   node build-ui.mjs                 desktop: writes ui/core.js and ui/config.js in place, and
+//                                     copies the new app (apps/web/dist) to ui/next/
+//   node build-ui.mjs --web <dir>     web: copies ui/ to <dir> with a web config.js, core.js,
+//                                     the new app at next/ and _headers (security headers)
 //
 // core.js bundles @finance-desk/core (maths + PDF) for the browser as window.FinanceCore.
 //
@@ -94,13 +95,19 @@ if (web) {
       "",
     ].join("\n"),
   );
-  // The new React app (apps/web, docs/UPGRADE-PLAN.md) lives at /next/ beside the old pages.
-  const next = resolve(here, "../web/dist");
-  if (existsSync(resolve(next, "index.html"))) {
-    cpSync(next, resolve(out, "next"), { recursive: true });
-    console.log("new app copied to", resolve(out, "next"));
-  } else {
-    console.warn("apps/web/dist is missing: run pnpm --filter @finance-desk/web build first; /next/ will not be served");
-  }
   console.log("web app written to", out);
+}
+
+// The new React app (apps/web, docs/UPGRADE-PLAN.md) lives at next/ beside the old pages, on the
+// web and in the desktop app. Centra's home and HR are there, so the desktop cannot ship without it.
+const next = resolve(here, "../web/dist");
+rmSync(resolve(out, "next"), { recursive: true, force: true });
+if (existsSync(resolve(next, "index.html"))) {
+  cpSync(next, resolve(out, "next"), { recursive: true });
+  console.log("new app copied to", resolve(out, "next"));
+} else if (web) {
+  console.warn("apps/web/dist is missing: run pnpm --filter @finance-desk/web build first; /next/ will not be served");
+} else {
+  console.error("apps/web/dist is missing: run pnpm --filter @finance-desk/web build first");
+  process.exit(1);
 }

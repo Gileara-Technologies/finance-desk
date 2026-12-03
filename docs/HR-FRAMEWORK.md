@@ -282,7 +282,8 @@ restricted-access audit.
 
 **0.17 (HR), in this order:**
 
-1. Employees and dated employment; staff IDs; self-service details; import from the HRIS registers.
+1. Employees and dated employment; staff IDs; self-service details. (No import: the HRIS workbooks
+   hold the design only, no staff data, so HR adds people in Centra.)
 2. Contracts and expiry alerts; documents with tiers.
 3. Leave: types, policies, ledger, requests, calendar, holidays.
 4. Onboarding and exit checklists; assets.

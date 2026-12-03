@@ -50,7 +50,7 @@ async function isHrAdminAnywhere(env: Env, tree: Tree, email: string): Promise<b
 }
 
 /** What a caller may see of someone else's vault: all of it, the HR admin tier, or nothing. */
-async function reach(env: Env, tree: Tree, email: string): Promise<"all" | "hr_admin" | null> {
+export async function reach(env: Env, tree: Tree, email: string): Promise<"all" | "hr_admin" | null> {
   if (await granted(env, email)) return "all";
   if (await isHrAdminAnywhere(env, tree, email)) return "hr_admin";
   return null;
@@ -73,7 +73,7 @@ async function load(env: Env, norm: string): Promise<{ data: Record<string, stri
   return row ? { data: JSON.parse(row.data), updatedAt: row.updated_at, updatedBy: row.updated_by } : { data: {}, updatedAt: null, updatedBy: null };
 }
 
-async function logRead(env: Env, reader: string, subject: string, action: "read" | "update", fields: string[], reason: string) {
+export async function logRead(env: Env, reader: string, subject: string, action: "read" | "update", fields: string[], reason: string) {
   await env.DB.prepare("INSERT INTO restricted_reads (id, reader, subject, action, fields, reason, at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), reader, subject, action, fields.join(","), reason, nowIso()).run();
 }
 
