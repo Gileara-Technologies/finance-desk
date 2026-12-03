@@ -1,0 +1,139 @@
+import type { ModuleId, TrackerItem } from "@finance-desk/contracts";
+import { useQuery } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { api } from "@/lib/api";
+import { MODULES, MODULE_STATE } from "@/lib/modules";
+import { greeting, useCurrentUnit, useMe } from "@/lib/session";
+
+export const Route = createFileRoute("/_app/")({ component: Hub });
+
+/** Centra, the central dashboard: a tile for each module and what is waiting for you. */
+function Hub() {
+  const me = useMe().data;
+  const current = useCurrentUnit();
+  const tracker = useQuery({ queryKey: ["tracker"], queryFn: () => api("GET /api/tracker") });
+  const mine = (tracker.data?.items ?? []).filter((i) => i.open && i.actionable).sort((a, b) => b.daysWaiting - a.daysWaiting);
+  const units = me?.units ?? [];
+  const isAdmin = units.some((u) => u.role === "admin");
+
+  const tiles = (["finance", "hr", "procurement"] as ModuleId[]).flatMap((key) => {
+    const held = key === "finance" ? units.some((u) => u.role) : units.some((u) => u[key]);
+    const on = !current?.modules || current.modules[key] !== false;
+    const state = MODULE_STATE[key];
+    if (state.live && !held) return [];
+    return [{ key, on, state, waiting: key === "finance" ? mine.length : 0 }];
+  });
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
+      <h1 className="text-2xl font-semibold">{greeting(me?.name ?? "")}</h1>
+      <p className="mt-1 text-muted">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+
+      <section aria-label="Modules" className="mt-8 grid gap-4 md:grid-cols-3">
+        {tiles.map(({ key, on, state, waiting }) => {
+          const m = MODULES[key];
+          const open = state.live && on;
+          const body = (
+            <>
+              <img src={m.mark} alt="" className="h-11 w-11" />
+              <div className="mt-4 flex-1">
+                <p className="text-lg">
+                  <span className="text-muted">Centra </span>
+                  <strong>{m.sub}</strong>
+                </p>
+                <p className="mt-1 text-sm text-muted">{m.about}</p>
+                {!state.live && <p className="mt-2 text-xs text-muted">{state.now}</p>}
+              </div>
+              <div className="mt-5 flex items-center justify-between">
+                {!state.live ? (
+                  <Badge>Opens in {state.opens}</Badge>
+                ) : !on ? (
+                  <Badge tone="warn">Switched off for {current?.name}</Badge>
+                ) : (
+                  <Badge tone={waiting ? "warn" : "ok"}>{waiting ? `${waiting} waiting for you` : "Nothing waiting"}</Badge>
+                )}
+                {open && (
+                  <span className="inline-flex items-center gap-1 text-sm font-medium" style={{ color: m.accent }}>
+                    Open <ArrowRight className="h-4 w-4" />
+                  </span>
+                )}
+              </div>
+            </>
+          );
+          const cls = "flex flex-col rounded-xl border border-border bg-surface p-5 border-t-4 transition-shadow";
+          return open ? (
+            <a key={key} href={m.home} className={`${cls} hover:shadow-md`} style={{ borderTopColor: m.accent }}>
+              {body}
+            </a>
+          ) : (
+            <div key={key} className={`${cls} opacity-80`} style={{ borderTopColor: m.accent }}>
+              {body}
+            </div>
+          );
+        })}
+      </section>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle>Waiting for you</CardTitle>
+            <a href="/tracker.html" className="text-sm text-accent hover:underline">
+              Tracker
+            </a>
+          </CardHeader>
+          <ul>
+            {tracker.isLoading && <li className="px-5 py-4 text-sm text-muted">Loading…</li>}
+            {mine.slice(0, 8).map((i: TrackerItem) => (
+              <li key={i.id} className="border-b border-border last:border-0">
+                <a href={i.link} className="flex items-start gap-3 px-5 py-3 hover:bg-surface-2">
+                  <Badge className="mt-0.5 text-white" style={{ background: MODULES.finance.accent }}>
+                    Finance
+                  </Badge>
+                  <span className="min-w-0">
+                    <strong className="block truncate text-sm">
+                      {i.number || "Draft"} · {i.title}
+                    </strong>
+                    <span className="text-xs text-muted">
+                      {i.nextStep} · {i.unitName}
+                      {i.daysWaiting ? ` · ${i.daysWaiting} day${i.daysWaiting === 1 ? "" : "s"}` : ""}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            ))}
+            {tracker.isSuccess && !mine.length && <li className="px-5 py-4 text-sm text-muted">Nothing is waiting for you. Well done.</li>}
+            {mine.length > 8 && <li className="px-5 py-3 text-xs text-muted">And {mine.length - 8} more on the Tracker.</li>}
+          </ul>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Across Centra</CardTitle>
+          </CardHeader>
+          <CardBody className="flex flex-col gap-1">
+            {[
+              ["/org.html", "Organisation", "Companies, offices, reporting lines and approval chains"],
+              ...(isAdmin ? [["/people.html", "People and access", "Who can sign in, and their roles in each module"]] : []),
+              ["/profile.html", "Your profile", "Your details, signature, private details and stand-ins"],
+              ["/help.html", "Help", "Guides for each part of Centra"],
+            ].map(([href, label, about]) => (
+              <a key={href} href={href} className="rounded-md px-2 py-2 hover:bg-surface-2">
+                <strong className="block text-sm">{label}</strong>
+                <span className="text-xs text-muted">{about}</span>
+              </a>
+            ))}
+            {me?.lineManager && <p className="mt-3 text-xs text-muted">You report to {me.lineManager.name || me.lineManager.email}.</p>}
+            {!!me?.reportsCount && (
+              <p className="text-xs text-muted">
+                {me.reportsCount} {me.reportsCount === 1 ? "person reports" : "people report"} to you.
+              </p>
+            )}
+          </CardBody>
+        </Card>
+      </div>
+    </div>
+  );
+}

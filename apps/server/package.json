@@ -11,11 +11,14 @@
     "dev": "pnpm build:web && wrangler dev --local --port 8787",
     "migrate:local": "wrangler d1 migrations apply finance-desk --local",
     "deploy": "pnpm build:web && wrangler deploy",
-    "build:web": "node ../desktop/build-ui.mjs --web public"
+    "build:web": "pnpm --filter @finance-desk/web build && node ../desktop/build-ui.mjs --web public"
   },
   "dependencies": {
+    "@finance-desk/contracts": "workspace:*",
     "@finance-desk/core": "workspace:*",
-    "@simplewebauthn/server": "13.1.1"
+    "@simplewebauthn/server": "13.1.1",
+    "hono": "^4.13.23",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251120.0",

@@ -1,0 +1,47 @@
+import * as Popover from "@radix-ui/react-popover";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell } from "lucide-react";
+import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
+
+/** The notices bell: unread count, the latest notices, and mark-all-read. */
+export function NotificationsBell() {
+  const qc = useQueryClient();
+  const { data } = useQuery({ queryKey: ["notifications"], queryFn: () => api("GET /api/notifications"), refetchInterval: 60_000 });
+  const markAll = useMutation({
+    mutationFn: () => api("POST /api/notifications/read", {}),
+    onSuccess: (next) => qc.setQueryData(["notifications"], next),
+  });
+  const unread = data?.unread ?? 0;
+  return (
+    <Popover.Root>
+      <Popover.Trigger aria-label={unread ? `${unread} unread notices` : "Notices"} className="relative inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-surface-2">
+        <Bell className="h-5 w-5" />
+        {unread > 0 && <span className="absolute right-1 top-1 min-w-4 rounded-full bg-danger px-1 text-[10px] font-semibold leading-4 text-white">{unread > 99 ? "99+" : unread}</span>}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content align="end" sideOffset={8} className="z-50 w-96 max-w-[92vw] rounded-lg border border-border bg-surface shadow-lg">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3">
+            <p className="font-semibold">Notices</p>
+            {unread > 0 && (
+              <button className="text-sm text-accent hover:underline" onClick={() => markAll.mutate()} disabled={markAll.isPending}>
+                Mark all read
+              </button>
+            )}
+          </div>
+          <ul className="max-h-96 overflow-y-auto">
+            {(data?.notifications ?? []).slice(0, 20).map((n) => (
+              <li key={n.id}>
+                <a href={n.link ? `/${n.link.replace(/^\//, "")}` : "#"} className={cn("block border-b border-border px-4 py-3 hover:bg-surface-2", !n.read && "bg-surface-2")}>
+                  <p className={cn("text-sm", !n.read && "font-semibold")}>{n.title}</p>
+                  {n.body && <p className="mt-0.5 text-xs text-muted">{n.body}</p>}
+                </a>
+              </li>
+            ))}
+            {!data?.notifications.length && <li className="px-4 py-6 text-center text-sm text-muted">No notices yet.</li>}
+          </ul>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}

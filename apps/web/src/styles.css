@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+/* Centra's colours and shapes, the same values as the old pages' theme.css, so old and new pages
+   look like one system while the move is under way. Dark mode follows data-theme on <html>. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  --cx-bg: #f4f6f9;
+  --cx-surface: #ffffff;
+  --cx-surface-2: #f8fafc;
+  --cx-border: #e3e8ef;
+  --cx-border-strong: #cdd5df;
+  --cx-text: #0f1b2d;
+  --cx-muted: #5b6b80;
+  --cx-primary: #0b3457;
+  --cx-primary-hover: #0f4471;
+  --cx-accent: #2198b0;
+  --cx-side-bg: #0c1d31;
+  --cx-side-text: #b8c4d3;
+  --cx-side-muted: #7387a0;
+  --cx-success: #067647; --cx-success-bg: #ecfdf3;
+  --cx-warn: #b54708;    --cx-warn-bg: #fffaeb;
+  --cx-danger: #b42318;  --cx-danger-bg: #fef3f2;
+  --cx-module: var(--cx-accent);
+}
+
+[data-theme="dark"] {
+  --cx-bg: #0b1320;
+  --cx-surface: #121c2b;
+  --cx-surface-2: #172234;
+  --cx-border: #243247;
+  --cx-border-strong: #33445d;
+  --cx-text: #e6edf6;
+  --cx-muted: #93a3b8;
+  --cx-primary: #2a6aa3;
+  --cx-primary-hover: #1a5a8f;
+  --cx-side-bg: #070e18;
+  --cx-success: #6ee7a7; --cx-success-bg: #0e2a1d;
+  --cx-warn: #f5c26b;    --cx-warn-bg: #2d2008;
+  --cx-danger: #ff9b91;  --cx-danger-bg: #2e1214;
+}
+
+@theme inline {
+  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --color-bg: var(--cx-bg);
+  --color-surface: var(--cx-surface);
+  --color-surface-2: var(--cx-surface-2);
+  --color-border: var(--cx-border);
+  --color-border-strong: var(--cx-border-strong);
+  --color-text: var(--cx-text);
+  --color-muted: var(--cx-muted);
+  --color-primary: var(--cx-primary);
+  --color-primary-hover: var(--cx-primary-hover);
+  --color-accent: var(--cx-accent);
+  --color-module: var(--cx-module);
+  --color-side: var(--cx-side-bg);
+  --color-side-text: var(--cx-side-text);
+  --color-side-muted: var(--cx-side-muted);
+  --color-success: var(--cx-success);
+  --color-success-bg: var(--cx-success-bg);
+  --color-warn: var(--cx-warn);
+  --color-warn-bg: var(--cx-warn-bg);
+  --color-danger: var(--cx-danger);
+  --color-danger-bg: var(--cx-danger-bg);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-bg text-text font-sans antialiased; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--cx-accent) 60%, transparent); outline-offset: 2px; }

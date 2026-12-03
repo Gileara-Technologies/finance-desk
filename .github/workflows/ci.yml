@@ -21,6 +21,9 @@ jobs:
           FINANCE_DESK_SCAN: ${{ secrets.FINANCE_DESK_SCAN }}
       - run: pnpm --filter @finance-desk/core check
       - run: pnpm --filter @finance-desk/server check
+      - run: pnpm --filter @finance-desk/contracts check
+      - name: New web app builds (apps/web)
+        run: pnpm --filter @finance-desk/web build
       - run: pnpm test
 
   desktop:

@@ -9,7 +9,7 @@
 //   FD_SERVER       desktop only; default https://storage.gileara.org
 //   FD_DEV_AUTH=1   desktop only; shows the local developer sign-in (localhost server only)
 import { build } from "esbuild";
-import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -87,8 +87,20 @@ if (web) {
       "  Cache-Control: no-cache",
       "/config.js",
       "  Cache-Control: no-cache",
+      "/next/index.html",
+      "  Cache-Control: no-cache",
+      "/next/assets/*",
+      "  Cache-Control: public, max-age=31536000, immutable",
       "",
     ].join("\n"),
   );
+  // The new React app (apps/web, docs/UPGRADE-PLAN.md) lives at /next/ beside the old pages.
+  const next = resolve(here, "../web/dist");
+  if (existsSync(resolve(next, "index.html"))) {
+    cpSync(next, resolve(out, "next"), { recursive: true });
+    console.log("new app copied to", resolve(out, "next"));
+  } else {
+    console.warn("apps/web/dist is missing: run pnpm --filter @finance-desk/web build first; /next/ will not be served");
+  }
   console.log("web app written to", out);
 }

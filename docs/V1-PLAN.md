@@ -5,7 +5,8 @@ each its own system with its own home, menu and look, entered from **Centra**, t
 dashboard. Underneath they are one system: data entered once moves to wherever it is needed (the
 payroll HR runs is posted and paid by Finance; an approved purchase order is committed against the
 budget). More modules join the same way as the group grows. How they connect is in
-[CONNECTIONS.md](CONNECTIONS.md).
+[CONNECTIONS.md](CONNECTIONS.md). The move of the screens to React and of the server to a proper
+router and shared contracts is planned in [UPGRADE-PLAN.md](UPGRADE-PLAN.md).
 
 Decided with the owner on 2 December 2026:
 

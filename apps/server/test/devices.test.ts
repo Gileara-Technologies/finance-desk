@@ -159,3 +159,20 @@ describe("the invoice list, a page at a time", () => {
     expect((await call("GET", "/api/invoices?all=1", { as: fin, unit })).data.invoices).toHaveLength(5);
   });
 });
+
+describe("the Hono front door", () => {
+  it("checks moved routes against the contracts", async () => {
+    const bad = await call("POST", "/api/notifications/read", { as: fin, body: { ids: "all" } });
+    expect(bad.status).toBe(400);
+    expect(bad.data.error).toMatch(/expected form \(ids\)/);
+    const ok = await call("POST", "/api/notifications/read", { as: fin, body: {} });
+    expect(ok.status).toBe(200);
+    expect(ok.data.unread).toBe(0);
+  });
+
+  it("still needs a session for /api, and still reaches the old routes", async () => {
+    expect((await call("GET", "/api/notifications")).status).toBe(401);
+    expect((await call("GET", "/api/me", { as: fin })).data.email).toBe(fin);
+    expect((await call("GET", "/health")).data).toEqual({ ok: true });
+  });
+});
