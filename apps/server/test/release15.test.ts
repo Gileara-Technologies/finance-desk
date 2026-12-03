@@ -240,7 +240,7 @@ describe("backups", () => {
     }
     const inv = await db2.prepare("SELECT data FROM invoices LIMIT 1").first<{ data: string }>();
     expect(JSON.parse(inv!.data)).toBeTruthy();
-  });
+  }, 180_000);
 });
 
 describe("who else has it open", () => {

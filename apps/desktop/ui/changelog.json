@@ -1,5 +1,64 @@
 [
   {
+    "version": "0.17.0",
+    "date": "2026-12-03",
+    "title": "Centra HR: records, leave, contracts, hiring, training and more",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Centra HR opens. Every employee has a record with their staff ID, job history, contracts and documents, and people ask HR to correct their own details from My record."
+      },
+      {
+        "kind": "added",
+        "text": "Reporting lines: positions, operational and functional line managers, acting managers while someone is away, and team moves. My team shows a manager their people."
+      },
+      {
+        "kind": "added",
+        "text": "Leave: balances, requests that go to the line manager and on through the leave chain, a leave calendar and public holidays. Acting managers decide leave while they cover, and HR records leave for staff without a sign-in."
+      },
+      {
+        "kind": "added",
+        "text": "Contracts drafted from each company's templates, approved through their chain and signed in Centra or by an emailed link. The signed copy is filed, and renewals, amendments and terminations update the record."
+      },
+      {
+        "kind": "added",
+        "text": "Requesting a role through to hiring: the request and its approval, the advert on Open roles and the company's careers page, applications with CVs, an interview panel, the offer, and the new starter's contract."
+      },
+      {
+        "kind": "added",
+        "text": "Each company's own website can show its open roles and take applications straight into Centra by adding two lines. HR copies them from Recruitment."
+      },
+      {
+        "kind": "added",
+        "text": "Onboarding and exit checklists start from the contract. Completing an exit closes the leaver's sign-in and ends their lines and offices."
+      },
+      {
+        "kind": "added",
+        "text": "Training: training needs agreed by the line manager, courses and sessions, bookings, attendance, certificates with expiry reminders, and who is missing mandatory training."
+      },
+      {
+        "kind": "added",
+        "text": "Pay records: each person's compensation behind the restricted vault, salary bands by grade, and pay changes approved through their chain."
+      },
+      {
+        "kind": "added",
+        "text": "Performance reviews, probation reviews at 30, 60 and 90 days, and goals; attendance with clocking in and out; and restricted cases for grievances, whistleblowing and discipline."
+      },
+      {
+        "kind": "added",
+        "text": "The HR dashboard and reports, with HR approvals in one place."
+      },
+      {
+        "kind": "changed",
+        "text": "At the holding company, which has no Company MD, HR approvals for its own staff go to the head of their group unit, then the Chairperson / CEO."
+      },
+      {
+        "kind": "changed",
+        "text": "Centra opens on the new app on the web and in the desktop app, with a menu for phones."
+      }
+    ]
+  },
+  {
     "version": "0.16.0",
     "date": "2026-12-02",
     "title": "Centra becomes a suite: the hub, the organisation, and Finance, HR and Procurement",

@@ -1043,7 +1043,7 @@
           return;
         }
         if (hit.unitId && shell.units.some((u) => u.id === hit.unitId)) store((st) => st.setItem(KEY, hit.unitId));
-        location.href = hit.link;
+        location.href = shell.pageHref(hit.link);
       };
       const mark = () => items.forEach((b, i) => b.setAttribute("aria-selected", i === at ? "true" : "false"));
       const run = async () => {
@@ -1748,6 +1748,17 @@
       const note = el("p", `cx-toast ${tone}`, message);
       host.append(note);
       setTimeout(() => note.remove(), 8000);
+    },
+
+    /**
+     * Where a stored link goes. Pages of the new app ("next/hr/tasks") are its own addresses on
+     * the desktop, where it is a bundled file told apart by the part after the #.
+     */
+    pageHref(link) {
+      const m = /^\/?next(\/.*)?$/.exec(String(link || ""));
+      if (!m) return link;
+      const path = m[1] || "/";
+      return window.__TAURI__ ? `next/index.html#${path}` : `/next${path}`;
     },
 
     /** Ask the release feed. Returns the result instead of hiding a failure. */
@@ -2640,7 +2651,7 @@
           if (!n.read) await shell.call("POST", "/api/notifications/read", { ids: [n.id] }, "").catch(() => undefined);
           // Open it in the unit it belongs to.
           if (n.unitId && shell.units.some((u) => u.id === n.unitId)) store((s) => s.setItem(KEY, n.unitId));
-          location.href = n.link || "dashboard.html";
+          location.href = shell.pageHref(n.link || "dashboard.html");
         };
         if (n.kind === "expense" && n.recordId && n.unitId && /waiting for|Reminder:/.test(n.title)) {
           const row = el("div", "cx-inbox-row");

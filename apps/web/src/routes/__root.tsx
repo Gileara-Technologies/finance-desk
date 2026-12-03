@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext } from "@tanstack/react-router";
+import { appLink } from "@/lib/platform";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: () => <Outlet />,
@@ -7,7 +8,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     <div className="mx-auto max-w-md p-10 text-center">
       <h1 className="text-xl font-semibold">That page is not here</h1>
       <p className="mt-2 text-muted">
-        <a className="text-accent hover:underline" href="/next/">
+        <a className="text-accent hover:underline" href={appLink("/")}>
           Go to Centra home
         </a>
       </p>

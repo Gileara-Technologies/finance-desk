@@ -46,6 +46,21 @@ export function cleanFileName(raw: unknown): { name: string; ext: string } {
   return { name, ext };
 }
 
+/** Check an uploaded file: a known type, not empty, at most 10 MB, and really what its name says. */
+export function checkUpload(fileName: unknown, bytes: Uint8Array): { name: string; type: string } {
+  const { name, ext } = cleanFileName(fileName);
+  if (!bytes.length) throw new InvoiceError("That file is empty");
+  if (bytes.length > MAX_FILE_BYTES) throw new InvoiceError("Files can be up to 10 MB. Scan at a lower resolution or split the file.", 413);
+  const spec = TYPES[ext];
+  if (spec.magic && !spec.magic(bytes)) throw new InvoiceError(`That file is not really a .${ext} file. Save it again as .${ext} and try once more.`);
+  return { name, type: spec.type };
+}
+
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export interface Attachment {
   id: string;
   recordKind: RecordKind;
@@ -143,25 +158,20 @@ export interface UploadInput {
 
 export async function uploadAttachment(env: Env, unitId: string, input: UploadInput): Promise<Attachment> {
   const store = bucket(env);
-  const { name, ext } = cleanFileName(input.fileName);
-  if (!input.bytes.length) throw new InvoiceError("That file is empty");
-  if (input.bytes.length > MAX_FILE_BYTES) throw new InvoiceError("Files can be up to 10 MB. Scan at a lower resolution or split the file.", 413);
-  const spec = TYPES[ext];
-  if (spec.magic && !spec.magic(input.bytes)) throw new InvoiceError(`That file is not really a .${ext} file. Save it again as .${ext} and try once more.`);
+  const { name, type } = checkUpload(input.fileName, input.bytes);
   const status = await recordStatus(env, unitId, input.kind, input.recordId);
   if (isClosed(input.kind, status)) throw new InvoiceError("This record is closed, so its files cannot change", 409);
 
   const id = crypto.randomUUID();
   const key = `${unitId}/${input.kind}/${input.recordId}/${id}`;
-  const digest = await crypto.subtle.digest("SHA-256", input.bytes);
-  const sha256 = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  await store.put(key, input.bytes, { httpMetadata: { contentType: spec.type }, customMetadata: { name, uploadedBy: input.by } });
+  const sha256 = await sha256Hex(input.bytes);
+  await store.put(key, input.bytes, { httpMetadata: { contentType: type }, customMetadata: { name, uploadedBy: input.by } });
   try {
     if (input.asEvidence) await input.asEvidence(name);
     await env.DB.prepare(
       `INSERT INTO attachments (id, entity_id, record_kind, record_id, name, content_type, size, sha256, object_key, uploaded_by, uploaded_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, unitId, input.kind, input.recordId, name, spec.type, input.bytes.length, sha256, key, input.by, nowIso()).run();
+    ).bind(id, unitId, input.kind, input.recordId, name, type, input.bytes.length, sha256, key, input.by, nowIso()).run();
   } catch (error) {
     await store.delete(key).catch(() => undefined);
     throw error;
@@ -181,12 +191,17 @@ export async function downloadAttachment(env: Env, unitId: string, id: string): 
   const row = await rowOf(env, unitId, id);
   const object = await bucket(env).get(row.object_key);
   if (!object) throw new InvoiceError("The file is missing from storage", 410);
-  const ascii = row.name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
-  return new Response(object.body, {
+  return fileDownload(object.body, row.name, row.content_type, row.size);
+}
+
+/** A stored file as a download: always an attachment, with its checked type, never cached. */
+export function fileDownload(body: ReadableStream, name: string, contentType: string, size: number): Response {
+  const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  return new Response(body, {
     headers: {
-      "Content-Type": row.content_type,
-      "Content-Length": String(row.size),
-      "Content-Disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(row.name)}`,
+      "Content-Type": contentType,
+      "Content-Length": String(size),
+      "Content-Disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "Cache-Control": "private, no-store",

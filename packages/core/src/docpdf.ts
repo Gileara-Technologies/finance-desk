@@ -43,6 +43,11 @@ export interface DocSpec {
   subtitle?: string;
   /** Label and value pairs printed in two columns under the title. */
   facts?: [string, string][];
+  /**
+   * Running text, such as a contract's wording, printed after the facts. Each item is a paragraph;
+   * one starting "## " is a heading. Single line breaks inside a paragraph are kept.
+   */
+  body?: string[];
   tables: DocTable[];
   notes?: string[];
   /**
@@ -154,6 +159,25 @@ export async function renderDocPdf(spec: DocSpec): Promise<Uint8Array> {
     y -= tallest + 8;
   }
   if (facts.length) y -= 6;
+
+  // Running text.
+  for (const para of spec.body || []) {
+    const heading = para.startsWith("## ");
+    const size = heading ? 11 : 10;
+    const font = heading ? bold : regular;
+    const lead = heading ? 15 : 13.5;
+    const lines = wrap(heading ? para.slice(3) : para, font, size, W);
+    // Keep a heading with the first lines of what follows it.
+    ensure(heading ? lead + 40 : Math.min(lines.length, 3) * lead);
+    if (heading) y -= 4;
+    for (const line of lines) {
+      ensure(lead);
+      text(line, MX, size, font, heading ? NAVY : INK);
+      y -= lead;
+    }
+    y -= heading ? 2 : 7;
+  }
+  if (spec.body?.length) y -= 6;
 
   // Tables.
   for (const table of spec.tables) {

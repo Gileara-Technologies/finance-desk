@@ -1,0 +1,183 @@
+import { NewCycle, RATING_LABEL, type PerformanceBoard } from "@finance-desk/contracts";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { useForm } from "react-hook-form";
+import { ReviewItem } from "@/components/hr/ReviewParts";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, Select } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { api } from "@/lib/api";
+import { day, usePerformance } from "@/lib/hr";
+
+export const Route = createFileRoute("/_app/hr/performance")({ component: Performance });
+
+/** HR's view: review cycles and their progress, and every review still in progress. */
+function Performance() {
+  const { data, isLoading, error } = usePerformance();
+  const [starting, setStarting] = useState(false);
+  const qc = useQueryClient();
+  const close = useMutation({ mutationFn: (id: string) => api("POST /api/hr/review-cycles/:id/close", { params: { id } }), onSuccess: () => qc.invalidateQueries({ queryKey: ["hr", "perf"] }) });
+  const cancel = useMutation({ mutationFn: (id: string) => api("POST /api/hr/reviews/:id/cancel", { params: { id } }), onSuccess: () => qc.invalidateQueries({ queryKey: ["hr", "perf"] }) });
+  const canStart = data && (data.groupAdmin || data.adminUnits.length > 0);
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Performance</h1>
+          <p className="mt-1 text-sm text-muted">Review cycles for the companies you keep HR records for. Probation reviews are set up from the person's record.</p>
+        </div>
+        {canStart && (
+          <Button onClick={() => setStarting(true)}>
+            <Plus className="h-4 w-4" /> Start a review cycle
+          </Button>
+        )}
+      </div>
+      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
+      {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
+      {(close.error || cancel.error) && <p className="mt-4 text-sm text-danger">{(close.error ?? cancel.error)?.message}</p>}
+      {data && (
+        <>
+          <Card className="mt-6">
+            <CardHeader>
+              <CardTitle>Review cycles</CardTitle>
+            </CardHeader>
+            {data.cycles.length === 0 && <p className="px-5 pb-4 text-sm text-muted">No cycles yet.</p>}
+            <ul>
+              {data.cycles.map((c) => {
+                const pct = c.progress.total ? Math.round((c.progress.done / c.progress.total) * 100) : 0;
+                return (
+                  <li key={c.id} className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-5 py-4 text-sm last:border-0">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{c.title}</span>
+                        <Badge tone={c.status === "open" ? "ok" : "neutral"}>{c.status === "open" ? "Open" : "Closed"}</Badge>
+                      </p>
+                      <p className="mt-1 text-muted">
+                        {c.entityName} · {day(c.periodFrom)} to {day(c.periodTo)} · employees by {day(c.selfDue)}, reviewers by {day(c.managerDue)}
+                      </p>
+                      <div className="mt-2 h-2 max-w-md rounded-full bg-surface-2">
+                        <div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} />
+                      </div>
+                      <p className="mt-1 text-xs text-muted">
+                        {c.progress.done} of {c.progress.total} done · {c.progress.self} with employees · {c.progress.manager} with reviewers · {c.progress.acknowledge} to acknowledge
+                      </p>
+                      {Object.keys(c.ratings).length > 0 && (
+                        <p className="mt-1 text-xs text-muted">
+                          Ratings:{" "}
+                          {Object.entries(c.ratings)
+                            .sort(([a], [b]) => Number(b) - Number(a))
+                            .map(([r, n]) => `${n} × ${RATING_LABEL[Number(r)].toLowerCase()}`)
+                            .join(", ")}
+                        </p>
+                      )}
+                    </div>
+                    {c.can.close && (
+                      <Button variant="secondary" size="sm" onClick={() => confirm(`Close ${c.title}? Reviews still in progress can be finished.`) && close.mutate(c.id)}>
+                        Close the cycle
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+          <Card className="mt-6">
+            <CardHeader>
+              <CardTitle>Reviews in progress</CardTitle>
+              <span className="text-sm text-muted">{data.open.length}</span>
+            </CardHeader>
+            {data.open.length === 0 && <p className="px-5 pb-4 text-sm text-muted">None.</p>}
+            <ul>
+              {data.open.map((r) => (
+                <ReviewItem
+                  key={r.id}
+                  review={r}
+                  showPerson
+                  actions={
+                    r.can.cancel ? (
+                      <Button variant="ghost" size="sm" onClick={() => confirm(`Cancel ${r.employeeName}'s review?`) && cancel.mutate(r.id)}>
+                        Cancel
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              ))}
+            </ul>
+          </Card>
+        </>
+      )}
+      {starting && data && <StartCycle data={data} onClose={() => setStarting(false)} />}
+    </div>
+  );
+}
+
+function StartCycle({ data, onClose }: { data: PerformanceBoard; onClose: () => void }) {
+  const year = new Date().getFullYear();
+  const form = useForm({
+    resolver: zodResolver(NewCycle),
+    defaultValues: { entityId: data.groupAdmin ? "" : (data.adminUnits[0]?.id ?? ""), title: `${year} annual review`, kind: "annual" as const, periodFrom: `${year}-01-01`, periodTo: `${year}-12-31`, selfDue: `${year + 1}-01-15`, managerDue: `${year + 1}-01-31` },
+  });
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (body: NewCycle) => api("POST /api/hr/review-cycles", { body }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["hr", "perf"] });
+      onClose();
+    },
+  });
+  const e = form.formState.errors;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Start a review cycle" description="Everyone active in the company who has a line manager gets a review and a notification. People without a line manager are left out; add their reporting line first.">
+      <form onSubmit={form.handleSubmit((v) => save.mutate(v))} className="grid gap-4 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <Field label="Name" htmlFor="cy-title" error={e.title?.message}>
+            <Input id="cy-title" {...form.register("title")} />
+          </Field>
+        </div>
+        <Field label="For" htmlFor="cy-entity">
+          <Select id="cy-entity" {...form.register("entityId")}>
+            {data.groupAdmin && <option value="">Whole group</option>}
+            {data.adminUnits.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Kind" htmlFor="cy-kind">
+          <Select id="cy-kind" {...form.register("kind")}>
+            <option value="annual">Annual</option>
+            <option value="mid_year">Mid-year</option>
+          </Select>
+        </Field>
+        <Field label="Period from" htmlFor="cy-from">
+          <Input id="cy-from" type="date" {...form.register("periodFrom")} />
+        </Field>
+        <Field label="Period to" htmlFor="cy-to" error={e.periodTo?.message}>
+          <Input id="cy-to" type="date" {...form.register("periodTo")} />
+        </Field>
+        <Field label="Employees hand in by" htmlFor="cy-self">
+          <Input id="cy-self" type="date" {...form.register("selfDue")} />
+        </Field>
+        <Field label="Reviewers hand in by" htmlFor="cy-mgr" error={e.managerDue?.message}>
+          <Input id="cy-mgr" type="date" {...form.register("managerDue")} />
+        </Field>
+        {save.error && <p className="text-sm text-danger sm:col-span-2">{save.error.message}</p>}
+        <div className="flex justify-end gap-2 sm:col-span-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={save.isPending}>
+            Start the cycle
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

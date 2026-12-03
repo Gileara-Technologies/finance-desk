@@ -137,6 +137,18 @@ From now on, pushing a version tag deploys by itself; a deploy from a computer i
   set each person's line manager, and name who may open restricted records.
 - **Profile:** each person can add a passkey (web app) and turn on lock-screen notices on their phone.
 
+**After the 0.17 deploy (Centra HR):**
+
+- **Organisation page:** appoint the heads of the group units (Head of HR, Head of Finance and so
+  on). HR approvals for the holding company's own staff go to them, then the Chairperson / CEO.
+- **People and access:** give HR officers and HR admins their HR role on the companies they keep.
+- **Each company's settings:** fill in its address and working hours, so an accepted offer's
+  contract can go straight to signing.
+- **Company websites:** from Centra HR → Recruitment → **On the companies' websites**, send each
+  website's two lines to whoever runs it, with [CAREERS-ON-YOUR-SITE.md](CAREERS-ON-YOUR-SITE.md).
+- **Staff records:** add each employee, with their job, line manager and leave balances. 0.17 is
+  done when everyone has a record and has taken leave through Centra.
+
 ---
 
 ## 6. The restore drill (each quarter, 5 minutes)

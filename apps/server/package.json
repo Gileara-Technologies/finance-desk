@@ -5,7 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --format=esm --platform=neutral --main-fields=module,main --outfile=dist/worker.js",
+    "build": "esbuild src/index.ts --bundle --loader:.txt=text --format=esm --platform=neutral --main-fields=module,main --outfile=dist/worker.js",
     "test": "pnpm build && vitest run",
     "check": "tsc -p .",
     "dev": "pnpm build:web && wrangler dev --local --port 8787",
@@ -17,6 +17,7 @@
     "@finance-desk/contracts": "workspace:*",
     "@finance-desk/core": "workspace:*",
     "@simplewebauthn/server": "13.1.1",
+    "drizzle-orm": "^0.45.4",
     "hono": "^4.13.23",
     "zod": "^4.6.7"
   },

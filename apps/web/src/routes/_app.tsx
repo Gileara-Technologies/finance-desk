@@ -1,4 +1,4 @@
-import { Outlet, createFileRoute, redirect } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
 import { api, ApiError } from "@/lib/api";
 
@@ -12,11 +12,7 @@ export const Route = createFileRoute("/_app")({
       throw error;
     }
   },
-  component: () => (
-    <AppShell>
-      <Outlet />
-    </AppShell>
-  ),
+  component: Layout,
   errorComponent: ({ error }) => (
     <div className="mx-auto max-w-md p-10 text-center">
       <h1 className="text-xl font-semibold">Centra could not load</h1>
@@ -24,3 +20,14 @@ export const Route = createFileRoute("/_app")({
     </div>
   ),
 });
+
+/** The shell takes the colours and menu of the module the page belongs to. */
+function Layout() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const module = /^(\/next)?\/hr(\/|$)/.test(path) ? "hr" : "centra";
+  return (
+    <AppShell module={module}>
+      <Outlet />
+    </AppShell>
+  );
+}

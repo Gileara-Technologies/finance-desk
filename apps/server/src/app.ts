@@ -5,9 +5,7 @@
 import { InvoiceError } from "@finance-desk/core";
 import { MarkRead } from "@finance-desk/contracts";
 import { Hono, type Context } from "hono";
-import type { z } from "zod";
 import { devSignIn, passkeySignIn, requestCode, sessionOf, signOut, verifyCode } from "./auth";
-import type { Env } from "./env";
 import { recordError } from "./errors";
 import { body, json } from "./http";
 import { listNotifications, markRead } from "./notify";
@@ -16,26 +14,22 @@ import { paystackWebhook, publicView, startPayment, verifyPayment } from "./onli
 import { loginOptions } from "./passkeys";
 import { allow, limitsFrom } from "./ratelimit";
 import { Tree, accessFor } from "./units";
-import { cors, legacyApi, type Ctx } from "./legacy";
+import { cors, legacyApi } from "./legacy";
+import { valid, type AppEnv } from "./hono";
+import { hr } from "./hr/routes";
+import { linkView, signByLink } from "./hr/contractdocs";
+import { careersApply, careersPage, careersRole } from "./hr/hiring";
+import { CAREERS_EMBED } from "./hr/careers-embed";
+import { SignContractDoc } from "@finance-desk/contracts";
 
-type App = { Bindings: Env; Variables: { ctx: Ctx } };
-
-/** A request body checked against its contract; a refusal says what was wrong. */
-async function valid<T extends z.ZodType>(request: Request, schema: T): Promise<z.infer<T>> {
-  const parsed = schema.safeParse(await body(request));
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const where = issue?.path.length ? ` (${issue.path.join(".")})` : "";
-    throw new InvoiceError(`That request is not in the expected form${where}: ${issue?.message || "check it"}`);
-  }
-  return parsed.data;
-}
+type App = AppEnv;
 
 /** The signed-in person's context, set by the /api middleware. */
 const ctxOf = (c: Context<App>) => c.get("ctx");
 
-// Centra's hub is the front door; each module has its own address.
-const MODULE_HOMES: Record<string, string> = { "/": "/hub.html", "/finance": "/dashboard.html", "/hr": "/hr.html", "/procurement": "/procurement.html" };
+// The new app (apps/web) is the front door: Centra's hub and Centra HR. Finance and Procurement
+// stay on the old pages until they move (docs/UPGRADE-PLAN.md).
+const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/dashboard.html", "/hr": "/next/hr", "/procurement": "/procurement.html" };
 
 export const app = new Hono<App>();
 
@@ -94,6 +88,46 @@ app.post("/pay/api/:token/start", async (c) => json(await startPayment(c.env, aw
 app.get("/pay/api/:token/verify", async (c) => json(await verifyPayment(c.env, await Tree.load(c.env), c.req.param("token"), c.req.query("ref") || "")));
 app.all("/pay/api/*", () => json({ error: "Not found" }, 404));
 
+// Public: someone with no Centra sign-in signing a contract document through its one-time link.
+app.use("/sign/api/*", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`sign:${ip}`, limitsFrom(c.env).publicPerIp, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  await next();
+});
+app.get("/sign/api/:token", async (c) => json(await linkView(c.env, await Tree.load(c.env), c.req.param("token"))));
+app.post("/sign/api/:token", async (c) => json(await signByLink(c.env, await Tree.load(c.env), c.req.param("token"), await valid(c.req.raw, SignContractDoc))));
+app.all("/sign/api/*", () => json({ error: "Not found" }, 404));
+
+// Public: each company's careers page and its application form (docs/HR-0.17-PLAN.md, section C).
+// Reading is limited like the other public routes; applying is held to a few a quarter-hour per
+// address, and the form's hidden field catches most robots.
+app.use("/careers/api/*", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`careers:${ip}`, limitsFrom(c.env).publicPerIp, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  if (c.req.method === "POST" && !allow(`careers-apply:${ip}`, 10, 15 * 60_000)) return json({ error: "Too many applications from this connection. Try again later." }, 429);
+  await next();
+});
+app.get("/careers/api/:company", async (c) => json(await careersPage(c.env, await Tree.load(c.env), c.req.param("company"))));
+app.get("/careers/api/:company/:id", async (c) => json(await careersRole(c.env, await Tree.load(c.env), c.req.param("company"), c.req.param("id"))));
+app.post("/careers/api/:company/:id/apply", async (c) => {
+  const length = Number(c.req.header("Content-Length") || 0);
+  if (length > 6 * 1024 * 1024) return json({ error: "CVs can be up to 5 MB" }, 413);
+  let form: FormData;
+  try {
+    form = await c.req.raw.formData();
+  } catch {
+    return json({ error: "Send the application form" }, 400);
+  }
+  const { ok, message } = await careersApply(c.env, await Tree.load(c.env), c.req.param("company"), c.req.param("id"), form);
+  return json({ ok, message }, 201);
+});
+app.all("/careers/api/*", () => json({ error: "Not found" }, 404));
+// The script a company's own careers page loads to show its roles and take applications.
+app.get("/careers/embed.js", () => new Response(CAREERS_EMBED, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff" } }));
+// The short address a company's website links to: centra.gileara.org/careers/<company>.
+app.get("/careers/:company", (c) => Response.redirect(new URL(`/next/careers/${encodeURIComponent(c.req.param("company"))}`, c.req.url).toString(), 302));
+app.get("/careers/:company/:id", (c) => Response.redirect(new URL(`/next/careers/${encodeURIComponent(c.req.param("company"))}/${encodeURIComponent(c.req.param("id"))}`, c.req.url).toString(), 302));
+
 // Everything under /api needs a session, within the per-session rate limits.
 app.use("/api/*", async (c, next) => {
   const session = await sessionOf(c.req.raw, c.env);
@@ -115,6 +149,9 @@ app.post("/api/notifications/read", async (c) => {
   const { ids } = await valid(c.req.raw, MarkRead);
   return json(await markRead(c.env, ctxOf(c).email, ids));
 });
+
+// Centra HR (0.17), written on Hono from the start.
+app.route("/api/hr", hr);
 
 // Not moved yet: the old route table.
 app.all("/api/*", (c) => legacyApi(ctxOf(c)));

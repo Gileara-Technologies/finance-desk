@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { MODULES, MODULE_STATE } from "@/lib/modules";
+import { pageLink } from "@/lib/platform";
 import { greeting, useCurrentUnit, useMe } from "@/lib/session";
 
 export const Route = createFileRoute("/_app/")({ component: Hub });
@@ -65,7 +66,7 @@ function Hub() {
           );
           const cls = "flex flex-col rounded-xl border border-border bg-surface p-5 border-t-4 transition-shadow";
           return open ? (
-            <a key={key} href={m.home} className={`${cls} hover:shadow-md`} style={{ borderTopColor: m.accent }}>
+            <a key={key} href={pageLink(m.home)} className={`${cls} hover:shadow-md`} style={{ borderTopColor: m.accent }}>
               {body}
             </a>
           ) : (
