@@ -142,6 +142,42 @@ export async function officeHolderFor(env: Env, tree: Tree, unitId: string, kind
 }
 
 /**
+ * Who acts as Company MD for a person. A subsidiary has its own Company MD office (vacant means
+ * nobody, as before). The holding company has none: it is the Board, then the Board of Executives
+ * (the Managing Directors and the heads of the group's service units). So for the holding
+ * company's own staff the step goes to the head of the person's group unit (Head of HR for HR
+ * staff), and where that is the person themselves or nobody, to the Chairperson / CEO, then the
+ * Board Chairperson.
+ */
+export async function companyMdFor(env: Env, tree: Tree, unitId: string, about: { orgUnitId?: string | null; subject?: string | null } = {}): Promise<{ email: string; name: string; officeId: string; title: string } | null> {
+  if (!tree.byId.has(unitId)) return null;
+  for (const u of tree.chain(unitId)) {
+    const office = await env.DB.prepare("SELECT id, title FROM offices WHERE kind = 'company_md' AND entity_id = ?").bind(u.id).first<{ id: string; title: string }>();
+    if (!office) continue;
+    const holder = await holderOf(env, office.id);
+    return holder ? { ...holder, officeId: office.id, title: office.title } : null;
+  }
+  const top = root(tree);
+  if (!top) return null;
+  const self = normaliseEmail(about.subject ?? "");
+  const usable = async (office: { id: string; title: string } | null) => {
+    if (!office) return null;
+    const holder = await holderOf(env, office.id);
+    return holder && normaliseEmail(holder.email) !== self ? { ...holder, officeId: office.id, title: office.title } : null;
+  };
+  if (about.orgUnitId) {
+    const head = await env.DB.prepare("SELECT id, title FROM offices WHERE org_unit_id = ? AND entity_id = ? ORDER BY sort LIMIT 1").bind(about.orgUnitId, top.id).first<{ id: string; title: string }>();
+    const found = await usable(head);
+    if (found) return found;
+  }
+  for (const kind of ["ceo", "board_chair"]) {
+    const found = await usable(await env.DB.prepare("SELECT id, title FROM offices WHERE kind = ? AND entity_id = ?").bind(kind, top.id).first<{ id: string; title: string }>());
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
  * The person's manager on a line today (operational by default), or null. Where someone stands in
  * for that manager today (HR's acting managers), it is them, unless `acting` is false.
  */

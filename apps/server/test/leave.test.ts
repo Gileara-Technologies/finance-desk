@@ -271,3 +271,32 @@ describe("acting managers and leave HR records", () => {
     expect(seen.map((x: any) => x.id)).toContain(rec.data.id);
   });
 });
+
+describe("Company MD steps for the holding company's own staff", () => {
+  const headHr = "head.hr@gmail.com";
+  const ceo = "the.ceo@gmail.com";
+  const hrStaff = "efua.hr@gmail.com";
+
+  it("go to the head of their group unit, or the Chairperson / CEO when that head is the person", async () => {
+    for (const p of [headHr, ceo, hrStaff]) await person(p);
+    await db.prepare("INSERT OR IGNORE INTO org_units (id, code, name, entity_id, classification, reports_to, sort, created_at) VALUES ('ou-hrm', 'ORG-AFH-HRM', 'Human Resources', 'afh', 'group_function', 'ceo', 1, 'now')").run();
+    await db.prepare("INSERT OR IGNORE INTO offices (id, kind, title, entity_id, org_unit_id, sort) VALUES ('head_hr@afh', 'head_hr', 'Head of HR', 'afh', 'ou-hrm', 7)").run();
+    await db.prepare("INSERT OR IGNORE INTO offices (id, kind, title, entity_id, sort) VALUES ('ceo@afh', 'ceo', 'Chairperson / CEO', 'afh', 2)").run();
+    await db.prepare("INSERT INTO office_holders (id, office_id, email_norm, starts_on, created_by, created_at) VALUES ('oh-hr', 'head_hr@afh', ?, '2020-01-01', 'test', 'now'), ('oh-ceo', 'ceo@afh', ?, '2020-01-01', 'test', 'now')").bind(norm(headHr), norm(ceo)).run();
+    for (const [first, email] of [["Efua", hrStaff], ["Abena", headHr]]) {
+      const r = await call("POST", "/api/hr/people", { as: admin, body: { firstName: first, lastName: "Test", email, joinedOn: `${Y}-01-05`, entityId: "afh", orgUnitId: "ou-hrm", jobTitle: "HR", category: "permanent" } });
+      expect(r.status).toBe(201);
+      await db.prepare("INSERT INTO reporting_lines (id, email_norm, manager_norm, line, starts_on, created_by, created_at) VALUES (?, ?, ?, 'operational', '2020-01-01', 'test', 'now')").bind(crypto.randomUUID(), norm(email), norm(manager)).run();
+    }
+    const mdStep = (r: any) => r.data.steps.find((s: any) => s.label === "Department head or Company MD approves");
+    const staffLeave = await call("POST", "/api/hr/leave/requests", { as: hrStaff, body: { typeId: "annual", startsOn: plus(week, 210), endsOn: plus(week, 210) } });
+    expect(staffLeave.status).toBe(201);
+    expect(mdStep(staffLeave).groups[0].people).toEqual([headHr]);
+    const headLeave = await call("POST", "/api/hr/leave/requests", { as: headHr, body: { typeId: "annual", startsOn: plus(week, 211), endsOn: plus(week, 211) } });
+    expect(headLeave.status).toBe(201);
+    expect(mdStep(headLeave).groups[0].people).toEqual([ceo]);
+    // A subsidiary keeps its own Company MD.
+    const ama = await call("POST", "/api/hr/leave/requests", { as: staff, body: { typeId: "annual", startsOn: plus(week, 212), endsOn: plus(week, 212) } });
+    expect(mdStep(ama).groups[0].people).toEqual([md]);
+  });
+});

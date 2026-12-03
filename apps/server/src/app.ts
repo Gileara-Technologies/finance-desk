@@ -19,6 +19,7 @@ import { valid, type AppEnv } from "./hono";
 import { hr } from "./hr/routes";
 import { linkView, signByLink } from "./hr/contractdocs";
 import { careersApply, careersPage, careersRole } from "./hr/hiring";
+import { CAREERS_EMBED } from "./hr/careers-embed";
 import { SignContractDoc } from "@finance-desk/contracts";
 
 type App = AppEnv;
@@ -121,6 +122,8 @@ app.post("/careers/api/:company/:id/apply", async (c) => {
   return json({ ok, message }, 201);
 });
 app.all("/careers/api/*", () => json({ error: "Not found" }, 404));
+// The script a company's own careers page loads to show its roles and take applications.
+app.get("/careers/embed.js", () => new Response(CAREERS_EMBED, { headers: { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*", "X-Content-Type-Options": "nosniff" } }));
 // The short address a company's website links to: centra.gileara.org/careers/<company>.
 app.get("/careers/:company", (c) => Response.redirect(new URL(`/next/careers/${encodeURIComponent(c.req.param("company"))}`, c.req.url).toString(), 302));
 app.get("/careers/:company/:id", (c) => Response.redirect(new URL(`/next/careers/${encodeURIComponent(c.req.param("company"))}/${encodeURIComponent(c.req.param("id"))}`, c.req.url).toString(), 302));

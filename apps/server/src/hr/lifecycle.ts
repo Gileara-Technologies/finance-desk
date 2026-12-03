@@ -28,7 +28,7 @@ import type { Env } from "../env";
 import { nowIso, savedAt } from "../http";
 import { logActivity } from "../activity";
 import { notify } from "../notify";
-import { officeHolderFor, OFFICE_KINDS } from "../org";
+import { companyMdFor, officeHolderFor, OFFICE_KINDS } from "../org";
 import type { Tree } from "../units";
 import { keepersFor } from "./changes";
 import { addMonths, daysBetween } from "./files";
@@ -64,6 +64,8 @@ export interface Subject {
   emailNorm: string | null;
   /** Their Centra sign-in, when linked and active. */
   email: string | null;
+  /** Their group unit today (for a Company MD step at the holding company). */
+  orgUnitId: string | null;
 }
 
 export async function subjectsFor(env: Env, ids: string[]): Promise<Map<string, Subject>> {
@@ -75,7 +77,7 @@ export async function subjectsFor(env: Env, ids: string[]): Promise<Map<string, 
   for (const p of people) {
     const cur = currentOf(jobs.filter((j) => j.employeeId === p.id));
     if (!cur) continue;
-    out.set(p.id, { id: p.id, name: displayName(p), status: p.status, joinedOn: p.joinedOn, entityId: cur.entityId, emailNorm: p.emailNorm, email: p.emailNorm ? (signIns.get(p.emailNorm) ?? null) : null });
+    out.set(p.id, { id: p.id, name: displayName(p), status: p.status, joinedOn: p.joinedOn, entityId: cur.entityId, emailNorm: p.emailNorm, email: p.emailNorm ? (signIns.get(p.emailNorm) ?? null) : null, orgUnitId: cur.orgUnitId ?? null });
   }
   return out;
 }
@@ -112,7 +114,7 @@ export class Actors {
           return m ? [m] : [];
         }
         if (owner.startsWith("office:")) {
-          const h = await officeHolderFor(this.env, this.tree, s.entityId, owner.slice(7));
+          const h = owner === "office:company_md" ? await companyMdFor(this.env, this.tree, s.entityId, { orgUnitId: s.orgUnitId, subject: s.email }) : await officeHolderFor(this.env, this.tree, s.entityId, owner.slice(7));
           return h ? [h.email] : [];
         }
         return [];

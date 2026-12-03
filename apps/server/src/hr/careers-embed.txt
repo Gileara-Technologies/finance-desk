@@ -1,0 +1,152 @@
+/*
+ * Centra careers: the roles a company publishes in Centra, and the application form, on the
+ * company's own website. Add to the careers page:
+ *
+ *   <div data-centra-careers="<company id>"></div>
+ *   <script src="https://centra.gileara.org/careers/embed.js" async></script>
+ *
+ * It reads Centra's public careers API and draws plain markup with `centra-` class names, so the
+ * site's own styles apply. Text from Centra is only ever set as text, never as HTML.
+ */
+(function () {
+  const script = document.currentScript;
+  const base = script ? new URL(script.src).origin : "https://centra.gileara.org";
+  const CATEGORY = { permanent: "Permanent", fixed_term: "Fixed term", contract: "Contract", probation: "Probation", intern: "Internship", internship: "Internship", national_service: "National service", casual: "Casual", consultant: "Consultant", part_time: "Part time" };
+  const category = (c) => CATEGORY[c] || c.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase());
+  const date = (iso) => (/* @__PURE__ */ new Date(`${iso}T00:00:00Z`)).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const STYLE = `
+:where(.centra-careers){font:inherit;color:inherit}
+:where(.centra-careers) :where(.centra-role){border:1px solid rgba(0,0,0,.12);border-radius:8px;padding:16px;margin:0 0 12px}
+:where(.centra-careers) :where(.centra-role h3){margin:0 0 4px;font-size:1.1em}
+:where(.centra-careers) :where(.centra-meta){opacity:.75;font-size:.9em;margin:0 0 8px}
+:where(.centra-careers) :where(.centra-button){cursor:pointer;border:0;border-radius:6px;padding:8px 14px;background:#0b2a4a;color:#fff;font:inherit}
+:where(.centra-careers) :where(.centra-link){cursor:pointer;background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit}
+:where(.centra-careers) :where(.centra-form){display:grid;gap:12px;max-width:560px}
+:where(.centra-careers) :where(.centra-form label){display:grid;gap:4px}
+:where(.centra-careers) :where(.centra-form input,.centra-form textarea){font:inherit;padding:8px;border:1px solid rgba(0,0,0,.25);border-radius:6px}
+:where(.centra-careers) :where(.centra-consent){display:flex;gap:8px;align-items:flex-start;font-size:.9em}
+:where(.centra-careers) :where(.centra-error){color:#b42318}
+:where(.centra-careers) :where(.centra-trap){position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}`;
+  function el(tag, props = {}, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "text") node.textContent = v;
+      else node.setAttribute(k, v);
+    }
+    for (const kid of kids) if (kid !== null) node.append(kid);
+    return node;
+  }
+  function block(title, body) {
+    const lines = body.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return null;
+    const bullets = lines.every((l) => /^[-*•]/.test(l));
+    const content = bullets ? el("ul", {}, ...lines.map((l) => el("li", { text: l.replace(/^[-*•]\s*/, "") }))) : el("div", {}, ...lines.map((l) => el("p", { text: l })));
+    return el("section", { class: "centra-section" }, el("h4", { text: title }), content);
+  }
+  async function get(path) {
+    const res = await fetch(`${base}${path}`, { headers: { Accept: "application/json" } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "The roles could not be loaded. Try again later.");
+    return data;
+  }
+  function meta(r) {
+    return el("p", { class: "centra-meta", text: [category(r.category), r.location, r.closesOn ? `Closes ${date(r.closesOn)}` : ""].filter(Boolean).join(" \xB7 ") });
+  }
+  async function list(root, company) {
+    root.replaceChildren(el("p", { class: "centra-loading", text: "Loading roles\u2026" }));
+    try {
+      const page = await get(`/careers/api/${encodeURIComponent(company)}`);
+      if (!page.roles.length) {
+        root.replaceChildren(el("p", { class: "centra-empty", text: `${page.company} has no open roles right now. Check back soon.` }));
+        return;
+      }
+      root.replaceChildren(
+        ...page.roles.map((r) => {
+          const open = el("button", { class: "centra-button", type: "button", text: "View and apply" });
+          open.addEventListener("click", () => role(root, company, r.id));
+          return el("article", { class: "centra-role" }, el("h3", { text: r.jobTitle }), meta(r), r.summary ? el("p", { text: r.summary }) : null, open);
+        })
+      );
+    } catch (e) {
+      root.replaceChildren(el("p", { class: "centra-error", text: e.message }));
+    }
+  }
+  async function role(root, company, id) {
+    root.replaceChildren(el("p", { class: "centra-loading", text: "Loading\u2026" }));
+    let r;
+    try {
+      r = await get(`/careers/api/${encodeURIComponent(company)}/${encodeURIComponent(id)}`);
+    } catch (e) {
+      root.replaceChildren(el("p", { class: "centra-error", text: e.message }));
+      return;
+    }
+    const back = el("button", { class: "centra-link", type: "button", text: "\u2190 All roles" });
+    back.addEventListener("click", () => list(root, company));
+    const n = Math.random().toString(36).slice(2, 8);
+    const field = (label, name, type = "text", required = true) => el("label", {}, el("span", { text: label }), el("input", { name, type, id: `centra-${name}-${n}`, ...required ? { required: "" } : {} }));
+    const error = el("p", { class: "centra-error", role: "alert" });
+    const consent = el("input", { type: "checkbox", name: "consent", required: "" });
+    const send = el("button", { class: "centra-button", type: "submit", text: "Send my application" });
+    const form = el(
+      "form",
+      { class: "centra-form", novalidate: "" },
+      field("First name", "firstName"),
+      field("Last name", "lastName"),
+      field("Email", "email", "email"),
+      field("Phone", "phone", "tel"),
+      el("label", {}, el("span", { text: "Your CV (PDF or Word, up to 5 MB)" }), el("input", { name: "cv", type: "file", accept: ".pdf,.docx", required: "" })),
+      el("label", {}, el("span", { text: "A note to go with it (optional)" }), el("textarea", { name: "note", rows: "4" })),
+      el("div", { class: "centra-trap", "aria-hidden": "true" }, el("label", {}, "Website", el("input", { name: "website", tabindex: "-1", autocomplete: "off" }))),
+      el("label", { class: "centra-consent" }, consent, el("span", { text: `I agree that ${r.company} may keep my details and CV to consider me for this role, share them with the people involved in hiring, and contact me about it. They are kept for no longer than recruitment needs and are not sold or passed to anyone else.` })),
+      error,
+      el("div", {}, send)
+    );
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      error.textContent = "";
+      const data = new FormData(form);
+      const cv = data.get("cv");
+      for (const [name, words] of [["firstName", "Give your first name"], ["lastName", "Give your last name"], ["email", "Give your email"], ["phone", "Give a phone number we can reach you on"]]) {
+        if (!String(data.get(name) || "").trim()) return void (error.textContent = words);
+      }
+      if (!cv || !cv.size) return void (error.textContent = "Attach your CV");
+      if (cv.size > 5 * 1024 * 1024) return void (error.textContent = "CVs can be up to 5 MB");
+      if (!consent.checked) return void (error.textContent = "Agree to how your details are used to apply");
+      data.set("consent", "true");
+      send.disabled = true;
+      send.textContent = "Sending\u2026";
+      try {
+        const res = await fetch(`${base}/careers/api/${encodeURIComponent(company)}/${encodeURIComponent(id)}/apply`, { method: "POST", body: data });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error || "Your application could not be sent. Try again.");
+        root.replaceChildren(el("div", { class: "centra-done" }, el("h3", { text: "Application sent" }), el("p", { text: out.message }), back));
+      } catch (e) {
+        error.textContent = e.message;
+        send.disabled = false;
+        send.textContent = "Send my application";
+      }
+    });
+    root.replaceChildren(
+      el(
+        "article",
+        { class: "centra-detail" },
+        back,
+        el("h3", { text: r.jobTitle }),
+        meta(r),
+        r.summary ? el("p", { text: r.summary }) : null,
+        block("What you will do", r.duties),
+        block("What you need", r.requirements),
+        block("How to apply", r.howToApply),
+        el("h4", { text: "Apply" }),
+        form
+      )
+    );
+  }
+  if (!document.getElementById("centra-careers-style")) document.head.append(el("style", { id: "centra-careers-style", text: STYLE }));
+  document.querySelectorAll("[data-centra-careers]").forEach((root) => {
+    if (root.dataset.centraReady) return;
+    root.dataset.centraReady = "1";
+    root.classList.add("centra-careers");
+    list(root, root.dataset.centraCareers || "");
+  });
+})();

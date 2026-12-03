@@ -359,3 +359,31 @@ describe("from offer to contract", () => {
     expect((await call("GET", "/api/hr/open-roles", { as: staff })).data.mine[0].status).toBe("Appointed");
   });
 });
+
+describe("careers on the company's own website", () => {
+  const site = "https://www.example-company.test";
+
+  it("serves the embed script, which only sets text from Centra", async () => {
+    const res = await mf.dispatchFetch("http://localhost/careers/embed.js");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toContain("javascript");
+    const script = await res.text();
+    expect(script).toContain("data-centra-careers");
+    expect(script).toContain("/careers/api/");
+    expect(script).not.toContain("innerHTML");
+    expect(script).not.toContain("__name(");
+    expect(() => new Function(script)).not.toThrow();
+  });
+
+  it("opens the careers API to any website, without credentials, and nothing else", async () => {
+    const pre = await mf.dispatchFetch(`http://localhost/careers/api/${COMPANY}/x/apply`, { method: "OPTIONS", headers: { Origin: site, "Access-Control-Request-Method": "POST" } });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(pre.headers.get("Access-Control-Allow-Credentials")).toBeNull();
+    const page = await mf.dispatchFetch(`http://localhost/careers/api/${COMPANY}`, { headers: { Origin: site } });
+    expect(page.status).toBe(200);
+    expect(page.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    const signedIn = await mf.dispatchFetch("http://localhost/api/me", { headers: { Origin: site } });
+    expect(signedIn.headers.get("Access-Control-Allow-Origin")).toBeNull();
+  });
+});

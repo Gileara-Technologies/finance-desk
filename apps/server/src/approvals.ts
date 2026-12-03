@@ -10,7 +10,7 @@ import { Dec, InvoiceError, normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { moduleAccessFor, moduleAtLeast, type Module } from "./modules";
-import { managerOf, officeHolderFor, OFFICE_KINDS } from "./org";
+import { companyMdFor, managerOf, officeHolderFor, OFFICE_KINDS } from "./org";
 import { atLeast, type Role, type Tree } from "./units";
 
 export type StepKind = "initiate" | "review" | "recommend" | "approve" | "dual";
@@ -481,15 +481,20 @@ async function roleHolders(env: Env, tree: Tree, unitId: string, who: string): P
   return results.filter((r) => moduleAtLeast(module as "hr" | "procurement", r.role, role)).map((r) => r.email);
 }
 
+/** For HR cases: the person's group unit, so a Company MD step finds its stand-in at the holding company. */
+export interface HrSubject {
+  orgUnitId: string | null;
+}
+
 /** Who acts on one "who" for a case: emails, possibly empty when the office is vacant. */
-export async function resolveWho(env: Env, tree: Tree, unitId: string, who: string, subject: string): Promise<string[]> {
+export async function resolveWho(env: Env, tree: Tree, unitId: string, who: string, subject: string, hr?: HrSubject): Promise<string[]> {
   if (who === "requester") return subject ? [subject] : [];
   if (who === "rel:operational" || who === "rel:functional") {
     const m = subject ? await managerOf(env, subject, who === "rel:operational" ? "operational" : "functional") : null;
     return m ? [m.email] : [];
   }
   if (who.startsWith("office:")) {
-    const h = await officeHolderFor(env, tree, unitId, who.slice(7));
+    const h = hr && who === "office:company_md" ? await companyMdFor(env, tree, unitId, { orgUnitId: hr.orgUnitId, subject }) : await officeHolderFor(env, tree, unitId, who.slice(7));
     return h ? [h.email] : [];
   }
   if (who.startsWith("role:")) return roleHolders(env, tree, unitId, who);
@@ -500,7 +505,7 @@ export async function resolveWho(env: Env, tree: Tree, unitId: string, who: stri
  * The chain for a case with every step worked out: who acts (by email and name), and which steps
  * cannot be filled yet (a vacant office, no line manager set).
  */
-export async function resolveChain(env: Env, tree: Tree, area: string, unitId: string, subject: string, facts: ChainFacts = {}) {
+export async function resolveChain(env: Env, tree: Tree, area: string, unitId: string, subject: string, facts: ChainFacts = {}, hr?: HrSubject) {
   const c = await chainFor(env, area, facts);
   if (!c) return null;
   const names = new Map<string, string>();
@@ -508,7 +513,7 @@ export async function resolveChain(env: Env, tree: Tree, area: string, unitId: s
   for (const st of c.steps) {
     const groups = [];
     for (const who of st.who) {
-      const people = await resolveWho(env, tree, unitId, who, subject);
+      const people = await resolveWho(env, tree, unitId, who, subject, hr);
       groups.push({ who, label: whoLabel(who), people });
       for (const p of people) names.set(normaliseEmail(p), p);
     }

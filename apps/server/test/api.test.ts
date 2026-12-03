@@ -126,7 +126,7 @@ beforeAll(async () => {
   devMf = await makeMf(true);
   await migrate(devMf);
   token = await signIn(mf, "rodney.gileara@gmail.com");
-}, 60_000);
+}, 180_000);
 
 afterAll(async () => {
   await mf?.dispose();

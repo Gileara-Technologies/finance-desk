@@ -235,16 +235,30 @@ mandatory training compliance by company and department.
 
 Each step comes with its migration, server tests and screens, like steps 1 to 7.
 
-## Still to settle
+## Settled after step 5
 
-- The holding company has no Company MD office, so any HR chain that names the Company MD (contract
-  approvals, pay changes, vacancies) stops for staff employed by the holding company itself. Either
-  add the office there, or let those chains use the CEO at the holding company.
+- **No Company MD at the holding company.** The holding company is the Board, then the Board of
+  Executives (the Managing Directors and the heads of the group's service units), so it has no
+  Company MD office. For its own staff, an HR step that names the Company MD (contracts, vacancies,
+  offers, probation, leave, reviews, promotions, discipline, onboarding tasks) goes to the head of
+  the person's group unit: Head of HR for HR staff, Head of Finance for Finance staff, and so on.
+  Where that head is the person themselves, or nobody holds the office, it goes to the Chairperson /
+  CEO, then the Board Chairperson. The same person may see that staff member's pay. Subsidiaries
+  keep their own Company MD; a vacant MD office there still stops the step. Finance chains are
+  unchanged. (`companyMdFor` in `src/org.ts`; `test/leave.test.ts`.) Contracts for holding staff are
+  still signed by the Chairperson / CEO.
+- **Careers on the companies' own websites.** Instead of posting jobs in each website's own CMS,
+  the site's careers page loads one script from Centra. It lists the roles HR publishes for that
+  company and takes applications, with the CV, straight into Centra. Nothing on the site needs a
+  Centra sign-in, and Centra keeps no website passwords. The public careers API
+  (`/careers/api/<company>`) answers any website for this; nothing else in Centra does. Setup for
+  whoever runs each site: [CAREERS-ON-YOUR-SITE.md](CAREERS-ON-YOUR-SITE.md). The hosted page at
+  `centra.gileara.org/careers/<company>` stays as a link for any site that can't take the script.
+  (`src/hr/careers-embed.txt`; `test/hiring.test.ts`.)
+- **Company addresses and working hours:** the owner fills them in each company's settings, so an
+  accepted offer's contract can go straight to signing.
 
-- The careers page address: `centra.gileara.org/careers/<company>` is built and needs no setup; a
-  `careers.<company domain>` address would need DNS per company later.
-- The starter "new contract" template asks for the company's address and working hours. Filling
-  each company's address in its settings (or its own template) lets an accepted offer's contract go
-  straight to signing.
-- Whether reviews, attendance and cases stay visible in 0.17 (they are built and tested), or are
-  hidden until they are wanted.
+- **Reviews, attendance and cases stay visible in 0.17.** They are built and tested, and probation
+  reviews tie into contracts, so people can start using them from the first live release.
+
+Nothing is left to settle for 0.17.

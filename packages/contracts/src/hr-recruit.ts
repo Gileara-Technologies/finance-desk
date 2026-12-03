@@ -75,6 +75,8 @@ export const VacancyList = z.object({
   vacancies: z.array(VacancySummary),
   /** Units where this person may ask for a vacancy. */
   canAsk: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** For HR: the companies whose careers pages they look after, to put the roles on each website. */
+  careersPages: z.array(z.object({ companyId: z.string(), company: z.string() })),
 });
 export type VacancyList = z.infer<typeof VacancyList>;
 

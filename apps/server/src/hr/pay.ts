@@ -24,7 +24,7 @@ import { compensation, employees, employment, leaveRequests, leaveTypes, payChan
 import type { Env } from "../env";
 import { nowIso, savedAt } from "../http";
 import { notify } from "../notify";
-import { officeHolderFor } from "../org";
+import { companyMdFor } from "../org";
 import { fromPesewas, toPesewas } from "../receipts";
 import type { Tree } from "../units";
 import { logRead, reach } from "../vault";
@@ -102,7 +102,7 @@ async function standing(env: Env, tree: Tree, email: string, s: Subject) {
   const me = normaliseEmail(email);
   const self = s.emailNorm === me;
   const vault = !self && (await reach(env, tree, email)) === "all";
-  const md = !self && normaliseEmail((await officeHolderFor(env, tree, s.entityId, "company_md"))?.email ?? "") === me;
+  const md = !self && normaliseEmail((await companyMdFor(env, tree, s.entityId, { orgUnitId: s.orgUnitId, subject: s.email }))?.email ?? "") === me;
   return { self, vault, md, read: self || vault || md };
 }
 

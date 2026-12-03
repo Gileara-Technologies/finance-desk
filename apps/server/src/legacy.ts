@@ -150,6 +150,11 @@ async function requestNotices(env: Env, tree: Tree, unitId: string, saved: { id:
 
 export function cors(request: Request, env: Env): Record<string, string> {
   const origin = request.headers.get("Origin") || "";
+  // The public careers API is open to any website: companies show their roles and take
+  // applications on their own careers pages. Nothing there is signed in, so no credentials.
+  if (new URL(request.url).pathname.startsWith("/careers/api/")) {
+    return origin ? { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type, Accept", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Max-Age": "600" } : {};
+  }
   const allowed = (env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()) : DEFAULT_ORIGINS).filter(Boolean);
   if (!origin || !allowed.includes(origin)) return {};
   return {

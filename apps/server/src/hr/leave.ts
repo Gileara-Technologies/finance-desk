@@ -74,6 +74,7 @@ interface Person {
   entityName: string;
   category: string;
   independent: boolean;
+  orgUnitId: string | null;
 }
 
 async function personOf(env: Env, tree: Tree, employeeId: string): Promise<Person> {
@@ -93,6 +94,7 @@ async function personOf(env: Env, tree: Tree, employeeId: string): Promise<Perso
     entityId: cur.entityId,
     entityName: tree.byId.get(cur.entityId)?.name ?? cur.entityId,
     category: cur.category,
+    orgUnitId: cur.orgUnitId ?? null,
     independent: unit?.classification === "independent_office",
   };
 }
@@ -236,7 +238,7 @@ export async function namesOf(env: Env, emails: string[]) {
 /** The leave chain for this person and request, with who acts at each step. */
 async function planSteps(env: Env, tree: Tree, p: Person, type: TypeRow, days: number) {
   const subject = p.email ?? "";
-  const resolved = await resolveChain(env, tree, "leave", p.entityId, subject, { category: p.category, days, flags: type.paid ? [] : ["unpaid"], independentOffice: p.independent });
+  const resolved = await resolveChain(env, tree, "leave", p.entityId, subject, { category: p.category, days, flags: type.paid ? [] : ["unpaid"], independentOffice: p.independent }, { orgUnitId: p.orgUnitId });
   if (!resolved) throw new InvoiceError("No approval chain is set for leave. Ask an HR admin to set one on the Organisation page.", 409);
   const me = p.emailNorm ?? "";
   const officers = (await resolveWho(env, tree, p.entityId, "role:hr_officer", subject)).filter((x) => normaliseEmail(x) !== me);

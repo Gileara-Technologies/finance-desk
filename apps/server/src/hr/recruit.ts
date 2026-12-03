@@ -99,7 +99,14 @@ export async function listVacancies(env: Env, tree: Tree, email: string): Promis
   const v = await viewer(env, tree, email);
   const rows = (await db(env).select().from(vacancies).orderBy(desc(vacancies.createdAt)).limit(500)).filter((r) => seesVacancy(v, r));
   const canAsk = [...tree.byId.values()].filter((u) => moduleAtLeast("hr", v.access.get(u.id), "manager")).map((u) => ({ id: u.id, name: u.name }));
-  return { vacancies: await summaries(env, tree, rows), canAsk };
+  const companies = new Map<string, string>();
+  for (const u of tree.byId.values()) {
+    if (!moduleAtLeast("hr", v.access.get(u.id), "officer")) continue;
+    const legal = tree.legalUnit(u.id);
+    companies.set(legal.id, legal.name);
+  }
+  const careersPages = [...companies].map(([companyId, company]) => ({ companyId, company })).sort((a, b) => a.company.localeCompare(b.company));
+  return { vacancies: await summaries(env, tree, rows), canAsk, careersPages };
 }
 
 function offerOut(o: OfferRow): Offer {

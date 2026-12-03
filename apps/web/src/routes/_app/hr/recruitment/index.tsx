@@ -7,11 +7,12 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { address } from "@/lib/platform";
 import { day, useHrOptions, useVacancies } from "@/lib/hr";
 
 export const Route = createFileRoute("/_app/hr/recruitment/")({ component: Recruitment });
@@ -51,10 +52,55 @@ function Recruitment() {
         <>
           <List title="Open and waiting" rows={live} empty="No vacancies are open or waiting." />
           {past.length > 0 && <List title="Filled and closed" rows={past} empty="" />}
+          {data.careersPages.length > 0 && <Websites pages={data.careersPages} />}
         </>
       )}
       {asking && data && <Ask units={data.canAsk} onClose={() => setAsking(false)} />}
     </div>
+  );
+}
+
+/** Where each company's published roles appear, and the lines its website adds to show them. */
+function Websites({ pages }: { pages: VacancyList["careersPages"] }) {
+  const absolute = (path: string) => new URL(address(path), window.location.href).href;
+  const [copied, setCopied] = useState("");
+  const copy = async (companyId: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(companyId);
+    } catch {
+      setCopied("");
+    }
+  };
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <CardTitle>On the companies' websites</CardTitle>
+      </CardHeader>
+      <CardBody className="space-y-5">
+        <p className="text-sm text-muted">
+          Roles published on the careers page show on the company's own website when its careers page has these two lines. Applications, with the CV, come straight here. Give them to whoever looks after the website; nothing needs posting there again.
+        </p>
+        {pages.map((p) => {
+          const snippet = `<div data-centra-careers="${p.companyId}"></div>
+<script src="${absolute("/careers/embed.js")}" async></script>`;
+          return (
+            <div key={p.companyId} className="space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-medium">{p.company}</h3>
+                <a href={absolute(`/careers/${p.companyId}`)} target="_blank" rel="noreferrer" className="text-sm text-accent hover:underline">
+                  Centra's own page for it
+                </a>
+              </div>
+              <pre className="overflow-x-auto rounded-md bg-surface-2 p-3 text-xs">{snippet}</pre>
+              <Button variant="secondary" size="sm" onClick={() => copy(p.companyId, snippet)}>
+                {copied === p.companyId ? "Copied" : "Copy the lines"}
+              </Button>
+            </div>
+          );
+        })}
+      </CardBody>
+    </Card>
   );
 }
 

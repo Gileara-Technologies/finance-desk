@@ -13,13 +13,14 @@ import { InvoiceError, normaliseEmail } from "@finance-desk/core";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { resolveChain, resolveWho, type ChainFacts } from "../approvals";
-import { hrFlows } from "../db/hr";
+import { employment, hrFlows } from "../db/hr";
 import type { Env } from "../env";
 import { nowIso, savedAt } from "../http";
 import { notify } from "../notify";
 import type { Tree } from "../units";
 import { reach } from "../vault";
 import { namesOf } from "./leave";
+import { currentOf } from "./people";
 
 type FlowRow = typeof hrFlows.$inferSelect;
 const db = (env: Env) => drizzle(env.DB);
@@ -61,9 +62,16 @@ export interface StartFlow {
   area?: string;
 }
 
+/** The person's group unit today, for a Company MD step at the holding company. */
+export async function hrSubject(env: Env, employeeId: string | null) {
+  if (!employeeId) return { orgUnitId: null };
+  const jobs = await drizzle(env.DB).select().from(employment).where(eq(employment.employeeId, employeeId));
+  return { orgUnitId: currentOf(jobs)?.orgUnitId ?? null };
+}
+
 /** The chain for a request, with who acts at each step, and what stops it starting. */
 export async function planFlow(env: Env, tree: Tree, f: StartFlow) {
-  const resolved = await resolveChain(env, tree, f.area ?? AREA[f.kind], f.entityId, f.subject ?? "", f.facts ?? {});
+  const resolved = await resolveChain(env, tree, f.area ?? AREA[f.kind], f.entityId, f.subject ?? "", f.facts ?? {}, await hrSubject(env, f.employeeId));
   if (!resolved) throw new InvoiceError(`No approval chain is set for ${APPROVAL_KIND_LABEL[f.kind].toLowerCase()}s. Ask an HR admin to set one on the Organisation page.`, 409);
   const out = new Set([normaliseEmail(f.requester), ...(f.subject ? [normaliseEmail(f.subject)] : [])]);
   const keep = (list: string[]) => list.filter((x) => !out.has(normaliseEmail(x)));
