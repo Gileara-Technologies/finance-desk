@@ -9,10 +9,10 @@
 import type { Goal, MyReviews, PerformanceBoard, Review, ReviewCycle } from "@finance-desk/contracts";
 import { RECOMMENDATION_LABEL, REVIEW_KIND_LABEL } from "@finance-desk/contracts";
 import { addDays, InvoiceError, isoToday, normaliseEmail } from "@finance-desk/core";
-import { and, desc, eq, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { z } from "zod";
-import { contracts, employees, goals, hrFlows, reportingLines, reviewCycles, reviews } from "../db/hr";
+import { contracts, employees, goals, hrFlows, reviewCycles, reviews } from "../db/hr";
 import type { Env } from "../env";
 import { nowIso, savedAt } from "../http";
 import { notify } from "../notify";
@@ -20,7 +20,8 @@ import type { Tree } from "../units";
 import { onFlow, startFlow } from "./flow";
 import { adminScope, entityName, namesOf } from "./leave";
 import { subjectOf, subjectsFor, type Subject } from "./lifecycle";
-import { hrAccess, keeps, lineManagerOf, manages } from "./people";
+import { hrAccess, keeps } from "./people";
+import { lineManagerOf, managesEmployee, reportIdsOf } from "./lines";
 
 type CycleIn = z.output<typeof import("@finance-desk/contracts").NewCycle>;
 type ProbationIn = z.output<typeof import("@finance-desk/contracts").StartProbationReviews>;
@@ -97,14 +98,10 @@ async function myEmployeeId(env: Env, email: string) {
 
 /** The people this person manages today on the operational line, with their staff IDs. */
 async function teamOf(env: Env, email: string, today = isoToday()) {
-  const lines = await db(env)
-    .select({ emailNorm: reportingLines.emailNorm })
-    .from(reportingLines)
-    .where(and(eq(reportingLines.managerNorm, normaliseEmail(email)), lte(reportingLines.startsOn, today), or(isNull(reportingLines.endsOn), gt(reportingLines.endsOn, today))));
-  if (!lines.length) return [];
-  const people = await db(env).select({ id: employees.id }).from(employees).where(and(inArray(employees.emailNorm, lines.map((l) => l.emailNorm)), eq(employees.status, "active")));
-  const subjects = await subjectsFor(env, people.map((p) => p.id));
-  return [...subjects.values()].map((s) => ({ id: s.id, name: s.name }));
+  const ids = await reportIdsOf(env, email, today);
+  if (!ids.length) return [];
+  const subjects = await subjectsFor(env, ids);
+  return [...subjects.values()].filter((s) => s.status === "active").map((s) => ({ id: s.id, name: s.name }));
 }
 
 async function goalsOut(env: Env, tree: Tree, email: string, rows: GoalRow[]): Promise<Goal[]> {
@@ -123,7 +120,7 @@ async function goalsOut(env: Env, tree: Tree, email: string, rows: GoalRow[]): P
 
 async function mayEditGoals(env: Env, tree: Tree, email: string, s: Subject) {
   if (isSelf(s, email)) return true;
-  if (await manages(env, email, s.emailNorm)) return true;
+  if (await managesEmployee(env, email, s)) return true;
   return keeps(await hrAccess(env, tree, email), s.entityId);
 }
 
@@ -195,8 +192,8 @@ export async function startCycle(env: Env, tree: Tree, email: string, input: Cyc
   const skipped: string[] = [];
   for (const s of subjects.values()) {
     if (input.entityId && !tree.chain(s.entityId).some((u) => u.id === input.entityId)) continue;
-    const manager = await lineManagerOf(env, s.emailNorm);
-    if (!manager) {
+    const manager = await lineManagerOf(env, s);
+    if (!manager?.email) {
       skipped.push(s.name);
       continue;
     }
@@ -222,7 +219,7 @@ export async function startProbationReviews(env: Env, tree: Tree, email: string,
   const s = await subjectOf(env, employeeId);
   if (!keeps(await hrAccess(env, tree, email), s.entityId)) throw new InvoiceError("Starting probation reviews needs the HR officer or HR admin role where the person works", 403);
   if (s.status !== "active") throw new InvoiceError(`${s.name} has left`, 409);
-  const reviewer = input.reviewer || (await lineManagerOf(env, s.emailNorm))?.email;
+  const reviewer = input.reviewer || (await lineManagerOf(env, s))?.email;
   if (!reviewer) throw new InvoiceError(`${s.name} has no line manager on record. Name the reviewer, or add the reporting line first.`);
   if (s.emailNorm && normaliseEmail(reviewer) === s.emailNorm) throw new InvoiceError("Nobody reviews their own probation");
   const existing = await db(env).select({ kind: reviews.kind }).from(reviews).where(and(eq(reviews.employeeId, employeeId), ne(reviews.status, "cancelled")));
@@ -333,7 +330,7 @@ export async function cancelReview(env: Env, tree: Tree, email: string, id: stri
 export async function personReviews(env: Env, tree: Tree, email: string, employeeId: string) {
   const s = await subjectOf(env, employeeId);
   const keep = keeps(await hrAccess(env, tree, email), s.entityId);
-  if (!isSelf(s, email) && !keep && !(await manages(env, email, s.emailNorm))) throw new InvoiceError("There is no employee with that staff ID", 404);
+  if (!isSelf(s, email) && !keep && !(await managesEmployee(env, email, s))) throw new InvoiceError("There is no employee with that staff ID", 404);
   const [rows, goalRows] = await Promise.all([
     db(env).select().from(reviews).where(and(eq(reviews.employeeId, employeeId), ne(reviews.status, "cancelled"))).orderBy(desc(reviews.dueOn)),
     db(env).select().from(goals).where(eq(goals.employeeId, employeeId)).orderBy(desc(goals.createdAt)),

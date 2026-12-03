@@ -6,14 +6,18 @@ import { AskDetailChange, DecideDetailChange, DetailChange, DetailChangeList, Em
 
 import { DecideLeave, LeaveAdjustment, LeaveApprovals, LeaveCalendar, LeavePolicy, LeavePolicyInput, LeaveQuote, LeaveQuoteInput, LeaveRequest, LeaveSettings, LeaveType, LeaveTypeEdit, MyLeave, NewHoliday, NewLeaveRequest, PersonLeave, Holiday } from "./hr-leave";
 import { AssignInvestigator, AttendanceDay, AttendanceEntry, AttendanceSettingsInput, CaseDetail, CaseList, CaseNote, Clock, CorrectAttendance, DecideCase, HrDashboard, HrReport, ImportAttendance, ImportResult, MyAttendance, NewCase } from "./hr-relations";
-import { AcknowledgeReview, Application, Goal, GoalInput, Hire, ManagerReview, MoveApplication, MyReviews, NewApplication, NewCycle, NewOffer, NewVacancy, Offer, OfferResponse, PerformanceBoard, Review, ReviewCycle, SelfReview, StartProbationReviews, Vacancy, VacancyList, VacancyStatusChange } from "./hr-recruit";
+import { AcknowledgeReview, AdvertDown, AdvertInput, Application, CareersApplied, CareersPage, CareersRole, Goal, GoalInput, Hire, InternalApply, MyInterviews, OpenRoles, PanelInput, ScoreInput, ManagerReview, MoveApplication, MyReviews, NewApplication, NewCycle, NewOffer, NewVacancy, Offer, OfferResponse, PerformanceBoard, Review, ReviewCycle, SelfReview, StartProbationReviews, Vacancy, VacancyList, VacancyStatusChange } from "./hr-recruit";
 import { BandInput, HrApproval, HrApprovals, PaySettings, PayrollPreview, PersonPay, PreparePayroll, ProposePay, RecordPay, SalaryBand } from "./hr-pay";
 import { AssetAssignment, AssignTask, Checklist, ChecklistSettings, ChecklistTask, ChecklistTemplate, CloseChecklist, IssueAsset, LifecycleBoard, MyTasks, PersonLifecycle, SettleAsset, StartExit, StartOnboarding, TaskUpdate, TemplateInput } from "./hr-lifecycle";
+import { ActingInput, ActingManager, DecideLineRequest, EndLine, LinePerson, LineRequest, LinesView, MoveTeam, MyTeam, Position, PositionInput, SetLine } from "./hr-lines";
+import { CancelContractDoc, ContractDoc, ContractDocList, ContractTemplate, ContractTemplateInput, ContractTemplates, DraftContractDoc, EditContractDoc, PublicSigning, RecommendRenewal, SignContractDoc } from "./hr-contracts";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
+export * from "./hr-contracts";
 export * from "./hr-files";
 export * from "./hr-leave";
+export * from "./hr-lines";
 export * from "./hr-lifecycle";
 export * from "./hr-pay";
 export * from "./hr-recruit";
@@ -118,6 +122,18 @@ export const endpoints = {
   "GET /api/hr/me": { response: MyRecord },
   "GET /api/hr/people": { response: EmployeeList },
   "POST /api/hr/people": { body: NewEmployee, response: EmployeeRecord },
+  "GET /api/hr/lines": { response: LinesView },
+  "POST /api/hr/positions": { body: PositionInput, response: Position },
+  "PUT /api/hr/positions/:id": { body: PositionInput, response: Position },
+  "POST /api/hr/lines": { body: SetLine, response: LinePerson },
+  "POST /api/hr/lines/end": { body: EndLine, response: LinePerson },
+  "POST /api/hr/lines/move-team": { body: MoveTeam, response: z.object({ moved: z.array(z.string()), skipped: z.array(z.string()) }) },
+  "POST /api/hr/acting": { body: ActingInput, response: ActingManager },
+  "POST /api/hr/acting/:id/end": { response: ActingManager },
+  "GET /api/hr/team": { response: MyTeam },
+  "POST /api/hr/line-requests": { body: SetLine, response: LineRequest },
+  "POST /api/hr/line-requests/:id/decide": { body: DecideLineRequest, response: LineRequest },
+  "POST /api/hr/line-requests/:id/withdraw": { response: LineRequest },
   "GET /api/hr/people/:id": { response: EmployeeRecord },
   "PUT /api/hr/people/:id": { body: EmployeeDetails, response: EmployeeRecord },
   "POST /api/hr/people/:id/employment": { body: EmploymentChange, response: EmployeeRecord },
@@ -129,6 +145,24 @@ export const endpoints = {
   "GET /api/hr/people/:id/file": { response: PersonnelFile },
   "POST /api/hr/people/:id/contracts": { body: NewContract, response: Contract },
   "PUT /api/hr/contracts/:id": { body: ContractEdit, response: Contract },
+  "POST /api/hr/contracts/:id/recommend": { body: RecommendRenewal, response: Contract },
+  "GET /api/hr/contract-templates": { response: ContractTemplates },
+  "POST /api/hr/contract-templates": { body: ContractTemplateInput, response: ContractTemplate },
+  "PUT /api/hr/contract-templates/:id": { body: ContractTemplateInput, response: ContractTemplate },
+  "GET /api/hr/contract-docs": { response: ContractDocList },
+  "POST /api/hr/people/:id/contract-docs": { body: DraftContractDoc, response: ContractDoc },
+  "GET /api/hr/contract-docs/:id": { response: ContractDoc },
+  "PUT /api/hr/contract-docs/:id": { body: EditContractDoc, response: ContractDoc },
+  "POST /api/hr/contract-docs/:id/submit": { response: ContractDoc },
+  "POST /api/hr/contract-docs/:id/sign": { body: SignContractDoc, response: ContractDoc },
+  "POST /api/hr/contract-docs/:id/cancel": { body: CancelContractDoc, response: ContractDoc },
+  "POST /api/hr/contract-docs/:id/resend": { response: ContractDoc },
+  "POST /api/hr/contract-docs/:id/paper": { response: ContractDoc },
+  "GET /sign/api/:token": { response: PublicSigning },
+  "POST /sign/api/:token": { body: SignContractDoc, response: PublicSigning },
+  "GET /careers/api/:company": { response: CareersPage },
+  "GET /careers/api/:company/:id": { response: CareersRole },
+  "POST /careers/api/:company/:id/apply": { response: CareersApplied },
   "POST /api/hr/contracts/:id/renewal": { body: RenewalDecision, response: Contract },
   "POST /api/hr/contracts/:id/confirm-probation": { body: ConfirmProbation, response: Contract },
   /** The request body is the file itself (see DocumentUpload); send it with upload() in the web app. */
@@ -189,6 +223,16 @@ export const endpoints = {
   "POST /api/hr/applications/:id/offers": { body: NewOffer, response: Offer },
   "POST /api/hr/offers/:id/respond": { body: OfferResponse, response: Offer },
   "POST /api/hr/applications/:id/hire": { body: Hire, response: EmployeeRecord },
+  "PUT /api/hr/vacancies/:id/advert": { body: AdvertInput, response: Vacancy },
+  "POST /api/hr/vacancies/:id/advert/down": { body: AdvertDown, response: Vacancy },
+  "POST /api/hr/applications/:id/cv": { response: z.unknown() },
+  "POST /api/hr/applications/:id/panel": { body: PanelInput, response: Application },
+  "GET /api/hr/open-roles": { response: OpenRoles },
+  "POST /api/hr/open-roles/:id/apply": { body: InternalApply, response: OpenRoles },
+  "POST /api/hr/my-applications/:id/cv": { response: OpenRoles },
+  "POST /api/hr/my-applications/:id/withdraw": { response: OpenRoles },
+  "GET /api/hr/interviews": { response: MyInterviews },
+  "POST /api/hr/interviews/:id": { body: ScoreInput, response: MyInterviews },
   "GET /api/hr/reviews/me": { response: MyReviews },
   "GET /api/hr/performance": { response: PerformanceBoard },
   "POST /api/hr/review-cycles": { body: NewCycle, response: ReviewCycle },

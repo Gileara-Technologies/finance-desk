@@ -35,12 +35,25 @@ export const hrKeys = {
   attendanceDay: (day: string) => ["hr", "attendance", "day", day] as const,
   dashboard: ["hr", "dashboard"] as const,
   report: (key: string, from: string, to: string) => ["hr", "report", key, from, to] as const,
+  lines: (entityId: string) => ["hr", "lines", "view", entityId] as const,
+  team: ["hr", "lines", "team"] as const,
+  contractTemplates: ["hr", "contract-docs", "templates"] as const,
+  contractDocs: ["hr", "contract-docs", "list"] as const,
+  contractDoc: (id: string) => ["hr", "contract-docs", "one", id] as const,
+  openRoles: ["hr", "recruit", "open-roles"] as const,
+  interviews: ["hr", "recruit", "interviews"] as const,
 };
 
 export const useHrOptions = () => useQuery({ queryKey: hrKeys.options, queryFn: () => api("GET /api/hr/options"), staleTime: 5 * 60_000 });
 export const useMyRecord = () => useQuery({ queryKey: hrKeys.me, queryFn: () => api("GET /api/hr/me") });
 export const usePeople = (q: { q?: string; unit?: string; status?: string }) => useQuery({ queryKey: hrKeys.people(q), queryFn: () => api("GET /api/hr/people", { query: q }) });
 export const usePerson = (id: string) => useQuery({ queryKey: hrKeys.person(id), queryFn: () => api("GET /api/hr/people/:id", { params: { id } }) });
+
+export const useLines = (entityId: string) => useQuery({ queryKey: hrKeys.lines(entityId), queryFn: () => api("GET /api/hr/lines", { query: entityId ? { entityId } : {} }) });
+export const useContractTemplates = (enabled = true) => useQuery({ queryKey: hrKeys.contractTemplates, queryFn: () => api("GET /api/hr/contract-templates"), enabled, retry: false });
+export const useContractDocs = () => useQuery({ queryKey: hrKeys.contractDocs, queryFn: () => api("GET /api/hr/contract-docs") });
+export const useContractDoc = (id: string) => useQuery({ queryKey: hrKeys.contractDoc(id), queryFn: () => api("GET /api/hr/contract-docs/:id", { params: { id } }), retry: false });
+export const useMyTeam = () => useQuery({ queryKey: hrKeys.team, queryFn: () => api("GET /api/hr/team") });
 
 export const useMyChanges = () => useQuery({ queryKey: hrKeys.myChanges, queryFn: () => api("GET /api/hr/me/changes") });
 export const useChangesForHr = (enabled = true) => useQuery({ queryKey: hrKeys.changes, queryFn: () => api("GET /api/hr/changes"), enabled });
@@ -68,6 +81,8 @@ export const useHrApprovals = () => useQuery({ queryKey: hrKeys.approvals, query
 
 export const useVacancies = () => useQuery({ queryKey: hrKeys.vacancies, queryFn: () => api("GET /api/hr/vacancies") });
 export const useVacancy = (id: string) => useQuery({ queryKey: hrKeys.vacancy(id), queryFn: () => api("GET /api/hr/vacancies/:id", { params: { id } }) });
+export const useOpenRoles = () => useQuery({ queryKey: hrKeys.openRoles, queryFn: () => api("GET /api/hr/open-roles") });
+export const useInterviews = () => useQuery({ queryKey: hrKeys.interviews, queryFn: () => api("GET /api/hr/interviews") });
 export const useMyReviews = () => useQuery({ queryKey: hrKeys.myReviews, queryFn: () => api("GET /api/hr/reviews/me") });
 export const usePerformance = (enabled = true) => useQuery({ queryKey: hrKeys.performance, queryFn: () => api("GET /api/hr/performance"), enabled });
 export const usePersonReviews = (id: string) => useQuery({ queryKey: hrKeys.personReviews(id), queryFn: () => api("GET /api/hr/people/:id/reviews", { params: { id } }), retry: false });

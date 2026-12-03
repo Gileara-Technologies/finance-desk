@@ -15,7 +15,7 @@ function Due() {
   const { data, isLoading, error } = useDue();
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
-      <h1 className="text-2xl font-semibold">Contracts and documents</h1>
+      <h1 className="text-2xl font-semibold">Due and expiring</h1>
       <p className="mt-1 text-sm text-muted">What needs HR in the companies you keep records for. Centra also sends these as notices each morning.</p>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}

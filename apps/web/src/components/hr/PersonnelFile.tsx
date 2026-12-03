@@ -19,9 +19,10 @@ import {
 } from "@finance-desk/contracts";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, FilePlus2, FileSignature, Lock, Trash2 } from "lucide-react";
+import { Check, Download, FilePen, FilePlus2, FileSignature, Lock, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { DraftDialog } from "@/components/hr/ContractDocParts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -69,16 +70,23 @@ function Contracts({ file, employeeId, name }: { file: File_; employeeId: string
   const [editing, setEditing] = useState<Contract | null>(null);
   const [renewing, setRenewing] = useState<Contract | null>(null);
   const [confirming, setConfirming] = useState<Contract | null>(null);
+  const [drafting, setDrafting] = useState(false);
   return (
     <Card className="mt-6">
       <CardHeader>
         <CardTitle>Contracts</CardTitle>
         {file.can.keep && (
-          <Button variant="secondary" onClick={() => setAdding(true)}>
-            <FileSignature className="h-4 w-4" /> Add a contract
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setDrafting(true)}>
+              <FilePen className="h-4 w-4" /> Draft a document
+            </Button>
+            <Button variant="secondary" onClick={() => setAdding(true)} title="Record a contract signed outside Centra">
+              <FileSignature className="h-4 w-4" /> Record a contract
+            </Button>
+          </div>
         )}
       </CardHeader>
+      {file.can.keep && <p className="px-5 pb-3 text-xs text-muted">Draft a document to prepare a new contract, renewal, amendment or termination, take it through approval and have it signed in Centra. Record a contract only for one already signed elsewhere.</p>}
       {file.contracts.length === 0 && <p className="px-5 pb-4 text-sm text-muted">No contract on file yet.</p>}
       <ul>
         {file.contracts.map((c) => (
@@ -101,6 +109,12 @@ function Contracts({ file, employeeId, name }: { file: File_; employeeId: string
                   {c.probationConfirmedOn ? ` · confirmed ${day(c.probationConfirmedOn)}` : " · not confirmed yet"}
                 </p>
               )}
+              {c.recommendation && (
+                <p className="mt-1 text-muted">
+                  Line manager recommends {c.recommendation === "renew" ? "renewing it" : "not renewing it"}
+                  {c.recommendationNote && `: “${c.recommendationNote}”`}
+                </p>
+              )}
               {c.notes && <p className="mt-1 italic text-muted">{c.notes}</p>}
             </div>
             {file.can.keep && c.status !== "ended" && (
@@ -119,6 +133,7 @@ function Contracts({ file, employeeId, name }: { file: File_; employeeId: string
           </li>
         ))}
       </ul>
+      {file.can.keep && drafting && <DraftDialog open employeeId={employeeId} name={name} contracts={file.contracts} onClose={() => setDrafting(false)} />}
       {file.can.keep && <AddContract open={adding} onOpenChange={setAdding} employeeId={employeeId} name={name} />}
       {editing && <EditContract contract={editing} onClose={() => setEditing(null)} />}
       {renewing && <Renewal contract={renewing} onClose={() => setRenewing(null)} />}

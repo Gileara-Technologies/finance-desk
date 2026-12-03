@@ -1,5 +1,6 @@
 // Centra HR: the employee register (docs/HR-FRAMEWORK.md, 0.17 step 1).
 import { z } from "zod";
+import { ManagerRef } from "./hr-lines";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-03");
 const name = (label: string, max = 60) => z.string().trim().min(1, `Give the ${label}`).max(max, `The ${label} is too long`);
@@ -27,6 +28,8 @@ export const EmploymentEntry = z.object({
   departmentCode: z.string().nullable(),
   departmentName: z.string().nullable(),
   jobTitle: z.string(),
+  positionId: z.string().nullable(),
+  positionTitle: z.string().nullable(),
   category: EmploymentCategory,
   workLocation: z.string(),
   reason: z.string(),
@@ -67,7 +70,8 @@ export const EmployeeRecord = z.object({
   leftOn: z.string().nullable(),
   current: EmploymentEntry.nullable(),
   history: z.array(EmploymentEntry),
-  lineManager: z.object({ email: z.string(), name: z.string() }).nullable(),
+  lineManager: ManagerRef.nullable(),
+  functionalManagers: z.array(ManagerRef),
   /** What the person looking may do with this record. */
   can: z.object({ edit: z.boolean() }),
 });
@@ -81,6 +85,7 @@ const job = {
   orgUnitId: z.string().optional().nullable(),
   departmentCode: z.string().optional().nullable(),
   jobTitle: name("job title", 120),
+  positionId: z.string().optional().nullable(),
   category: EmploymentCategory,
   workLocation: z.string().trim().max(120).optional().default(""),
 };
@@ -122,6 +127,8 @@ export const HrOptions = z.object({
   units: z.array(z.object({ id: z.string(), name: z.string(), path: z.array(z.string()), canAdd: z.boolean() })),
   departments: z.array(z.object({ code: z.string(), name: z.string() })),
   orgUnits: z.array(z.object({ id: z.string(), name: z.string(), entityId: z.string() })),
+  /** Active positions in the companies this person keeps records for. */
+  positions: z.array(z.object({ id: z.string(), title: z.string(), entityId: z.string(), grade: z.string() })),
   role: z.enum(["employee", "manager", "officer", "admin"]).nullable(),
 });
 export type HrOptions = z.infer<typeof HrOptions>;

@@ -17,6 +17,9 @@ import { Tree, accessFor } from "./units";
 import { cors, legacyApi } from "./legacy";
 import { valid, type AppEnv } from "./hono";
 import { hr } from "./hr/routes";
+import { linkView, signByLink } from "./hr/contractdocs";
+import { careersApply, careersPage, careersRole } from "./hr/hiring";
+import { SignContractDoc } from "@finance-desk/contracts";
 
 type App = AppEnv;
 
@@ -83,6 +86,44 @@ app.get("/pay/api/:token", async (c) => json(await publicView(c.env, await Tree.
 app.post("/pay/api/:token/start", async (c) => json(await startPayment(c.env, await Tree.load(c.env), c.req.param("token"), await body(c.req.raw))));
 app.get("/pay/api/:token/verify", async (c) => json(await verifyPayment(c.env, await Tree.load(c.env), c.req.param("token"), c.req.query("ref") || "")));
 app.all("/pay/api/*", () => json({ error: "Not found" }, 404));
+
+// Public: someone with no Centra sign-in signing a contract document through its one-time link.
+app.use("/sign/api/*", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`sign:${ip}`, limitsFrom(c.env).publicPerIp, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  await next();
+});
+app.get("/sign/api/:token", async (c) => json(await linkView(c.env, await Tree.load(c.env), c.req.param("token"))));
+app.post("/sign/api/:token", async (c) => json(await signByLink(c.env, await Tree.load(c.env), c.req.param("token"), await valid(c.req.raw, SignContractDoc))));
+app.all("/sign/api/*", () => json({ error: "Not found" }, 404));
+
+// Public: each company's careers page and its application form (docs/HR-0.17-PLAN.md, section C).
+// Reading is limited like the other public routes; applying is held to a few a quarter-hour per
+// address, and the form's hidden field catches most robots.
+app.use("/careers/api/*", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`careers:${ip}`, limitsFrom(c.env).publicPerIp, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  if (c.req.method === "POST" && !allow(`careers-apply:${ip}`, 10, 15 * 60_000)) return json({ error: "Too many applications from this connection. Try again later." }, 429);
+  await next();
+});
+app.get("/careers/api/:company", async (c) => json(await careersPage(c.env, await Tree.load(c.env), c.req.param("company"))));
+app.get("/careers/api/:company/:id", async (c) => json(await careersRole(c.env, await Tree.load(c.env), c.req.param("company"), c.req.param("id"))));
+app.post("/careers/api/:company/:id/apply", async (c) => {
+  const length = Number(c.req.header("Content-Length") || 0);
+  if (length > 6 * 1024 * 1024) return json({ error: "CVs can be up to 5 MB" }, 413);
+  let form: FormData;
+  try {
+    form = await c.req.raw.formData();
+  } catch {
+    return json({ error: "Send the application form" }, 400);
+  }
+  const { ok, message } = await careersApply(c.env, await Tree.load(c.env), c.req.param("company"), c.req.param("id"), form);
+  return json({ ok, message }, 201);
+});
+app.all("/careers/api/*", () => json({ error: "Not found" }, 404));
+// The short address a company's website links to: centra.gileara.org/careers/<company>.
+app.get("/careers/:company", (c) => Response.redirect(new URL(`/next/careers/${encodeURIComponent(c.req.param("company"))}`, c.req.url).toString(), 302));
+app.get("/careers/:company/:id", (c) => Response.redirect(new URL(`/next/careers/${encodeURIComponent(c.req.param("company"))}/${encodeURIComponent(c.req.param("id"))}`, c.req.url).toString(), 302));
 
 // Everything under /api needs a session, within the per-session rate limits.
 app.use("/api/*", async (c, next) => {

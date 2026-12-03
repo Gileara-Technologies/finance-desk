@@ -72,7 +72,7 @@ export async function setSubscription(env: Env, tree: Tree, access: Map<string, 
 
 // ---- Building a report ---------------------------------------------------------------------
 
-async function companyHeader(env: Env, tree: Tree, legalId: string) {
+export async function companyHeader(env: Env, tree: Tree, legalId: string) {
   const s = await effectiveSettings(env, tree, legalId);
   const logo = (await resolveAsset(env, tree, legalId, "logo")) || (await resolveAsset(env, tree, legalId, "icon"));
   const icon = logo && /png|jpe?g/.test(logo.content_type) ? Uint8Array.from(atob(logo.data), (c) => c.charCodeAt(0)) : undefined;

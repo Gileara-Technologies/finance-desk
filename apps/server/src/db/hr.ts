@@ -37,6 +37,7 @@ export const employment = sqliteTable(
     jobTitle: text("job_title").notNull(),
     category: text("category", { enum: ["permanent", "fixed_term", "probation", "contract", "intern", "national_service", "casual"] }).notNull(),
     workLocation: text("work_location").notNull().default(""),
+    positionId: text("position_id"),
     reason: text("reason").notNull().default(""),
     recordedBy: text("recorded_by").notNull(),
     recordedAt: text("recorded_at").notNull(),
@@ -61,13 +62,64 @@ export const orgUnits = sqliteTable("org_units", {
   active: integer("active").notNull(),
 });
 
+/** A line names the staff record where there is one, and the sign-in where there is one (0036). */
 export const reportingLines = sqliteTable("reporting_lines", {
   id: text("id").primaryKey(),
-  emailNorm: text("email_norm").notNull(),
-  managerNorm: text("manager_norm").notNull(),
-  line: text("line").notNull(),
+  employeeId: text("employee_id"),
+  emailNorm: text("email_norm"),
+  managerEmployeeId: text("manager_employee_id"),
+  managerNorm: text("manager_norm"),
+  line: text("line", { enum: ["operational", "functional"] }).notNull(),
+  functionName: text("function_name").notNull().default(""),
   startsOn: text("starts_on").notNull(),
   endsOn: text("ends_on"),
+  reason: text("reason").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const positions = sqliteTable("positions", {
+  id: text("id").primaryKey(),
+  entityId: text("entity_id").notNull(),
+  title: text("title").notNull(),
+  grade: text("grade").notNull().default(""),
+  departmentCode: text("department_code"),
+  orgUnitId: text("org_unit_id"),
+  reportsTo: text("reports_to"),
+  description: text("description").notNull().default(""),
+  active: integer("active").notNull().default(1),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const actingManagers = sqliteTable("acting_managers", {
+  id: text("id").primaryKey(),
+  managerNorm: text("manager_norm").notNull(),
+  actingNorm: text("acting_norm").notNull(),
+  startsOn: text("starts_on").notNull(),
+  lastDay: text("last_day").notNull(),
+  reason: text("reason").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+  endedBy: text("ended_by"),
+  endedAt: text("ended_at"),
+});
+
+export const lineRequests = sqliteTable("line_requests", {
+  id: text("id").primaryKey(),
+  employeeId: text("employee_id").notNull(),
+  line: text("line", { enum: ["operational", "functional"] }).notNull(),
+  managerEmployeeId: text("manager_employee_id").notNull(),
+  functionName: text("function_name").notNull().default(""),
+  startsOn: text("starts_on").notNull(),
+  reason: text("reason").notNull(),
+  status: text("status", { enum: ["pending", "approved", "declined", "withdrawn"] }).notNull().default("pending"),
+  requestedBy: text("requested_by").notNull(),
+  requestedAt: text("requested_at").notNull(),
+  decidedBy: text("decided_by"),
+  decidedAt: text("decided_at"),
+  decisionNote: text("decision_note").notNull().default(""),
 });
 
 export const users = sqliteTable("users", {
@@ -110,6 +162,10 @@ export const contracts = sqliteTable("employee_contracts", {
   probationConfirmedBy: text("probation_confirmed_by"),
   renewal: text("renewal", { enum: ["undecided", "renew", "end"] }).notNull().default("undecided"),
   renewalNote: text("renewal_note").notNull().default(""),
+  recommendation: text("recommendation", { enum: ["renew", "end"] }),
+  recommendationNote: text("recommendation_note").notNull().default(""),
+  recommendedBy: text("recommended_by"),
+  recommendedAt: text("recommended_at"),
   notes: text("notes").notNull().default(""),
   recordedBy: text("recorded_by").notNull(),
   recordedAt: text("recorded_at").notNull(),
@@ -291,7 +347,7 @@ export const fixedAssets = sqliteTable("fixed_assets", {
 
 export const hrFlows = sqliteTable("hr_flows", {
   id: text("id").primaryKey(),
-  kind: text("kind", { enum: ["pay_change", "vacancy", "offer", "probation", "disciplinary"] }).notNull(),
+  kind: text("kind", { enum: ["pay_change", "vacancy", "offer", "probation", "disciplinary", "contract"] }).notNull(),
   recordId: text("record_id").notNull(),
   entityId: text("entity_id").notNull(),
   employeeId: text("employee_id"),
@@ -402,6 +458,19 @@ export const vacancies = sqliteTable("vacancies", {
   requestedBy: text("requested_by").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
+  positionId: text("position_id"),
+  requirements: text("requirements").notNull().default(""),
+  internalFirst: integer("internal_first").notNull().default(0),
+  advertStatus: text("advert_status", { enum: ["none", "draft", "published", "down"] }).notNull().default("none"),
+  advertSummary: text("advert_summary").notNull().default(""),
+  advertDuties: text("advert_duties").notNull().default(""),
+  advertRequirements: text("advert_requirements").notNull().default(""),
+  advertHowToApply: text("advert_how_to_apply").notNull().default(""),
+  advertLocation: text("advert_location").notNull().default(""),
+  internalUntil: text("internal_until"),
+  publishedAt: text("published_at"),
+  publishedBy: text("published_by"),
+  advertDownNote: text("advert_down_note").notNull().default(""),
 });
 
 export const candidates = sqliteTable("candidates", {
@@ -413,6 +482,7 @@ export const candidates = sqliteTable("candidates", {
   source: text("source").notNull().default(""),
   createdBy: text("created_by").notNull(),
   createdAt: text("created_at").notNull(),
+  employeeId: text("employee_id"),
 });
 
 export const applications = sqliteTable("applications", {
@@ -425,6 +495,28 @@ export const applications = sqliteTable("applications", {
   createdBy: text("created_by").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
+  channel: text("channel", { enum: ["added", "internal", "careers"] }).notNull().default("added"),
+  note: text("note").notNull().default(""),
+  cvKey: text("cv_key"),
+  cvName: text("cv_name").notNull().default(""),
+  cvType: text("cv_type").notNull().default(""),
+  cvSize: integer("cv_size").notNull().default(0),
+  consentAt: text("consent_at"),
+  contractDocId: text("contract_doc_id"),
+});
+
+export const interviewScores = sqliteTable("interview_scores", {
+  id: text("id").primaryKey(),
+  applicationId: text("application_id").notNull(),
+  interviewer: text("interviewer").notNull(),
+  interviewerNorm: text("interviewer_norm").notNull(),
+  interviewOn: text("interview_on"),
+  score: integer("score"),
+  recommendation: text("recommendation", { enum: ["hire", "maybe", "no"] }),
+  notes: text("notes").notNull().default(""),
+  submittedAt: text("submitted_at"),
+  namedBy: text("named_by").notNull(),
+  namedAt: text("named_at").notNull(),
 });
 
 export const applicationEvents = sqliteTable("application_events", {
@@ -557,4 +649,67 @@ export const attendance = sqliteTable("attendance", {
   correctedBy: text("corrected_by"),
   correctedAt: text("corrected_at"),
   updatedAt: text("updated_at").notNull(),
+});
+
+/** Contract documents (0037): templates, documents on their way to signature, signing links. */
+export const contractTemplates = sqliteTable("contract_templates", {
+  id: text("id").primaryKey(),
+  entityId: text("entity_id"),
+  kind: text("kind", { enum: ["new", "renewal", "amendment", "termination"] }).notNull(),
+  contractType: text("contract_type", { enum: ["permanent", "fixed_term", "internship", "national_service", "consultancy", "casual"] }),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  signatoryOffice: text("signatory_office").notNull().default("company_md"),
+  active: integer("active").notNull().default(1),
+  updatedBy: text("updated_by").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const contractDocuments = sqliteTable("contract_documents", {
+  id: text("id").primaryKey(),
+  reference: text("reference").notNull(),
+  employeeId: text("employee_id").notNull(),
+  entityId: text("entity_id").notNull(),
+  kind: text("kind", { enum: ["new", "renewal", "amendment", "termination"] }).notNull(),
+  templateId: text("template_id"),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  terms: text("terms").notNull().default("{}"),
+  previousContractId: text("previous_contract_id"),
+  contractId: text("contract_id"),
+  status: text("status", { enum: ["draft", "approval", "signing", "signed", "cancelled"] }).notNull().default("draft"),
+  flowId: text("flow_id"),
+  lastDecision: text("last_decision").notNull().default(""),
+  signatoryOffice: text("signatory_office").notNull().default("company_md"),
+  signatoryEmail: text("signatory_email"),
+  signatoryName: text("signatory_name").notNull().default(""),
+  employeeSignedAt: text("employee_signed_at"),
+  employeeSignedName: text("employee_signed_name").notNull().default(""),
+  employeeSignature: text("employee_signature").notNull().default(""),
+  employeeSignedByLink: integer("employee_signed_by_link").notNull().default(0),
+  companySignedAt: text("company_signed_at"),
+  companySignedBy: text("company_signed_by"),
+  companySignature: text("company_signature").notNull().default(""),
+  documentId: text("document_id"),
+  paperReason: text("paper_reason").notNull().default(""),
+  cancelReason: text("cancel_reason").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  offerId: text("offer_id"),
+});
+
+export const signingLinks = sqliteTable("signing_links", {
+  tokenHash: text("token_hash").primaryKey(),
+  documentId: text("document_id").notNull(),
+  email: text("email").notNull(),
+  expiresAt: text("expires_at").notNull(),
+  usedAt: text("used_at"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const hrCounters = sqliteTable("hr_counters", {
+  key: text("key").primaryKey(),
+  last: integer("last").notNull(),
 });

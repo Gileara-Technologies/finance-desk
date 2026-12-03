@@ -109,6 +109,20 @@ export async function upload<E extends Endpoint>(endpoint: E, file: Blob, opts: 
   return data as Answer<E>;
 }
 
+/** Send a form (fields and files together) to an endpoint, as the public careers page does. */
+export async function postForm<E extends Endpoint>(endpoint: E, form: FormData, opts: { params?: Record<string, string> } = {}): Promise<Answer<E>> {
+  const [method, template] = endpoint.split(" ") as [string, string];
+  let res: Response;
+  try {
+    res = await fetch(address(pathFor(template, opts.params)), requestInit({ method, body: form }));
+  } catch {
+    throw new ApiError("Can't reach the server. Check the connection and try again.", 0);
+  }
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw new ApiError(String(data.error || `The server answered ${res.status}`), res.status, data);
+  return data as Answer<E>;
+}
+
 /** Fetch a stored file with a POST (so a reason can go with it) and save it under its own name. */
 export async function saveFile(path: string, body: unknown, fallbackName: string): Promise<void> {
   let res: Response;

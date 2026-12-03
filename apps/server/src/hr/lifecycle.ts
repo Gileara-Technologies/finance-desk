@@ -33,7 +33,8 @@ import type { Tree } from "../units";
 import { keepersFor } from "./changes";
 import { addMonths, daysBetween } from "./files";
 import { adminScope, entityName } from "./leave";
-import { currentOf, displayName, employeeRecord, hrAccess, keeps, lineManagerOf } from "./people";
+import { currentOf, displayName, employeeRecord, hrAccess, keeps } from "./people";
+import { lineManagerOf, routeOf } from "./lines";
 
 type StartExitIn = z.output<typeof import("@finance-desk/contracts").StartExit>;
 type StartOnboardingIn = z.output<typeof import("@finance-desk/contracts").StartOnboarding>;
@@ -107,8 +108,8 @@ export class Actors {
         if (owner === "hr") return keepersFor(this.env, this.tree, s.entityId);
         if (owner === "employee") return s.email ? [s.email] : [];
         if (owner === "rel:operational") {
-          const m = await lineManagerOf(this.env, s.emailNorm);
-          return m ? [m.email] : [];
+          const m = routeOf(await lineManagerOf(this.env, s));
+          return m ? [m] : [];
         }
         if (owner.startsWith("office:")) {
           const h = await officeHolderFor(this.env, this.tree, s.entityId, owner.slice(7));
@@ -259,11 +260,16 @@ async function freeAssetsFor(env: Env, tree: Tree, s: Subject) {
 }
 
 async function reportsOf(env: Env, s: Subject, today = isoToday()) {
-  if (!s.emailNorm) return 0;
   const rows = await db(env)
     .select({ id: reportingLines.id })
     .from(reportingLines)
-    .where(and(eq(reportingLines.managerNorm, s.emailNorm), lte(reportingLines.startsOn, today), or(isNull(reportingLines.endsOn), gt(reportingLines.endsOn, today))));
+    .where(
+      and(
+        s.emailNorm ? or(eq(reportingLines.managerEmployeeId, s.id), eq(reportingLines.managerNorm, s.emailNorm)) : eq(reportingLines.managerEmployeeId, s.id),
+        lte(reportingLines.startsOn, today),
+        or(isNull(reportingLines.endsOn), gt(reportingLines.endsOn, today)),
+      ),
+    );
   return rows.length;
 }
 
@@ -401,34 +407,36 @@ async function checklistRow(env: Env, id: string) {
 interface LeavingPlan {
   signIn: boolean;
   ownLines: number;
-  reports: { emailNorm: string; name: string }[];
+  reports: { employeeId: string | null; name: string }[];
   offices: { id: string; title: string; entityId: string }[];
   endsOn: string;
 }
 
 async function leavingPlan(env: Env, s: Subject, lastDay: string): Promise<LeavingPlan> {
   const endsOn = plusDays(lastDay, 1);
-  const none: LeavingPlan = { signIn: false, ownLines: 0, reports: [], offices: [], endsOn };
-  if (!s.emailNorm) return none;
-  const norm = s.emailNorm;
+  const norm = s.emailNorm ?? "";
   const open = (col: string) => `${col} IS NULL OR ${col} > ?`;
-  const [user, own, reports, offices] = await Promise.all([
-    env.DB.prepare("SELECT active FROM users WHERE email_norm = ?").bind(norm).first<{ active: number }>(),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM reporting_lines WHERE email_norm = ? AND (${open("ends_on")})`).bind(norm, endsOn).first<{ n: number }>(),
+  // Lines are theirs by staff record, or by sign-in on lines not yet tied to a record.
+  const own = "(r.employee_id = ? OR (r.employee_id IS NULL AND r.email_norm = ?))";
+  const theirs = "(r.manager_employee_id = ? OR (r.manager_employee_id IS NULL AND r.manager_norm = ?))";
+  const [user, mine, reports, offices] = await Promise.all([
+    norm ? env.DB.prepare("SELECT active FROM users WHERE email_norm = ?").bind(norm).first<{ active: number }>() : null,
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM reporting_lines r WHERE ${own} AND (${open("r.ends_on")})`).bind(s.id, norm, endsOn).first<{ n: number }>(),
     env.DB.prepare(
-      `SELECT DISTINCT r.email_norm, COALESCE(NULLIF(u.name, ''), r.email_norm) AS name FROM reporting_lines r LEFT JOIN users u ON u.email_norm = r.email_norm
-       WHERE r.manager_norm = ? AND (${open("r.ends_on")}) ORDER BY name`,
+      `SELECT DISTINCT r.employee_id, COALESCE(NULLIF(TRIM(COALESCE(NULLIF(e.preferred_name, ''), e.first_name) || ' ' || e.last_name), ''), NULLIF(u.name, ''), r.email_norm) AS name
+       FROM reporting_lines r LEFT JOIN employees e ON e.id = r.employee_id LEFT JOIN users u ON u.email_norm = r.email_norm
+       WHERE ${theirs} AND r.line = 'operational' AND (${open("r.ends_on")}) ORDER BY name`,
     )
-      .bind(norm, endsOn)
-      .all<{ email_norm: string; name: string }>(),
-    env.DB.prepare(`SELECT DISTINCT o.id, o.title, o.entity_id FROM office_holders h JOIN offices o ON o.id = h.office_id WHERE h.email_norm = ? AND (${open("h.ends_on")}) ORDER BY o.title`)
-      .bind(norm, endsOn)
-      .all<{ id: string; title: string; entity_id: string }>(),
+      .bind(s.id, norm, endsOn)
+      .all<{ employee_id: string | null; name: string }>(),
+    norm
+      ? env.DB.prepare(`SELECT DISTINCT o.id, o.title, o.entity_id FROM office_holders h JOIN offices o ON o.id = h.office_id WHERE h.email_norm = ? AND (${open("h.ends_on")}) ORDER BY o.title`).bind(norm, endsOn).all<{ id: string; title: string; entity_id: string }>()
+      : { results: [] as { id: string; title: string; entity_id: string }[] },
   ]);
   return {
     signIn: Boolean(user?.active),
-    ownLines: own?.n ?? 0,
-    reports: reports.results.map((r) => ({ emailNorm: r.email_norm, name: r.name })),
+    ownLines: mine?.n ?? 0,
+    reports: reports.results.map((r) => ({ employeeId: r.employee_id, name: r.name })),
     offices: offices.results.map((o) => ({ id: o.id, title: o.title, entityId: o.entity_id })),
     endsOn,
   };
@@ -440,7 +448,7 @@ function leavingSentences(p: LeavingPlan): string[] {
   const out: string[] = [];
   if (p.signIn) out.push("Their Centra sign-in is closed and any open sessions end.");
   if (p.ownLines) out.push(`Their own reporting line${p.ownLines === 1 ? "" : "s"} end${p.ownLines === 1 ? "s" : ""}.`);
-  if (p.reports.length) out.push(`${listOf(p.reports.map((r) => r.name))} ${p.reports.length === 1 ? "reports" : "report"} to them and will have no line manager until you set a new one in Organisation.`);
+  if (p.reports.length) out.push(`${listOf(p.reports.map((r) => r.name))} ${p.reports.length === 1 ? "reports" : "report"} to them and will have no line manager until you set a new one in Reporting lines.`);
   if (p.offices.length) out.push(`They stop holding ${listOf(p.offices.map((o) => o.title))}; approvals go to whoever stands in until a new holder is named.`);
   return out;
 }
@@ -448,23 +456,29 @@ function leavingSentences(p: LeavingPlan): string[] {
 /** Closes a leaver's access once their exit completes: sign-in, sessions, reporting lines, offices. */
 async function closeLeaver(env: Env, tree: Tree, by: string, s: Subject, lastDay: string) {
   const p = await leavingPlan(env, s, lastDay);
-  if (!s.emailNorm) return p;
-  const norm = s.emailNorm;
+  const norm = s.emailNorm ?? "";
   const now = nowIso();
   const end = p.endsOn;
+  const mine = "(employee_id = ? OR manager_employee_id = ? OR (employee_id IS NULL AND email_norm = ?) OR (manager_employee_id IS NULL AND manager_norm = ?))";
   await env.DB.batch([
-    env.DB.prepare("UPDATE users SET active = 0, updated_at = ? WHERE email_norm = ?").bind(now, norm),
-    env.DB.prepare("DELETE FROM sessions WHERE email IN (SELECT email FROM users WHERE email_norm = ?)").bind(norm),
-    // Lines and offices that would only start after they leave are dropped; the rest end the day after.
-    env.DB.prepare("DELETE FROM reporting_lines WHERE (email_norm = ? OR manager_norm = ?) AND starts_on >= ?").bind(norm, norm, end),
-    env.DB.prepare("UPDATE reporting_lines SET ends_on = ? WHERE (email_norm = ? OR manager_norm = ?) AND (ends_on IS NULL OR ends_on > ?)").bind(end, norm, norm, end),
-    env.DB.prepare("DELETE FROM office_holders WHERE email_norm = ? AND starts_on >= ?").bind(norm, end),
-    env.DB.prepare("UPDATE office_holders SET ends_on = ? WHERE email_norm = ? AND (ends_on IS NULL OR ends_on > ?)").bind(end, norm, end),
+    // Lines that would only start after they leave are dropped; the rest end the day after.
+    env.DB.prepare(`DELETE FROM reporting_lines WHERE ${mine} AND starts_on >= ?`).bind(s.id, s.id, norm, norm, end),
+    env.DB.prepare(`UPDATE reporting_lines SET ends_on = ? WHERE ${mine} AND (ends_on IS NULL OR ends_on > ?)`).bind(end, s.id, s.id, norm, norm, end),
+    ...(norm
+      ? [
+          env.DB.prepare("UPDATE users SET active = 0, updated_at = ? WHERE email_norm = ?").bind(now, norm),
+          env.DB.prepare("DELETE FROM sessions WHERE email IN (SELECT email FROM users WHERE email_norm = ?)").bind(norm),
+          env.DB.prepare("DELETE FROM office_holders WHERE email_norm = ? AND starts_on >= ?").bind(norm, end),
+          env.DB.prepare("UPDATE office_holders SET ends_on = ? WHERE email_norm = ? AND (ends_on IS NULL OR ends_on > ?)").bind(end, norm, end),
+          // Nobody stands in for them, and they stand in for nobody, once they have gone.
+          env.DB.prepare("UPDATE acting_managers SET ended_by = ?, ended_at = ? WHERE (manager_norm = ? OR acting_norm = ?) AND ended_at IS NULL AND last_day >= ?").bind(by, now, norm, norm, end),
+        ]
+      : []),
   ]);
   const what = leavingSentences(p);
   if (what.length) await logActivity(env, { unitId: s.entityId, kind: "hr", recordId: s.id, action: "leaver", summary: `Closed ${s.name}'s access on leaving: ${what.join(" ")}`, actor: by });
   if (p.reports.length) {
-    await notify(env, await keepersFor(env, tree, s.entityId), { unitId: s.entityId, kind: "hr", recordId: s.id, title: `${p.reports.length === 1 ? "1 person needs" : `${p.reports.length} people need`} a new line manager`, body: `${s.name} has left. ${listOf(p.reports.map((r) => r.name))} reported to them. Set a new line manager in Organisation.`, link: "org.html" }, by);
+    await notify(env, await keepersFor(env, tree, s.entityId), { unitId: s.entityId, kind: "hr", recordId: s.id, title: `${p.reports.length === 1 ? "1 person needs" : `${p.reports.length} people need`} a new line manager`, body: `${s.name} has left. ${listOf(p.reports.map((r) => r.name))} reported to them. Set a new line manager in Reporting lines.`, link: "next/hr/lines" }, by);
   }
   return p;
 }

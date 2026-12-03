@@ -22,7 +22,7 @@ function AddEmployee() {
   const first = options?.units.find((u) => u.canAdd)?.id ?? "";
   const form = useForm({
     resolver: zodResolver(NewEmployee),
-    values: { firstName: "", lastName: "", otherNames: "", preferredName: "", email: "", workPhone: "", joinedOn: today(), formerIds: [], entityId: first, orgUnitId: "", departmentCode: "", jobTitle: "", category: "probation" as const, workLocation: "" },
+    values: { firstName: "", lastName: "", otherNames: "", preferredName: "", email: "", workPhone: "", joinedOn: today(), formerIds: [], entityId: first, orgUnitId: "", departmentCode: "", positionId: "", jobTitle: "", category: "probation" as const, workLocation: "" },
     resetOptions: { keepDirtyValues: true },
   });
   const save = useMutation({
@@ -77,7 +77,7 @@ function AddEmployee() {
           <CardHeader>
             <CardTitle>Their job</CardTitle>
           </CardHeader>
-          <CardBody>{options ? <JobFields options={options} register={form.register} watch={form.watch} errors={e} /> : <p className="text-sm text-muted">Loading…</p>}</CardBody>
+          <CardBody>{options ? <JobFields options={options} register={form.register} watch={form.watch} setValue={form.setValue} errors={e} /> : <p className="text-sm text-muted">Loading…</p>}</CardBody>
         </Card>
         {save.error && (
           <p role="alert" className="text-sm text-danger">

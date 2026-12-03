@@ -21,7 +21,8 @@ import { logRead, reach } from "../vault";
 import { onFlow, startFlow } from "./flow";
 import { namesOf } from "./leave";
 import { subjectOf, subjectsFor } from "./lifecycle";
-import { hrAccess, keeps, manages } from "./people";
+import { hrAccess, keeps } from "./people";
+import { managesEmployee } from "./lines";
 
 type NewCaseIn = z.output<typeof import("@finance-desk/contracts").NewCase>;
 type AssignIn = z.output<typeof import("@finance-desk/contracts").AssignInvestigator>;
@@ -128,15 +129,15 @@ async function nextRef(env: Env) {
 
 export async function raiseCase(env: Env, tree: Tree, email: string, input: NewCaseIn) {
   if (!tree.byId.has(input.entityId)) throw new InvoiceError("Choose the company");
-  let subjectNorm: string | null = null;
+  let subject: { id: string; emailNorm: string | null } | null = null;
   if (input.subjectEmployeeId) {
     const s = await subjectOf(env, input.subjectEmployeeId);
-    subjectNorm = s.emailNorm;
+    subject = s;
     if (s.emailNorm === normaliseEmail(email)) throw new InvoiceError("A case can't be about the person raising it");
   }
   if (input.kind === "disciplinary") {
     const keep = keeps(await hrAccess(env, tree, email), input.entityId);
-    if (!keep && !(await manages(env, email, subjectNorm))) throw new InvoiceError("A disciplinary case is raised by the person's manager or HR", 403);
+    if (!keep && !(subject && (await managesEmployee(env, email, subject)))) throw new InvoiceError("A disciplinary case is raised by the person's manager or HR", 403);
   }
   const now = nowIso();
   const row: CaseRow = {

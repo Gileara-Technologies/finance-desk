@@ -1,5 +1,5 @@
 // HR requests that run through the approvals engine: pay changes, vacancies, offers, probation
-// outcomes and disciplinary action. Leave runs
+// outcomes, disciplinary action and contract documents. Leave runs
 // its own copy of the same rules (hr/leave.ts) because its balances are tied to each step.
 //
 // When a request starts, the chain for its area is worked out and copied onto it, with the people
@@ -35,7 +35,7 @@ export function onFlow(kind: ApprovalKind, h: FlowHandler) {
   handlers.set(kind, h);
 }
 
-const AREA: Record<ApprovalKind, string> = { pay_change: "pay_change", vacancy: "vacancy", offer: "offer", probation: "probation", disciplinary: "disciplinary" };
+const AREA: Record<ApprovalKind, string> = { pay_change: "pay_change", vacancy: "vacancy", offer: "offer", probation: "probation", disciplinary: "disciplinary", contract: "contract" };
 
 function parseSteps(raw: string): LeaveStep[] {
   try {
@@ -57,11 +57,13 @@ export interface StartFlow {
   title: string;
   details: { label: string; value: string }[];
   facts?: ChainFacts;
+  /** The chain area, when it is not the kind's own (a contract amendment that changes pay follows the pay chain). */
+  area?: string;
 }
 
 /** The chain for a request, with who acts at each step, and what stops it starting. */
 export async function planFlow(env: Env, tree: Tree, f: StartFlow) {
-  const resolved = await resolveChain(env, tree, AREA[f.kind], f.entityId, f.subject ?? "", f.facts ?? {});
+  const resolved = await resolveChain(env, tree, f.area ?? AREA[f.kind], f.entityId, f.subject ?? "", f.facts ?? {});
   if (!resolved) throw new InvoiceError(`No approval chain is set for ${APPROVAL_KIND_LABEL[f.kind].toLowerCase()}s. Ask an HR admin to set one on the Organisation page.`, 409);
   const out = new Set([normaliseEmail(f.requester), ...(f.subject ? [normaliseEmail(f.subject)] : [])]);
   const keep = (list: string[]) => list.filter((x) => !out.has(normaliseEmail(x)));

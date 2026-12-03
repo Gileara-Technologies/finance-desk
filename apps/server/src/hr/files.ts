@@ -24,7 +24,8 @@ import { notify } from "../notify";
 import type { Tree } from "../units";
 import { logRead, reach } from "../vault";
 import { keepersFor } from "./changes";
-import { currentOf, displayName, employeeRecord, hrAccess, keeps, manages } from "./people";
+import { currentOf, displayName, employeeRecord, hrAccess, keeps } from "./people";
+import { managesEmployee } from "./lines";
 
 type NewContractIn = z.output<typeof import("@finance-desk/contracts").NewContract>;
 type ContractEditIn = z.output<typeof import("@finance-desk/contracts").ContractEdit>;
@@ -65,6 +66,9 @@ export function contractOut(r: ContractRow, today = isoToday()): Contract {
     probationConfirmedBy: r.probationConfirmedBy,
     renewal: r.renewal,
     renewalNote: r.renewalNote,
+    recommendation: r.recommendation,
+    recommendationNote: r.recommendationNote,
+    recommendedBy: r.recommendedBy,
     notes: r.notes,
     recordedBy: r.recordedBy,
     recordedAt: r.recordedAt,
@@ -72,12 +76,12 @@ export function contractOut(r: ContractRow, today = isoToday()): Contract {
 }
 
 /** What the person looking may do with one employee's file. Throws if they can't open the record. */
-async function standing(env: Env, tree: Tree, email: string, employeeId: string) {
+export async function standing(env: Env, tree: Tree, email: string, employeeId: string) {
   const record = await employeeRecord(env, tree, email, employeeId);
   const [row] = await db(env).select({ emailNorm: employees.emailNorm }).from(employees).where(eq(employees.id, employeeId)).limit(1);
   const self = Boolean(row?.emailNorm && row.emailNorm === normaliseEmail(email));
   const keep = record.can.edit;
-  const manager = !self && !keep ? true : await manages(env, email, row?.emailNorm ?? null);
+  const manager = !self && !keep ? true : await managesEmployee(env, email, { id: employeeId, emailNorm: row?.emailNorm ?? null });
   const vault = !self && (await reach(env, tree, email)) === "all";
   const reads = new Set<DocumentTier>(
     self ? ALL_TIERS : (["standard", ...(keep || manager ? ["manager_hr"] : []), ...(keep ? ["hr_admin"] : []), ...(vault ? ["restricted"] : [])] as DocumentTier[]),
@@ -128,14 +132,14 @@ export async function personnelFile(env: Env, tree: Tree, email: string, employe
 }
 
 /** Contracts may change only by an HR officer where the person works, and not on their own file. */
-async function keeperOf(env: Env, tree: Tree, email: string, employeeId: string) {
+export async function keeperOf(env: Env, tree: Tree, email: string, employeeId: string) {
   const s = await standing(env, tree, email, employeeId);
   if (!s.keep) throw new InvoiceError("Keeping contracts needs the HR officer or HR admin role where the person works", 403);
   if (s.self) throw new InvoiceError("Someone else in HR must keep your own contracts", 403);
   return s;
 }
 
-async function overlapCheck(env: Env, employeeId: string, startsOn: string, endsOn: string | null, except = "") {
+export async function overlapCheck(env: Env, employeeId: string, startsOn: string, endsOn: string | null, except = "") {
   const others = await db(env).select().from(contracts).where(eq(contracts.employeeId, employeeId));
   for (const o of others) {
     if (o.id === except) continue;
@@ -168,6 +172,10 @@ export async function addContract(env: Env, tree: Tree, email: string, employeeI
     probationConfirmedBy: null,
     renewal: "undecided",
     renewalNote: "",
+    recommendation: null,
+    recommendationNote: "",
+    recommendedBy: null,
+    recommendedAt: null,
     notes: input.notes,
     recordedBy: email,
     recordedAt: savedAt(),
@@ -217,7 +225,7 @@ export async function confirmProbation(env: Env, tree: Tree, email: string, id: 
   return { contract: contractOut({ ...row, ...set }), record: s.record };
 }
 
-function bucket(env: Env): R2Bucket {
+export function bucket(env: Env): R2Bucket {
   if (!env.FILES) throw new InvoiceError("File storage is not set up on this server yet. Ask the administrator to create the R2 bucket.", 503);
   return env.FILES;
 }

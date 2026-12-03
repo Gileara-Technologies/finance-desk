@@ -4,7 +4,9 @@ import { AskDetailChange, CONTRACT_TYPE_LABEL, ConfirmProbation, ContractEdit, D
 import { ASSET_STATUS_LABEL, AssignTask, CloseChecklist, IssueAsset, SettleAsset, StartExit, StartOnboarding, TASK_STATUS_LABEL, TaskUpdate, TemplateInput } from "@finance-desk/contracts";
 import { BandInput, PAY_KIND_LABEL, PreparePayroll, ProposePay, RecordPay } from "@finance-desk/contracts";
 import { AssignInvestigator, AttendanceSettingsInput, CASE_KIND_LABEL, CaseNote, Clock, CorrectAttendance, DecideCase, ImportAttendance, NewCase, OUTCOME_LABEL, ReportKey } from "@finance-desk/contracts";
-import { AcknowledgeReview, GoalInput, Hire, ManagerReview, MoveApplication, NewApplication, NewCycle, NewOffer, NewVacancy, OfferResponse, REVIEW_KIND_LABEL, SelfReview, STAGE_LABEL, StartProbationReviews, VacancyStatusChange } from "@finance-desk/contracts";
+import { AcknowledgeReview, AdvertDown, AdvertInput, InternalApply, PanelInput, ScoreInput, GoalInput, Hire, ManagerReview, MoveApplication, NewApplication, NewCycle, NewOffer, NewVacancy, OfferResponse, REVIEW_KIND_LABEL, SelfReview, STAGE_LABEL, StartProbationReviews, VacancyStatusChange } from "@finance-desk/contracts";
+import { CONTRACT_DOC_KIND_LABEL, CancelContractDoc, ContractTemplateInput, DraftContractDoc, EditContractDoc, RecommendRenewal, SignContractDoc } from "@finance-desk/contracts";
+import { ActingInput, DecideLineRequest, EndLine, MoveTeam, PositionInput, SetLine } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { MAX_FILE_BYTES } from "../attachments";
 import { Hono } from "hono";
@@ -12,6 +14,7 @@ import { logActivity } from "../activity";
 import { json } from "../http";
 import type { AppEnv } from "../hono";
 import { valid, validValue } from "../hono";
+import { addTemplate as addContractTemplate, cancelDoc, contractDoc, draftDoc, editDoc, editTemplate as editContractTemplate, listDocs, listTemplates, paperDoc, recommendRenewal, resendLink, signDoc, submitDoc } from "./contractdocs";
 import { askChange, decideChange, listForHr, myChanges, withdrawChange } from "./changes";
 import { addContract, confirmProbation, decideRenewal, dueForHr, editContract, openDocument, personnelFile, removeDocument, uploadDocument, verifyDocument } from "./files";
 import { addHoliday, addPolicy, adjustLeave, askLeave, cancelLeave, decideLeave, editPolicy, editType, leaveApprovals, leaveCalendar, leaveSettings, myLeave, personLeave, quoteLeave, removeHoliday, removePolicy, withdrawLeave } from "./leave";
@@ -21,8 +24,10 @@ import { addBand, editBand, paySettings, personPay, preparePayroll, previewPayro
 import { attendanceDay, clock, correctAttendance, importAttendance, myAttendance, saveAttendanceSettings } from "./attendance";
 import { addCaseNote, assignInvestigator, caseView, closeCase, decideCase, listCases, raiseCase } from "./cases";
 import { hrDashboard, hrReport } from "./insights";
+import { applyInside, myCv, myInterviews, openCv, openRoles, recordScore, saveAdvert, setPanel, takeAdvertDown, withdrawMine } from "./hiring";
 import { addApplication, askVacancy, hire, listVacancies, makeOffer, moveApplication, respondOffer, setVacancyStatus, vacancyView } from "./recruit";
 import { acknowledge, addGoal, cancelReview, closeCycle, editGoal, myReviews, performanceBoard, personReviews, startCycle, startProbationReviews, submitManager, submitSelf } from "./reviews";
+import { askLine, decideLine, endActing, endLine, linesView, moveTeam, myTeam, savePosition, setActing, setLine, withdrawLine } from "./lines";
 import { addEmployee, changeEmployment, employeeRecord, hrOptions, listEmployees, myRecord, updateEmployee } from "./people";
 
 export const hr = new Hono<AppEnv>();
@@ -35,6 +40,68 @@ hr.get("/options", async (c) => {
 hr.get("/me", async (c) => {
   const { env, tree, email } = c.get("ctx");
   return json(await myRecord(env, tree, email));
+});
+
+// ---- positions and reporting lines (docs/HR-0.17-PLAN.md, section A) ----
+
+hr.get("/lines", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await linesView(env, tree, email, c.req.query("entityId") || undefined));
+});
+
+hr.post("/positions", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await savePosition(env, tree, email, null, await valid(request, PositionInput)), 201);
+});
+
+hr.put("/positions/:id", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await savePosition(env, tree, email, c.req.param("id"), await valid(request, PositionInput)));
+});
+
+hr.post("/lines", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await setLine(env, tree, email, await valid(request, SetLine)), 201);
+});
+
+hr.post("/lines/end", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await endLine(env, tree, email, await valid(request, EndLine)));
+});
+
+hr.post("/lines/move-team", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await moveTeam(env, tree, email, await valid(request, MoveTeam)));
+});
+
+hr.post("/acting", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await setActing(env, tree, email, await valid(request, ActingInput)), 201);
+});
+
+hr.post("/acting/:id/end", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await endActing(env, tree, email, c.req.param("id")));
+});
+
+hr.get("/team", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await myTeam(env, tree, email));
+});
+
+hr.post("/line-requests", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await askLine(env, tree, email, await valid(request, SetLine)), 201);
+});
+
+hr.post("/line-requests/:id/decide", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await decideLine(env, tree, email, c.req.param("id"), await valid(request, DecideLineRequest)));
+});
+
+hr.post("/line-requests/:id/withdraw", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await withdrawLine(env, tree, email, c.req.param("id")));
 });
 
 hr.get("/people", async (c) => {
@@ -163,6 +230,92 @@ hr.post("/documents/:id/remove", async (c) => {
   const { document, record } = await removeDocument(env, tree, email, c.req.param("id"));
   await logActivity(env, { unitId: record.current?.entityId ?? null, kind: "hr", recordId: record.id, action: "document", summary: `Removed a document (${DOCUMENT_CATEGORY_LABEL[document.category].toLowerCase()}) from ${record.name}'s file`, actor: email });
   return json(document);
+});
+
+// ---- contract documents (docs/HR-0.17-PLAN.md, section B) ----
+
+hr.get("/contract-templates", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await listTemplates(env, tree, email));
+});
+
+hr.post("/contract-templates", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const t = await addContractTemplate(env, tree, email, await valid(request, ContractTemplateInput));
+  await logActivity(env, { unitId: t.entityId, kind: "hr", recordId: t.id, action: "contract-template", summary: `Added the contract template "${t.title}"`, actor: email });
+  return json(t, 201);
+});
+
+hr.put("/contract-templates/:id", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const t = await editContractTemplate(env, tree, email, c.req.param("id"), await valid(request, ContractTemplateInput));
+  await logActivity(env, { unitId: t.entityId, kind: "hr", recordId: t.id, action: "contract-template", summary: `Changed the contract template "${t.title}"`, actor: email });
+  return json(t);
+});
+
+hr.get("/contract-docs", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await listDocs(env, tree, email, { employeeId: c.req.query("employeeId") || undefined }));
+});
+
+hr.post("/people/:id/contract-docs", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const d = await draftDoc(env, tree, email, c.req.param("id"), await valid(request, DraftContractDoc));
+  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Drafted ${d.reference}, ${CONTRACT_DOC_KIND_LABEL[d.kind].toLowerCase()} for ${d.employeeName}`, actor: email });
+  return json(d, 201);
+});
+
+hr.get("/contract-docs/:id", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await contractDoc(env, tree, email, c.req.param("id")));
+});
+
+hr.put("/contract-docs/:id", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await editDoc(env, tree, email, c.req.param("id"), await valid(request, EditContractDoc)));
+});
+
+hr.post("/contract-docs/:id/submit", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  const d = await submitDoc(env, tree, email, c.req.param("id"));
+  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Sent ${d.reference} ${d.status === "approval" ? "for approval" : "for signature"}`, actor: email });
+  return json(d);
+});
+
+hr.post("/contract-docs/:id/sign", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const d = await signDoc(env, tree, email, c.req.param("id"), await valid(request, SignContractDoc));
+  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: d.status === "signed" ? `Signed ${d.reference} for the company` : `Signed ${d.reference}`, actor: email });
+  return json(d);
+});
+
+hr.post("/contract-docs/:id/cancel", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { reason } = await valid(request, CancelContractDoc);
+  const d = await cancelDoc(env, tree, email, c.req.param("id"), reason);
+  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Cancelled ${d.reference}: ${reason}`, actor: email });
+  return json(d);
+});
+
+hr.post("/contract-docs/:id/resend", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  const d = await resendLink(env, tree, email, c.req.param("id"));
+  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Sent a fresh signing link for ${d.reference}`, actor: email });
+  return json(d);
+});
+
+// A copy signed on paper: the file is the body; the reason and file name come in the query string.
+hr.post("/contract-docs/:id/paper", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  if (Number(request.headers.get("Content-Length") || "0") > MAX_FILE_BYTES) throw new InvoiceError("Files can be up to 10 MB. Scan at a lower resolution or split the file.", 413);
+  const d = await paperDoc(env, tree, email, c.req.param("id"), { reason: c.req.query("reason") || "", name: c.req.query("name") || "" }, new Uint8Array(await request.arrayBuffer()));
+  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Filed ${d.reference} as signed on paper: ${d.paperReason}`, actor: email });
+  return json(d);
+});
+
+hr.post("/contracts/:id/recommend", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await recommendRenewal(env, tree, email, c.req.param("id"), await valid(request, RecommendRenewal)));
 });
 
 hr.get("/due", async (c) => {
@@ -518,9 +671,77 @@ hr.post("/offers/:id/respond", async (c) => {
 
 hr.post("/applications/:id/hire", async (c) => {
   const { env, tree, email, request } = c.get("ctx");
-  const { record, vac } = await hire(env, tree, email, c.req.param("id"), await valid(request, Hire));
-  await logActivity(env, { unitId: vac.entityId, kind: "hr", recordId: record.id, action: "hire", summary: `Hired ${record.name} (${record.id}) as ${vac.jobTitle}`, actor: email });
+  const { record, vac, contract } = await hire(env, tree, email, c.req.param("id"), await valid(request, Hire));
+  await logActivity(env, { unitId: vac.entityId, kind: "hr", recordId: record.id, action: "hire", summary: `Hired ${record.name} (${record.id}) as ${vac.jobTitle}${contract ? `; ${contract} sent to sign` : ""}`, actor: email });
   return json(record, 201);
+});
+
+// 0.17 step 3: the advert, Open roles, CVs and the interview panel.
+
+hr.put("/vacancies/:id/advert", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const input = await valid(request, AdvertInput);
+  const { row, published } = await saveAdvert(env, tree, email, c.req.param("id"), input);
+  await logActivity(env, { unitId: row.entityId, kind: "hr", recordId: row.id, action: "vacancy", summary: `${published ? "Published" : "Saved"} the advert for ${row.jobTitle}`, actor: email });
+  return json(await vacancyView(env, tree, email, row.id));
+});
+
+hr.post("/vacancies/:id/advert/down", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { note } = await valid(request, AdvertDown);
+  const row = await takeAdvertDown(env, tree, email, c.req.param("id"), note);
+  await logActivity(env, { unitId: row.entityId, kind: "hr", recordId: row.id, action: "vacancy", summary: `Took down the advert for ${row.jobTitle}${note ? ` (${note})` : ""}`, actor: email });
+  return json(await vacancyView(env, tree, email, row.id));
+});
+
+hr.post("/applications/:id/cv", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return openCv(env, tree, email, c.req.param("id"));
+});
+
+hr.post("/applications/:id/panel", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { vac, application } = await setPanel(env, tree, email, c.req.param("id"), await valid(request, PanelInput));
+  await logActivity(env, { unitId: vac.entityId, kind: "hr", recordId: vac.id, action: "candidate", summary: `Named the interview panel for ${application.name} (${vac.jobTitle})`, actor: email });
+  return json(application);
+});
+
+hr.get("/open-roles", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await openRoles(env, tree, email));
+});
+
+hr.post("/open-roles/:id/apply", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { note } = await valid(request, InternalApply);
+  const { vac, name } = await applyInside(env, tree, email, c.req.param("id"), note);
+  await logActivity(env, { unitId: vac.entityId, kind: "hr", recordId: vac.id, action: "candidate", summary: `${name} applied for ${vac.jobTitle} from Open roles`, actor: email });
+  return json(await openRoles(env, tree, email), 201);
+});
+
+// The CV is the body; its file name comes in the query string.
+hr.post("/my-applications/:id/cv", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  await myCv(env, email, c.req.param("id"), c.req.query("name") || "", new Uint8Array(await request.arrayBuffer()));
+  return json(await openRoles(env, tree, email));
+});
+
+hr.post("/my-applications/:id/withdraw", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  await withdrawMine(env, email, c.req.param("id"));
+  return json(await openRoles(env, tree, email));
+});
+
+hr.get("/interviews", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await myInterviews(env, tree, email));
+});
+
+hr.post("/interviews/:id", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { vac } = await recordScore(env, tree, email, c.req.param("id"), await valid(request, ScoreInput));
+  await logActivity(env, { unitId: vac.entityId, kind: "hr", recordId: vac.id, action: "candidate", summary: `Recorded an interview score for ${vac.jobTitle}`, actor: email });
+  return json(await myInterviews(env, tree, email));
 });
 
 // Step 6: performance.

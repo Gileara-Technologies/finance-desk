@@ -238,7 +238,7 @@ describe("exit", () => {
     expect(now.onComplete).toEqual([
       "Their Centra sign-in is closed and any open sessions end.",
       "Their own reporting line ends.",
-      "efua.helper reports to them and will have no line manager until you set a new one in Organisation.",
+      "efua.helper reports to them and will have no line manager until you set a new one in Reporting lines.",
       "They stop holding Test lead; approvals go to whoever stands in until a new holder is named.",
     ]);
     expect((await call("GET", "/api/me", { as: leaver })).status).toBe(200);

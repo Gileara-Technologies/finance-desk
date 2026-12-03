@@ -1,4 +1,5 @@
-import { CATEGORY_LABEL, EmployeeDetails, EmploymentChange, type EmployeeRecord } from "@finance-desk/contracts";
+import { CATEGORY_LABEL, EmployeeDetails, EmploymentChange, type EmployeeRecord, type ManagerRef } from "@finance-desk/contracts";
+import { Link } from "@tanstack/react-router";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Repeat } from "lucide-react";
@@ -18,6 +19,27 @@ import { PersonLifecycle } from "./PersonLifecycle";
 import { PersonPay } from "./PersonPay";
 import { PersonReviews } from "./PersonReviews";
 import { PersonnelFile } from "./PersonnelFile";
+
+/** A manager's name, with whoever stands in for them today. */
+export function ManagerName({ m }: { m: ManagerRef }) {
+  return (
+    <>
+      {m.employeeId ? (
+        <Link to="/hr/people/$id" params={{ id: m.employeeId }} className="hover:underline">
+          {m.name}
+        </Link>
+      ) : (
+        m.name
+      )}
+      {m.acting && (
+        <span className="text-muted">
+          {" "}
+          · {m.acting.name} stands in until {day(m.acting.lastDay)}
+        </span>
+      )}
+    </>
+  );
+}
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -83,17 +105,40 @@ export function EmployeeView({ record }: { record: EmployeeRecord }) {
             {cur ? (
               <dl>
                 <Row label="Job title" value={cur.jobTitle} />
+                <Row label="Position" value={cur.positionTitle} />
                 <Row label="Employed by" value={cur.entityName} />
                 <Row label="Department" value={cur.departmentName} />
                 <Row label="Org unit" value={cur.orgUnitName} />
                 <Row label="Work location" value={cur.workLocation} />
-                <Row label="Line manager" value={record.lineManager ? record.lineManager.name || record.lineManager.email : ""} />
+                <Row label="Line manager" value={record.lineManager ? <ManagerName m={record.lineManager} /> : ""} />
+                {record.functionalManagers.length > 0 && (
+                  <Row
+                    label="Functional managers"
+                    value={record.functionalManagers.map((m) => (
+                      <span key={`${m.employeeId}-${m.functionName}`} className="block">
+                        <ManagerName m={m} />
+                        {m.functionName ? <span className="text-muted"> · {m.functionName}</span> : null}
+                      </span>
+                    ))}
+                  />
+                )}
                 <Row label="Since" value={day(cur.effectiveFrom)} />
               </dl>
             ) : (
               <p className="text-sm text-muted">No job recorded.</p>
             )}
-            {!record.lineManager && <p className="mt-3 text-xs text-muted">Line managers are set on the Organisation page, under reporting lines.</p>}
+            {!record.lineManager && (
+              <p className="mt-3 text-xs text-muted">
+                No line manager yet.{" "}
+                {record.can.edit ? (
+                  <Link to="/hr/lines" className="text-accent hover:underline">
+                    Set one in Reporting lines
+                  </Link>
+                ) : (
+                  "HR sets it."
+                )}
+              </p>
+            )}
           </CardBody>
         </Card>
       </div>
@@ -185,7 +230,7 @@ function ChangeJob({ record, open, onOpenChange }: { record: EmployeeRecord; ope
   const cur = record.current;
   const form = useForm({
     resolver: zodResolver(EmploymentChange),
-    defaultValues: { effectiveFrom: today(), reason: "", entityId: cur?.entityId ?? "", orgUnitId: cur?.orgUnitId ?? "", departmentCode: cur?.departmentCode ?? "", jobTitle: cur?.jobTitle ?? "", category: cur?.category ?? "permanent", workLocation: cur?.workLocation ?? "" },
+    defaultValues: { effectiveFrom: today(), reason: "", entityId: cur?.entityId ?? "", orgUnitId: cur?.orgUnitId ?? "", departmentCode: cur?.departmentCode ?? "", positionId: cur?.positionId ?? "", jobTitle: cur?.jobTitle ?? "", category: cur?.category ?? "permanent", workLocation: cur?.workLocation ?? "" },
   });
   const done = useSave(record, () => {
     onOpenChange(false);
@@ -205,7 +250,7 @@ function ChangeJob({ record, open, onOpenChange }: { record: EmployeeRecord; ope
               <Input id="reason" aria-invalid={!!e.reason} {...form.register("reason")} />
             </Field>
           </div>
-          <JobFields options={options} register={form.register} watch={form.watch} errors={e} />
+          <JobFields options={options} register={form.register} watch={form.watch} setValue={form.setValue} errors={e} />
           {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => onOpenChange(false)}>

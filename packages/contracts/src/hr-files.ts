@@ -39,6 +39,10 @@ export const Contract = z.object({
   probationConfirmedBy: z.string().nullable(),
   renewal: Renewal,
   renewalNote: z.string(),
+  /** The line manager's recommendation on renewing it. */
+  recommendation: z.enum(["renew", "end"]).nullable(),
+  recommendationNote: z.string(),
+  recommendedBy: z.string().nullable(),
   notes: z.string(),
   recordedBy: z.string(),
   recordedAt: z.string(),

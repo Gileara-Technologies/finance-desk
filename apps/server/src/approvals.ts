@@ -134,6 +134,16 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("approve", "office:company_md", "Company MD approves"),
     s("dual", ["office:company_md", "office:head_hr"], "Signed by the employing company and the Head of HR"),
   ], "office:head_hr"),
+  chain("contract-renewal", "contract", "Contract renewal", [
+    s("initiate", "requester", "HR prepares the renewal"),
+    s("review", "office:head_hr", "Head of HR checks it"),
+    s("approve", "office:company_md", "Company MD approves"),
+  ], "office:head_hr", { flags: ["renewal"] }, 5),
+  chain("contract-amendment", "contract", "Contract amendment", [
+    s("initiate", "requester", "HR prepares the amendment"),
+    s("review", "office:head_hr", "Head of HR checks it"),
+    s("approve", "office:company_md", "Company MD approves"),
+  ], "office:head_hr", { flags: ["amendment"] }, 6),
 
   chain("probation-group", "probation", "Probation, group staff", [
     s("initiate", "rel:operational", "Line manager reviews at 30, 60 and 90 days"),
@@ -222,6 +232,18 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("dual", ["office:head_hr", "office:head_legal"], "Head of HR and Head of Legal both review"),
     s("approve", "office:ceo", "Chairperson / CEO approves"),
   ], "office:head_hr"),
+  chain("termination-dismissal", "termination", "Dismissal", [
+    s("initiate", "requester", "HR prepares the letter"),
+    s("review", "office:head_hr", "Head of HR checks it"),
+    s("review", "office:head_legal", "Head of Legal checks it"),
+    s("approve", "office:company_md", "Company MD approves"),
+  ], "office:head_hr", { flags: ["dismissal"] }, 5),
+  chain("termination-redundancy", "termination", "Redundancy", [
+    s("initiate", "requester", "HR prepares the letter"),
+    s("review", "office:head_hr", "Head of HR checks it"),
+    s("review", "office:head_legal", "Head of Legal checks it"),
+    s("approve", "office:company_md", "Company MD approves"),
+  ], "office:head_hr", { flags: ["redundancy"] }, 6),
 
   chain("dispute", "dispute", "Grievance or dispute", [
     s("initiate", "requester", "Employee or HR raises it"),

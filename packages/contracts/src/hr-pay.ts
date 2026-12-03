@@ -157,12 +157,13 @@ export type PayrollPreview = z.infer<typeof PayrollPreview>;
 export const PreparePayroll = z.object({ entityId: z.string().min(1, "Choose the company"), month });
 export type PreparePayroll = z.input<typeof PreparePayroll>;
 
-// HR approvals: pay changes, vacancies, offers, probation outcomes and disciplinary action, each run
+// HR approvals: pay changes, vacancies, offers, probation outcomes, disciplinary action and contract
+// documents, each run
 // through its chain.
 
-export const ApprovalKind = z.enum(["pay_change", "vacancy", "offer", "probation", "disciplinary"]);
+export const ApprovalKind = z.enum(["pay_change", "vacancy", "offer", "probation", "disciplinary", "contract"]);
 export type ApprovalKind = z.infer<typeof ApprovalKind>;
-export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = { pay_change: "Pay change", vacancy: "Vacancy", offer: "Offer", probation: "Probation outcome", disciplinary: "Disciplinary action" };
+export const APPROVAL_KIND_LABEL: Record<ApprovalKind, string> = { pay_change: "Pay change", vacancy: "Vacancy", offer: "Offer", probation: "Probation outcome", disciplinary: "Disciplinary action", contract: "Contract document" };
 
 export const HrApproval = z.object({
   id: z.string(),

@@ -1,4 +1,4 @@
-import { CATEGORY_LABEL, EmploymentCategory, NewVacancy, VACANCY_STATUS_LABEL, type VacancyList, type VacancyStatus } from "@finance-desk/contracts";
+import { ADVERT_STATUS_LABEL, CATEGORY_LABEL, EmploymentCategory, NewVacancy, VACANCY_STATUS_LABEL, type VacancyList, type VacancyStatus } from "@finance-desk/contracts";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -29,13 +29,21 @@ function Recruitment() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Recruitment</h1>
-          <p className="mt-1 text-sm text-muted">A vacancy opens once its approval chain agrees. Candidates move through the stages to an offer, and an accepted offer becomes a new employee.</p>
+          <p className="mt-1 text-sm text-muted">A role opens once its approval chain agrees. HR publishes the advert inside Centra and on the company's careers page; applications land here, go to an interview panel and an offer, and an accepted offer's contract is signed in Centra.</p>
         </div>
-        {data && data.canAsk.length > 0 && (
-          <Button onClick={() => setAsking(true)}>
-            <Plus className="h-4 w-4" /> Ask for a vacancy
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Link to="/hr/open-roles" className="text-sm text-accent hover:underline">
+            Open roles
+          </Link>
+          <Link to="/hr/interviews" className="text-sm text-accent hover:underline">
+            My interviews
+          </Link>
+          {data && data.canAsk.length > 0 && (
+            <Button onClick={() => setAsking(true)}>
+              <Plus className="h-4 w-4" /> Request a role
+            </Button>
+          )}
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
@@ -69,6 +77,7 @@ function List({ title, rows, empty }: { title: string; rows: VacancyList["vacanc
                 </Link>
                 <Badge tone={VACANCY_TONE[v.status]}>{VACANCY_STATUS_LABEL[v.status]}</Badge>
                 {!v.budgeted && <Badge tone="warn">Outside the budget</Badge>}
+                {(v.status === "open" || v.status === "on_hold") && <Badge tone={v.advertLive ? "ok" : "neutral"}>{v.advertLive ? "Advertised" : ADVERT_STATUS_LABEL[v.advertStatus]}</Badge>}
               </p>
               <p className="mt-1 text-muted">
                 {v.entityName}
@@ -100,8 +109,18 @@ function Ask({ units, onClose }: { units: VacancyList["canAsk"]; onClose: () => 
   const options = useHrOptions().data;
   const form = useForm({
     resolver: zodResolver(NewVacancy),
-    defaultValues: { entityId: units[0]?.id ?? "", departmentCode: "", jobTitle: "", category: "permanent" as const, grade: "", headcount: 1, budgeted: true, salaryMin: "", salaryMax: "", description: "", reason: "", hiringManager: "", closesOn: "" },
+    defaultValues: { entityId: units[0]?.id ?? "", departmentCode: "", jobTitle: "", category: "permanent" as const, grade: "", headcount: 1, budgeted: true, salaryMin: "", salaryMax: "", description: "", reason: "", hiringManager: "", closesOn: "", positionId: "", requirements: "", internalFirst: false },
   });
+  const entityId = form.watch("entityId");
+  const positions = (options?.positions ?? []).filter((p) => p.entityId === entityId);
+  const pickPosition = (id: string) => {
+    form.setValue("positionId", id);
+    const p = positions.find((x) => x.id === id);
+    if (p) {
+      form.setValue("jobTitle", p.title);
+      if (p.grade) form.setValue("grade", p.grade);
+    }
+  };
   const qc = useQueryClient();
   const navigate = useNavigate();
   const save = useMutation({
@@ -113,19 +132,30 @@ function Ask({ units, onClose }: { units: VacancyList["canAsk"]; onClose: () => 
   });
   const e = form.formState.errors;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Ask for a vacancy" description="It goes to HR, Finance and the Company MD (the CEO when it is outside the budget). Candidates can be added once it is approved.">
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Request a role" description="It goes to HR, Finance and the Company MD (the CEO when it is outside the budget). Once approved, HR writes and publishes the advert.">
       <form onSubmit={form.handleSubmit((v) => save.mutate(v))} className="grid gap-4 sm:grid-cols-2">
-        <Field label="Job title" htmlFor="v-title" error={e.jobTitle?.message}>
-          <Input id="v-title" {...form.register("jobTitle")} />
-        </Field>
         <Field label="Where" htmlFor="v-entity" error={e.entityId?.message}>
-          <Select id="v-entity" {...form.register("entityId")}>
+          <Select id="v-entity" {...form.register("entityId", { onChange: () => form.setValue("positionId", "") })}>
             {units.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.name}
               </option>
             ))}
           </Select>
+        </Field>
+        <Field label="Position" htmlFor="v-pos" hint={positions.length ? "An existing position, or a new one" : "A new position is made when the request is approved"}>
+          <Select id="v-pos" value={form.watch("positionId") ?? ""} onChange={(ev) => pickPosition(ev.target.value)}>
+            <option value="">A new position</option>
+            {positions.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+                {p.grade && ` (${p.grade})`}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Job title" htmlFor="v-title" error={e.jobTitle?.message}>
+          <Input id="v-title" {...form.register("jobTitle")} />
         </Field>
         <Field label="Department" htmlFor="v-dept">
           <Select id="v-dept" {...form.register("departmentCode")}>
@@ -167,6 +197,9 @@ function Ask({ units, onClose }: { units: VacancyList["canAsk"]; onClose: () => 
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <input type="checkbox" {...form.register("budgeted")} /> The role is in this year's budget
         </label>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" {...form.register("internalFirst")} /> Advertise inside the group first, before the careers page
+        </label>
         <div className="sm:col-span-2">
           <Field label="Why the role is needed" htmlFor="v-reason" error={e.reason?.message}>
             <Input id="v-reason" {...form.register("reason")} />
@@ -175,6 +208,11 @@ function Ask({ units, onClose }: { units: VacancyList["canAsk"]; onClose: () => 
         <div className="sm:col-span-2">
           <Field label="Job description" htmlFor="v-desc">
             <Textarea id="v-desc" rows={4} {...form.register("description")} />
+          </Field>
+        </div>
+        <div className="sm:col-span-2">
+          <Field label="Requirements" htmlFor="v-req" hint="Qualifications, experience and skills the person needs">
+            <Textarea id="v-req" rows={3} {...form.register("requirements")} />
           </Field>
         </div>
         {save.error && <p className="text-sm text-danger sm:col-span-2">{save.error.message}</p>}

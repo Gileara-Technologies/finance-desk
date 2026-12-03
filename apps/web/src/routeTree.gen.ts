@@ -12,21 +12,31 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AppHrIndexRouteImport } from './routes/_app/hr/index'
 import { Route as AppHrApprovalsRouteImport } from './routes/_app/hr/approvals'
 import { Route as AppHrAttendanceRouteImport } from './routes/_app/hr/attendance'
 import { Route as AppHrChangesRouteImport } from './routes/_app/hr/changes'
 import { Route as AppHrChecklistsRouteImport } from './routes/_app/hr/checklists'
+import { Route as AppHrContractTemplatesRouteImport } from './routes/_app/hr/contract-templates'
 import { Route as AppHrContractsRouteImport } from './routes/_app/hr/contracts'
+import { Route as AppHrInterviewsRouteImport } from './routes/_app/hr/interviews'
 import { Route as AppHrLifecycleRouteImport } from './routes/_app/hr/lifecycle'
+import { Route as AppHrLinesRouteImport } from './routes/_app/hr/lines'
 import { Route as AppHrMeRouteImport } from './routes/_app/hr/me'
+import { Route as AppHrOpenRolesRouteImport } from './routes/_app/hr/open-roles'
 import { Route as AppHrPayRouteImport } from './routes/_app/hr/pay'
 import { Route as AppHrPerformanceRouteImport } from './routes/_app/hr/performance'
 import { Route as AppHrReportsRouteImport } from './routes/_app/hr/reports'
 import { Route as AppHrReviewsRouteImport } from './routes/_app/hr/reviews'
 import { Route as AppHrTasksRouteImport } from './routes/_app/hr/tasks'
+import { Route as AppHrTeamRouteImport } from './routes/_app/hr/team'
+import { Route as CareersCompanyIndexRouteImport } from './routes/careers.$company.index'
+import { Route as CareersCompanyIdRouteImport } from './routes/careers.$company.$id'
 import { Route as AppHrCasesIndexRouteImport } from './routes/_app/hr/cases/index'
 import { Route as AppHrCasesIdRouteImport } from './routes/_app/hr/cases/$id'
+import { Route as AppHrDocumentsIndexRouteImport } from './routes/_app/hr/documents/index'
+import { Route as AppHrDocumentsIdRouteImport } from './routes/_app/hr/documents/$id'
 import { Route as AppHrLeaveIndexRouteImport } from './routes/_app/hr/leave/index'
 import { Route as AppHrLeaveApprovalsRouteImport } from './routes/_app/hr/leave/approvals'
 import { Route as AppHrLeaveCalendarRouteImport } from './routes/_app/hr/leave/calendar'
@@ -50,6 +60,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppRoute,
+} as any)
+const SignTokenRoute = SignTokenRouteImport.update({
+  id: '/sign/$token',
+  path: '/sign/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AppHrIndexRoute = AppHrIndexRouteImport.update({
   id: '/hr/',
@@ -76,9 +91,19 @@ const AppHrChecklistsRoute = AppHrChecklistsRouteImport.update({
   path: '/hr/checklists',
   getParentRoute: () => AppRoute,
 } as any)
+const AppHrContractTemplatesRoute = AppHrContractTemplatesRouteImport.update({
+  id: '/hr/contract-templates',
+  path: '/hr/contract-templates',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppHrContractsRoute = AppHrContractsRouteImport.update({
   id: '/hr/contracts',
   path: '/hr/contracts',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrInterviewsRoute = AppHrInterviewsRouteImport.update({
+  id: '/hr/interviews',
+  path: '/hr/interviews',
   getParentRoute: () => AppRoute,
 } as any)
 const AppHrLifecycleRoute = AppHrLifecycleRouteImport.update({
@@ -86,9 +111,19 @@ const AppHrLifecycleRoute = AppHrLifecycleRouteImport.update({
   path: '/hr/lifecycle',
   getParentRoute: () => AppRoute,
 } as any)
+const AppHrLinesRoute = AppHrLinesRouteImport.update({
+  id: '/hr/lines',
+  path: '/hr/lines',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppHrMeRoute = AppHrMeRouteImport.update({
   id: '/hr/me',
   path: '/hr/me',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrOpenRolesRoute = AppHrOpenRolesRouteImport.update({
+  id: '/hr/open-roles',
+  path: '/hr/open-roles',
   getParentRoute: () => AppRoute,
 } as any)
 const AppHrPayRoute = AppHrPayRouteImport.update({
@@ -116,6 +151,21 @@ const AppHrTasksRoute = AppHrTasksRouteImport.update({
   path: '/hr/tasks',
   getParentRoute: () => AppRoute,
 } as any)
+const AppHrTeamRoute = AppHrTeamRouteImport.update({
+  id: '/hr/team',
+  path: '/hr/team',
+  getParentRoute: () => AppRoute,
+} as any)
+const CareersCompanyIndexRoute = CareersCompanyIndexRouteImport.update({
+  id: '/careers/$company/',
+  path: '/careers/$company/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CareersCompanyIdRoute = CareersCompanyIdRouteImport.update({
+  id: '/careers/$company/$id',
+  path: '/careers/$company/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppHrCasesIndexRoute = AppHrCasesIndexRouteImport.update({
   id: '/hr/cases/',
   path: '/hr/cases/',
@@ -124,6 +174,16 @@ const AppHrCasesIndexRoute = AppHrCasesIndexRouteImport.update({
 const AppHrCasesIdRoute = AppHrCasesIdRouteImport.update({
   id: '/hr/cases/$id',
   path: '/hr/cases/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrDocumentsIndexRoute = AppHrDocumentsIndexRouteImport.update({
+  id: '/hr/documents/',
+  path: '/hr/documents/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrDocumentsIdRoute = AppHrDocumentsIdRouteImport.update({
+  id: '/hr/documents/$id',
+  path: '/hr/documents/$id',
   getParentRoute: () => AppRoute,
 } as any)
 const AppHrLeaveIndexRoute = AppHrLeaveIndexRouteImport.update({
@@ -175,20 +235,29 @@ const AppHrRecruitmentIdRoute = AppHrRecruitmentIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/signin': typeof SigninRoute
+  '/sign/$token': typeof SignTokenRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
   '/hr/changes': typeof AppHrChangesRoute
   '/hr/checklists': typeof AppHrChecklistsRoute
+  '/hr/contract-templates': typeof AppHrContractTemplatesRoute
   '/hr/contracts': typeof AppHrContractsRoute
+  '/hr/interviews': typeof AppHrInterviewsRoute
   '/hr/lifecycle': typeof AppHrLifecycleRoute
+  '/hr/lines': typeof AppHrLinesRoute
   '/hr/me': typeof AppHrMeRoute
+  '/hr/open-roles': typeof AppHrOpenRolesRoute
   '/hr/pay': typeof AppHrPayRoute
   '/hr/performance': typeof AppHrPerformanceRoute
   '/hr/reports': typeof AppHrReportsRoute
   '/hr/reviews': typeof AppHrReviewsRoute
   '/hr/tasks': typeof AppHrTasksRoute
+  '/hr/team': typeof AppHrTeamRoute
+  '/careers/$company/$id': typeof CareersCompanyIdRoute
   '/hr/': typeof AppHrIndexRoute
+  '/careers/$company/': typeof CareersCompanyIndexRoute
   '/hr/cases/$id': typeof AppHrCasesIdRoute
+  '/hr/documents/$id': typeof AppHrDocumentsIdRoute
   '/hr/leave/approvals': typeof AppHrLeaveApprovalsRoute
   '/hr/leave/calendar': typeof AppHrLeaveCalendarRoute
   '/hr/leave/settings': typeof AppHrLeaveSettingsRoute
@@ -196,27 +265,37 @@ export interface FileRoutesByFullPath {
   '/hr/people/new': typeof AppHrPeopleNewRoute
   '/hr/recruitment/$id': typeof AppHrRecruitmentIdRoute
   '/hr/cases/': typeof AppHrCasesIndexRoute
+  '/hr/documents/': typeof AppHrDocumentsIndexRoute
   '/hr/leave/': typeof AppHrLeaveIndexRoute
   '/hr/people/': typeof AppHrPeopleIndexRoute
   '/hr/recruitment/': typeof AppHrRecruitmentIndexRoute
 }
 export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
+  '/sign/$token': typeof SignTokenRoute
   '/': typeof AppIndexRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
   '/hr/changes': typeof AppHrChangesRoute
   '/hr/checklists': typeof AppHrChecklistsRoute
+  '/hr/contract-templates': typeof AppHrContractTemplatesRoute
   '/hr/contracts': typeof AppHrContractsRoute
+  '/hr/interviews': typeof AppHrInterviewsRoute
   '/hr/lifecycle': typeof AppHrLifecycleRoute
+  '/hr/lines': typeof AppHrLinesRoute
   '/hr/me': typeof AppHrMeRoute
+  '/hr/open-roles': typeof AppHrOpenRolesRoute
   '/hr/pay': typeof AppHrPayRoute
   '/hr/performance': typeof AppHrPerformanceRoute
   '/hr/reports': typeof AppHrReportsRoute
   '/hr/reviews': typeof AppHrReviewsRoute
   '/hr/tasks': typeof AppHrTasksRoute
+  '/hr/team': typeof AppHrTeamRoute
+  '/careers/$company/$id': typeof CareersCompanyIdRoute
   '/hr': typeof AppHrIndexRoute
+  '/careers/$company': typeof CareersCompanyIndexRoute
   '/hr/cases/$id': typeof AppHrCasesIdRoute
+  '/hr/documents/$id': typeof AppHrDocumentsIdRoute
   '/hr/leave/approvals': typeof AppHrLeaveApprovalsRoute
   '/hr/leave/calendar': typeof AppHrLeaveCalendarRoute
   '/hr/leave/settings': typeof AppHrLeaveSettingsRoute
@@ -224,6 +303,7 @@ export interface FileRoutesByTo {
   '/hr/people/new': typeof AppHrPeopleNewRoute
   '/hr/recruitment/$id': typeof AppHrRecruitmentIdRoute
   '/hr/cases': typeof AppHrCasesIndexRoute
+  '/hr/documents': typeof AppHrDocumentsIndexRoute
   '/hr/leave': typeof AppHrLeaveIndexRoute
   '/hr/people': typeof AppHrPeopleIndexRoute
   '/hr/recruitment': typeof AppHrRecruitmentIndexRoute
@@ -232,21 +312,30 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/signin': typeof SigninRoute
+  '/sign/$token': typeof SignTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/hr/approvals': typeof AppHrApprovalsRoute
   '/_app/hr/attendance': typeof AppHrAttendanceRoute
   '/_app/hr/changes': typeof AppHrChangesRoute
   '/_app/hr/checklists': typeof AppHrChecklistsRoute
+  '/_app/hr/contract-templates': typeof AppHrContractTemplatesRoute
   '/_app/hr/contracts': typeof AppHrContractsRoute
+  '/_app/hr/interviews': typeof AppHrInterviewsRoute
   '/_app/hr/lifecycle': typeof AppHrLifecycleRoute
+  '/_app/hr/lines': typeof AppHrLinesRoute
   '/_app/hr/me': typeof AppHrMeRoute
+  '/_app/hr/open-roles': typeof AppHrOpenRolesRoute
   '/_app/hr/pay': typeof AppHrPayRoute
   '/_app/hr/performance': typeof AppHrPerformanceRoute
   '/_app/hr/reports': typeof AppHrReportsRoute
   '/_app/hr/reviews': typeof AppHrReviewsRoute
   '/_app/hr/tasks': typeof AppHrTasksRoute
+  '/_app/hr/team': typeof AppHrTeamRoute
+  '/careers/$company/$id': typeof CareersCompanyIdRoute
   '/_app/hr/': typeof AppHrIndexRoute
+  '/careers/$company/': typeof CareersCompanyIndexRoute
   '/_app/hr/cases/$id': typeof AppHrCasesIdRoute
+  '/_app/hr/documents/$id': typeof AppHrDocumentsIdRoute
   '/_app/hr/leave/approvals': typeof AppHrLeaveApprovalsRoute
   '/_app/hr/leave/calendar': typeof AppHrLeaveCalendarRoute
   '/_app/hr/leave/settings': typeof AppHrLeaveSettingsRoute
@@ -254,6 +343,7 @@ export interface FileRoutesById {
   '/_app/hr/people/new': typeof AppHrPeopleNewRoute
   '/_app/hr/recruitment/$id': typeof AppHrRecruitmentIdRoute
   '/_app/hr/cases/': typeof AppHrCasesIndexRoute
+  '/_app/hr/documents/': typeof AppHrDocumentsIndexRoute
   '/_app/hr/leave/': typeof AppHrLeaveIndexRoute
   '/_app/hr/people/': typeof AppHrPeopleIndexRoute
   '/_app/hr/recruitment/': typeof AppHrRecruitmentIndexRoute
@@ -263,20 +353,29 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/signin'
+    | '/sign/$token'
     | '/hr/approvals'
     | '/hr/attendance'
     | '/hr/changes'
     | '/hr/checklists'
+    | '/hr/contract-templates'
     | '/hr/contracts'
+    | '/hr/interviews'
     | '/hr/lifecycle'
+    | '/hr/lines'
     | '/hr/me'
+    | '/hr/open-roles'
     | '/hr/pay'
     | '/hr/performance'
     | '/hr/reports'
     | '/hr/reviews'
     | '/hr/tasks'
+    | '/hr/team'
+    | '/careers/$company/$id'
     | '/hr/'
+    | '/careers/$company/'
     | '/hr/cases/$id'
+    | '/hr/documents/$id'
     | '/hr/leave/approvals'
     | '/hr/leave/calendar'
     | '/hr/leave/settings'
@@ -284,27 +383,37 @@ export interface FileRouteTypes {
     | '/hr/people/new'
     | '/hr/recruitment/$id'
     | '/hr/cases/'
+    | '/hr/documents/'
     | '/hr/leave/'
     | '/hr/people/'
     | '/hr/recruitment/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/signin'
+    | '/sign/$token'
     | '/'
     | '/hr/approvals'
     | '/hr/attendance'
     | '/hr/changes'
     | '/hr/checklists'
+    | '/hr/contract-templates'
     | '/hr/contracts'
+    | '/hr/interviews'
     | '/hr/lifecycle'
+    | '/hr/lines'
     | '/hr/me'
+    | '/hr/open-roles'
     | '/hr/pay'
     | '/hr/performance'
     | '/hr/reports'
     | '/hr/reviews'
     | '/hr/tasks'
+    | '/hr/team'
+    | '/careers/$company/$id'
     | '/hr'
+    | '/careers/$company'
     | '/hr/cases/$id'
+    | '/hr/documents/$id'
     | '/hr/leave/approvals'
     | '/hr/leave/calendar'
     | '/hr/leave/settings'
@@ -312,6 +421,7 @@ export interface FileRouteTypes {
     | '/hr/people/new'
     | '/hr/recruitment/$id'
     | '/hr/cases'
+    | '/hr/documents'
     | '/hr/leave'
     | '/hr/people'
     | '/hr/recruitment'
@@ -319,21 +429,30 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_app'
     | '/signin'
+    | '/sign/$token'
     | '/_app/'
     | '/_app/hr/approvals'
     | '/_app/hr/attendance'
     | '/_app/hr/changes'
     | '/_app/hr/checklists'
+    | '/_app/hr/contract-templates'
     | '/_app/hr/contracts'
+    | '/_app/hr/interviews'
     | '/_app/hr/lifecycle'
+    | '/_app/hr/lines'
     | '/_app/hr/me'
+    | '/_app/hr/open-roles'
     | '/_app/hr/pay'
     | '/_app/hr/performance'
     | '/_app/hr/reports'
     | '/_app/hr/reviews'
     | '/_app/hr/tasks'
+    | '/_app/hr/team'
+    | '/careers/$company/$id'
     | '/_app/hr/'
+    | '/careers/$company/'
     | '/_app/hr/cases/$id'
+    | '/_app/hr/documents/$id'
     | '/_app/hr/leave/approvals'
     | '/_app/hr/leave/calendar'
     | '/_app/hr/leave/settings'
@@ -341,6 +460,7 @@ export interface FileRouteTypes {
     | '/_app/hr/people/new'
     | '/_app/hr/recruitment/$id'
     | '/_app/hr/cases/'
+    | '/_app/hr/documents/'
     | '/_app/hr/leave/'
     | '/_app/hr/people/'
     | '/_app/hr/recruitment/'
@@ -349,6 +469,9 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   SigninRoute: typeof SigninRoute
+  SignTokenRoute: typeof SignTokenRoute
+  CareersCompanyIdRoute: typeof CareersCompanyIdRoute
+  CareersCompanyIndexRoute: typeof CareersCompanyIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -373,6 +496,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/sign/$token': {
+      id: '/sign/$token'
+      path: '/sign/$token'
+      fullPath: '/sign/$token'
+      preLoaderRoute: typeof SignTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_app/hr/': {
       id: '/_app/hr/'
@@ -409,11 +539,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHrChecklistsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/hr/contract-templates': {
+      id: '/_app/hr/contract-templates'
+      path: '/hr/contract-templates'
+      fullPath: '/hr/contract-templates'
+      preLoaderRoute: typeof AppHrContractTemplatesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/hr/contracts': {
       id: '/_app/hr/contracts'
       path: '/hr/contracts'
       fullPath: '/hr/contracts'
       preLoaderRoute: typeof AppHrContractsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/interviews': {
+      id: '/_app/hr/interviews'
+      path: '/hr/interviews'
+      fullPath: '/hr/interviews'
+      preLoaderRoute: typeof AppHrInterviewsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/hr/lifecycle': {
@@ -423,11 +567,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHrLifecycleRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/hr/lines': {
+      id: '/_app/hr/lines'
+      path: '/hr/lines'
+      fullPath: '/hr/lines'
+      preLoaderRoute: typeof AppHrLinesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/hr/me': {
       id: '/_app/hr/me'
       path: '/hr/me'
       fullPath: '/hr/me'
       preLoaderRoute: typeof AppHrMeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/open-roles': {
+      id: '/_app/hr/open-roles'
+      path: '/hr/open-roles'
+      fullPath: '/hr/open-roles'
+      preLoaderRoute: typeof AppHrOpenRolesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/hr/pay': {
@@ -465,6 +623,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHrTasksRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/hr/team': {
+      id: '/_app/hr/team'
+      path: '/hr/team'
+      fullPath: '/hr/team'
+      preLoaderRoute: typeof AppHrTeamRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/careers/$company/': {
+      id: '/careers/$company/'
+      path: '/careers/$company'
+      fullPath: '/careers/$company/'
+      preLoaderRoute: typeof CareersCompanyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/careers/$company/$id': {
+      id: '/careers/$company/$id'
+      path: '/careers/$company/$id'
+      fullPath: '/careers/$company/$id'
+      preLoaderRoute: typeof CareersCompanyIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app/hr/cases/': {
       id: '/_app/hr/cases/'
       path: '/hr/cases'
@@ -477,6 +656,20 @@ declare module '@tanstack/react-router' {
       path: '/hr/cases/$id'
       fullPath: '/hr/cases/$id'
       preLoaderRoute: typeof AppHrCasesIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/documents/': {
+      id: '/_app/hr/documents/'
+      path: '/hr/documents'
+      fullPath: '/hr/documents/'
+      preLoaderRoute: typeof AppHrDocumentsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/documents/$id': {
+      id: '/_app/hr/documents/$id'
+      path: '/hr/documents/$id'
+      fullPath: '/hr/documents/$id'
+      preLoaderRoute: typeof AppHrDocumentsIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/hr/leave/': {
@@ -551,16 +744,22 @@ interface AppRouteChildren {
   AppHrAttendanceRoute: typeof AppHrAttendanceRoute
   AppHrChangesRoute: typeof AppHrChangesRoute
   AppHrChecklistsRoute: typeof AppHrChecklistsRoute
+  AppHrContractTemplatesRoute: typeof AppHrContractTemplatesRoute
   AppHrContractsRoute: typeof AppHrContractsRoute
+  AppHrInterviewsRoute: typeof AppHrInterviewsRoute
   AppHrLifecycleRoute: typeof AppHrLifecycleRoute
+  AppHrLinesRoute: typeof AppHrLinesRoute
   AppHrMeRoute: typeof AppHrMeRoute
+  AppHrOpenRolesRoute: typeof AppHrOpenRolesRoute
   AppHrPayRoute: typeof AppHrPayRoute
   AppHrPerformanceRoute: typeof AppHrPerformanceRoute
   AppHrReportsRoute: typeof AppHrReportsRoute
   AppHrReviewsRoute: typeof AppHrReviewsRoute
   AppHrTasksRoute: typeof AppHrTasksRoute
+  AppHrTeamRoute: typeof AppHrTeamRoute
   AppHrIndexRoute: typeof AppHrIndexRoute
   AppHrCasesIdRoute: typeof AppHrCasesIdRoute
+  AppHrDocumentsIdRoute: typeof AppHrDocumentsIdRoute
   AppHrLeaveApprovalsRoute: typeof AppHrLeaveApprovalsRoute
   AppHrLeaveCalendarRoute: typeof AppHrLeaveCalendarRoute
   AppHrLeaveSettingsRoute: typeof AppHrLeaveSettingsRoute
@@ -568,6 +767,7 @@ interface AppRouteChildren {
   AppHrPeopleNewRoute: typeof AppHrPeopleNewRoute
   AppHrRecruitmentIdRoute: typeof AppHrRecruitmentIdRoute
   AppHrCasesIndexRoute: typeof AppHrCasesIndexRoute
+  AppHrDocumentsIndexRoute: typeof AppHrDocumentsIndexRoute
   AppHrLeaveIndexRoute: typeof AppHrLeaveIndexRoute
   AppHrPeopleIndexRoute: typeof AppHrPeopleIndexRoute
   AppHrRecruitmentIndexRoute: typeof AppHrRecruitmentIndexRoute
@@ -579,16 +779,22 @@ const AppRouteChildren: AppRouteChildren = {
   AppHrAttendanceRoute: AppHrAttendanceRoute,
   AppHrChangesRoute: AppHrChangesRoute,
   AppHrChecklistsRoute: AppHrChecklistsRoute,
+  AppHrContractTemplatesRoute: AppHrContractTemplatesRoute,
   AppHrContractsRoute: AppHrContractsRoute,
+  AppHrInterviewsRoute: AppHrInterviewsRoute,
   AppHrLifecycleRoute: AppHrLifecycleRoute,
+  AppHrLinesRoute: AppHrLinesRoute,
   AppHrMeRoute: AppHrMeRoute,
+  AppHrOpenRolesRoute: AppHrOpenRolesRoute,
   AppHrPayRoute: AppHrPayRoute,
   AppHrPerformanceRoute: AppHrPerformanceRoute,
   AppHrReportsRoute: AppHrReportsRoute,
   AppHrReviewsRoute: AppHrReviewsRoute,
   AppHrTasksRoute: AppHrTasksRoute,
+  AppHrTeamRoute: AppHrTeamRoute,
   AppHrIndexRoute: AppHrIndexRoute,
   AppHrCasesIdRoute: AppHrCasesIdRoute,
+  AppHrDocumentsIdRoute: AppHrDocumentsIdRoute,
   AppHrLeaveApprovalsRoute: AppHrLeaveApprovalsRoute,
   AppHrLeaveCalendarRoute: AppHrLeaveCalendarRoute,
   AppHrLeaveSettingsRoute: AppHrLeaveSettingsRoute,
@@ -596,6 +802,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppHrPeopleNewRoute: AppHrPeopleNewRoute,
   AppHrRecruitmentIdRoute: AppHrRecruitmentIdRoute,
   AppHrCasesIndexRoute: AppHrCasesIndexRoute,
+  AppHrDocumentsIndexRoute: AppHrDocumentsIndexRoute,
   AppHrLeaveIndexRoute: AppHrLeaveIndexRoute,
   AppHrPeopleIndexRoute: AppHrPeopleIndexRoute,
   AppHrRecruitmentIndexRoute: AppHrRecruitmentIndexRoute,
@@ -606,6 +813,9 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SigninRoute: SigninRoute,
+  SignTokenRoute: SignTokenRoute,
+  CareersCompanyIdRoute: CareersCompanyIdRoute,
+  CareersCompanyIndexRoute: CareersCompanyIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,6 +1,7 @@
 // Centra HR's expiry alerts, sent each morning before the digest (docs/HR-FRAMEWORK.md, step 2).
 //
-//   A contract ending, while its renewal is undecided: 60, 30 and 7 days before, to HR.
+//   A contract ending, while its renewal is undecided: 60, 30 and 7 days before, to HR, and to the
+//   line manager until they have recommended renewing it or not.
 //   A probation ending unconfirmed: 14 days before and on the day, to HR and the line manager.
 //   A document expiring: 30 days before and once expired, to HR and the person.
 //   A checklist step overdue (step 4): the day after it was due, to whoever does it.
@@ -20,7 +21,7 @@ import { Tree } from "../units";
 import { keepersFor } from "./changes";
 import { activeStaff, contractOut, daysBetween } from "./files";
 import { Actors, subjectsFor } from "./lifecycle";
-import { lineManagerOf } from "./people";
+import { lineManagerOf, routeOf } from "./lines";
 
 const db = (env: Env) => drizzle(env.DB);
 const DUE_PAGE = "next/hr/contracts";
@@ -60,9 +61,13 @@ export async function sendHrAlerts(env: Env, today = isoToday()): Promise<number
           kind: "hr",
           recordId: r.id,
           title: `${who.name}'s contract ends ${inDays(c.daysLeft)}`,
-          body: `Ends ${c.endsOn}. Decide whether it is renewed.`,
+          body: `Ends ${c.endsOn}. Decide whether it is renewed.${c.recommendation ? ` The line manager recommends ${c.recommendation === "renew" ? "renewing it" : "not renewing it"}.` : ""}`,
           link: DUE_PAGE,
         });
+        if (!c.recommendation) {
+          const manager = routeOf(await lineManagerOf(env, { id: r.employeeId, emailNorm: who.emailNorm }, today));
+          if (manager) await notify(env, [manager], { unitId: who.entityId, kind: "hr", recordId: r.id, title: `${who.name}'s contract ends ${inDays(c.daysLeft)}`, body: "Tell HR whether you recommend renewing it.", link: "next/hr/documents" });
+        }
         sent++;
       }
     }
@@ -72,8 +77,8 @@ export async function sendHrAlerts(env: Env, today = isoToday()): Promise<number
       if (stage !== null && (await claim(env, `probation:${r.id}:${c.probationEndsOn}:${stage}`))) {
         const title = `${who.name}'s probation ${left < 0 ? "ended" : "ends"} ${inDays(left)}`;
         await notify(env, await keepersFor(env, tree, who.entityId), { unitId: who.entityId, kind: "hr", recordId: r.id, title, body: "Confirm it, or decide what happens next.", link: DUE_PAGE });
-        const manager = await lineManagerOf(env, who.emailNorm, today);
-        if (manager) await notify(env, [manager.email], { unitId: who.entityId, kind: "hr", recordId: r.id, title, body: "Let HR know whether to confirm it.", link: `next/hr/people/${r.employeeId}` });
+        const manager = routeOf(await lineManagerOf(env, { id: r.employeeId, emailNorm: who.emailNorm }, today));
+        if (manager) await notify(env, [manager], { unitId: who.entityId, kind: "hr", recordId: r.id, title, body: "Let HR know whether to confirm it.", link: `next/hr/people/${r.employeeId}` });
         sent++;
       }
     }

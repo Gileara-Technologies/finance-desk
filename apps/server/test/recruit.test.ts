@@ -160,11 +160,12 @@ describe("recruitment", () => {
     expect(hired.data).toMatchObject({ name: "Yaw Mensah", joinedOn: "2027-01-04", current: { jobTitle: "Data analyst", entityId: "gileara-technologies" } });
     const pay = await db.prepare("SELECT basic_pesewas, grade FROM compensation WHERE employee_id = ?").bind(hired.data.id).first<any>();
     expect(pay).toMatchObject({ basic_pesewas: 400000, grade: "G3" });
+    // The offer drafts the new contract; onboarding starts once it is signed (hiring.test.ts).
     const onboarding = await db.prepare("SELECT kind FROM hr_checklists WHERE employee_id = ?").bind(hired.data.id).first<any>();
-    expect(onboarding?.kind).toBe("onboarding");
+    expect(onboarding).toBeNull();
     const vac = (await call("GET", `/api/hr/vacancies/${vacancyId}`, { as: officer })).data;
     expect(vac).toMatchObject({ status: "filled", filled: 1 });
-    expect(vac.pipeline[0]).toMatchObject({ stage: "hired", employeeId: hired.data.id });
+    expect(vac.pipeline[0]).toMatchObject({ stage: "hired", employeeId: hired.data.id, contractDoc: { status: "draft" } });
     expect(await titles(manager)).toContain("Yaw Mensah is joining");
   });
 });

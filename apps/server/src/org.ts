@@ -141,13 +141,29 @@ export async function officeHolderFor(env: Env, tree: Tree, unitId: string, kind
   return null;
 }
 
-/** The person's manager on a line today (operational by default), or null. */
-export async function managerOf(env: Env, email: string, line: "operational" | "functional" = "operational", today = isoToday()): Promise<{ email: string; name: string } | null> {
+/**
+ * The person's manager on a line today (operational by default), or null. Where someone stands in
+ * for that manager today (HR's acting managers), it is them, unless `acting` is false.
+ */
+export async function managerOf(env: Env, email: string, line: "operational" | "functional" = "operational", today = isoToday(), acting = true): Promise<{ email: string; name: string } | null> {
   const row = await env.DB.prepare(
-    `SELECT u.email, u.name FROM reporting_lines r JOIN users u ON u.email_norm = r.manager_norm
+    `SELECT u.email, u.name, u.email_norm FROM reporting_lines r JOIN users u ON u.email_norm = r.manager_norm
      WHERE r.email_norm = ? AND r.line = ? AND r.starts_on <= ? AND (r.ends_on IS NULL OR r.ends_on > ?) AND u.active = 1 ORDER BY r.starts_on DESC LIMIT 1`,
   )
     .bind(normaliseEmail(email), line, today, today)
+    .first<{ email: string; name: string; email_norm: string }>();
+  if (!row) return null;
+  const cover = acting ? await actingFor(env, row.email_norm, today) : null;
+  return cover ?? { email: row.email, name: row.name };
+}
+
+/** Who stands in for a manager on a day, if anyone. */
+async function actingFor(env: Env, managerNorm: string, day: string): Promise<{ email: string; name: string } | null> {
+  const row = await env.DB.prepare(
+    `SELECT u.email, u.name FROM acting_managers a JOIN users u ON u.email_norm = a.acting_norm
+     WHERE a.manager_norm = ? AND a.ended_at IS NULL AND a.starts_on <= ? AND a.last_day >= ? AND u.active = 1 ORDER BY a.starts_on DESC LIMIT 1`,
+  )
+    .bind(managerNorm, day, day)
     .first<{ email: string; name: string }>();
   return row ?? null;
 }
@@ -297,14 +313,17 @@ export async function setLine(env: Env, tree: Tree, finance: Map<string, Role>, 
   while (cursor && !seen.has(cursor)) {
     if (cursor === person) throw new InvoiceError(`That would make a loop: ${m.name || m.email} already reports up to ${p.name || p.email}`, 409);
     seen.add(cursor);
-    const up = await managerOf(env, cursor, line, startsOn);
+    const up = await managerOf(env, cursor, line, startsOn, false);
     cursor = up ? normaliseEmail(up.email) : null;
   }
   const functionName = String(body.functionName || "").trim().slice(0, 60);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM reporting_lines WHERE email_norm = ? AND line = ? AND starts_on >= ?").bind(person, line, startsOn),
     env.DB.prepare("UPDATE reporting_lines SET ends_on = ? WHERE email_norm = ? AND line = ? AND (ends_on IS NULL OR ends_on > ?)").bind(startsOn, person, line, startsOn),
-    env.DB.prepare("INSERT INTO reporting_lines (id, email_norm, manager_norm, line, function_name, starts_on, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(crypto.randomUUID(), person, manager, line, functionName, startsOn, caller, nowIso()),
+    env.DB.prepare(
+      `INSERT INTO reporting_lines (id, employee_id, email_norm, manager_employee_id, manager_norm, line, function_name, starts_on, created_by, created_at)
+       VALUES (?, (SELECT id FROM employees WHERE email_norm = ?), ?, (SELECT id FROM employees WHERE email_norm = ?), ?, ?, ?, ?, ?, ?)`,
+    ).bind(crypto.randomUUID(), person, person, manager, manager, line, functionName, startsOn, caller, nowIso()),
   ]);
   return { line, person: p, manager: m, functionName, startsOn };
 }
@@ -327,14 +346,15 @@ async function requirePersonKeeper(env: Env, tree: Tree, finance: Map<string, Ro
   throw new InvoiceError("Setting reporting lines needs the admin role, or HR officer, on a unit where this person works", 403);
 }
 
-/** The people who report to someone today (operational line). */
+/** The people who report to someone today, on either line, and to managers they stand in for today. */
 export async function reportsOf(env: Env, email: string) {
   const today = isoToday();
   const { results } = await env.DB.prepare(
     `SELECT u.email, u.name, u.title, r.line FROM reporting_lines r JOIN users u ON u.email_norm = r.email_norm
-     WHERE r.manager_norm = ? AND r.starts_on <= ? AND (r.ends_on IS NULL OR r.ends_on > ?) AND u.active = 1 ORDER BY lower(u.name)`,
+     WHERE (r.manager_norm = ? OR r.manager_norm IN (SELECT a.manager_norm FROM acting_managers a WHERE a.acting_norm = ? AND a.ended_at IS NULL AND a.starts_on <= ? AND a.last_day >= ?))
+       AND r.starts_on <= ? AND (r.ends_on IS NULL OR r.ends_on > ?) AND u.active = 1 ORDER BY lower(u.name)`,
   )
-    .bind(normaliseEmail(email), today, today)
+    .bind(normaliseEmail(email), normaliseEmail(email), today, today, today, today)
     .all<{ email: string; name: string; title: string; line: string }>();
   return results;
 }

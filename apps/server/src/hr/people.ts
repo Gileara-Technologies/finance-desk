@@ -8,14 +8,15 @@
 // Restricted details (date of birth, IDs, bank, pay) are not here: they stay in the restricted vault.
 import { InvoiceError, isoToday, normaliseEmail } from "@finance-desk/core";
 import type { EmployeeRecord, EmployeeSummary, EmploymentEntry, HrOptions } from "@finance-desk/contracts";
-import { and, asc, desc, eq, inArray, isNull, gt, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { z } from "zod";
-import { departments, employeeIds, employees, employment, orgUnits, reportingLines, users } from "../db/hr";
+import { departments, employeeIds, employees, employment, orgUnits, positions, users } from "../db/hr";
 import type { Env } from "../env";
 import { nowIso } from "../http";
 import { moduleAccessFor, moduleAtLeast } from "../modules";
 import type { Tree } from "../units";
+import { checkPosition, managersOf, managesEmployee, positionChoices, syncLines } from "./lines";
 
 type NewEmployeeIn = z.output<typeof import("@finance-desk/contracts").NewEmployee>;
 type ChangeIn = z.output<typeof import("@finance-desk/contracts").EmploymentChange>;
@@ -51,6 +52,7 @@ export async function hrOptions(env: Env, tree: Tree, email: string): Promise<Hr
       .map((u) => ({ id: u.id, name: u.name, path: tree.chain(u.id).reverse().map((x) => x.name), canAdd: keeps(access, u.id) })),
     departments: deps,
     orgUnits: units.filter((o) => access.has(o.entityId)),
+    positions: await positionChoices(env, [...access.keys()].filter((id) => keeps(access, id))),
     role: best,
   };
 }
@@ -63,8 +65,8 @@ export function currentOf(rows: EmploymentRow[], today = isoToday()): Employment
 }
 
 async function names(env: Env) {
-  const [deps, units] = await Promise.all([db(env).select().from(departments), db(env).select().from(orgUnits)]);
-  return { dep: new Map(deps.map((d) => [d.code, d.name])), org: new Map(units.map((o) => [o.id, o.name])) };
+  const [deps, units, posts] = await Promise.all([db(env).select().from(departments), db(env).select().from(orgUnits), db(env).select({ id: positions.id, title: positions.title }).from(positions)]);
+  return { dep: new Map(deps.map((d) => [d.code, d.name])), org: new Map(units.map((o) => [o.id, o.name])), pos: new Map(posts.map((p) => [p.id, p.title])) };
 }
 
 function entryOut(r: EmploymentRow, tree: Tree, n: Awaited<ReturnType<typeof names>>): EmploymentEntry {
@@ -78,6 +80,8 @@ function entryOut(r: EmploymentRow, tree: Tree, n: Awaited<ReturnType<typeof nam
     departmentCode: r.departmentCode,
     departmentName: r.departmentCode ? (n.dep.get(r.departmentCode) ?? null) : null,
     jobTitle: r.jobTitle,
+    positionId: r.positionId ?? null,
+    positionTitle: r.positionId ? (n.pos.get(r.positionId) ?? null) : null,
     category: r.category,
     workLocation: r.workLocation,
     reason: r.reason,
@@ -135,29 +139,6 @@ async function linkedEmails(env: Env, people: EmployeeRow[]) {
   return new Map(people.filter((p) => p.emailNorm && byNorm.has(p.emailNorm)).map((p) => [p.id, byNorm.get(p.emailNorm!)!]));
 }
 
-/** Whether `email` manages the person with `employeeNorm` today, on either reporting line. */
-export async function manages(env: Env, email: string, employeeNorm: string | null, today = isoToday()) {
-  if (!employeeNorm) return false;
-  const row = await db(env)
-    .select({ id: reportingLines.id })
-    .from(reportingLines)
-    .where(and(eq(reportingLines.emailNorm, employeeNorm), eq(reportingLines.managerNorm, normaliseEmail(email)), lte(reportingLines.startsOn, today), or(isNull(reportingLines.endsOn), gt(reportingLines.endsOn, today))))
-    .limit(1);
-  return row.length > 0;
-}
-
-export async function lineManagerOf(env: Env, employeeNorm: string | null, today = isoToday()) {
-  if (!employeeNorm) return null;
-  const rows = await db(env)
-    .select({ email: users.email, name: users.name })
-    .from(reportingLines)
-    .innerJoin(users, eq(users.emailNorm, reportingLines.managerNorm))
-    .where(and(eq(reportingLines.emailNorm, employeeNorm), eq(reportingLines.line, "operational"), lte(reportingLines.startsOn, today), or(isNull(reportingLines.endsOn), gt(reportingLines.endsOn, today))))
-    .orderBy(desc(reportingLines.startsOn))
-    .limit(1);
-  return rows[0] ?? null;
-}
-
 /** One employee's record, if this person may see it. */
 export async function employeeRecord(env: Env, tree: Tree, email: string, id: string): Promise<EmployeeRecord> {
   const [p] = await db(env).select().from(employees).where(eq(employees.id, id)).limit(1);
@@ -167,9 +148,8 @@ export async function employeeRecord(env: Env, tree: Tree, email: string, id: st
   const access = await hrAccess(env, tree, email);
   const edit = Boolean(cur && keeps(access, cur.entityId));
   const self = Boolean(p.emailNorm && p.emailNorm === normaliseEmail(email));
-  if (!edit && !self && !(await manages(env, email, p.emailNorm))) throw new InvoiceError("You can't see that employee's record", 403);
-  const n = await names(env);
-  const emails = await linkedEmails(env, [p]);
+  if (!edit && !self && !(await managesEmployee(env, email, p))) throw new InvoiceError("You can't see that employee's record", 403);
+  const [n, emails, managers] = await Promise.all([names(env), linkedEmails(env, [p]), managersOf(env, p)]);
   return {
     id: p.id,
     firstName: p.firstName,
@@ -186,7 +166,8 @@ export async function employeeRecord(env: Env, tree: Tree, email: string, id: st
     leftOn: p.leftOn,
     current: cur ? entryOut(cur, tree, n) : null,
     history: jobs.map((j) => entryOut(j, tree, n)),
-    lineManager: await lineManagerOf(env, p.emailNorm),
+    lineManager: managers.line,
+    functionalManagers: managers.functional,
     can: { edit },
   };
 }
@@ -209,6 +190,7 @@ export async function myRecord(env: Env, tree: Tree, email: string) {
     const match = candidates.find((c) => normaliseEmail(c.workEmail) === norm);
     if (match) {
       await db(env).update(employees).set({ emailNorm: norm, updatedAt: nowIso() }).where(eq(employees.id, match.id));
+      await syncLines(env, match.id, norm);
       p = { ...match, emailNorm: norm };
     }
   }
@@ -216,7 +198,8 @@ export async function myRecord(env: Env, tree: Tree, email: string) {
 }
 
 /** Check a job's company, org unit and department, and that this person keeps HR records there. */
-async function checkJob(env: Env, tree: Tree, email: string, job: { entityId: string; orgUnitId?: string | null; departmentCode?: string | null }) {
+async function checkJob(env: Env, tree: Tree, email: string, job: { entityId: string; orgUnitId?: string | null; departmentCode?: string | null; positionId?: string | null }) {
+  await checkPosition(env, job.positionId, job.entityId);
   if (!tree.byId.has(job.entityId)) throw new InvoiceError("That company or unit does not exist");
   const access = await hrAccess(env, tree, email);
   if (!keeps(access, job.entityId)) throw new InvoiceError(`Keeping staff records for ${tree.get(job.entityId).name} needs the HR officer or HR admin role there`, 403);
@@ -283,6 +266,7 @@ export async function addEmployee(env: Env, tree: Tree, email: string, input: Ne
       entityId: input.entityId,
       orgUnitId: input.orgUnitId || null,
       departmentCode: input.departmentCode || null,
+      positionId: input.positionId || null,
       jobTitle: input.jobTitle,
       category: input.category,
       workLocation: input.workLocation,
@@ -291,6 +275,7 @@ export async function addEmployee(env: Env, tree: Tree, email: string, input: Ne
       recordedAt: now,
     }),
   ]);
+  if (emailNorm) await syncLines(env, id, emailNorm);
   return employeeRecord(env, tree, email, id);
 }
 
@@ -307,6 +292,7 @@ export async function changeEmployment(env: Env, tree: Tree, email: string, id: 
     entityId: input.entityId,
     orgUnitId: input.orgUnitId || null,
     departmentCode: input.departmentCode || null,
+    positionId: input.positionId || null,
     jobTitle: input.jobTitle,
     category: input.category,
     workLocation: input.workLocation,
