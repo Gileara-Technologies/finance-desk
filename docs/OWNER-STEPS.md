@@ -92,18 +92,37 @@ tag is pushed it runs the tests, applies the database migrations to the live dat
 Worker and the web app, and checks the site answers. Until it has a Cloudflare token it skips the
 deploy and shows a warning.
 
-1. **Make a Cloudflare API token.** Cloudflare dashboard → your profile (top right) → **API Tokens**
-   → **Create Token** → **Edit Cloudflare Workers** → **Use template**. Under Permissions add one row:
-   **Account · D1 · Edit**. Under Account Resources choose your account; under Zone Resources choose
-   **gileara.org**. **Continue to summary** → **Create Token**, and copy the token (it is shown once).
-2. **Find the account ID.** Cloudflare dashboard → **Workers & Pages**: the **Account ID** is on the
-   right. (Or run `npx wrangler whoami` in `apps/server`.)
-3. **Give both to GitHub.** github.com/Gileara-Technologies/finance-desk → **Settings** →
+1. **Make a Cloudflare API token.** Cloudflare dashboard → your profile (top right) → **User
+   settings** → **API credentials** → **API tokens** → **Create token**. From the list, choose
+   **Edit Cloudflare Workers** (13 permissions). It opens with three policies:
+   - **Zone policy** (Workers Routes Write): click the pencil, keep **Include** · **All zones from
+     an account**, and pick the group's account in the right-hand box (or **Specific zone** ·
+     **gileara.org**). Leave its permissions as they are.
+   - **Account policy**: click the pencil, check the account box shows the group's account, open
+     **Developer Platform**, and make sure **D1** is set to **Write** (tick it if not). The deploy
+     needs it to update the live database.
+   - **User policy**: leave as it is.
+
+   **Token expiration**: **No expiration** is simplest (an expired token stops deploys until a new
+   one is made). Create the token and copy it (it is shown once).
+2. **Find the account ID.** It is the long code right after `dash.cloudflare.com/` in the address
+   bar, or run `npx wrangler whoami` in `apps/server`.
+3. **Give both to GitHub.** Either github.com/Gileara-Technologies/finance-desk → **Settings** →
    **Secrets and variables** → **Actions** → **New repository secret**, twice:
    - Name `CLOUDFLARE_API_TOKEN`, value: the token.
    - Name `CLOUDFLARE_ACCOUNT_ID`, value: the account ID.
-4. **Deploy 0.16.** GitHub → **Actions** → **deploy web** → **Run workflow** (or re-run the run
-   that skipped for the v0.16.0 tag). It applies migrations 0023 to 0027 and deploys.
+
+   Or from a terminal in `E:\finance-desk` (it asks you to paste the value; nothing shows as you paste):
+
+   ```powershell
+   gh secret set CLOUDFLARE_API_TOKEN --repo Gileara-Technologies/finance-desk
+   ```
+
+   ```powershell
+   gh secret set CLOUDFLARE_ACCOUNT_ID --repo Gileara-Technologies/finance-desk
+   ```
+4. **Deploy.** GitHub → **Actions** → **deploy web** → **Run workflow**. It applies any new
+   migrations and deploys. (Done for 0.16.0 on 2026-12-03.)
 
 **Worked when:** the run is green with "centra.gileara.org is up", centra.gileara.org opens on the
 Centra hub, and Settings shows "Problems reported".
