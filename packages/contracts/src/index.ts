@@ -2,6 +2,9 @@
 // The server checks requests against these schemas; the screens get their types from them and
 // check answers while developing. See docs/UPGRADE-PLAN.md.
 import { z } from "zod";
+import { EmployeeDetails, EmployeeList, EmployeeRecord, EmploymentChange, HrOptions, MyRecord, NewEmployee } from "./hr";
+
+export * from "./hr";
 
 export const Role = z.enum(["viewer", "staff", "approver", "finance", "admin"]);
 export type Role = z.infer<typeof Role>;
@@ -98,5 +101,12 @@ export const endpoints = {
   "GET /api/notifications": { response: Notifications },
   "GET /api/tracker": { response: Tracker },
   "POST /api/notifications/read": { body: MarkRead, response: Notifications },
+  "GET /api/hr/options": { response: HrOptions },
+  "GET /api/hr/me": { response: MyRecord },
+  "GET /api/hr/people": { response: EmployeeList },
+  "POST /api/hr/people": { body: NewEmployee, response: EmployeeRecord },
+  "GET /api/hr/people/:id": { response: EmployeeRecord },
+  "PUT /api/hr/people/:id": { body: EmployeeDetails, response: EmployeeRecord },
+  "POST /api/hr/people/:id/employment": { body: EmploymentChange, response: EmployeeRecord },
 } as const;
 export type Endpoint = keyof typeof endpoints;

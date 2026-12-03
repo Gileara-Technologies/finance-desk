@@ -12,6 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppHrIndexRouteImport } from './routes/_app/hr/index'
+import { Route as AppHrMeRouteImport } from './routes/_app/hr/me'
+import { Route as AppHrPeopleIndexRouteImport } from './routes/_app/hr/people/index'
+import { Route as AppHrPeopleIdRouteImport } from './routes/_app/hr/people/$id'
+import { Route as AppHrPeopleNewRouteImport } from './routes/_app/hr/people/new'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -27,27 +32,90 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppHrIndexRoute = AppHrIndexRouteImport.update({
+  id: '/hr/',
+  path: '/hr/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrMeRoute = AppHrMeRouteImport.update({
+  id: '/hr/me',
+  path: '/hr/me',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrPeopleIndexRoute = AppHrPeopleIndexRouteImport.update({
+  id: '/hr/people/',
+  path: '/hr/people/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrPeopleIdRoute = AppHrPeopleIdRouteImport.update({
+  id: '/hr/people/$id',
+  path: '/hr/people/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrPeopleNewRoute = AppHrPeopleNewRouteImport.update({
+  id: '/hr/people/new',
+  path: '/hr/people/new',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/signin': typeof SigninRoute
+  '/hr/me': typeof AppHrMeRoute
+  '/hr/': typeof AppHrIndexRoute
+  '/hr/people/$id': typeof AppHrPeopleIdRoute
+  '/hr/people/new': typeof AppHrPeopleNewRoute
+  '/hr/people/': typeof AppHrPeopleIndexRoute
 }
 export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/': typeof AppIndexRoute
+  '/hr/me': typeof AppHrMeRoute
+  '/hr': typeof AppHrIndexRoute
+  '/hr/people/$id': typeof AppHrPeopleIdRoute
+  '/hr/people/new': typeof AppHrPeopleNewRoute
+  '/hr/people': typeof AppHrPeopleIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
   '/signin': typeof SigninRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/hr/me': typeof AppHrMeRoute
+  '/_app/hr/': typeof AppHrIndexRoute
+  '/_app/hr/people/$id': typeof AppHrPeopleIdRoute
+  '/_app/hr/people/new': typeof AppHrPeopleNewRoute
+  '/_app/hr/people/': typeof AppHrPeopleIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/signin'
+  fullPaths:
+    | '/'
+    | '/signin'
+    | '/hr/me'
+    | '/hr/'
+    | '/hr/people/$id'
+    | '/hr/people/new'
+    | '/hr/people/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/signin' | '/'
-  id: '__root__' | '/_app' | '/signin' | '/_app/'
+  to:
+    | '/signin'
+    | '/'
+    | '/hr/me'
+    | '/hr'
+    | '/hr/people/$id'
+    | '/hr/people/new'
+    | '/hr/people'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/signin'
+    | '/_app/'
+    | '/_app/hr/me'
+    | '/_app/hr/'
+    | '/_app/hr/people/$id'
+    | '/_app/hr/people/new'
+    | '/_app/hr/people/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -78,15 +146,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/hr/': {
+      id: '/_app/hr/'
+      path: '/hr'
+      fullPath: '/hr/'
+      preLoaderRoute: typeof AppHrIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/me': {
+      id: '/_app/hr/me'
+      path: '/hr/me'
+      fullPath: '/hr/me'
+      preLoaderRoute: typeof AppHrMeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/people/': {
+      id: '/_app/hr/people/'
+      path: '/hr/people'
+      fullPath: '/hr/people/'
+      preLoaderRoute: typeof AppHrPeopleIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/people/$id': {
+      id: '/_app/hr/people/$id'
+      path: '/hr/people/$id'
+      fullPath: '/hr/people/$id'
+      preLoaderRoute: typeof AppHrPeopleIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/people/new': {
+      id: '/_app/hr/people/new'
+      path: '/hr/people/new'
+      fullPath: '/hr/people/new'
+      preLoaderRoute: typeof AppHrPeopleNewRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
+  AppHrMeRoute: typeof AppHrMeRoute
+  AppHrIndexRoute: typeof AppHrIndexRoute
+  AppHrPeopleIdRoute: typeof AppHrPeopleIdRoute
+  AppHrPeopleNewRoute: typeof AppHrPeopleNewRoute
+  AppHrPeopleIndexRoute: typeof AppHrPeopleIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
+  AppHrMeRoute: AppHrMeRoute,
+  AppHrIndexRoute: AppHrIndexRoute,
+  AppHrPeopleIdRoute: AppHrPeopleIdRoute,
+  AppHrPeopleNewRoute: AppHrPeopleNewRoute,
+  AppHrPeopleIndexRoute: AppHrPeopleIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

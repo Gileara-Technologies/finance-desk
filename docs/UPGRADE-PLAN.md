@@ -121,6 +121,23 @@ the Worker. Add a page as a file under `apps/web/src/routes/`; add an endpoint's
 HR has no old screens to port, so it is built only in the new app. It is the proof that the
 stack works, and it uses Drizzle for its new tables.
 
+*Progress (3 December 2026):* the employee register (HR-FRAMEWORK 0.17 step 1) is built:
+- **Data:** migration 0028 (employees, dated employment, the staff ID counter), with Drizzle queries.
+- **Staff IDs:** AFH-YY-NNNN, issued by the server and never reused.
+- **Access:** HR officers and admins keep the records for their companies, line managers see their
+  reports, and everyone sees their own record. A record links to its Centra sign-in by work email.
+- **Routes:** `/api/hr/*`, Hono routes from the start, with contracts in `packages/contracts/src/hr.ts`.
+- **Screens:** under `/next/hr`: HR home, My record, People (search, company and status filters),
+  Add an employee, and the employee record with job history, change details and record a job
+  change. The shell takes HR's colour and menu. 12 server tests.
+
+Still to come in Phase 1:
+- the rest of step 1: self-service detail changes verified by HR, and importing the HRIS registers
+- HR-FRAMEWORK steps 2 to 7
+- the desktop app loading the new app
+- the phone menu
+- the new app taking over the front door
+
 **Phase 2: Centra Procurement (release 0.18)**
 Built in React. Purchase orders, quotes and requests move from the old pages.
 

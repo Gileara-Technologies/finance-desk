@@ -9,7 +9,7 @@ export function NotificationsBell() {
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ["notifications"], queryFn: () => api("GET /api/notifications"), refetchInterval: 60_000 });
   const markAll = useMutation({
-    mutationFn: () => api("POST /api/notifications/read", {}),
+    mutationFn: () => api("POST /api/notifications/read", { body: {} }),
     onSuccess: (next) => qc.setQueryData(["notifications"], next),
   });
   const unread = data?.unread ?? 0;

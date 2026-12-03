@@ -5,9 +5,7 @@
 import { InvoiceError } from "@finance-desk/core";
 import { MarkRead } from "@finance-desk/contracts";
 import { Hono, type Context } from "hono";
-import type { z } from "zod";
 import { devSignIn, passkeySignIn, requestCode, sessionOf, signOut, verifyCode } from "./auth";
-import type { Env } from "./env";
 import { recordError } from "./errors";
 import { body, json } from "./http";
 import { listNotifications, markRead } from "./notify";
@@ -16,20 +14,11 @@ import { paystackWebhook, publicView, startPayment, verifyPayment } from "./onli
 import { loginOptions } from "./passkeys";
 import { allow, limitsFrom } from "./ratelimit";
 import { Tree, accessFor } from "./units";
-import { cors, legacyApi, type Ctx } from "./legacy";
+import { cors, legacyApi } from "./legacy";
+import { valid, type AppEnv } from "./hono";
+import { hr } from "./hr/routes";
 
-type App = { Bindings: Env; Variables: { ctx: Ctx } };
-
-/** A request body checked against its contract; a refusal says what was wrong. */
-async function valid<T extends z.ZodType>(request: Request, schema: T): Promise<z.infer<T>> {
-  const parsed = schema.safeParse(await body(request));
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0];
-    const where = issue?.path.length ? ` (${issue.path.join(".")})` : "";
-    throw new InvoiceError(`That request is not in the expected form${where}: ${issue?.message || "check it"}`);
-  }
-  return parsed.data;
-}
+type App = AppEnv;
 
 /** The signed-in person's context, set by the /api middleware. */
 const ctxOf = (c: Context<App>) => c.get("ctx");
@@ -115,6 +104,9 @@ app.post("/api/notifications/read", async (c) => {
   const { ids } = await valid(c.req.raw, MarkRead);
   return json(await markRead(c.env, ctxOf(c).email, ids));
 });
+
+// Centra HR (0.17), written on Hono from the start.
+app.route("/api/hr", hr);
 
 // Not moved yet: the old route table.
 app.all("/api/*", (c) => legacyApi(ctxOf(c)));

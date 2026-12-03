@@ -1,7 +1,7 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Building, CircleHelp, Home, LogOut, Monitor, Moon, Sun, User, Users } from "lucide-react";
+import { ArrowLeft, Building, CircleHelp, Contact, Home, IdCard, LogOut, Monitor, Moon, Sun, User, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { auth } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
@@ -23,12 +23,24 @@ function centraNav(isAdmin: boolean): NavItem[] {
   ];
 }
 
+/** Centra HR's menu. The People list is for HR officers and admins. */
+function hrNav(keepsRecords: boolean): NavItem[] {
+  return [
+    { label: "HR home", icon: <Home className="h-4 w-4" />, to: "/hr" },
+    { label: "My record", icon: <IdCard className="h-4 w-4" />, to: "/hr/me" },
+    ...(keepsRecords ? [{ label: "People", icon: <Contact className="h-4 w-4" />, to: "/hr/people" }] : []),
+    { label: "Organisation", icon: <Building className="h-4 w-4" />, href: "/org.html" },
+  ];
+}
+
 const navClass = "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-side-text hover:bg-white/5 hover:text-white";
 
 export function AppShell({ module = "centra", children }: { module?: ModuleKey; children: ReactNode }) {
   const me = useMe().data;
   const mod = MODULES[module];
   const isAdmin = (me?.units ?? []).some((u) => u.role === "admin");
+  const keepsRecords = (me?.units ?? []).some((u) => u.hr === "officer" || u.hr === "admin");
+  const nav = module === "hr" ? hrNav(keepsRecords) : centraNav(isAdmin);
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -44,10 +56,16 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
           <img src={mod.mark} alt="" className="h-8 w-8" />
           <span className="text-base font-semibold text-white">{mod.title}</span>
         </div>
-        <nav className="flex flex-1 flex-col gap-0.5 px-3" aria-label="Centra">
-          {centraNav(isAdmin).map((item) =>
+        <nav className="flex flex-1 flex-col gap-0.5 px-3" aria-label={mod.title}>
+          {module !== "centra" && (
+            <Link to="/" className={`${navClass} mb-2 text-side-muted`}>
+              <ArrowLeft className="h-4 w-4" />
+              All of Centra
+            </Link>
+          )}
+          {nav.map((item) =>
             item.to ? (
-              <Link key={item.label} to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white" }} activeOptions={{ exact: true }}>
+              <Link key={item.label} to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" }}>
                 {item.icon}
                 {item.label}
               </Link>
