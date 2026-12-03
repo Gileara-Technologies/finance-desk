@@ -264,6 +264,7 @@ export const Review = z.object({
   managerComments: z.string(),
   rating: z.number().nullable(),
   recommendation: Recommendation.nullable(),
+  trainingNeed: z.string(),
   employeeComment: z.string(),
   selfAt: z.string().nullable(),
   managerAt: z.string().nullable(),
@@ -358,7 +359,7 @@ export const SelfReview = z.object({ comments: z.string().trim().min(1, "Write y
 export type SelfReview = z.input<typeof SelfReview>;
 
 /** POST /api/hr/reviews/:id/manager */
-export const ManagerReview = z.object({ comments: z.string().trim().min(1, "Write your review").max(4000), rating: z.coerce.number().int().min(1, "Give a rating").max(5), recommendation: Recommendation.optional().nullable() });
+export const ManagerReview = z.object({ comments: z.string().trim().min(1, "Write your review").max(4000), rating: z.coerce.number().int().min(1, "Give a rating").max(5), recommendation: Recommendation.optional().nullable(), trainingNeed: z.string().trim().max(500).optional().default("") });
 export type ManagerReview = z.input<typeof ManagerReview>;
 
 /** POST /api/hr/reviews/:id/acknowledge */

@@ -17,7 +17,7 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { z } from "zod";
 import { checkUpload, fileDownload, sha256Hex } from "../attachments";
-import { contracts, documents, employees, employment } from "../db/hr";
+import { contracts, documents, employees, employment, trainingCourses } from "../db/hr";
 import type { Env } from "../env";
 import { nowIso, savedAt } from "../http";
 import { notify } from "../notify";
@@ -98,6 +98,7 @@ function documentOut(r: DocumentRow, s: { self: boolean; keep: boolean; email: s
     id: r.id,
     employeeId: r.employeeId,
     contractId: r.contractId,
+    courseId: r.courseId,
     category: r.category,
     title: r.title,
     tier: r.tier,
@@ -240,6 +241,11 @@ export async function uploadDocument(env: Env, tree: Tree, email: string, employ
     const [c] = await db(env).select({ employeeId: contracts.employeeId }).from(contracts).where(eq(contracts.id, input.contractId)).limit(1);
     if (!c || c.employeeId !== employeeId) throw new InvoiceError("That contract is not in this person's file");
   }
+  if (input.courseId) {
+    const [course] = await db(env).select({ id: trainingCourses.id }).from(trainingCourses).where(eq(trainingCourses.id, input.courseId)).limit(1);
+    if (!course) throw new InvoiceError("There is no such course");
+    if (input.category !== "certificate") throw new InvoiceError("Only a certificate can name a course");
+  }
   const { name, type } = checkUpload(input.name, bytes);
   const id = crypto.randomUUID();
   const key = `hr/${employeeId}/${id}`;
@@ -250,6 +256,7 @@ export async function uploadDocument(env: Env, tree: Tree, email: string, employ
     id,
     employeeId,
     contractId: input.contractId,
+    courseId: input.courseId ?? null,
     category: input.category,
     title: input.title,
     tier: input.tier,

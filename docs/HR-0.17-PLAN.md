@@ -5,9 +5,9 @@ payslips are not part of it: the group pays people as plain compensation, and th
 
 | # | Area | Today | 0.17 needs |
 |---|---|---|---|
-| 1 | Leave | Built (step 3) | Small links only: HR records leave for staff without a sign-in; an acting manager approves while the manager is away |
+| 1 | Leave | Built (step 3); **plan step 5**: HR records leave for staff without a sign-in, and an acting manager decides leave while the manager is away | Done |
 | 2 | Onboarding and offboarding | Built (step 4), leavers' access closed on exit; a signed new contract starts onboarding and a signed termination starts the exit (plan step 2) | Done |
-| 3 | Capacity development | Nothing | **New:** training needs, training plan and sessions, certificates with expiry |
+| 3 | Capacity development | **Built (plan step 4)**: training needs agreed by the line manager, courses (some mandatory), sessions, booking and nominating, attendance and outcomes, certificates with expiry, compliance, reminders and reports | Done |
 | 4 | Reporting lines (line management) | **Built (plan step 1)**: positions, lines on staff records, acting managers, team moves, change requests, org chart | Done |
 | 5 | Employee data and records | Built (steps 1 and 2); position and managers on the record (plan step 1) | Done |
 | 6 | Contracts | **Built (plan step 2)**: templates, drafts, approval chains, signing in Centra or by emailed link, the signed PDF filed, renewal, amendment and termination applied | Done; an accepted offer drafts the contract (plan step 3) |
@@ -15,7 +15,8 @@ payslips are not part of it: the group pays people as plain compensation, and th
 
 Built in steps 5 to 7 but outside the seven: pay records, reviews, attendance, cases, the dashboard
 and reports. Pay keeps the compensation record and approved pay changes; the payroll preview, PAYE
-table and payroll cost report are taken out of the screens until payroll is in scope.
+table and payroll cost report are taken out of the screens until payroll is in scope (done in plan
+step 5: the server keeps them, the screens don't show them).
 
 The order below builds the foundation first: positions and lines are used by contracts, role
 requests and approvals.
@@ -187,12 +188,42 @@ no certificate, or one that has lapsed, shows on the dashboard.
 courses, sessions, compliance); training on the record. Reports: training completed, and
 mandatory training compliance by company and department.
 
+**As built (step 4).**
+- A need someone raises for themselves waits for their line manager; with no line manager on
+  record it goes to HR. One a manager or HR raises is agreed already. The training a reviewer names
+  in a review becomes an agreed need with the review as its source.
+- A course with no company belongs to the whole group and needs HR on the whole group to keep it.
+  A course reaches people in its company and the companies under it.
+- A nomination does not hold a seat; booking does. HR can't book their own training, and is not
+  offered themselves. Attendance can be recorded once the session has started.
+- A pass or completion counts as holding the course, valid for the course's months from the
+  completion date. A certificate linked to the course counts the same way, with its own expiry
+  (by default the course's months from completion). The latest expiry wins.
+- "Lapsing soon" means within 60 days. Certificates linked to a course are reminded 60 and 30 days
+  ahead and when they lapse; other documents stay at 30 days. HR can also file a certificate for
+  outside training straight into the personnel file and name its course.
+- Cancelling a session cancels its places, tells those booked, and puts their needs back to plan.
+
 ## E. Small links to what is built (areas 1, 2, 5)
 
 - HR records leave for staff without a sign-in.
 - Acting managers (A) approve leave in the manager's place.
 - Onboarding starts when the new contract is signed; the exit starts from a termination (B).
 - The payroll preview, PAYE table and payroll cost report come out of the screens.
+
+**As built (step 5).**
+- HR records leave from the Leave section of a person's record ("Record leave"). It is filed as
+  approved, "Recorded by HR", and the days come off the balance. Earlier dates, even last year's,
+  are allowed so leave already taken can go in; overlaps and balances are still checked. Nobody
+  records their own leave this way. A person with a sign-in is told.
+- A leave request is routed when it is made: if the line manager has an acting manager that day,
+  the acting manager is on the step. A request already waiting when the cover starts can be decided
+  by the acting manager while the cover lasts; the decision reads "X, acting for Y". The acting
+  manager is told of new steps waiting for the manager they cover.
+- The pay page is now "Pay": salary bands only. The payroll cost report is off the reports list.
+- Checked on the web, at phone size and in a debug Windows build of the desktop app (built with
+  `pnpm tauri build --debug --no-bundle`, since `tauri dev` serves from an origin the server does
+  not allow): the HR menu, Pay, Training and Record leave all show as on the web.
 
 ## Build order and checks
 

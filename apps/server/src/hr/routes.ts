@@ -1,11 +1,12 @@
 // Centra HR's routes, on Hono. Each request body is checked against @finance-desk/contracts.
-import { DecideLeave, LeaveAdjustment, LeavePolicyInput, LeaveQuoteInput, LeaveTypeEdit, NewHoliday, NewLeaveRequest } from "@finance-desk/contracts";
+import { DecideLeave, LeaveAdjustment, LeavePolicyInput, LeaveQuoteInput, LeaveTypeEdit, NewHoliday, NewLeaveRequest, RecordLeave } from "@finance-desk/contracts";
 import { AskDetailChange, CONTRACT_TYPE_LABEL, ConfirmProbation, ContractEdit, DOCUMENT_CATEGORY_LABEL, DecideDetailChange, DocumentUpload, EmployeeDetails, EmploymentChange, NewContract, NewEmployee, OpenDocument, RENEWAL_LABEL, RenewalDecision } from "@finance-desk/contracts";
 import { ASSET_STATUS_LABEL, AssignTask, CloseChecklist, IssueAsset, SettleAsset, StartExit, StartOnboarding, TASK_STATUS_LABEL, TaskUpdate, TemplateInput } from "@finance-desk/contracts";
 import { BandInput, PAY_KIND_LABEL, PreparePayroll, ProposePay, RecordPay } from "@finance-desk/contracts";
 import { AssignInvestigator, AttendanceSettingsInput, CASE_KIND_LABEL, CaseNote, Clock, CorrectAttendance, DecideCase, ImportAttendance, NewCase, OUTCOME_LABEL, ReportKey } from "@finance-desk/contracts";
 import { AcknowledgeReview, AdvertDown, AdvertInput, InternalApply, PanelInput, ScoreInput, GoalInput, Hire, ManagerReview, MoveApplication, NewApplication, NewCycle, NewOffer, NewVacancy, OfferResponse, REVIEW_KIND_LABEL, SelfReview, STAGE_LABEL, StartProbationReviews, VacancyStatusChange } from "@finance-desk/contracts";
 import { CONTRACT_DOC_KIND_LABEL, CancelContractDoc, ContractTemplateInput, DraftContractDoc, EditContractDoc, RecommendRenewal, SignContractDoc } from "@finance-desk/contracts";
+import { BookPeople, CompleteBooking, CourseInput, DecideTraining, NeedInput, Nominate, SessionInput } from "@finance-desk/contracts";
 import { ActingInput, DecideLineRequest, EndLine, MoveTeam, PositionInput, SetLine } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { MAX_FILE_BYTES } from "../attachments";
@@ -17,7 +18,7 @@ import { valid, validValue } from "../hono";
 import { addTemplate as addContractTemplate, cancelDoc, contractDoc, draftDoc, editDoc, editTemplate as editContractTemplate, listDocs, listTemplates, paperDoc, recommendRenewal, resendLink, signDoc, submitDoc } from "./contractdocs";
 import { askChange, decideChange, listForHr, myChanges, withdrawChange } from "./changes";
 import { addContract, confirmProbation, decideRenewal, dueForHr, editContract, openDocument, personnelFile, removeDocument, uploadDocument, verifyDocument } from "./files";
-import { addHoliday, addPolicy, adjustLeave, askLeave, cancelLeave, decideLeave, editPolicy, editType, leaveApprovals, leaveCalendar, leaveSettings, myLeave, personLeave, quoteLeave, removeHoliday, removePolicy, withdrawLeave } from "./leave";
+import { addHoliday, addPolicy, adjustLeave, askLeave, cancelLeave, decideLeave, editPolicy, editType, leaveApprovals, leaveCalendar, leaveSettings, myLeave, personLeave, quoteLeave, recordLeave, removeHoliday, removePolicy, withdrawLeave } from "./leave";
 import { addTemplate, assignTask, autoOnboard, cancelChecklist, checklistSettings, completeChecklist, editTemplate, issueAsset, kindWord, lifecycleBoard, myTasks, personLifecycle, reasonWord, removeTemplate, settleAsset, startExit, startOnboarding, updateTask } from "./lifecycle";
 import { decideFlow, flowView, hrApprovals, withdrawFlow } from "./flow";
 import { addBand, editBand, paySettings, personPay, preparePayroll, previewPayroll, proposePay, recordPay, removeBand } from "./pay";
@@ -27,6 +28,7 @@ import { hrDashboard, hrReport } from "./insights";
 import { applyInside, myCv, myInterviews, openCv, openRoles, recordScore, saveAdvert, setPanel, takeAdvertDown, withdrawMine } from "./hiring";
 import { addApplication, askVacancy, hire, listVacancies, makeOffer, moveApplication, respondOffer, setVacancyStatus, vacancyView } from "./recruit";
 import { acknowledge, addGoal, cancelReview, closeCycle, editGoal, myReviews, performanceBoard, personReviews, startCycle, startProbationReviews, submitManager, submitSelf } from "./reviews";
+import { addCertificate, bookPeople, cancelBooking, completeBooking, decideBooking, decideNeed, dropNeed, myTraining, nominate, personTraining, raiseNeed, saveCourse, saveSession, trainingBoard } from "./training";
 import { askLine, decideLine, endActing, endLine, linesView, moveTeam, myTeam, savePosition, setActing, setLine, withdrawLine } from "./lines";
 import { addEmployee, changeEmployment, employeeRecord, hrOptions, listEmployees, myRecord, updateEmployee } from "./people";
 
@@ -232,6 +234,106 @@ hr.post("/documents/:id/remove", async (c) => {
   return json(document);
 });
 
+// ---- capacity development (docs/HR-0.17-PLAN.md, section D) ----
+
+hr.get("/training/me", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await myTraining(env, tree, email));
+});
+
+hr.get("/training", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await trainingBoard(env, tree, email));
+});
+
+hr.get("/people/:id/training", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await personTraining(env, tree, email, c.req.param("id")));
+});
+
+hr.post("/training/needs", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { person, need } = await raiseNeed(env, tree, email, await valid(request, NeedInput));
+  await logActivity(env, { unitId: person.entityId, kind: "hr", recordId: person.id, action: "training", summary: `Raised a training need for ${person.name}: ${need.title}`, actor: email });
+  return json(need, 201);
+});
+
+hr.post("/training/needs/:id/decide", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { person, need } = await decideNeed(env, tree, email, c.req.param("id"), await valid(request, DecideTraining));
+  await logActivity(env, { unitId: person.entityId, kind: "hr", recordId: person.id, action: "training", summary: `${need.status === "agreed" ? "Agreed" : "Did not agree"} ${person.name}'s training need: ${need.title}`, actor: email });
+  return json(need);
+});
+
+hr.post("/training/needs/:id/drop", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await dropNeed(env, tree, email, c.req.param("id")));
+});
+
+hr.post("/training/courses", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const course = await saveCourse(env, tree, email, null, await valid(request, CourseInput));
+  await logActivity(env, { unitId: course.entityId, kind: "hr", recordId: course.id, action: "training", summary: `Added the course ${course.title}`, actor: email });
+  return json(course, 201);
+});
+
+hr.put("/training/courses/:id", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const course = await saveCourse(env, tree, email, c.req.param("id"), await valid(request, CourseInput));
+  await logActivity(env, { unitId: course.entityId, kind: "hr", recordId: course.id, action: "training", summary: `Changed the course ${course.title}`, actor: email });
+  return json(course);
+});
+
+hr.post("/training/sessions", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await saveSession(env, tree, email, null, await valid(request, SessionInput)), 201);
+});
+
+hr.put("/training/sessions/:id", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await saveSession(env, tree, email, c.req.param("id"), await valid(request, SessionInput)));
+});
+
+hr.post("/training/sessions/:id/book", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { course, booked, session } = await bookPeople(env, tree, email, c.req.param("id"), await valid(request, BookPeople));
+  if (booked.length) await logActivity(env, { unitId: course.entityId, kind: "hr", recordId: session.id, action: "training", summary: `Booked ${booked.join(", ")} on ${course.title} (${session.startsOn})`, actor: email });
+  return json(session);
+});
+
+hr.post("/training/sessions/:id/nominate", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await nominate(env, tree, email, c.req.param("id"), await valid(request, Nominate)), 201);
+});
+
+hr.post("/training/bookings/:id/decide", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await decideBooking(env, tree, email, c.req.param("id"), await valid(request, DecideTraining)));
+});
+
+hr.post("/training/bookings/:id/complete", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { person, booking } = await completeBooking(env, tree, email, c.req.param("id"), await valid(request, CompleteBooking));
+  await logActivity(env, { unitId: person.entityId, kind: "hr", recordId: person.id, action: "training", summary: `Recorded ${person.name} as ${booking.status === "attended" ? `attending ${booking.courseTitle} (${booking.outcome})` : `absent from ${booking.courseTitle}`}`, actor: email });
+  return json(booking);
+});
+
+hr.post("/training/bookings/:id/cancel", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await cancelBooking(env, tree, email, c.req.param("id")));
+});
+
+// The certificate is the request body; its name and expiry come in the query string.
+hr.post("/training/bookings/:id/certificate", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  if (Number(request.headers.get("Content-Length") || "0") > MAX_FILE_BYTES) throw new InvoiceError("Files can be up to 10 MB. Scan at a lower resolution or split the file.", 413);
+  const expires = c.req.query("expiresOn") || "";
+  if (expires && !/^\d{4}-\d{2}-\d{2}$/.test(expires)) throw new InvoiceError("Use a date like 2026-12-03 for the expiry");
+  const { record, booking } = await addCertificate(env, tree, email, c.req.param("id"), { name: c.req.query("name") || "", expiresOn: expires || null }, new Uint8Array(await request.arrayBuffer()));
+  await logActivity(env, { unitId: record.current?.entityId ?? null, kind: "hr", recordId: record.id, action: "document", summary: `Added a certificate for ${booking.courseTitle} to ${record.name}'s file`, actor: email });
+  return json(booking, 201);
+});
+
 // ---- contract documents (docs/HR-0.17-PLAN.md, section B) ----
 
 hr.get("/contract-templates", async (c) => {
@@ -376,6 +478,13 @@ hr.get("/leave/calendar", async (c) => {
 hr.get("/people/:id/leave", async (c) => {
   const { env, tree, email } = c.get("ctx");
   return json(await personLeave(env, tree, email, c.req.param("id"), year(c.req.query("year"))));
+});
+
+hr.post("/people/:id/leave", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const { request: r, person, type } = await recordLeave(env, tree, email, c.req.param("id"), await valid(request, RecordLeave));
+  await logActivity(env, { unitId: person.entityId, kind: "hr", recordId: person.id, action: "leave", summary: `Recorded ${r.days} day${r.days === 1 ? "" : "s"} of ${type.name.toLowerCase()} for ${person.name} (${r.startsOn} to ${r.endsOn})`, actor: email });
+  return json(r, 201);
 });
 
 hr.post("/people/:id/leave/adjust", async (c) => {

@@ -46,6 +46,8 @@ import { Route as AppHrPeopleIdRouteImport } from './routes/_app/hr/people/$id'
 import { Route as AppHrPeopleNewRouteImport } from './routes/_app/hr/people/new'
 import { Route as AppHrRecruitmentIndexRouteImport } from './routes/_app/hr/recruitment/index'
 import { Route as AppHrRecruitmentIdRouteImport } from './routes/_app/hr/recruitment/$id'
+import { Route as AppHrTrainingIndexRouteImport } from './routes/_app/hr/training/index'
+import { Route as AppHrTrainingMeRouteImport } from './routes/_app/hr/training/me'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -231,6 +233,16 @@ const AppHrRecruitmentIdRoute = AppHrRecruitmentIdRouteImport.update({
   path: '/hr/recruitment/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppHrTrainingIndexRoute = AppHrTrainingIndexRouteImport.update({
+  id: '/hr/training/',
+  path: '/hr/training/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrTrainingMeRoute = AppHrTrainingMeRouteImport.update({
+  id: '/hr/training/me',
+  path: '/hr/training/me',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -264,11 +276,13 @@ export interface FileRoutesByFullPath {
   '/hr/people/$id': typeof AppHrPeopleIdRoute
   '/hr/people/new': typeof AppHrPeopleNewRoute
   '/hr/recruitment/$id': typeof AppHrRecruitmentIdRoute
+  '/hr/training/me': typeof AppHrTrainingMeRoute
   '/hr/cases/': typeof AppHrCasesIndexRoute
   '/hr/documents/': typeof AppHrDocumentsIndexRoute
   '/hr/leave/': typeof AppHrLeaveIndexRoute
   '/hr/people/': typeof AppHrPeopleIndexRoute
   '/hr/recruitment/': typeof AppHrRecruitmentIndexRoute
+  '/hr/training/': typeof AppHrTrainingIndexRoute
 }
 export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
@@ -302,11 +316,13 @@ export interface FileRoutesByTo {
   '/hr/people/$id': typeof AppHrPeopleIdRoute
   '/hr/people/new': typeof AppHrPeopleNewRoute
   '/hr/recruitment/$id': typeof AppHrRecruitmentIdRoute
+  '/hr/training/me': typeof AppHrTrainingMeRoute
   '/hr/cases': typeof AppHrCasesIndexRoute
   '/hr/documents': typeof AppHrDocumentsIndexRoute
   '/hr/leave': typeof AppHrLeaveIndexRoute
   '/hr/people': typeof AppHrPeopleIndexRoute
   '/hr/recruitment': typeof AppHrRecruitmentIndexRoute
+  '/hr/training': typeof AppHrTrainingIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -342,11 +358,13 @@ export interface FileRoutesById {
   '/_app/hr/people/$id': typeof AppHrPeopleIdRoute
   '/_app/hr/people/new': typeof AppHrPeopleNewRoute
   '/_app/hr/recruitment/$id': typeof AppHrRecruitmentIdRoute
+  '/_app/hr/training/me': typeof AppHrTrainingMeRoute
   '/_app/hr/cases/': typeof AppHrCasesIndexRoute
   '/_app/hr/documents/': typeof AppHrDocumentsIndexRoute
   '/_app/hr/leave/': typeof AppHrLeaveIndexRoute
   '/_app/hr/people/': typeof AppHrPeopleIndexRoute
   '/_app/hr/recruitment/': typeof AppHrRecruitmentIndexRoute
+  '/_app/hr/training/': typeof AppHrTrainingIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -382,11 +400,13 @@ export interface FileRouteTypes {
     | '/hr/people/$id'
     | '/hr/people/new'
     | '/hr/recruitment/$id'
+    | '/hr/training/me'
     | '/hr/cases/'
     | '/hr/documents/'
     | '/hr/leave/'
     | '/hr/people/'
     | '/hr/recruitment/'
+    | '/hr/training/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/signin'
@@ -420,11 +440,13 @@ export interface FileRouteTypes {
     | '/hr/people/$id'
     | '/hr/people/new'
     | '/hr/recruitment/$id'
+    | '/hr/training/me'
     | '/hr/cases'
     | '/hr/documents'
     | '/hr/leave'
     | '/hr/people'
     | '/hr/recruitment'
+    | '/hr/training'
   id:
     | '__root__'
     | '/_app'
@@ -459,11 +481,13 @@ export interface FileRouteTypes {
     | '/_app/hr/people/$id'
     | '/_app/hr/people/new'
     | '/_app/hr/recruitment/$id'
+    | '/_app/hr/training/me'
     | '/_app/hr/cases/'
     | '/_app/hr/documents/'
     | '/_app/hr/leave/'
     | '/_app/hr/people/'
     | '/_app/hr/recruitment/'
+    | '/_app/hr/training/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -735,6 +759,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHrRecruitmentIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/hr/training/': {
+      id: '/_app/hr/training/'
+      path: '/hr/training'
+      fullPath: '/hr/training/'
+      preLoaderRoute: typeof AppHrTrainingIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/training/me': {
+      id: '/_app/hr/training/me'
+      path: '/hr/training/me'
+      fullPath: '/hr/training/me'
+      preLoaderRoute: typeof AppHrTrainingMeRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -766,11 +804,13 @@ interface AppRouteChildren {
   AppHrPeopleIdRoute: typeof AppHrPeopleIdRoute
   AppHrPeopleNewRoute: typeof AppHrPeopleNewRoute
   AppHrRecruitmentIdRoute: typeof AppHrRecruitmentIdRoute
+  AppHrTrainingMeRoute: typeof AppHrTrainingMeRoute
   AppHrCasesIndexRoute: typeof AppHrCasesIndexRoute
   AppHrDocumentsIndexRoute: typeof AppHrDocumentsIndexRoute
   AppHrLeaveIndexRoute: typeof AppHrLeaveIndexRoute
   AppHrPeopleIndexRoute: typeof AppHrPeopleIndexRoute
   AppHrRecruitmentIndexRoute: typeof AppHrRecruitmentIndexRoute
+  AppHrTrainingIndexRoute: typeof AppHrTrainingIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -801,11 +841,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppHrPeopleIdRoute: AppHrPeopleIdRoute,
   AppHrPeopleNewRoute: AppHrPeopleNewRoute,
   AppHrRecruitmentIdRoute: AppHrRecruitmentIdRoute,
+  AppHrTrainingMeRoute: AppHrTrainingMeRoute,
   AppHrCasesIndexRoute: AppHrCasesIndexRoute,
   AppHrDocumentsIndexRoute: AppHrDocumentsIndexRoute,
   AppHrLeaveIndexRoute: AppHrLeaveIndexRoute,
   AppHrPeopleIndexRoute: AppHrPeopleIndexRoute,
   AppHrRecruitmentIndexRoute: AppHrRecruitmentIndexRoute,
+  AppHrTrainingIndexRoute: AppHrTrainingIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

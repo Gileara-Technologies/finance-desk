@@ -234,3 +234,40 @@ describe("HR's view, adjustments and the calendar", () => {
     expect((await call("GET", `/api/hr/leave/settings?year=${N}`, { as: admin })).data.holidays.map((h: any) => h.name)).toContain("Company day off");
   });
 });
+
+// 0.17 plan step 5 (docs/HR-0.17-PLAN.md, section E): the small links.
+describe("acting managers and leave HR records", () => {
+  it("an acting manager decides leave in the manager's place while they cover", async () => {
+    // The request is waiting for Kofi when he goes away and Long covers for him.
+    const r = await call("POST", "/api/hr/leave/requests", { as: staff, body: { typeId: "annual", startsOn: plus(week, 140), endsOn: plus(week, 140) } });
+    expect(r.status).toBe(201);
+    const later = await call("POST", "/api/hr/leave/requests", { as: staff, body: { typeId: "annual", startsOn: plus(week, 154), endsOn: plus(week, 154) } });
+    expect((await call("GET", "/api/hr/leave/approvals", { as: veteran })).data.waiting).toEqual([]);
+    await db.prepare("INSERT INTO acting_managers (id, manager_norm, acting_norm, starts_on, last_day, reason, created_by, created_at) VALUES ('act1', ?, ?, ?, ?, 'Away', 'test', 'now')").bind(norm(manager), norm(veteran), plus(new Date().toISOString().slice(0, 10), -1), plus(new Date().toISOString().slice(0, 10), 10)).run();
+    const waiting = (await call("GET", "/api/hr/leave/approvals", { as: veteran })).data.waiting;
+    expect(waiting.map((w: any) => w.id)).toContain(r.data.id);
+    const d = await call("POST", `/api/hr/leave/requests/${r.data.id}/decide`, { as: veteran, body: { decision: "approve" } });
+    expect(d.status).toBe(200);
+    expect(d.data.steps[1].decisions[0]).toMatchObject({ by: veteran, for: manager, name: "long.server, acting for kofi.manager" });
+    expect(d.data.step).toBe(2);
+    // A request made during the cover reaches the acting manager too; once the cover ends, they no longer decide ones waiting for the manager.
+    const r2 = await call("POST", "/api/hr/leave/requests", { as: staff, body: { typeId: "annual", startsOn: plus(week, 147), endsOn: plus(week, 147) } });
+    expect(await titles(veteran)).toContain("Ama Test asked for 1 day of annual leave");
+    await db.prepare("UPDATE acting_managers SET ended_at = 'now', ended_by = 'test' WHERE id = 'act1'").run();
+    expect((await call("POST", `/api/hr/leave/requests/${later.data.id}/decide`, { as: veteran, body: { decision: "approve" } })).status).toBe(403);
+  });
+
+  it("HR records leave for staff without a sign-in, earlier dates included, filed as approved", async () => {
+    const r = await call("POST", "/api/hr/people", { as: officer, body: { firstName: "Kojo", lastName: "Test", joinedOn: `${Y}-01-05`, entityId: "gileara-technologies", departmentCode: "IT", jobTitle: "Driver", category: "permanent" } });
+    expect(r.status).toBe(201);
+    const kojo = r.data.id;
+    const day = mondayFrom(`${Y}-02-01`);
+    const rec = await call("POST", `/api/hr/people/${kojo}/leave`, { as: officer, body: { typeId: "sick", startsOn: day, endsOn: plus(day, 1), note: "Doctor's note on file" } });
+    expect(rec.status).toBe(201);
+    expect(rec.data).toMatchObject({ status: "approved", days: 2, chainTitle: "Recorded by HR", requestedBy: officer });
+    expect((await call("POST", `/api/hr/people/${kojo}/leave`, { as: officer, body: { typeId: "sick", startsOn: day, endsOn: day } })).data.error).toMatch(/Kojo Test already has leave/);
+    expect((await call("POST", `/api/hr/people/${kojo}/leave`, { as: manager, body: { typeId: "sick", startsOn: plus(day, 7), endsOn: plus(day, 7) } })).status).toBe(403);
+    const seen = (await call("GET", `/api/hr/people/${kojo}/leave?year=${Y}`, { as: officer })).data.requests;
+    expect(seen.map((x: any) => x.id)).toContain(rec.data.id);
+  });
+});

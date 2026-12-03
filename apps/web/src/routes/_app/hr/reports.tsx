@@ -10,6 +10,9 @@ import { downloadText, useReport } from "@/lib/hr";
 
 export const Route = createFileRoute("/_app/hr/reports")({ component: Reports });
 
+// Payroll is not part of 0.17 (docs/HR-0.17-PLAN.md): the payroll cost report stays on the server, off the screen.
+const SHOWN = REPORTS.filter((r) => r.key !== "payroll_cost");
+
 /** HR reports for the companies this person keeps records for, each downloadable as CSV. */
 function Reports() {
   const [key, setKey] = useState<ReportKey | null>(null);
@@ -23,7 +26,7 @@ function Reports() {
       <h1 className="text-2xl font-semibold">HR reports</h1>
       <p className="mt-1 text-sm text-muted">For the companies you keep HR records for. Reports marked with a lock need a vault grant, and running them is logged.</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {REPORTS.map((r) => (
+        {SHOWN.map((r) => (
           <button key={r.key} type="button" onClick={() => setKey(r.key)} className={`rounded-lg border p-4 text-left text-sm hover:border-accent ${key === r.key ? "border-accent bg-surface-2" : "border-border bg-surface"}`}>
             <p className="flex items-center gap-1.5 font-medium">
               {r.title}

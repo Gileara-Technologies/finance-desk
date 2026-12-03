@@ -67,6 +67,7 @@ export function ReviewItem({ review: r, showPerson, actions }: { review: Review;
         <dl className="mt-3 grid gap-2 rounded-lg bg-surface-2 p-3">
           {r.selfComments && <Part label="Their own view" text={r.selfComments} extra={rating(r.selfRating)} />}
           {r.managerComments && <Part label="Reviewer" text={r.managerComments} extra={[rating(r.rating), r.recommendation && RECOMMENDATION_LABEL[r.recommendation]].filter(Boolean).join(" · ")} />}
+          {r.trainingNeed && <Part label="Training they need" text={r.trainingNeed} />}
           {r.employeeComment && <Part label="Their comment" text={r.employeeComment} />}
         </dl>
       )}
@@ -91,13 +92,14 @@ function Write({ review: r, part, onClose }: { review: Review; part: "self" | "m
   const [comments, setComments] = useState("");
   const [score, setScore] = useState("");
   const [rec, setRec] = useState("");
+  const [need, setNeed] = useState("");
   const qc = useQueryClient();
   const probation = r.kind.startsWith("probation");
   const save = useMutation({
     mutationFn: () => {
       const params = { id: r.id };
       if (part === "self") return api("POST /api/hr/reviews/:id/self", { params, body: { comments, rating: score ? Number(score) : null } });
-      if (part === "manager") return api("POST /api/hr/reviews/:id/manager", { params, body: { comments, rating: Number(score), recommendation: (rec || null) as never } });
+      if (part === "manager") return api("POST /api/hr/reviews/:id/manager", { params, body: { comments, rating: Number(score), recommendation: (rec || null) as never, trainingNeed: need } });
       return api("POST /api/hr/reviews/:id/acknowledge", { params, body: { comment: comments } });
     },
     onSuccess: () => {
@@ -147,6 +149,11 @@ function Write({ review: r, part, onClose }: { review: Review; part: "self" | "m
                 </option>
               ))}
             </Select>
+          </Field>
+        )}
+        {part === "manager" && (
+          <Field label="Training they need (optional)" htmlFor="w-need" hint="It goes to HR as an agreed training need to plan.">
+            <Input id="w-need" maxLength={500} value={need} onChange={(e) => setNeed(e.target.value)} />
           </Field>
         )}
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}

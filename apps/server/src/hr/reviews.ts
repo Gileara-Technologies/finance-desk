@@ -22,6 +22,7 @@ import { adminScope, entityName, namesOf } from "./leave";
 import { subjectOf, subjectsFor, type Subject } from "./lifecycle";
 import { hrAccess, keeps } from "./people";
 import { lineManagerOf, managesEmployee, reportIdsOf } from "./lines";
+import { needFromReview } from "./training";
 
 type CycleIn = z.output<typeof import("@finance-desk/contracts").NewCycle>;
 type ProbationIn = z.output<typeof import("@finance-desk/contracts").StartProbationReviews>;
@@ -74,6 +75,7 @@ async function reviewsOut(env: Env, tree: Tree, email: string, rows: ReviewRow[]
         managerComments: self && r.status === "manager" ? "" : r.managerComments,
         rating: self && r.status === "manager" ? null : r.rating,
         recommendation: self && r.status === "manager" ? null : r.recommendation,
+        trainingNeed: self && r.status === "manager" ? "" : r.trainingNeed,
         employeeComment: r.employeeComment,
         selfAt: r.selfAt,
         managerAt: r.managerAt,
@@ -284,7 +286,9 @@ export async function submitManager(env: Env, tree: Tree, email: string, id: str
     });
     flowId = flow.id;
   }
-  await db(env).update(reviews).set({ managerComments: input.comments, rating: input.rating, recommendation: input.recommendation ?? null, managerAt: nowIso(), status: "acknowledge", flowId }).where(eq(reviews.id, id));
+  await db(env).update(reviews).set({ managerComments: input.comments, rating: input.rating, recommendation: input.recommendation ?? null, trainingNeed: input.trainingNeed, managerAt: nowIso(), status: "acknowledge", flowId }).where(eq(reviews.id, id));
+  // Training the reviewer names becomes an agreed need for HR to plan (docs/HR-0.17-PLAN.md, section D).
+  if (input.trainingNeed) await needFromReview(env, tree, email, id, s.id, input.trainingNeed);
   if (s.email) await notify(env, [s.email], { unitId: s.entityId, kind: "hr", recordId: id, title: `Your ${REVIEW_KIND_LABEL[r.kind].toLowerCase()} is ready`, body: "Read it and acknowledge it, with a comment if you wish.", link: LINK }, email);
   return { subject: s, review: await one(env, tree, email, id) };
 }

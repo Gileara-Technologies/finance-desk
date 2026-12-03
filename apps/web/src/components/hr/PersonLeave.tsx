@@ -1,7 +1,7 @@
 import { LEDGER_KIND_LABEL, LeaveAdjustment, type PersonLeave as Data } from "@finance-desk/contracts";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
+import { CalendarPlus, ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { BalanceTiles, RequestRow } from "./LeaveParts";
 export function PersonLeave({ employeeId, name }: { employeeId: string; name: string }) {
   const [year, setYear] = useState(new Date().getFullYear());
   const [adjusting, setAdjusting] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [showLedger, setShowLedger] = useState(false);
   const { data, error } = usePersonLeave(employeeId, year);
   const qc = useQueryClient();
@@ -30,6 +31,11 @@ export function PersonLeave({ employeeId, name }: { employeeId: string; name: st
       <CardHeader>
         <CardTitle>Leave</CardTitle>
         <div className="flex items-center gap-2">
+          {data.can.adjust && (
+            <Button variant="secondary" size="sm" onClick={() => setRecording(true)}>
+              <CalendarPlus className="h-4 w-4" /> Record leave
+            </Button>
+          )}
           {data.can.adjust && (
             <Button variant="secondary" size="sm" onClick={() => setAdjusting(true)}>
               <SlidersHorizontal className="h-4 w-4" /> Adjust a balance
@@ -86,6 +92,7 @@ export function PersonLeave({ employeeId, name }: { employeeId: string; name: st
           ))}
         </ul>
       )}
+      {recording && <RecordLeave data={data} employeeId={employeeId} name={name} onClose={() => setRecording(false)} />}
       {adjusting && <Adjust data={data} employeeId={employeeId} name={name} year={year} onClose={() => setAdjusting(false)} />}
     </Card>
   );
@@ -131,6 +138,65 @@ function Adjust({ data, employeeId, name, year, onClose }: { data: Data; employe
           </Button>
           <Button type="submit" disabled={save.isPending}>
             Add the adjustment
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** HR records leave: for staff without a sign-in, or leave already taken. It is filed as approved. */
+function RecordLeave({ data, employeeId, name, onClose }: { data: Data; employeeId: string; name: string; onClose: () => void }) {
+  const offered = data.types.filter((t) => t.active);
+  const [v, setV] = useState({ typeId: offered[0]?.id ?? "", startsOn: "", endsOn: "", startHalf: false, endHalf: false, note: "" });
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: () => api("POST /api/hr/people/:id/leave", { params: { id: employeeId }, body: { ...v, endsOn: v.endsOn || v.startsOn } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["hr", "leave"] });
+      onClose();
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Record leave" description={`${name}. For staff without a Centra sign-in, or leave already taken. It is filed as approved and comes off the balance; they are told if they have a sign-in.`}>
+      <form
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <Field label="Leave" htmlFor="r-type" className="sm:col-span-2">
+          <Select id="r-type" value={v.typeId} onChange={(e) => setV({ ...v, typeId: e.target.value })}>
+            {offered.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="First day" htmlFor="r-start">
+          <Input id="r-start" type="date" value={v.startsOn} onChange={(e) => setV({ ...v, startsOn: e.target.value })} />
+        </Field>
+        <Field label="Last day" htmlFor="r-end" hint="Leave blank for one day">
+          <Input id="r-end" type="date" value={v.endsOn} onChange={(e) => setV({ ...v, endsOn: e.target.value })} />
+        </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={v.startHalf} onChange={(e) => setV({ ...v, startHalf: e.target.checked })} /> First day is a half day
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={v.endHalf} onChange={(e) => setV({ ...v, endHalf: e.target.checked })} /> Last day is a half day
+        </label>
+        <Field label="Note (optional)" htmlFor="r-note" className="sm:col-span-2">
+          <Input id="r-note" value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} />
+        </Field>
+        {save.error && <p className="text-sm text-danger sm:col-span-2">{save.error.message}</p>}
+        <div className="flex justify-end gap-2 sm:col-span-2">
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={save.isPending || !v.typeId || !v.startsOn}>
+            Record it
           </Button>
         </div>
       </form>

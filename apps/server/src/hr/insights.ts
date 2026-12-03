@@ -14,6 +14,7 @@ import { logRead, reach } from "../vault";
 import { dueForHr } from "./files";
 import { subjectsFor, type Subject } from "./lifecycle";
 import { currentOf, hrAccess, keeps } from "./people";
+import { completedIn, complianceFor, keptPeople } from "./training";
 
 interface Staff extends Subject {
   joinedOn: string;
@@ -96,6 +97,11 @@ export async function hrDashboard(env: Env, tree: Tree, email: string, today = i
   add(mine(overdueTasks).length, "danger", "{n} onboarding or exit step{s} overdue", "/hr/lifecycle");
   add(keptUnit(vacanciesPending), "neutral", "{n} vacanc{s} waiting for approval".replace("vacanc{s}", keptUnit(vacanciesPending) === 1 ? "vacancy" : "vacancies"), "/hr/recruitment");
   add(presentToday.filter((p) => p.late).length, "neutral", "{n} late today", "/hr/attendance");
+  // Mandatory training not held, or lapsed, and certificates lapsing within 60 days.
+  const kept = await keptPeople(env, tree, email);
+  const compliance = await complianceFor(env, tree, kept.people, today);
+  add(compliance.filter((r) => r.status === "missing" || r.status === "lapsed").length, "danger", "{n} mandatory training gap{s}", "/hr/training");
+  add(compliance.filter((r) => r.status === "expiring").length, "warn", "{n} training certificate{s} lapsing soon", "/hr/training");
   return {
     figures: {
       headcount: active.length,
@@ -232,6 +238,22 @@ export async function hrReport(env: Env, tree: Tree, email: string, key: ReportK
         const cost = Math.round((Number(t.gross) + Number(t.ssnitEmployer)) * 100);
         return [tree.byId.get(p.entity_id)?.name ?? p.entity_id, p.month, t.employees, t.gross, t.ssnitEmployer, fromPesewas(cost), t.paye, t.net, p.prepared_by];
       });
+      break;
+    }
+    case "training_completed": {
+      const list = await completedIn(env, staff.map((s) => s.id), from!, to!);
+      columns = ["Staff ID", "Name", "Company", "Department", "Course", "Provider", "Completed", "Outcome"];
+      rows = list
+        .map((r) => { const s = byId.get(r.employeeId)!; return [s.id, s.name, unit(s), s.departmentCode ?? "", r.courseTitle, r.provider, r.completedOn ?? r.startsOn, r.outcome ?? ""]; })
+        .sort((a, b) => String(a[6]).localeCompare(String(b[6])));
+      break;
+    }
+    case "training_compliance": {
+      const { people } = await keptPeople(env, tree, email);
+      const list = await complianceFor(env, tree, people, today);
+      const word = { ok: "Held", expiring: "Lapses within 60 days", lapsed: "Lapsed", missing: "Not held" } as const;
+      columns = ["Staff ID", "Name", "Company", "Department", "Course", "State", "Valid until"];
+      rows = list.map((r) => [r.employeeId, r.employeeName, r.entityName, r.department ?? "", r.courseTitle, word[r.status], r.expiresOn ?? ""]);
       break;
     }
     case "access_audit": {

@@ -18,6 +18,7 @@ import { PersonLeave } from "./PersonLeave";
 import { PersonLifecycle } from "./PersonLifecycle";
 import { PersonPay } from "./PersonPay";
 import { PersonReviews } from "./PersonReviews";
+import { PersonTraining } from "./PersonTraining";
 import { PersonnelFile } from "./PersonnelFile";
 
 /** A manager's name, with whoever stands in for them today. */
@@ -170,6 +171,7 @@ export function EmployeeView({ record }: { record: EmployeeRecord }) {
       <PersonnelFile employeeId={record.id} name={record.name} />
       {record.current && <PersonLifecycle employeeId={record.id} name={record.name} />}
       <PersonReviews employeeId={record.id} name={record.name} />
+      <PersonTraining employeeId={record.id} />
       <PersonPay employeeId={record.id} name={record.name} />
 
       {record.can.edit && <EditDetails record={record} open={editing} onOpenChange={setEditing} />}

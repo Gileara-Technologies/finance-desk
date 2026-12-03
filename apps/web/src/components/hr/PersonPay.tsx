@@ -212,7 +212,7 @@ function AskReason({ name, onClose, onOpen }: { name: string; onClose: () => voi
         }}
         className="grid gap-4"
       >
-        <Field label="Reason" htmlFor="pay-reason" hint="For example: Preparing the December payroll">
+        <Field label="Reason" htmlFor="pay-reason" hint="For example: Checking a pay change before approving it">
           <Input id="pay-reason" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
         </Field>
         <div className="flex justify-end gap-2">

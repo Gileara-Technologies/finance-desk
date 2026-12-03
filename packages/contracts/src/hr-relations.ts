@@ -174,7 +174,7 @@ export const HrDashboard = z.object({
 });
 export type HrDashboard = z.infer<typeof HrDashboard>;
 
-export const ReportKey = z.enum(["headcount", "movements", "leave_taken", "leave_balances", "contracts", "probation", "recruitment", "reviews", "documents", "attendance", "payroll_cost", "access_audit"]);
+export const ReportKey = z.enum(["headcount", "movements", "leave_taken", "leave_balances", "contracts", "probation", "recruitment", "reviews", "documents", "attendance", "payroll_cost", "access_audit", "training_completed", "training_compliance"]);
 export type ReportKey = z.infer<typeof ReportKey>;
 export const REPORTS: { key: ReportKey; title: string; about: string; vault?: boolean; range?: boolean }[] = [
   { key: "headcount", title: "Headcount", about: "Everyone active today, with their company, department, job and category." },
@@ -189,6 +189,8 @@ export const REPORTS: { key: ReportKey; title: string; about: string; vault?: bo
   { key: "attendance", title: "Attendance", about: "Days present, late and absent by person in the period.", range: true },
   { key: "payroll_cost", title: "Payroll cost", about: "Payroll HR prepared for Finance, by company and month.", vault: true, range: true },
   { key: "access_audit", title: "Restricted access log", about: "Every opening and change of restricted records: pay, the vault, cases.", vault: true, range: true },
+  { key: "training_completed", title: "Training completed", about: "Sessions people attended in the period, with the outcome.", range: true },
+  { key: "training_compliance", title: "Mandatory training", about: "For each mandatory course, who holds it, whose certificate lapses soon, and who is missing it, by company and department." },
 ];
 
 /** GET /api/hr/reports/:key?from=&to= */

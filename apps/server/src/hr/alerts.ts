@@ -3,7 +3,8 @@
 //   A contract ending, while its renewal is undecided: 60, 30 and 7 days before, to HR, and to the
 //   line manager until they have recommended renewing it or not.
 //   A probation ending unconfirmed: 14 days before and on the day, to HR and the line manager.
-//   A document expiring: 30 days before and once expired, to HR and the person.
+//   A document expiring: 30 days before and once expired, to HR and the person; a training
+//   certificate also 60 days before.
 //   A checklist step overdue (step 4): the day after it was due, to whoever does it.
 //   An item not back by its return date: the day after, to HR and the person.
 //
@@ -22,6 +23,7 @@ import { keepersFor } from "./changes";
 import { activeStaff, contractOut, daysBetween } from "./files";
 import { Actors, subjectsFor } from "./lifecycle";
 import { lineManagerOf, routeOf } from "./lines";
+import { courseTitles } from "./training";
 
 const db = (env: Env) => drizzle(env.DB);
 const DUE_PAGE = "next/hr/contracts";
@@ -88,15 +90,18 @@ export async function sendHrAlerts(env: Env, today = isoToday()): Promise<number
     .select()
     .from(documents)
     .where(and(inArray(documents.employeeId, ids), isNull(documents.removedAt), isNotNull(documents.expiresOn)));
+  const courses = await courseTitles(env, docs.map((d) => d.courseId).filter((x): x is string => Boolean(x)));
   const norms = [...new Set([...staff.values()].map((w) => w.emailNorm).filter((x): x is string => Boolean(x)))];
   const signIns = norms.length ? new Map((await db(env).select().from(users).where(and(inArray(users.emailNorm, norms), eq(users.active, 1)))).map((u) => [u.emailNorm, u.email])) : new Map<string, string>();
   for (const d of docs) {
     const who = staff.get(d.employeeId)!;
     const left = daysBetween(today, d.expiresOn!);
-    const stage = stageOf(left, [0, 30], 7);
+    // A certificate that proves a training course is reminded 60 and 30 days ahead (0.17 step 4).
+    const stage = stageOf(left, d.courseId ? [0, 30, 60] : [0, 30], 7);
     if (stage === null || !(await claim(env, `document:${d.id}:${d.expiresOn}:${stage}`))) continue;
     // The category, not the title, so a notice never says more than the tier allows.
-    const what = DOCUMENT_CATEGORY_LABEL[d.category].toLowerCase();
+    const course = d.courseId ? courses.get(d.courseId) : undefined;
+    const what = course ? `${course} certificate` : DOCUMENT_CATEGORY_LABEL[d.category].toLowerCase();
     const verb = left < 0 ? "expired" : "expires";
     await notify(env, await keepersFor(env, tree, who.entityId), { unitId: who.entityId, kind: "hr", recordId: d.id, title: `${who.name}'s ${what} ${verb} ${inDays(left)}`, body: "Ask them for a current one.", link: DUE_PAGE });
     const own = who.emailNorm ? signIns.get(who.emailNorm) : undefined;

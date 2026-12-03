@@ -191,6 +191,7 @@ export const documents = sqliteTable("employee_documents", {
   verifiedAt: text("verified_at"),
   removedBy: text("removed_by"),
   removedAt: text("removed_at"),
+  courseId: text("course_id"),
 });
 
 export const alertsSent = sqliteTable("hr_alerts_sent", {
@@ -578,6 +579,7 @@ export const reviews = sqliteTable("reviews", {
   flowId: text("flow_id"),
   createdBy: text("created_by").notNull(),
   createdAt: text("created_at").notNull(),
+  trainingNeed: text("training_need").notNull().default(""),
 });
 
 export const goals = sqliteTable("goals", {
@@ -712,4 +714,77 @@ export const signingLinks = sqliteTable("signing_links", {
 export const hrCounters = sqliteTable("hr_counters", {
   key: text("key").primaryKey(),
   last: integer("last").notNull(),
+});
+
+// 0.17 step 4: capacity development (migration 0039).
+
+export const trainingCourses = sqliteTable("training_courses", {
+  id: text("id").primaryKey(),
+  entityId: text("entity_id"),
+  title: text("title").notNull(),
+  provider: text("provider", { enum: ["internal", "external"] }).notNull().default("internal"),
+  providerName: text("provider_name").notNull().default(""),
+  description: text("description").notNull().default(""),
+  mandatoryFor: text("mandatory_for", { enum: ["none", "company", "department", "position"] }).notNull().default("none"),
+  mandatoryDepartment: text("mandatory_department"),
+  mandatoryPositionId: text("mandatory_position_id"),
+  validMonths: integer("valid_months"),
+  active: integer("active").notNull().default(1),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const trainingNeeds = sqliteTable("training_needs", {
+  id: text("id").primaryKey(),
+  employeeId: text("employee_id").notNull(),
+  title: text("title").notNull(),
+  kind: text("kind", { enum: ["skill", "compliance", "development"] }).notNull(),
+  priority: text("priority", { enum: ["low", "medium", "high"] }).notNull().default("medium"),
+  targetOn: text("target_on"),
+  detail: text("detail").notNull().default(""),
+  courseId: text("course_id"),
+  source: text("source", { enum: ["self", "manager", "hr", "review"] }).notNull(),
+  reviewId: text("review_id"),
+  status: text("status", { enum: ["raised", "agreed", "declined", "planned", "done", "dropped"] }).notNull().default("raised"),
+  raisedBy: text("raised_by").notNull(),
+  decidedBy: text("decided_by"),
+  decidedAt: text("decided_at"),
+  decisionNote: text("decision_note").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const trainingSessions = sqliteTable("training_sessions", {
+  id: text("id").primaryKey(),
+  courseId: text("course_id").notNull(),
+  startsOn: text("starts_on").notNull(),
+  endsOn: text("ends_on").notNull(),
+  times: text("times").notNull().default(""),
+  place: text("place").notNull().default(""),
+  link: text("link").notNull().default(""),
+  capacity: integer("capacity"),
+  facilitator: text("facilitator").notNull().default(""),
+  status: text("status", { enum: ["scheduled", "done", "cancelled"] }).notNull().default("scheduled"),
+  notes: text("notes").notNull().default(""),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const trainingBookings = sqliteTable("training_bookings", {
+  id: text("id").primaryKey(),
+  sessionId: text("session_id").notNull(),
+  employeeId: text("employee_id").notNull(),
+  needId: text("need_id"),
+  status: text("status", { enum: ["nominated", "booked", "declined", "cancelled", "attended", "absent"] }).notNull(),
+  outcome: text("outcome", { enum: ["passed", "failed", "completed"] }),
+  outcomeNote: text("outcome_note").notNull().default(""),
+  completedOn: text("completed_on"),
+  certificateDocumentId: text("certificate_document_id"),
+  note: text("note").notNull().default(""),
+  nominatedBy: text("nominated_by").notNull(),
+  decidedBy: text("decided_by"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
 });

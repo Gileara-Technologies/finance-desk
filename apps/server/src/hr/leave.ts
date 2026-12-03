@@ -11,6 +11,11 @@
 // independent offices). The chain is worked out when the request is made. Nobody decides their own
 // request: where a step would fall to the requester, or the office is vacant, HR officers for the
 // company act instead, and the request says so.
+//
+// 0.17 plan step 5: while an acting manager covers someone (docs/HR-0.17-PLAN.md, section A), they
+// decide leave waiting for that person, and the decision says it was made in their place. HR can
+// record leave for someone, for staff without a sign-in or leave already taken; it is filed as
+// approved.
 import { InvoiceError, isoToday, normaliseEmail } from "@finance-desk/core";
 import type { Holiday, LeaveBalance, LeavePolicy, LeaveQuote, LeaveRequest, LeaveSettings, LeaveStep, LeaveType, LedgerEntry, PersonLeave } from "@finance-desk/contracts";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
@@ -23,10 +28,12 @@ import { nowIso, savedAt } from "../http";
 import { notify } from "../notify";
 import { reportsOf } from "../org";
 import type { Tree } from "../units";
+import { actingOn } from "./lines";
 import { currentOf, displayName, employeeRecord, hrAccess, keeps, myRecord } from "./people";
 
 type QuoteIn = z.output<typeof import("@finance-desk/contracts").LeaveQuoteInput>;
 type RequestIn = z.output<typeof import("@finance-desk/contracts").NewLeaveRequest>;
+type RecordIn = z.output<typeof import("@finance-desk/contracts").RecordLeave>;
 type DecideIn = z.output<typeof import("@finance-desk/contracts").DecideLeave>;
 type AdjustIn = z.output<typeof import("@finance-desk/contracts").LeaveAdjustment>;
 type TypeIn = z.output<typeof import("@finance-desk/contracts").LeaveTypeEdit>;
@@ -254,16 +261,16 @@ async function planSteps(env: Env, tree: Tree, p: Person, type: TypeRow, days: n
 }
 
 /** Work out a request: its days, the balance it would draw on, who decides it, and what stops it. */
-async function work(env: Env, tree: Tree, p: Person, input: QuoteIn, except = "") {
+async function work(env: Env, tree: Tree, p: Person, input: QuoteIn, except = "", recorded = false) {
   const type = await typeRow(env, input.typeId);
   const today = isoToday();
   const year = Number(input.startsOn.slice(0, 4));
   const problems: string[] = [];
   if (!type.active) problems.push(`${type.name} is not offered at the moment`);
   if (input.endsOn.slice(0, 4) !== input.startsOn.slice(0, 4)) problems.push("Leave that runs into the new year is asked for in two parts, one for each year");
-  if (year < Number(today.slice(0, 4))) problems.push("Leave in an earlier year can't be asked for now. Ask HR to record it.");
+  if (!recorded && year < Number(today.slice(0, 4))) problems.push("Leave in an earlier year can't be asked for now. Ask HR to record it.");
   if (year > Number(today.slice(0, 4)) + 1) problems.push("Leave can be asked for this year and next year only");
-  if (input.startsOn < p.joinedOn) problems.push(`That is before you joined (${p.joinedOn})`);
+  if (input.startsOn < p.joinedOn) problems.push(`That is before ${recorded ? `${p.name} joined` : "you joined"} (${p.joinedOn})`);
   const hols = await holidaysFor(env, tree, p.entityId, input.startsOn, input.endsOn);
   const days = countDays(input.startsOn, input.endsOn, { startHalf: input.startHalf, endHalf: input.endHalf, countsWeekends: type.countsWeekends, holidays: new Set(hols.map((h) => h.day)) });
   if (days <= 0) problems.push("Those dates come to no working days");
@@ -282,8 +289,8 @@ async function work(env: Env, tree: Tree, p: Person, input: QuoteIn, except = ""
     .from(leaveRequests)
     .where(and(eq(leaveRequests.employeeId, p.id), inArray(leaveRequests.status, ["pending", "approved"]), lte(leaveRequests.startsOn, input.endsOn), gte(leaveRequests.endsOn, input.startsOn)));
   const clash = overlaps.find((o) => o.id !== except);
-  if (clash) problems.push(`You already have leave from ${clash.startsOn} to ${clash.endsOn}`);
-  const plan = await planSteps(env, tree, p, type, days);
+  if (clash) problems.push(`${recorded ? `${p.name} already has` : "You already have"} leave from ${clash.startsOn} to ${clash.endsOn}`);
+  const plan = recorded ? { title: "Recorded by HR", steps: [] as LeaveStep[], problems: [] as string[] } : await planSteps(env, tree, p, type, days);
   problems.push(...plan.problems);
   return { type, year, days, hols, balance, plan, problems };
 }
@@ -327,17 +334,28 @@ function parseSteps(raw: string): LeaveStep[] {
   }
 }
 
-/** The groups on the waiting step this person may still decide for. */
-function myGroups(row: RequestRow, steps: LeaveStep[], email: string) {
+/** The managers this person stands in for today as their acting manager (sign-in, normalised). */
+async function coverOf(env: Env, email: string) {
+  const me = normaliseEmail(email);
+  const out = new Set<string>();
+  for (const [manager, acting] of await actingOn(env)) if (acting.norm === me) out.add(manager);
+  return out;
+}
+
+/** Who decided for a group: the person, or the manager an acting manager stood in for. */
+const decidedFor = (g: LeaveStep["groups"][number], d: LeaveStep["decisions"][number]) => g.people.some((x) => normaliseEmail(x) === normaliseEmail(d.for ?? d.by));
+
+/** The groups on the waiting step this person may still decide for, themselves or in the place of a manager they cover. */
+function myGroups(row: RequestRow, steps: LeaveStep[], email: string, covers: Set<string> = new Set()) {
   if (row.status !== "pending" || row.step === null) return [];
   const st = steps[row.step];
   if (!st) return [];
   const me = normaliseEmail(email);
   if (normaliseEmail(row.requestedBy) === me) return [];
   return st.groups.filter((g) => {
-    if (!g.people.some((x) => normaliseEmail(x) === me)) return false;
+    if (!g.people.some((x) => normaliseEmail(x) === me || covers.has(normaliseEmail(x)))) return false;
     if (st.kind !== "dual") return true;
-    return !st.decisions.some((d) => d.decision === "approve" && g.people.some((x) => normaliseEmail(x) === normaliseEmail(d.by)));
+    return !st.decisions.some((d) => d.decision === "approve" && decidedFor(g, d));
   });
 }
 
@@ -345,6 +363,7 @@ async function requestsOut(env: Env, tree: Tree, rows: RequestRow[], email: stri
   const who = await whoAre(env, tree, [...new Set(rows.map((r) => r.employeeId))]);
   const types = new Map((await allTypes(env)).map((t) => [t.id, t]));
   const access = await hrAccess(env, tree, email);
+  const covers = await coverOf(env, email);
   const me = normaliseEmail(email);
   const today = isoToday();
   return rows.map((r) => {
@@ -377,7 +396,7 @@ async function requestsOut(env: Env, tree: Tree, rows: RequestRow[], email: stri
       createdAt: r.createdAt,
       decidedAt: r.decidedAt,
       decisionNote: r.decisionNote,
-      can: { decide: myGroups(r, steps, email).length > 0, withdraw: mine && r.status === "pending", cancel: r.status === "approved" && r.startsOn > today && (mine || keeper) },
+      can: { decide: myGroups(r, steps, email, covers).length > 0, withdraw: mine && r.status === "pending", cancel: r.status === "approved" && r.startsOn > today && (mine || keeper) },
     };
   });
 }
@@ -393,7 +412,10 @@ const span = (r: { startsOn: string; endsOn: string }) => (r.startsOn === r.ends
 async function tellStep(env: Env, row: RequestRow, steps: LeaveStep[], name: string, typeName: string, entityId: string) {
   if (row.step === null) return;
   const st = steps[row.step];
-  await notify(env, st.groups.flatMap((g) => g.people), { unitId: entityId, kind: "hr", recordId: row.id, title: `${name} asked for ${row.days} day${row.days === 1 ? "" : "s"} of ${typeName.toLowerCase()}`, body: `${span(row)}. Waiting for you: ${st.label}.`, link: APPROVALS });
+  const acting = await actingOn(env);
+  const people = st.groups.flatMap((g) => g.people);
+  const covering = people.map((x) => acting.get(normaliseEmail(x))?.email).filter((x): x is string => Boolean(x));
+  await notify(env, [...new Set([...people, ...covering])], { unitId: entityId, kind: "hr", recordId: row.id, title: `${name} asked for ${row.days} day${row.days === 1 ? "" : "s"} of ${typeName.toLowerCase()}`, body: `${span(row)}. Waiting for you: ${st.label}.`, link: APPROVALS });
 }
 
 export async function askLeave(env: Env, tree: Tree, email: string, input: RequestIn) {
@@ -428,6 +450,44 @@ export async function askLeave(env: Env, tree: Tree, email: string, input: Reque
   return { request: (await requestsOut(env, tree, [row], email))[0], person: p };
 }
 
+/** HR records leave for someone they keep records for: filed as approved, and the days come off the balance. */
+export async function recordLeave(env: Env, tree: Tree, email: string, employeeId: string, input: RecordIn) {
+  const p = await personOf(env, tree, employeeId);
+  if (!keeps(await hrAccess(env, tree, email), p.entityId)) throw new InvoiceError("Recording leave needs the HR officer or HR admin role where the person works", 403);
+  if (p.emailNorm && p.emailNorm === normaliseEmail(email)) throw new InvoiceError("Ask for your own leave from My leave, so it goes to your approvers", 403);
+  const w = await work(env, tree, p, input, "", true);
+  if (w.problems.length) throw new InvoiceError(w.problems[0], 409);
+  const names = await namesOf(env, [email]);
+  const name = names.get(normaliseEmail(email)) || email;
+  const at = savedAt();
+  const steps: LeaveStep[] = [{ label: "Recorded by HR", kind: "review", groups: [{ label: "HR officer", people: [email], names: [name], insteadOf: null }], decisions: [{ by: email, name, decision: "approve", note: input.note || "", at }], done: true }];
+  const row: RequestRow = {
+    id: crypto.randomUUID(),
+    employeeId: p.id,
+    typeId: w.type.id,
+    startsOn: input.startsOn,
+    endsOn: input.endsOn,
+    startHalf: input.startHalf,
+    endHalf: input.endHalf,
+    days: w.days,
+    year: w.year,
+    note: input.note,
+    covering: "",
+    status: "approved",
+    chainTitle: "Recorded by HR",
+    steps: JSON.stringify(steps),
+    step: null,
+    requestedBy: email,
+    createdAt: at,
+    decidedAt: nowIso(),
+    decisionNote: input.note || "",
+  };
+  await db(env).insert(leaveRequests).values(row);
+  await takeDays(env, row, email);
+  if (p.email) await notify(env, [p.email], { unitId: p.entityId, kind: "hr", recordId: row.id, title: `HR recorded ${w.days} day${w.days === 1 ? "" : "s"} of ${w.type.name.toLowerCase()} for you`, body: span(row), link: MINE }, email);
+  return { request: (await requestsOut(env, tree, [row], email))[0], person: p, type: w.type };
+}
+
 async function takeDays(env: Env, row: RequestRow, by: string) {
   await once(env, { employeeId: row.employeeId, typeId: row.typeId, year: row.year, kind: "taken", days: -row.days, note: span(row), requestId: row.id, entryKey: `taken:${row.id}`, createdBy: by });
 }
@@ -437,19 +497,24 @@ export async function decideLeave(env: Env, tree: Tree, email: string, id: strin
   if (row.status !== "pending") throw new InvoiceError(`That request is already ${row.status}`, 409);
   const steps = parseSteps(row.steps);
   if (normaliseEmail(row.requestedBy) === normaliseEmail(email)) throw new InvoiceError("Nobody decides their own leave", 403);
-  const groups = myGroups(row, steps, email);
+  const covers = await coverOf(env, email);
+  const groups = myGroups(row, steps, email, covers);
   if (!groups.length) throw new InvoiceError(`This request is waiting for ${steps[row.step ?? 0]?.groups.map((g) => g.names.join(" or ")).join(" and ") || "someone else"}, not you`, 403);
   const p = await personOf(env, tree, row.employeeId);
   const type = await typeRow(env, row.typeId);
-  const names = await namesOf(env, [email]);
+  const me = normaliseEmail(email);
+  // Deciding in a covered manager's place, unless they are in the group in their own right.
+  const forWhom = groups.some((g) => g.people.some((x) => normaliseEmail(x) === me)) ? undefined : groups.flatMap((g) => g.people).find((x) => covers.has(normaliseEmail(x)));
+  const names = await namesOf(env, [email, ...(forWhom ? [forWhom] : [])]);
   const st = steps[row.step!];
-  st.decisions.push({ by: email, name: names.get(normaliseEmail(email)) || email, decision: input.decision, note: input.note, at: savedAt() });
+  const myName = names.get(me) || email;
+  st.decisions.push({ by: email, name: forWhom ? `${myName}, acting for ${names.get(normaliseEmail(forWhom)) || forWhom}` : myName, decision: input.decision, note: input.note, at: savedAt(), ...(forWhom ? { for: forWhom } : {}) });
   const now = nowIso();
   let next: RequestRow;
   if (input.decision === "decline") {
     next = { ...row, status: "declined", step: null, decidedAt: now, decisionNote: input.note, steps: JSON.stringify(steps) };
   } else {
-    const approvedBy = (g: LeaveStep["groups"][number]) => st.decisions.some((d) => d.decision === "approve" && g.people.some((x) => normaliseEmail(x) === normaliseEmail(d.by)));
+    const approvedBy = (g: LeaveStep["groups"][number]) => st.decisions.some((d) => d.decision === "approve" && decidedFor(g, d));
     st.done = st.kind === "dual" ? st.groups.every(approvedBy) : true;
     const after = st.done ? steps.findIndex((s, i) => i > row.step! && !s.done) : row.step!;
     next = after < 0 ? { ...row, status: "approved", step: null, decidedAt: now, decisionNote: input.note, steps: JSON.stringify(steps) } : { ...row, step: after, steps: JSON.stringify(steps) };
@@ -511,7 +576,8 @@ export async function myLeave(env: Env, tree: Tree, email: string, year = Number
 /** Requests waiting for this person, and the ones they decided lately. */
 export async function leaveApprovals(env: Env, tree: Tree, email: string) {
   const pending = await db(env).select().from(leaveRequests).where(eq(leaveRequests.status, "pending")).orderBy(asc(leaveRequests.startsOn));
-  const waiting = pending.filter((r) => myGroups(r, parseSteps(r.steps), email).length > 0);
+  const covers = await coverOf(env, email);
+  const waiting = pending.filter((r) => myGroups(r, parseSteps(r.steps), email, covers).length > 0);
   const me = normaliseEmail(email);
   const decided = await db(env).select().from(leaveRequests).where(inArray(leaveRequests.status, ["approved", "declined", "pending"])).orderBy(desc(leaveRequests.createdAt)).limit(300);
   const recent = decided.filter((r) => parseSteps(r.steps).some((s) => s.kind !== "initiate" && s.decisions.some((d) => normaliseEmail(d.by) === me))).slice(0, 20);

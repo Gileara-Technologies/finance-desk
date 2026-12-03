@@ -42,7 +42,14 @@ export const hrKeys = {
   contractDoc: (id: string) => ["hr", "contract-docs", "one", id] as const,
   openRoles: ["hr", "recruit", "open-roles"] as const,
   interviews: ["hr", "recruit", "interviews"] as const,
+  myTraining: ["hr", "training", "me"] as const,
+  training: ["hr", "training", "board"] as const,
+  personTraining: (id: string) => ["hr", "training", "person", id] as const,
 };
+
+export const useMyTraining = () => useQuery({ queryKey: hrKeys.myTraining, queryFn: () => api("GET /api/hr/training/me") });
+export const useTrainingBoard = () => useQuery({ queryKey: hrKeys.training, queryFn: () => api("GET /api/hr/training"), retry: false });
+export const usePersonTraining = (id: string) => useQuery({ queryKey: hrKeys.personTraining(id), queryFn: () => api("GET /api/hr/people/:id/training", { params: { id } }), retry: false });
 
 export const useHrOptions = () => useQuery({ queryKey: hrKeys.options, queryFn: () => api("GET /api/hr/options"), staleTime: 5 * 60_000 });
 export const useMyRecord = () => useQuery({ queryKey: hrKeys.me, queryFn: () => api("GET /api/hr/me") });
@@ -75,8 +82,6 @@ export const useChecklistSettings = () => useQuery({ queryKey: hrKeys.checklistS
 export const usePersonPay = (id: string, reason: string, enabled = true) =>
   useQuery({ queryKey: hrKeys.pay(id, reason), queryFn: () => api("GET /api/hr/people/:id/pay", { params: { id }, query: { reason: reason || undefined } }), enabled, retry: false });
 export const usePaySettings = () => useQuery({ queryKey: hrKeys.paySettings, queryFn: () => api("GET /api/hr/pay/settings") });
-export const usePayroll = (entity: string, month: string) =>
-  useQuery({ queryKey: hrKeys.payroll(entity, month), queryFn: () => api("GET /api/hr/payroll", { query: { entity, month } }), enabled: Boolean(entity && month), retry: false });
 export const useHrApprovals = () => useQuery({ queryKey: hrKeys.approvals, queryFn: () => api("GET /api/hr/approvals") });
 
 export const useVacancies = () => useQuery({ queryKey: hrKeys.vacancies, queryFn: () => api("GET /api/hr/vacancies") });

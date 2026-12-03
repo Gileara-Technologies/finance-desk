@@ -4,13 +4,14 @@
 import { z } from "zod";
 import { AskDetailChange, DecideDetailChange, DetailChange, DetailChangeList, EmployeeDetails, EmployeeList, EmployeeRecord, EmploymentChange, HrOptions, MyDetailChanges, MyRecord, NewEmployee } from "./hr";
 
-import { DecideLeave, LeaveAdjustment, LeaveApprovals, LeaveCalendar, LeavePolicy, LeavePolicyInput, LeaveQuote, LeaveQuoteInput, LeaveRequest, LeaveSettings, LeaveType, LeaveTypeEdit, MyLeave, NewHoliday, NewLeaveRequest, PersonLeave, Holiday } from "./hr-leave";
+import { DecideLeave, LeaveAdjustment, LeaveApprovals, LeaveCalendar, LeavePolicy, LeavePolicyInput, LeaveQuote, LeaveQuoteInput, LeaveRequest, LeaveSettings, LeaveType, LeaveTypeEdit, MyLeave, NewHoliday, NewLeaveRequest, PersonLeave, Holiday, RecordLeave } from "./hr-leave";
 import { AssignInvestigator, AttendanceDay, AttendanceEntry, AttendanceSettingsInput, CaseDetail, CaseList, CaseNote, Clock, CorrectAttendance, DecideCase, HrDashboard, HrReport, ImportAttendance, ImportResult, MyAttendance, NewCase } from "./hr-relations";
 import { AcknowledgeReview, AdvertDown, AdvertInput, Application, CareersApplied, CareersPage, CareersRole, Goal, GoalInput, Hire, InternalApply, MyInterviews, OpenRoles, PanelInput, ScoreInput, ManagerReview, MoveApplication, MyReviews, NewApplication, NewCycle, NewOffer, NewVacancy, Offer, OfferResponse, PerformanceBoard, Review, ReviewCycle, SelfReview, StartProbationReviews, Vacancy, VacancyList, VacancyStatusChange } from "./hr-recruit";
 import { BandInput, HrApproval, HrApprovals, PaySettings, PayrollPreview, PersonPay, PreparePayroll, ProposePay, RecordPay, SalaryBand } from "./hr-pay";
 import { AssetAssignment, AssignTask, Checklist, ChecklistSettings, ChecklistTask, ChecklistTemplate, CloseChecklist, IssueAsset, LifecycleBoard, MyTasks, PersonLifecycle, SettleAsset, StartExit, StartOnboarding, TaskUpdate, TemplateInput } from "./hr-lifecycle";
 import { ActingInput, ActingManager, DecideLineRequest, EndLine, LinePerson, LineRequest, LinesView, MoveTeam, MyTeam, Position, PositionInput, SetLine } from "./hr-lines";
 import { CancelContractDoc, ContractDoc, ContractDocList, ContractTemplate, ContractTemplateInput, ContractTemplates, DraftContractDoc, EditContractDoc, PublicSigning, RecommendRenewal, SignContractDoc } from "./hr-contracts";
+import { BookPeople, CompleteBooking, CourseInput, Course, DecideTraining, MyTraining, NeedInput, Need, Nominate, PersonTraining, SessionInput, Session, TrainingBoard, Booking } from "./hr-training";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
@@ -22,6 +23,7 @@ export * from "./hr-lifecycle";
 export * from "./hr-pay";
 export * from "./hr-recruit";
 export * from "./hr-relations";
+export * from "./hr-training";
 
 export const Role = z.enum(["viewer", "staff", "approver", "finance", "admin"]);
 export type Role = z.infer<typeof Role>;
@@ -179,6 +181,7 @@ export const endpoints = {
   "GET /api/hr/leave/approvals": { response: LeaveApprovals },
   "GET /api/hr/leave/calendar": { response: LeaveCalendar },
   "GET /api/hr/people/:id/leave": { response: PersonLeave },
+  "POST /api/hr/people/:id/leave": { body: RecordLeave, response: LeaveRequest },
   "POST /api/hr/people/:id/leave/adjust": { body: LeaveAdjustment, response: PersonLeave },
   "GET /api/hr/leave/settings": { response: LeaveSettings },
   "PUT /api/hr/leave/types/:id": { body: LeaveTypeEdit, response: LeaveType },
@@ -258,6 +261,22 @@ export const endpoints = {
   "POST /api/hr/attendance/correct": { body: CorrectAttendance, response: AttendanceEntry },
   "POST /api/hr/attendance/import": { body: ImportAttendance, response: ImportResult },
   "PUT /api/hr/attendance/settings": { body: AttendanceSettingsInput, response: z.object({ ok: z.literal(true) }) },
+  "GET /api/hr/training/me": { response: MyTraining },
+  "GET /api/hr/training": { response: TrainingBoard },
+  "GET /api/hr/people/:id/training": { response: PersonTraining },
+  "POST /api/hr/training/needs": { body: NeedInput, response: Need },
+  "POST /api/hr/training/needs/:id/decide": { body: DecideTraining, response: Need },
+  "POST /api/hr/training/needs/:id/drop": { response: Need },
+  "POST /api/hr/training/courses": { body: CourseInput, response: Course },
+  "PUT /api/hr/training/courses/:id": { body: CourseInput, response: Course },
+  "POST /api/hr/training/sessions": { body: SessionInput, response: Session },
+  "PUT /api/hr/training/sessions/:id": { body: SessionInput, response: Session },
+  "POST /api/hr/training/sessions/:id/book": { body: BookPeople, response: Session },
+  "POST /api/hr/training/sessions/:id/nominate": { body: Nominate, response: Booking },
+  "POST /api/hr/training/bookings/:id/decide": { body: DecideTraining, response: Booking },
+  "POST /api/hr/training/bookings/:id/complete": { body: CompleteBooking, response: Booking },
+  "POST /api/hr/training/bookings/:id/cancel": { response: Booking },
+  "POST /api/hr/training/bookings/:id/certificate": { response: Booking },
   "GET /api/hr/dashboard": { response: HrDashboard },
   "GET /api/hr/reports/:key": { response: HrReport },
 } as const;

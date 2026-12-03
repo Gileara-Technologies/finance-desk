@@ -124,6 +124,7 @@ export const EmployeeDocument = z.object({
   id: z.string(),
   employeeId: z.string(),
   contractId: z.string().nullable(),
+  courseId: z.string().nullable().optional().default(null),
   category: DocumentCategory,
   title: z.string(),
   tier: DocumentTier,
@@ -153,6 +154,8 @@ export const DocumentUpload = z.object({
   tier: DocumentTier,
   expiresOn: optionalDate,
   contractId: z.string().optional().nullable().transform((v) => v || null),
+  /** For a certificate: the training course it proves. */
+  courseId: z.string().optional().nullable().transform((v) => v || null),
 });
 export type DocumentUpload = z.input<typeof DocumentUpload>;
 

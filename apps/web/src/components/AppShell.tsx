@@ -2,7 +2,7 @@ import * as Drawer from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, Sun, User, Users, X } from "lucide-react";
+import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, Sun, User, Users, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
@@ -38,6 +38,7 @@ function hrNav(keepsRecords: boolean): NavItem[] {
     { label: "Contract documents", icon: <FileSignature className="h-4 w-4" />, to: "/hr/documents" },
     { label: "HR approvals", icon: <Stamp className="h-4 w-4" />, to: "/hr/approvals" },
     { label: "Reviews and goals", icon: <Target className="h-4 w-4" />, to: "/hr/reviews" },
+    { label: "My training", icon: <GraduationCap className="h-4 w-4" />, to: "/hr/training/me" },
     { label: "Open roles", icon: <Megaphone className="h-4 w-4" />, to: "/hr/open-roles" },
     { label: "My interviews", icon: <MessagesSquare className="h-4 w-4" />, to: "/hr/interviews" },
     { label: "Recruitment", icon: <Briefcase className="h-4 w-4" />, to: "/hr/recruitment" },
@@ -50,8 +51,9 @@ function hrNav(keepsRecords: boolean): NavItem[] {
           { label: "Due and expiring", icon: <FileClock className="h-4 w-4" />, to: "/hr/contracts" },
           { label: "Detail changes", icon: <ClipboardCheck className="h-4 w-4" />, to: "/hr/changes" },
           { label: "Onboarding and exits", icon: <Waypoints className="h-4 w-4" />, to: "/hr/lifecycle" },
-          { label: "Pay and payroll", icon: <Banknote className="h-4 w-4" />, to: "/hr/pay" },
+          { label: "Pay", icon: <Banknote className="h-4 w-4" />, to: "/hr/pay" },
           { label: "Performance", icon: <Gauge className="h-4 w-4" />, to: "/hr/performance" },
+          { label: "Training", icon: <BookOpenCheck className="h-4 w-4" />, to: "/hr/training" },
           { label: "Reports", icon: <FileBarChart className="h-4 w-4" />, to: "/hr/reports" },
           { label: "Leave settings", icon: <Settings2 className="h-4 w-4" />, to: "/hr/leave/settings" },
           { label: "Checklist settings", icon: <ListChecks className="h-4 w-4" />, to: "/hr/checklists" },

@@ -137,7 +137,7 @@ export const LeaveStep = z.object({
       insteadOf: z.string().nullable(),
     }),
   ),
-  decisions: z.array(z.object({ by: z.string(), name: z.string(), decision: z.enum(["approve", "decline"]), note: z.string(), at: z.string() })),
+  decisions: z.array(z.object({ by: z.string(), name: z.string(), decision: z.enum(["approve", "decline"]), note: z.string(), at: z.string(), /** An acting manager deciding in the manager's place: the manager. */ for: z.string().optional() })),
   done: z.boolean(),
 });
 export type LeaveStep = z.infer<typeof LeaveStep>;
@@ -201,6 +201,10 @@ export const NewLeaveRequest = z
   .object({ ...asked, note: z.string().trim().max(500).optional().default(""), covering: z.string().trim().max(120).optional().default("") })
   .refine(order, { message: "The last day can't be before the first", path: ["endsOn"] });
 export type NewLeaveRequest = z.input<typeof NewLeaveRequest>;
+
+/** POST /api/hr/people/:id/leave: HR records leave for someone, for staff without a sign-in or leave already taken. It is filed as approved. */
+export const RecordLeave = z.object({ ...asked, note: z.string().trim().max(500).optional().default("") }).refine(order, { message: "The last day can't be before the first", path: ["endsOn"] });
+export type RecordLeave = z.input<typeof RecordLeave>;
 
 /** POST /api/hr/leave/requests/:id/decide */
 export const DecideLeave = z
