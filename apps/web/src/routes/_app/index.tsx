@@ -24,8 +24,11 @@ function Hub() {
     const held = key === "finance" ? units.some((u) => u.role) : units.some((u) => u[key]);
     const on = !current?.modules || current.modules[key] !== false;
     const state = MODULE_STATE[key];
-    if (state.live && !held) return [];
-    return [{ key, on, state, waiting: key === "finance" ? mine.length : 0 }];
+    // A live module shows only to those with a role in it, except that an admin, who gives the
+    // roles, sees it with the way to give one (a Finance role is not an HR role).
+    const noRole = state.live && !held;
+    if (noRole && !isAdmin) return [];
+    return [{ key, on, state, noRole, waiting: key === "finance" ? mine.length : 0 }];
   });
 
   return (
@@ -34,9 +37,9 @@ function Hub() {
       <p className="mt-1 text-muted">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
 
       <section aria-label="Modules" className="mt-8 grid gap-4 md:grid-cols-3">
-        {tiles.map(({ key, on, state, waiting }) => {
+        {tiles.map(({ key, on, state, noRole, waiting }) => {
           const m = MODULES[key];
-          const open = state.live && on;
+          const open = state.live && on && !noRole;
           const body = (
             <>
               <img src={m.mark} alt="" className="h-11 w-11" />
@@ -47,10 +50,21 @@ function Hub() {
                 </p>
                 <p className="mt-1 text-sm text-muted">{m.about}</p>
                 {!state.live && <p className="mt-2 text-xs text-muted">{state.now}</p>}
+                {noRole && (
+                  <p className="mt-2 text-xs text-muted">
+                    You have no {m.sub} role yet. Give yourself and your team one under{" "}
+                    <a href="/people.html" className="text-accent hover:underline">
+                      People and access
+                    </a>
+                    , then open Centra again.
+                  </p>
+                )}
               </div>
               <div className="mt-5 flex items-center justify-between">
                 {!state.live ? (
                   <Badge>Opens in {state.opens}</Badge>
+                ) : noRole ? (
+                  <Badge tone="warn">No {m.sub} role yet</Badge>
                 ) : !on ? (
                   <Badge tone="warn">Switched off for {current?.name}</Badge>
                 ) : (

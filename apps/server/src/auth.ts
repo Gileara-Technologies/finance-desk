@@ -86,10 +86,13 @@ function cleanEmailInput(raw: unknown): string {
   return email;
 }
 
-/** The address of an active person with at least one role (where codes are sent), or null. */
+/**
+ * The address of an active person with at least one role (where codes are sent), or null. A role
+ * in any module counts: someone with only an HR role signs in and works in Centra HR.
+ */
 export async function approvedAddress(env: Env, email: string): Promise<string | null> {
   const row = await env.DB.prepare(
-    "SELECT u.email FROM users u WHERE u.email_norm = ? AND u.active = 1 AND EXISTS (SELECT 1 FROM memberships m WHERE m.email_norm = u.email_norm)",
+    "SELECT u.email FROM users u WHERE u.email_norm = ?1 AND u.active = 1 AND (EXISTS (SELECT 1 FROM memberships m WHERE m.email_norm = u.email_norm) OR EXISTS (SELECT 1 FROM module_roles r WHERE r.email_norm = u.email_norm))",
   )
     .bind(normaliseEmail(email))
     .first<{ email: string }>();

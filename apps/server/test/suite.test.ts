@@ -80,16 +80,21 @@ describe("roles per module", () => {
   it("an admin gives an HR role; it shows on /api/me and under People", async () => {
     const done = await call("PUT", "/api/people/modules", { as: gilAdmin, body: { email: hrOfficer, unitId: "gileara", module: "hr", role: "officer" } });
     expect(done.status).toBe(200);
-    expect(done.data.granted.label).toBe("HR officer");
+    // An older app's "HR officer" puts them on the HR team (one role model, 2026-12-04); the team
+    // runs HR, so the HR role it gives is HR admin.
+    expect(done.data.granted.label).toBe("Manager, HR team"); // seeded as a Finance viewer, now a Manager
     const me = (await call("GET", "/api/me", { as: hrOfficer })).data;
-    expect(me.units.find((u: any) => u.id === unit)).toMatchObject({ hr: "officer", modules: { finance: true, hr: true, procurement: true } });
+    expect(me.units.find((u: any) => u.id === unit)).toMatchObject({ hr: "admin", access: { role: "manager", teams: { hr: true } }, modules: { finance: true, hr: true, procurement: true } });
     const people = (await call("GET", "/api/people", { as: gilAdmin })).data;
-    expect(people.people.find((p: any) => p.email === hrOfficer).moduleRoles).toEqual([{ unitId: "gileara", module: "hr", role: "officer" }]);
+    expect(people.people.find((p: any) => p.email === hrOfficer).access).toEqual([{ unitId: "gileara", role: "manager", teams: { finance: false, hr: true, procurement: false } }]);
   });
 
   it("refuses unknown roles, people outside Centra, and callers without the right", async () => {
     expect((await call("PUT", "/api/people/modules", { as: gilAdmin, body: { email: staff, unitId: "gileara", module: "hr", role: "boss" } })).status).toBe(400);
-    expect((await call("PUT", "/api/people/modules", { as: gilAdmin, body: { email: "not.here@gmail.com", unitId: "gileara", module: "hr", role: "employee" } })).status).toBe(404);
+    // Someone not yet in Centra is added with the module role (0.17: an HR role alone signs in),
+    // but only with an address in the approved form.
+    expect((await call("PUT", "/api/people/modules", { as: gilAdmin, body: { email: "not.here@gmail.com", unitId: "gileara", module: "hr", role: "employee" } })).status).toBe(200);
+    expect((await call("PUT", "/api/people/modules", { as: gilAdmin, body: { email: "not-an-address", unitId: "gileara", module: "hr", role: "employee" } })).status).toBe(400);
     expect((await call("PUT", "/api/people/modules", { as: staff, body: { email: manager, unitId: unit, module: "hr", role: "admin" } })).status).toBe(403);
     // An HR officer is not an HR admin, so cannot give HR roles.
     expect((await call("PUT", "/api/people/modules", { as: hrOfficer, body: { email: staff, unitId: unit, module: "hr", role: "employee" } })).status).toBe(403);

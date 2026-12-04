@@ -27,7 +27,8 @@ export async function search(env: Env, tree: Tree, access: Map<string, Role>, em
   const query = String(rawQuery || "").replace(/\s+/g, " ").trim().slice(0, 80);
   if (query.length < 2) return { query, hits: [] };
   const pattern = like(query);
-  const allowed = (min: Role, alsoViewer = false) => [...access.entries()].filter(([, r]) => RANK[r] >= RANK[min] || (alsoViewer && r === "viewer")).map(([id]) => id);
+  // alsoManagers: a Manager (approver, and the old read-only viewer) sees the company's records.
+  const allowed = (min: Role, alsoManagers = false) => [...access.entries()].filter(([, r]) => RANK[r] >= RANK[min] || (alsoManagers && (r === "viewer" || r === "approver"))).map(([id]) => id);
   const unitName = (id: string) => tree.byId.get(id)?.name || id;
   const hits: SearchHit[] = [];
   const marks = (ids: string[]) => ids.map(() => "?").join(",");

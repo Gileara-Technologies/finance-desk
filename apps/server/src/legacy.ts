@@ -57,7 +57,8 @@ import { importPayroll, payrollMonth, recordPayrollPayment, reversePayroll } fro
 import { exportBooks } from "./exporting";
 import { downloadBackup, listBackups, requireTopAdmin, runBackup } from "./backups";
 import { clearPresence, heartbeat } from "./presence";
-import { grantModuleRole, moduleRolesFor, moduleViewFor, MODULE_ROLE_GUIDE, revokeModuleRole, setModule } from "./modules";
+import { ACCESS_GUIDE, accessOf, accessView, adjustAccess, fromFinanceRole, giveAccess, realTopAdmin, removeAccess, setDeveloper } from "./access";
+import { moduleReach, moduleRoleChange, moduleRolesFor, moduleViewFor, MODULE_ROLE_GUIDE, setModule } from "./modules";
 import { assignOffice, endLine, managerOf, orgView, reportsOf, saveOrgUnit, setLine, syncMdSetting, vacateOffice } from "./org";
 import { chainHistory, listChains, resolveChain, saveChain } from "./approvals";
 import { readReceipt, readerReady } from "./reader";
@@ -188,17 +189,24 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
   const [, area, id, sub, name] = parts;
   const query = new URL(request.url).searchParams;
   if (area === "me" && !id && method === "GET") {
-    const units = listUnits(tree, access);
-    const [modules, manager, functional, reports, vault] = await Promise.all([
+    // Units with a Finance role, and those reached only through an HR or Procurement role
+    // (listed with role null: the Finance pages leave them out).
+    const units = listUnits(tree, access, await moduleReach(env, tree, email));
+    const [modules, manager, functional, reports, vault, centra, developer] = await Promise.all([
       moduleViewFor(env, tree, email, units.map((u: { id: string }) => u.id)),
       managerOf(env, email, "operational"),
       managerOf(env, email, "functional"),
       reportsOf(env, email),
       vaultReach(env, tree, access, email),
+      accessView(env, tree, email),
+      env.DB.prepare("SELECT developer FROM users WHERE email_norm = ?").bind(normaliseEmail(email)).first<{ developer: number }>(),
     ]);
     return json({
       ...(await profileOf(env, email)),
-      units: units.map((u: { id: string }) => ({ ...u, ...modules[u.id] })),
+      // access: the one role model (Staff, Manager or Admin, and teams); role, hr and procurement
+      // are the older per-module roles it gives, still read by the older pages.
+      units: units.map((u: { id: string }) => ({ ...u, ...modules[u.id], access: centra.get(u.id) ?? null })),
+      developer: Boolean(developer?.developer),
       pettyCustodian: await keepsPettyCash(env, email),
       sessionEndsAt: ctx.sessionEndsAt,
       noticeCategories: NOTICE_CATEGORIES,
@@ -321,7 +329,7 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
       return json(done, 201);
     }
     if (id === "grants" && sub === "revoke" && method === "POST") {
-      const done = await revokeVault(env, tree, access, await body(request));
+      const done = await revokeVault(env, tree, access, email, await body(request));
       await record(env, { unitId: null, kind: "people", action: "vault", summary: `Removed restricted-record access from ${done.revoked}`, actor: email });
       return json(done);
     }
@@ -431,32 +439,60 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
   if (area === "people") {
     if (!id && method === "GET") {
       const listed = await listPeople(env, access);
-      const on = await factorsOf(env, listed.people.map((p: { email: string }) => p.email));
-      const mods = await moduleRolesFor(env, listed.people.map((p: { email: string }) => p.email));
-      return json({ ...listed, moduleRoles: MODULE_ROLE_GUIDE, people: listed.people.map((p: { email: string }) => ({ ...p, secondFactor: on.has(normaliseEmail(p.email)), moduleRoles: mods.get(normaliseEmail(p.email)) || [] })) });
+      const emails = listed.people.map((p: { email: string }) => p.email);
+      const on = await factorsOf(env, emails);
+      const mods = await moduleRolesFor(env, emails);
+      const given = await accessOf(env, emails);
+      return json({
+        ...listed,
+        moduleRoles: MODULE_ROLE_GUIDE,
+        access: ACCESS_GUIDE,
+        canDeveloper: await realTopAdmin(env, tree, email),
+        people: listed.people.map((p: { email: string }) => {
+          const n = normaliseEmail(p.email);
+          return { ...p, secondFactor: on.has(n), moduleRoles: mods.get(n) || [], access: given.access.get(n) || [], developer: given.developers.has(n) };
+        }),
+      });
     }
-    if (id === "modules" && !sub && method === "PUT") {
-      const done = await grantModuleRole(env, tree, access, email, await body(request));
-      await record(env, { unitId: done.granted.unitId, kind: "people", action: "grant", summary: `Gave ${done.granted.name || done.granted.email} the ${done.granted.label} role`, actor: email });
-      await notify(env, [done.granted.email], { unitId: done.granted.unitId, kind: "people", title: `You now have the ${done.granted.label} role on ${tree.get(done.granted.unitId).name}`, link: "org.html" }, email);
+    // A role and the teams a person is on, on a unit (one model for every module).
+    const granted = async (done: Awaited<ReturnType<typeof giveAccess>>) => {
+      const where = tree.get(done.granted.unitId).name;
+      await record(env, { unitId: done.granted.unitId, kind: "people", action: "grant", summary: `Gave ${done.granted.name || done.granted.email} ${done.granted.label} on ${where}`, actor: email });
+      await notify(env, [done.granted.email], { unitId: done.granted.unitId, kind: "people", title: `You are now ${done.granted.label} on ${where}`, link: "hub.html" }, email);
       return json(done);
-    }
-    if (id === "modules" && sub === "revoke" && method === "POST") {
-      const payload = await body(request);
-      const done = await revokeModuleRole(env, tree, access, email, payload);
-      await record(env, { unitId: done.revoked.unitId, kind: "people", action: "revoke", summary: `Removed the ${done.revoked.module === "hr" ? "HR" : "Procurement"} role from ${done.revoked.email}`, actor: email });
-      return json(done);
-    }
+    };
     if (!id && method === "PUT") {
-      const done = await grant(env, access, await body(request));
-      await record(env, { unitId: done.granted.unitId, kind: "people", action: "grant", summary: `Gave ${done.granted.name || done.granted.email} the ${done.granted.role} role`, actor: email });
-      await notify(env, [done.granted.email], { unitId: done.granted.unitId, kind: "people", title: `You now have the ${done.granted.role} role on ${tree.get(done.granted.unitId).name}`, link: "dashboard.html" }, email);
-      return json(done);
+      const payload = await body(request);
+      const role = String(payload.role || "");
+      if (payload.teams !== undefined || role === "manager") return granted(await giveAccess(env, tree, access, email, payload));
+      // Older apps send a Finance role: viewer, staff, approver, finance or admin.
+      const old = fromFinanceRole(role);
+      if (!old) throw new InvoiceError("Choose a role: Staff, Manager or Admin");
+      return granted(await giveAccess(env, tree, access, email, { ...payload, role: old.role, teams: { finance: old.financeTeam } }));
     }
     if (id === "revoke" && method === "POST") {
       const payload = await body(request);
-      const done = await revoke(env, access, email, payload);
-      await record(env, { unitId: done.revoked.unitId, kind: "people", action: "revoke", summary: `Removed a role from ${String(payload.email || "")}`, actor: email });
+      const done = await removeAccess(env, tree, access, email, payload);
+      await record(env, { unitId: done.revoked.unitId, kind: "people", action: "revoke", summary: `Removed ${String(payload.email || "")} from ${tree.get(done.revoked.unitId).name}`, actor: email });
+      return json(done);
+    }
+    // Older apps give HR and Procurement roles here: now a role and a team in the one model.
+    if (id === "modules" && !sub && method === "PUT") {
+      const payload = await body(request);
+      const change = moduleRoleChange(payload);
+      return granted(await adjustAccess(env, tree, access, email, payload, change));
+    }
+    if (id === "modules" && sub === "revoke" && method === "POST") {
+      const payload = await body(request);
+      const team = payload.module === "hr" ? "hr" : payload.module === "procurement" ? "procurement" : null;
+      if (!team) throw new InvoiceError("Choose the HR or Procurement module");
+      const done = await adjustAccess(env, tree, access, email, payload, { teams: { [team]: false } });
+      await record(env, { unitId: done.granted.unitId, kind: "people", action: "revoke", summary: `Took ${done.granted.name || done.granted.email} off the ${team === "hr" ? "HR" : "Procurement"} team on ${tree.get(done.granted.unitId).name}`, actor: email });
+      return json({ revoked: { email: done.granted.email, unitId: done.granted.unitId, module: team }, remainingRoles: 1 });
+    }
+    if (id === "developer" && method === "POST") {
+      const done = await setDeveloper(env, tree, email, await body(request));
+      await record(env, { unitId: null, kind: "people", action: "developer", summary: `${done.developer ? "Switched on" : "Switched off"} the Developer role for ${done.email}`, actor: email });
       return json(done);
     }
     if (id === "update" && method === "POST") {

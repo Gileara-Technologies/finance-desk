@@ -1,14 +1,14 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
+import { describeAccess } from "@finance-desk/contracts";
 import { Building2, Check, ChevronDown } from "lucide-react";
 import { rememberUnit } from "@/lib/api";
 import { useCurrentUnit, useMe } from "@/lib/session";
 
-const ROLE: Record<string, string> = { viewer: "Viewer", staff: "Staff", approver: "Approver", finance: "Finance", admin: "Admin" };
-
 /** Which company or unit the person is working in. Shared with the old pages. */
 export function UnitPicker() {
-  const units = useMe().data?.units ?? [];
+  const me = useMe().data;
+  const units = me?.units ?? [];
   const current = useCurrentUnit();
   const qc = useQueryClient();
   if (!current) return null;
@@ -32,7 +32,7 @@ export function UnitPicker() {
               style={{ paddingLeft: `${8 + (u.path.length - 1) * 12}px` }}
             >
               <span className="flex-1 truncate">{u.name}</span>
-              {u.role && <span className="text-xs text-muted">{ROLE[u.role]}</span>}
+              {(me?.developer || u.access) && <span className="text-xs text-muted">{me?.developer ? "Developer" : u.access && describeAccess(u.access)}</span>}
               {u.id === current.id && <Check className="h-4 w-4 text-accent" />}
             </Menu.Item>
           ))}

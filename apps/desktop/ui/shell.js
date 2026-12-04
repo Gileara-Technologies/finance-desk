@@ -63,14 +63,15 @@
     changes: ANY,
     tracker: (r) => r >= RANK.staff,
     insights: (r) => r === RANK.viewer || r >= RANK.approver,
-    group: (r, s) => (r === RANK.viewer || r >= RANK.finance) && s.units.length > 1,
+    // Managers (approver; the old read-only viewer) see their companies' records, as Viewers did.
+    group: (r, s) => (r === RANK.viewer || r >= RANK.approver) && s.units.length > 1,
     request: (r) => r >= RANK.staff,
     quotes: (r) => r >= RANK.finance,
-    invoices: (r) => r === RANK.viewer || r >= RANK.finance,
+    invoices: (r) => r === RANK.viewer || r >= RANK.approver,
     orders: (r) => r >= RANK.staff,
     expenditure: (r) => r >= RANK.staff,
     budget: (r) => r === RANK.viewer || r >= RANK.approver,
-    statements: (r) => r === RANK.viewer || r >= RANK.finance,
+    statements: (r) => r === RANK.viewer || r >= RANK.approver,
     suppliers: (r) => r >= RANK.finance,
     bank: (r) => r >= RANK.finance,
     online: (r) => r >= RANK.finance,
@@ -386,7 +387,15 @@
         shell.call("GET", "/api/me", undefined, ""),
         withTimeout(shell.loadRates(), RATES_WAIT_MS),
       ]);
-      shell.units = me.units || [];
+      // The Finance pages work on units with a Finance role. Units reached only through an HR or
+      // Procurement role come with role null, and someone with no Finance role at all goes to
+      // Centra, which shows the modules they do have.
+      shell.units = (me.units || []).filter((u) => u.role);
+      const centraPage = CENTRA_PAGES.has(document.body.dataset.page || "home");
+      if (!shell.units.length && !centraPage) {
+        location.replace("/next/");
+        return new Promise(() => {});
+      }
       shell.email = me.email || "";
       shell.name = me.name || "";
       shell.title = me.title || "";

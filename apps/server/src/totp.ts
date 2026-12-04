@@ -11,7 +11,7 @@
 import { InvoiceError, normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
-import { atLeast, type Role } from "./units";
+import { atLeast, roleUnitsOf, type Role } from "./units";
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const STEP = 30;
@@ -140,8 +140,7 @@ export async function removeFactorFor(env: Env, access: Map<string, Role>, calle
   const norm = normaliseEmail(target);
   if (!norm) throw new InvoiceError("Choose the person");
   if (norm === normaliseEmail(caller)) throw new InvoiceError("Remove your own from Profile, with a code from the app", 409);
-  const { results } = await env.DB.prepare("SELECT entity_id FROM memberships WHERE email_norm = ?").bind(norm).all<{ entity_id: string }>();
-  if (!results.some((m) => atLeast(access.get(m.entity_id), "admin"))) throw new InvoiceError("You can only do this for people on a unit you administer", 403);
+  if (!(await roleUnitsOf(env, norm)).some((id) => atLeast(access.get(id), "admin"))) throw new InvoiceError("You can only do this for people on a unit you administer", 403);
   const r = await env.DB.prepare("DELETE FROM totp_factors WHERE email_norm = ?").bind(norm).run();
   return { removed: Boolean(r.meta.changes) };
 }

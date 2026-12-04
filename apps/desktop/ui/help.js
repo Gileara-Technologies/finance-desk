@@ -41,7 +41,7 @@ const DOCS = [
   },
   {
     id: "invoices", page: "invoices", title: "Invoices",
-    who: "Finance (viewers can read them)",
+    who: "Finance team (managers can read them)",
     body: [
       ["steps", [
         "New invoice opens a few short steps: client, work, dates, review. Then the draft opens on the page.",
@@ -97,7 +97,7 @@ const DOCS = [
   },
   {
     id: "budget", page: "budget", title: "Budget and cost centres",
-    who: "Approvers, finance and viewers",
+    who: "Managers and the Finance team",
     body: [
       ["p", "Cost centres follow the organogram: Company → department (Finance, HR, Legal and administration, Procurement, IT) or service component (Marketing, Technologies, Product Engineering) → optional project. Codes look like GIL-MKT, and a project like GIL-MKT-P001."],
       ["finance", "Finance: press Set up the standard cost centres once per company, then give each a budget. Requests over a cost centre's budget go to the Company MD."],
@@ -108,7 +108,7 @@ const DOCS = [
     who: "Custodians and finance",
     body: [["p", "The custodian records each small payment with its receipt. Finance tops the box back up to its float and counts it; any difference goes to the books."]],
   },
-  { id: "statements", page: "statements", title: "Client statements", who: "Finance and viewers", body: [["p", "What each client owes, with a statement you can send, reminders, and repeat invoices."]] },
+  { id: "statements", page: "statements", title: "Client statements", who: "Managers and the Finance team", body: [["p", "What each client owes, with a statement you can send, reminders, and repeat invoices."]] },
   { id: "suppliers", page: "suppliers", title: "Suppliers", who: "Finance", body: [["p", "The supplier register: TIN, bank and mobile money details, and the withholding tax rate. Requests that pick a registered supplier get the right withholding, certificates and the supplier's account."]] },
   { id: "bank", page: "bank", title: "Bank", who: "Finance", body: [["p", "Import the bank statement and match each line to a payment in or out. Matched expenditure requests become reconciled."]] },
   {
@@ -122,10 +122,10 @@ const DOCS = [
   { id: "payroll", page: "payroll", title: "Payroll, PAYE and SSNIT", who: "Finance", body: [["p", "Import the month's payroll from the payroll system as a CSV. Centra checks it adds up, posts it, and prepares the PAYE return (due the 15th) and the SSNIT schedules (due the 14th)."]] },
   { id: "tax", page: "tax", title: "Tax", who: "Finance", body: [["p", "VAT and withholding: what was charged and withheld, the returns, and the payments to the GRA."]] },
   { id: "books", page: "books", title: "Books", who: "Finance", body: [["p", "The ledger built from every invoice, payment and request: trial balance, profit and loss, balance sheet, journals, accruals, closing a month, and exports for Xero, QuickBooks and Sage."]] },
-  { id: "insights", page: "insights", title: "Insights", who: "Approvers, finance and viewers", body: [["p", "Income, spending and trends across the units you can see."]] },
-  { id: "group", page: "group", title: "Group", who: "Finance and viewers", body: [["p", "The whole group's figures together, and for admins: adding units and their logos."]] },
+  { id: "insights", page: "insights", title: "Insights", who: "Managers and the Finance team", body: [["p", "Income, spending and trends across the units you can see."]] },
+  { id: "group", page: "group", title: "Group", who: "Managers and the Finance team", body: [["p", "The whole group's figures together, and for admins: adding units and their logos."]] },
   {
-    id: "org", page: "org", title: "Organisation, offices and approval chains", who: "Everyone; HR officers, HR admins and admins keep it",
+    id: "org", page: "org", title: "Organisation, offices and approval chains", who: "Everyone; the HR team and admins keep it",
     body: [
       ["p", "The Organisation page shows how the group is organised: the companies and components, the group functions, and the independent offices (Business Performance, Information Security, Internal Audit), which report to the Board Chairperson."],
       ["steps", [
@@ -155,7 +155,7 @@ const DOCS = [
       ["p", "Turn on lock-screen notices to get approvals and other notices on your phone even with Centra closed. On an iPhone, add Centra to the home screen first and open it from there."],
     ],
   },
-  { id: "people", page: "people", title: "People and access", who: "Admins", body: [["p", "Add people, give them a role on each company or component (viewer, staff, approver, finance or admin), and see who did what. Open a person to give them an HR role (employee, manager, HR officer, HR admin) or a Procurement role as well."]] },
+  { id: "people", page: "people", title: "People and access", who: "Admins", body: [["p", "Add people and give them one role on each company or component, the same in every module: Staff use Centra, Managers approve and see their company's records, Admins see everything and manage the platform. Tick the module teams they run: Finance, HR or Procurement. The group's top admin can also switch on Developer for the people building Centra: every part of Centra, but not the private vault."]] },
   { id: "settings", page: "settings", title: "Settings", who: "Finance and admins", body: [["p", "Company details printed on documents (legal name, TIN, address, bank, mobile money), the Company MD who gives operational oversight, VAT, the logo and icon, approval rules by amount, and backups."]] },
   {
     id: "profile", page: "profile", title: "Your profile",

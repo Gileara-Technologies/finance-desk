@@ -90,49 +90,18 @@ export async function moduleRolesFor(env: Env, emails: string[]) {
 }
 
 /**
- * Who may give a role in a module on a unit: a Finance admin there (the group's admins), or the
- * module's own admin there.
+ * An older app's HR or Procurement role, as a change in the one role model: a manager role raises
+ * the person to Manager; an HR officer or admin, a buyer or Procurement admin, puts them on the
+ * team; an employee or requester takes them off it.
  */
-async function mayGrant(env: Env, tree: Tree, finance: Map<string, Role>, caller: string, unitId: string, module: ModuleWithRoles): Promise<boolean> {
-  if (atLeast(finance.get(unitId), "admin")) return true;
-  const own = await moduleAccessFor(env, tree, caller, module);
-  return own.get(unitId) === "admin";
-}
-
-/**
- * Give a person a role in HR or Procurement on a unit. For now they must already sign in to
- * Centra (hold a Finance role somewhere); from 0.17 an HR role alone will be enough.
- */
-export async function grantModuleRole(env: Env, tree: Tree, finance: Map<string, Role>, caller: string, body: Record<string, unknown>) {
-  const unitId = String(body.unitId || "");
+export function moduleRoleChange(body: Record<string, unknown>): { atLeast?: "manager"; teams: Partial<Record<"hr" | "procurement", boolean>> } {
   const module = body.module;
   const role = String(body.role || "");
   if (!isModuleWithRoles(module)) throw new InvoiceError("Choose the HR or Procurement module");
-  if (!tree.byId.has(unitId)) throw new InvoiceError("That unit does not exist", 404);
   if (!MODULE_ROLES[module].includes(role)) throw new InvoiceError(`Choose a role: ${MODULE_ROLES[module].map((r) => MODULE_ROLE_LABEL[`${module}:${r}`]).join(", ")}`);
-  if (!(await mayGrant(env, tree, finance, caller, unitId, module))) throw new InvoiceError(`Giving ${module === "hr" ? "HR" : "Procurement"} roles here needs the admin role or the module's admin role on this unit`, 403);
-  const norm = normaliseEmail(String(body.email || ""));
-  const user = await env.DB.prepare("SELECT email, name FROM users WHERE email_norm = ? AND active = 1").bind(norm).first<{ email: string; name: string }>();
-  if (!user) throw new InvoiceError("Add the person to Centra first, then give them a module role", 404);
-  await env.DB.prepare(
-    `INSERT INTO module_roles (email_norm, entity_id, module, role, granted_by, granted_at) VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT (email_norm, entity_id, module) DO UPDATE SET role = excluded.role, granted_by = excluded.granted_by, granted_at = excluded.granted_at`,
-  )
-    .bind(norm, unitId, module, role, caller, nowIso())
-    .run();
-  return { granted: { email: user.email, name: user.name, unitId, module, role, label: MODULE_ROLE_LABEL[`${module}:${role}`] } };
-}
-
-export async function revokeModuleRole(env: Env, tree: Tree, finance: Map<string, Role>, caller: string, body: Record<string, unknown>) {
-  const unitId = String(body.unitId || "");
-  const module = body.module;
-  if (!isModuleWithRoles(module)) throw new InvoiceError("Choose the HR or Procurement module");
-  if (!(await mayGrant(env, tree, finance, caller, unitId, module))) throw new InvoiceError("Removing this role needs the admin role or the module's admin role on this unit", 403);
-  const norm = normaliseEmail(String(body.email || ""));
-  if (norm === normaliseEmail(caller) && !atLeast(finance.get(unitId), "admin")) throw new InvoiceError("Ask another admin to remove your own module role", 409);
-  const r = await env.DB.prepare("DELETE FROM module_roles WHERE email_norm = ? AND entity_id = ? AND module = ?").bind(norm, unitId, module).run();
-  if (!r.meta.changes) throw new InvoiceError("That person has no such role on this unit", 404);
-  return { revoked: { email: String(body.email || ""), unitId, module } };
+  const team = module === "hr" ? ["officer", "admin"].includes(role) : ["buyer", "admin"].includes(role);
+  const manager = module === "hr" ? role === "manager" : role === "approver";
+  return { ...(manager ? { atLeast: "manager" as const } : {}), teams: { [module]: team } };
 }
 
 /** Which modules a unit uses: the nearest setting on the unit or above it; on by default. */
@@ -166,6 +135,12 @@ export async function setModule(env: Env, finance: Map<string, Role>, caller: st
     .bind(unitId, module, body.enabled ? 1 : 0, caller, nowIso())
     .run();
   return { unitId, module, enabled: Boolean(body.enabled) };
+}
+
+/** Units a person reaches through an HR or Procurement role (a role covers the subtree). */
+export async function moduleReach(env: Env, tree: Tree, email: string): Promise<Set<string>> {
+  const [hr, procurement] = await Promise.all([moduleAccessFor(env, tree, email, "hr"), moduleAccessFor(env, tree, email, "procurement")]);
+  return new Set([...hr.keys(), ...procurement.keys()]);
 }
 
 /** For /api/me: each visible unit's modules and this person's HR and Procurement roles there. */

@@ -4,7 +4,7 @@ import { InvoiceError, isApprovedFormat, normaliseEmail } from "@finance-desk/co
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { cleanNoticePrefs } from "./notify";
-import { ROLES, Tree, publicUnit, requireRole, type Role } from "./units";
+import { ROLES, Tree, publicUnit, requireRole, roleUnitsOf, type Role } from "./units";
 
 const PREFIX_RE = /^[A-Z]{2,5}$/;
 
@@ -17,8 +17,8 @@ function slug(name: string): string {
     .slice(0, 48);
 }
 
-export function listUnits(tree: Tree, access: Map<string, Role>) {
-  return [...tree.byId.values()].filter((u) => access.has(u.id)).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((u) => publicUnit(u, access.get(u.id), tree));
+export function listUnits(tree: Tree, access: Map<string, Role>, alsoWithoutRole: Set<string> = new Set()) {
+  return [...tree.byId.values()].filter((u) => access.has(u.id) || alsoWithoutRole.has(u.id)).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((u) => publicUnit(u, access.get(u.id), tree));
 }
 
 export async function addUnit(env: Env, tree: Tree, access: Map<string, Role>, body: Record<string, unknown>) {
@@ -93,11 +93,11 @@ interface MemberRow {
   role: Role;
 }
 
-function cleanName(raw: unknown): string {
+export function cleanName(raw: unknown): string {
   return String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
-function cleanTitle(raw: unknown): string {
+export function cleanTitle(raw: unknown): string {
   return String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
@@ -144,7 +144,19 @@ export async function listPeople(env: Env, access: Map<string, Role>) {
     p.roles.push({ unitId: r.entity_id, role: r.role });
     people.set(r.email_norm, p);
   }
-  return { people: [...people.values()], roles: ROLE_GUIDE };
+  // People with only an HR or Procurement role here: listed with no Finance role, so an admin
+  // can see, change and remove them.
+  const { results: moduleOnly } = await env.DB.prepare(
+    `SELECT DISTINCT u.email_norm, u.email, u.name, u.title, u.active FROM module_roles r JOIN users u ON u.email_norm = r.email_norm
+     WHERE r.entity_id IN (${units.map(() => "?").join(",")})`,
+  )
+    .bind(...units)
+    .all<Omit<MemberRow, "entity_id" | "role">>();
+  const extra = moduleOnly.filter((r) => !people.has(r.email_norm));
+  const lastExtra = await lastSignIns(env, extra.map((r) => r.email));
+  for (const r of extra) people.set(r.email_norm, { email: r.email, name: r.name, title: r.title || "", active: Boolean(r.active), lastSignIn: lastExtra.get(r.email.toLowerCase()) ?? null, roles: [] });
+  const sorted = [...people.values()].sort((a, b) => (a.name || a.email).toLowerCase().localeCompare((b.name || b.email).toLowerCase()));
+  return { people: sorted, roles: ROLE_GUIDE };
 }
 
 /** Add a person, or give them a role on a unit. Name and job title are saved when given. */
@@ -181,7 +193,8 @@ export async function updatePerson(env: Env, access: Map<string, Role>, callerEm
   const norm = normaliseEmail(String(body.email || ""));
   const user = await env.DB.prepare("SELECT email, name, title, active FROM users WHERE email_norm = ?").bind(norm).first<{ email: string; name: string; title: string; active: number }>();
   if (!user) throw new InvoiceError("No one with that email", 404);
-  const roles = (await env.DB.prepare("SELECT entity_id, role FROM memberships WHERE email_norm = ?").bind(norm).all<{ entity_id: string; role: Role }>()).results;
+  // Finance, HR and Procurement roles alike: someone with only an HR role is still managed here.
+  const roles = (await roleUnitsOf(env, norm)).map((entity_id) => ({ entity_id }));
   const managed = roles.filter((r) => access.get(r.entity_id) === "admin");
   if (!managed.length) throw new InvoiceError("That person has no role on a unit you administer", 404);
   const name = body.name === undefined ? user.name : cleanName(body.name);
@@ -277,9 +290,9 @@ export async function revoke(env: Env, access: Map<string, Role>, callerEmail: s
     if (own?.role === "admin") throw new InvoiceError("You cannot remove your own admin role. Ask another admin.", 409);
   }
   await env.DB.prepare("DELETE FROM memberships WHERE email_norm = ? AND entity_id = ?").bind(norm, unitId).run();
-  const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM memberships WHERE email_norm = ?").bind(norm).first<{ n: number }>();
-  if (!left?.n) await env.DB.prepare("DELETE FROM sessions WHERE email = (SELECT email FROM users WHERE email_norm = ?)").bind(norm).run();
-  return { revoked: { unitId }, remainingRoles: left?.n ?? 0 };
+  const left = (await roleUnitsOf(env, norm)).length;
+  if (!left) await env.DB.prepare("DELETE FROM sessions WHERE email = (SELECT email FROM users WHERE email_norm = ?)").bind(norm).run();
+  return { revoked: { unitId }, remainingRoles: left };
 }
 
 /** A drawn signature: a PNG data URL, small enough to stamp on each approval step. */

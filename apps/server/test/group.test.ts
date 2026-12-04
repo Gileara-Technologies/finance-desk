@@ -184,9 +184,12 @@ describe("units and access", () => {
     expect((await call("PUT", "/api/people", { as: "lead.gileara@gmail.com", body: { email: "x.y@gmail.com", unitId: "fortitier", role: "viewer" } })).status).toBe(404);
     await signIn("new.person@gmail.com");
     expect((await call("GET", "/api/invoices", { as: "new.person@gmail.com", unit: "gileara-marketing" })).status).toBe(200);
-    expect((await call("POST", "/api/invoices", { as: "new.person@gmail.com", unit: "gileara-marketing" })).status).toBe(403);
+    // The old read-only Viewer is a Manager in the one role model (2026-12-04): they draft and approve.
+    expect((await call("POST", "/api/invoices", { as: "new.person@gmail.com", unit: "gileara-marketing" })).status).toBe(201);
     const people = (await call("GET", "/api/people", { as: "lead.gileara@gmail.com" })).data.people;
-    expect(people.find((p: any) => p.email === "new.person@gmail.com").roles).toEqual([{ unitId: "gileara-marketing", role: "viewer" }]);
+    const added = people.find((p: any) => p.email === "new.person@gmail.com");
+    expect(added.roles).toEqual([{ unitId: "gileara-marketing", role: "approver" }]);
+    expect(added.access).toEqual([{ unitId: "gileara-marketing", role: "manager", teams: { finance: false, hr: false, procurement: false } }]);
     expect((await call("GET", "/api/people", { as: "mark.staff@gmail.com" })).status).toBe(403);
     const revoked = await call("POST", "/api/people/revoke", { as: "lead.gileara@gmail.com", body: { email: "new.person@gmail.com", unitId: "gileara-marketing" } });
     expect(revoked.data.remainingRoles).toBe(0);

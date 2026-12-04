@@ -630,6 +630,12 @@ body[data-scope="holding"] .cx-unit-mark { background: #b8902a; }
 .role-rows { display: grid; gap: 6px; }
 .role-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--cx-border); border-radius: var(--cx-r); }
 .role-row.add { margin-top: 6px; border-style: dashed; }
+/* The company on its own line, then the role, the team ticks and the button. */
+.role-row.access-row { grid-template-columns: 130px minmax(0, 1fr) auto; }
+.role-row.access-row > .role-unit, .role-row.access-row.add > select:first-child { grid-column: 1 / -1; }
+.team-ticks { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
+.team-ticks .cx-check { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.developer-switch { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--cx-border); }
 .role-row .role-unit { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switch-row { margin: 14px 0 2px; font-weight: 600; color: var(--cx-text); }
 
@@ -902,6 +908,8 @@ body[data-scope="holding"] .cx-unit-mark { background: #b8902a; }
   .cx-dialog-actions .cx-btn, .part-actions .cx-btn, .cx-news-actions .cx-btn { width: 100%; }
   .role-row { grid-template-columns: 1fr 1fr; }
   .role-row .role-unit { grid-column: 1 / -1; }
+  .role-row.access-row { grid-template-columns: 1fr auto; }
+  .role-row.access-row .team-ticks { grid-column: 1 / -1; grid-row: 3; }
   .cx-pop.cx-unit-pop { left: 8px !important; right: 8px; width: auto !important; }
   .cx-unit-row { min-height: 46px; }
 

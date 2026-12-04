@@ -31,6 +31,17 @@ export type Role = z.infer<typeof Role>;
 export const ModuleId = z.enum(["finance", "hr", "procurement"]);
 export type ModuleId = z.infer<typeof ModuleId>;
 
+/** The one role model (2026-12-04): Staff, Manager or Admin on a unit, and the module teams. */
+export const AccessRole = z.enum(["staff", "manager", "admin"]);
+export const Access = z.object({ role: AccessRole, teams: z.object({ finance: z.boolean(), hr: z.boolean(), procurement: z.boolean() }) });
+export type Access = z.infer<typeof Access>;
+export const ACCESS_LABEL: Record<z.infer<typeof AccessRole>, string> = { staff: "Staff", manager: "Manager", admin: "Admin" };
+/** "Manager, HR team": how a role and its teams read. */
+export function describeAccess(a: Access): string {
+  const teams = (["finance", "hr", "procurement"] as const).filter((t) => a.teams[t]).map((t) => ({ finance: "Finance team", hr: "HR team", procurement: "Procurement team" })[t]);
+  return [ACCESS_LABEL[a.role], ...teams].join(", ");
+}
+
 /** A company or unit as the signed-in person sees it, with their role there. */
 export const Unit = z.object({
   id: z.string(),
@@ -45,6 +56,8 @@ export const Unit = z.object({
   modules: z.record(ModuleId, z.boolean()).optional(),
   hr: z.string().nullable().optional(),
   procurement: z.string().nullable().optional(),
+  /** Their role and teams in the one role model; role, hr and procurement are what it gives. */
+  access: Access.nullable().optional(),
 });
 export type Unit = z.infer<typeof Unit>;
 
@@ -63,6 +76,7 @@ export const Me = z
     receiptReading: z.boolean().optional(),
     lineManager: Person.nullable().optional(),
     reportsCount: z.number().optional(),
+    developer: z.boolean().optional(),
   })
   .passthrough();
 export type Me = z.infer<typeof Me>;

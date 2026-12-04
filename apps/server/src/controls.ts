@@ -12,7 +12,7 @@ import { categoryOf, cleanNoticePrefs } from "./notify";
 import { nowIso } from "./http";
 import { appUrl, layout, sendMail } from "./mail";
 import { namesFor } from "./people";
-import { atLeast, requireRole, type Role, type Tree } from "./units";
+import { atLeast, requireRole, roleUnitsOf, type Role, type Tree } from "./units";
 
 const MAX_TIERS = 5;
 const MAX_APPROVERS = 5;
@@ -131,8 +131,7 @@ export async function borrowedMemberships(env: Env, email: string, today = isoTo
 
 /** Units the caller administers, and whether the person has a role on one of them. */
 async function canManageFor(env: Env, access: Map<string, Role>, norm: string): Promise<boolean> {
-  const { results } = await env.DB.prepare("SELECT entity_id FROM memberships WHERE email_norm = ?").bind(norm).all<{ entity_id: string }>();
-  return results.some((m) => atLeast(access.get(m.entity_id), "admin"));
+  return (await roleUnitsOf(env, norm)).some((id) => atLeast(access.get(id), "admin"));
 }
 
 async function shapeStandIns(env: Env, rows: StandInRow[]) {

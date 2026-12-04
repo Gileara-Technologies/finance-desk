@@ -141,7 +141,7 @@ From now on, pushing a version tag deploys by itself; a deploy from a computer i
 
 - **Organisation page:** appoint the heads of the group units (Head of HR, Head of Finance and so
   on). HR approvals for the holding company's own staff go to them, then the Chairperson / CEO.
-- **People and access:** give HR officers and HR admins their HR role on the companies they keep.
+- **People and access:** roles are now one model for every module (Staff, Manager or Admin, plus Finance, HR and Procurement team ticks). The 0.17 deploy moves everyone over: Viewers and Approvers become Managers, Finance-role people become Managers on the Finance team, HR officers and HR admins join the HR team. Check the list, tick the HR team for the people who keep HR, and switch on Developer for whoever builds Centra.
 - **Each company's settings:** fill in its address and working hours, so an accepted offer's
   contract can go straight to signing.
 - **Company websites:** from Centra HR → Recruitment → **On the companies' websites**, send each

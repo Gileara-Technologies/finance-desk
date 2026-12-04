@@ -3,7 +3,7 @@
 // who has a role on a unit they administer (a lost phone, someone leaving).
 import { InvoiceError, normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
-import { atLeast, type Role } from "./units";
+import { atLeast, roleUnitsOf, type Role } from "./units";
 
 interface Row {
   token_hash: string;
@@ -61,8 +61,7 @@ export async function endMine(env: Env, email: string, id: string, currentId: st
 
 /** An admin may manage the sessions of someone with a role on a unit they administer. */
 async function mayManage(env: Env, access: Map<string, Role>, email: string): Promise<boolean> {
-  const { results } = await env.DB.prepare("SELECT entity_id FROM memberships WHERE email_norm = ?").bind(normaliseEmail(email)).all<{ entity_id: string }>();
-  return results.some((m) => atLeast(access.get(m.entity_id), "admin"));
+  return (await roleUnitsOf(env, email)).some((id) => atLeast(access.get(id), "admin"));
 }
 
 export async function sessionsOfPerson(env: Env, access: Map<string, Role>, email: string) {

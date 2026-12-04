@@ -4,6 +4,7 @@
 // 2012). Each field carries an access tier; HR admins may see the "HR admin only" ones.
 import { InvoiceError, normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
+import { developerSwitch, hrTeamByRole, realTopAdmin } from "./access";
 import { nowIso } from "./http";
 import { moduleAccessFor } from "./modules";
 import { officeHolderFor } from "./org";
@@ -35,9 +36,13 @@ function top(tree: Tree) {
   return [...tree.byId.values()].find((u) => u.kind === "holding" && !u.parentId) ?? null;
 }
 
-function isTopAdmin(tree: Tree, finance: Map<string, Role>): boolean {
+/**
+ * The group's top admin, by a role actually given: the Developer switch reaches every part of
+ * Centra but not the vault, so it never counts here (decided 2026-12-04).
+ */
+async function isTopAdmin(env: Env, tree: Tree, finance: Map<string, Role>, email: string): Promise<boolean> {
   const t = top(tree);
-  return Boolean(t && atLeast(finance.get(t.id), "admin"));
+  return Boolean(t && atLeast(finance.get(t.id), "admin")) && (await realTopAdmin(env, tree, email));
 }
 
 async function granted(env: Env, email: string): Promise<boolean> {
@@ -45,6 +50,9 @@ async function granted(env: Env, email: string): Promise<boolean> {
 }
 
 async function isHrAdminAnywhere(env: Env, tree: Tree, email: string): Promise<boolean> {
+  // The Developer switch makes someone HR admin everywhere, but never opens the vault: only a
+  // role actually given (HR team or Admin) counts for them.
+  if (await developerSwitch(env, email)) return hrTeamByRole(env, email);
   const hr = await moduleAccessFor(env, tree, email, "hr");
   return [...hr.values()].includes("admin");
 }
@@ -150,13 +158,13 @@ async function readVaultQuiet(env: Env, email: string) {
 
 /** The top admin names who may open restricted records. */
 export async function listGrants(env: Env, tree: Tree, finance: Map<string, Role>, caller: string) {
-  if (!isTopAdmin(tree, finance) && !(await auditor(env, tree, caller))) throw new InvoiceError("The vault's grants are for the group's top admin and the auditors", 403);
+  if (!(await isTopAdmin(env, tree, finance, caller)) && !(await auditor(env, tree, caller))) throw new InvoiceError("The vault's grants are for the group's top admin and the auditors", 403);
   const { results } = await env.DB.prepare("SELECT u.email, u.name, u.title, g.granted_by, g.granted_at FROM vault_grants g JOIN users u ON u.email_norm = g.email_norm ORDER BY lower(u.name)").all<{ email: string; name: string; title: string; granted_by: string; granted_at: string }>();
-  return { grants: results.map((r) => ({ email: r.email, name: r.name, title: r.title, grantedBy: r.granted_by, grantedAt: r.granted_at })), canGrant: isTopAdmin(tree, finance) };
+  return { grants: results.map((r) => ({ email: r.email, name: r.name, title: r.title, grantedBy: r.granted_by, grantedAt: r.granted_at })), canGrant: await isTopAdmin(env, tree, finance, caller) };
 }
 
 export async function grantVault(env: Env, tree: Tree, finance: Map<string, Role>, caller: string, body: Record<string, unknown>) {
-  if (!isTopAdmin(tree, finance)) throw new InvoiceError("Only the group's top admin can give vault access", 403);
+  if (!(await isTopAdmin(env, tree, finance, caller))) throw new InvoiceError("Only the group's top admin can give vault access", 403);
   const norm = normaliseEmail(String(body.email || ""));
   const user = await env.DB.prepare("SELECT email, name FROM users WHERE email_norm = ? AND active = 1").bind(norm).first<{ email: string; name: string }>();
   if (!user) throw new InvoiceError("That person must use Centra", 404);
@@ -164,8 +172,8 @@ export async function grantVault(env: Env, tree: Tree, finance: Map<string, Role
   return { granted: user };
 }
 
-export async function revokeVault(env: Env, tree: Tree, finance: Map<string, Role>, body: Record<string, unknown>) {
-  if (!isTopAdmin(tree, finance)) throw new InvoiceError("Only the group's top admin can remove vault access", 403);
+export async function revokeVault(env: Env, tree: Tree, finance: Map<string, Role>, caller: string, body: Record<string, unknown>) {
+  if (!(await isTopAdmin(env, tree, finance, caller))) throw new InvoiceError("Only the group's top admin can remove vault access", 403);
   const r = await env.DB.prepare("DELETE FROM vault_grants WHERE email_norm = ?").bind(normaliseEmail(String(body.email || ""))).run();
   if (!r.meta.changes) throw new InvoiceError("That person has no vault access", 404);
   return { revoked: String(body.email || "") };
@@ -184,7 +192,7 @@ async function auditor(env: Env, tree: Tree, email: string): Promise<boolean> {
 
 /** Who opened or changed which restricted records, between two dates (a quarter by default). */
 export async function accessAudit(env: Env, tree: Tree, finance: Map<string, Role>, caller: string, from: string, to: string) {
-  if (!isTopAdmin(tree, finance) && !(await auditor(env, tree, caller))) throw new InvoiceError("The access audit is for the group's top admin, the CISO and the Internal Auditor", 403);
+  if (!(await isTopAdmin(env, tree, finance, caller)) && !(await auditor(env, tree, caller))) throw new InvoiceError("The access audit is for the group's top admin, the CISO and the Internal Auditor", 403);
   const day = /^\d{4}-\d{2}-\d{2}$/;
   const today = nowIso().slice(0, 10);
   const end = day.test(to) ? to : today;
@@ -207,5 +215,5 @@ export async function accessAudit(env: Env, tree: Tree, finance: Map<string, Rol
 
 /** Whether the caller can open others' vaults (for showing the menu item). */
 export async function vaultReach(env: Env, tree: Tree, finance: Map<string, Role>, email: string) {
-  return { open: await reach(env, tree, email), grants: isTopAdmin(tree, finance), audit: isTopAdmin(tree, finance) || (await auditor(env, tree, email)) };
+  return { open: await reach(env, tree, email), grants: await isTopAdmin(env, tree, finance, email), audit: (await isTopAdmin(env, tree, finance, email)) || (await auditor(env, tree, email)) };
 }

@@ -104,6 +104,17 @@ export async function accessFor(env: Env, tree: Tree, email: string): Promise<Ma
   return access;
 }
 
+/**
+ * Every unit a person holds a role on, in any module: Finance (memberships) or HR and
+ * Procurement (module_roles). From 0.17 an HR role alone lets someone sign in, so "on a unit you
+ * administer" and "any role left" count both.
+ */
+export async function roleUnitsOf(env: Env, email: string): Promise<string[]> {
+  const norm = normaliseEmail(email);
+  const { results } = await env.DB.prepare("SELECT entity_id FROM memberships WHERE email_norm = ?1 UNION SELECT entity_id FROM module_roles WHERE email_norm = ?1").bind(norm).all<{ entity_id: string }>();
+  return results.map((r) => r.entity_id);
+}
+
 export function atLeast(role: Role | undefined, needed: Role): boolean {
   return Boolean(role) && RANK[role as Role] >= RANK[needed];
 }

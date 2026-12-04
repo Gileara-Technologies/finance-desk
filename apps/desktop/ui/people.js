@@ -4,58 +4,152 @@
 // The server decides what an admin may change; this page only offers what it will accept.
 const byId = (id) => document.getElementById(id);
 const S = () => window.DeskShell;
-const ROLES = ["viewer", "staff", "approver", "finance", "admin"];
-const ROLE_LABEL = { viewer: "Viewer", staff: "Staff", approver: "Approver", finance: "Finance", admin: "Admin" };
-// HR and Procurement roles, per unit, on top of the Finance role above.
-const MODULE_ROLES = { hr: ["employee", "manager", "officer", "admin"], procurement: ["requester", "buyer", "approver", "admin"] };
-const MODULE_ROLE_LABEL = { "hr:employee": "Employee", "hr:manager": "Manager", "hr:officer": "HR officer", "hr:admin": "HR admin", "procurement:requester": "Requester", "procurement:buyer": "Buyer", "procurement:approver": "Procurement approver", "procurement:admin": "Procurement admin" };
+// One role model for every module (2026-12-04): a role per unit (Staff, Manager or Admin) and
+// ticks for the module teams a person is on. The server writes the older per-module roles from it.
+const ACCESS = [["staff", "Staff"], ["manager", "Manager"], ["admin", "Admin"]];
+const ACCESS_LABEL = Object.fromEntries(ACCESS);
+const TEAMS = [["finance", "Finance team"], ["hr", "HR team"], ["procurement", "Procurement team"]];
+const describe = (a) => [ACCESS_LABEL[a.role], ...TEAMS.filter(([k]) => a.teams && a.teams[k]).map(([, l]) => l)].join(", ");
 
-/** HR and Procurement roles in the person dialog: listed, removed, and given on a unit. */
-function moduleRolesBox(p, note, managed) {
-  const box = el("div", "module-roles");
-  box.append(el("h3", "", "HR and Procurement roles"), el("p", "cx-muted small", "A role in each module, per unit. HR officers keep the organisation and reporting lines; HR admins also change the HR approval chains. Procurement roles are used from 0.18."));
-  const list = el("div", "role-rows");
-  for (const r of p.moduleRoles || []) {
-    const row = el("div", "role-row");
-    row.append(el("span", "role-unit", unitName(r.unitId)), el("span", "chip", MODULE_ROLE_LABEL[`${r.module}:${r.role}`] || r.role));
-    if (managed.has(r.unitId)) {
-      const remove = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Remove");
-      remove.type = "button";
-      remove.onclick = async () => {
-        try {
-          await S().call("POST", "/api/people/modules/revoke", { email: p.email, unitId: r.unitId, module: r.module }, "");
-          row.remove();
-          note.textContent = "Removed.";
-        } catch (err) {
-          note.textContent = err.message;
-        }
-      };
-      row.append(remove);
-    }
-    list.append(row);
+/** A status line beside the controls it reports on, so the answer is seen without scrolling. */
+function say(line, text, ok) {
+  line.textContent = text;
+  line.className = `status-line ${ok ? "ok" : "error"}`;
+}
+
+/** Three ticks, one per module team. */
+function teamTicks(teams, label) {
+  const box = el("div", "team-ticks");
+  const ticks = {};
+  for (const [key, text] of TEAMS) {
+    const wrap = el("label", "cx-check");
+    const tick = input("", { type: "checkbox" });
+    tick.checked = Boolean(teams && teams[key]);
+    tick.setAttribute("aria-label", `${text}${label ? ` on ${label}` : ""}`);
+    wrap.append(tick, document.createTextNode(` ${text.replace(" team", "")}`));
+    box.append(wrap);
+    ticks[key] = tick;
   }
-  const addRow = el("div", "role-row add");
-  const unit = select([["", "Give a module role on…"], ...unitOptions()], "");
-  unit.setAttribute("aria-label", "Unit");
-  const role = select(Object.entries(MODULE_ROLES).flatMap(([m, rs]) => rs.map((r) => [`${m}:${r}`, `${m === "hr" ? "HR" : "Procurement"}: ${MODULE_ROLE_LABEL[`${m}:${r}`]}`])), "hr:employee");
-  role.setAttribute("aria-label", "Module role");
-  const add = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Add");
-  add.type = "button";
-  add.onclick = async () => {
-    if (!unit.value) return;
-    const [module, r] = role.value.split(":");
+  const value = () => Object.fromEntries(TEAMS.map(([k]) => [k, ticks[k].checked]));
+  return { box, ticks, value };
+}
+
+/** The person's role and teams on each unit: changed in place, removed, or given on another unit. */
+function accessBox(p, managed) {
+  const box = el("div", "access-box");
+  box.append(
+    el("h3", "", "Role and teams"),
+    el("p", "cx-muted small", "One role per company or unit, the same in every module: Staff use Centra, Managers approve and see their company's records, Admins see everything and manage the platform. Tick the module teams they run. A role covers the unit and every unit beneath it."),
+  );
+  const list = el("div", "role-rows");
+  const line = el("p", "status-line");
+  const held = (p.access || []).map((a) => ({ ...a, teams: { ...a.teams } }));
+  const save = async (unitId, role, teams, done) => {
     try {
-      await S().call("PUT", "/api/people/modules", { email: p.email, unitId: unit.value, module, role: r }, "");
-      note.textContent = `Added ${MODULE_ROLE_LABEL[role.value]} on ${unitName(unit.value)}.`;
+      const { granted } = await S().call("PUT", "/api/people", { email: p.email, unitId, role, teams }, "");
+      done && done(granted);
+      say(line, `${p.name || p.email} is now ${granted.label} on ${unitName(granted.unitId)}.`, true);
+      return granted;
     } catch (err) {
-      note.textContent = err.message;
+      say(line, err.message);
+      return null;
     }
   };
-  addRow.append(unit, role, add);
-  box.append(list, addRow);
+  const paint = () => {
+    list.replaceChildren();
+    if (!held.length) list.append(el("p", "cx-muted small", "No role yet."));
+    for (const a of held) {
+      const row = el("div", "role-row access-row");
+      row.append(el("span", "role-unit", unitName(a.unitId)));
+      if (managed.has(a.unitId)) {
+        const pick = select(ACCESS, a.role);
+        pick.setAttribute("aria-label", `Role on ${unitName(a.unitId)}`);
+        const teams = teamTicks(a.teams, unitName(a.unitId));
+        const change = async () => {
+          const ok = await save(a.unitId, pick.value, teams.value());
+          if (ok) Object.assign(a, { role: ok.role, teams: ok.teams });
+          else {
+            pick.value = a.role;
+            for (const [k] of TEAMS) teams.ticks[k].checked = Boolean(a.teams[k]);
+          }
+        };
+        pick.onchange = change;
+        for (const [k] of TEAMS) teams.ticks[k].onchange = change;
+        const remove = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Remove");
+        remove.type = "button";
+        remove.onclick = async () => {
+          try {
+            const res = await S().call("POST", "/api/people/revoke", { email: p.email, unitId: a.unitId }, "");
+            held.splice(held.indexOf(a), 1);
+            paint();
+            say(line, res.remainingRoles ? `Removed from ${unitName(a.unitId)}.` : "That was their last role. They can no longer sign in.", true);
+          } catch (err) {
+            say(line, err.message);
+          }
+        };
+        row.append(pick, teams.box, remove);
+      } else {
+        row.append(el("span", "chip", describe(a)), el("span", "muted", "Managed by another admin"));
+      }
+      list.append(row);
+    }
+  };
+  paint();
+  const addRow = el("div", "role-row access-row add");
+  const unit = select([["", "Give a role on…"], ...unitOptions()], "");
+  unit.setAttribute("aria-label", "Company or unit for the new role");
+  const role = select(ACCESS, "staff");
+  role.setAttribute("aria-label", "Role");
+  const teams = teamTicks(null, "the new role");
+  const add = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Give role");
+  add.type = "button";
+  add.onclick = async () => {
+    if (!unit.value) {
+      say(line, "Choose the company or unit first: the role covers it and every unit beneath it.");
+      unit.focus();
+      return;
+    }
+    add.disabled = true;
+    await save(unit.value, role.value, teams.value(), (granted) => {
+      const same = held.findIndex((x) => x.unitId === granted.unitId);
+      const entry = { unitId: granted.unitId, role: granted.role, teams: granted.teams };
+      if (same >= 0) held.splice(same, 1, entry);
+      else held.push(entry);
+      paint();
+      unit.value = "";
+    });
+    add.disabled = false;
+  };
+  addRow.append(unit, role, teams.box, add);
+  box.append(list, addRow, line);
+  if (data.canDeveloper) box.append(developerSwitch(p));
   return box;
 }
-let data = { people: [], roles: [] };
+
+/** The Developer switch: every part of Centra on every company, but not the private vault. */
+function developerSwitch(p) {
+  const wrap = el("div", "developer-switch");
+  const label = el("label", "cx-check switch-row");
+  const tick = input("", { type: "checkbox" });
+  tick.checked = Boolean(p.developer);
+  label.append(tick, document.createTextNode(" Developer"));
+  const line = el("p", "status-line");
+  tick.onchange = async () => {
+    try {
+      await S().call("POST", "/api/people/developer", { email: p.email, on: tick.checked }, "");
+      p.developer = tick.checked;
+      say(line, tick.checked ? "Developer is on: they reach every part of Centra on every company." : "Developer is off.", true);
+    } catch (err) {
+      tick.checked = !tick.checked;
+      say(line, err.message);
+    }
+  };
+  wrap.append(label, el("p", "cx-muted small", "For the people building Centra: every part of Centra on every company, but not the private vault (pay, TIN, SSNIT and ID numbers keep their own grant). Only the group's top admin can switch it."), line);
+  return wrap;
+}
+
+const normEmail = (e) => String(e || "").trim().toLowerCase();
+let data = { people: [], roles: [], access: [] };
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -95,7 +189,7 @@ function paint() {
   byId("people-stats").replaceChildren(
     stat("People", data.people.length, "With a role on your units"),
     stat("Active", active.length, "Can sign in"),
-    stat("Admins", data.people.filter((p) => p.roles.some((r) => r.role === "admin")).length, "Manage units and people"),
+    stat("Admins", data.people.filter((p) => (p.access || []).some((a) => a.role === "admin")).length, "See everything, manage the platform"),
     stat("Not signed in yet", data.people.filter((p) => !p.lastSignIn).length, "Added, never used Centra"),
   );
   const body = byId("people-table").querySelector("tbody");
@@ -111,8 +205,8 @@ function paint() {
     const title = el("td", "wrap", p.title || "—");
     const access = el("td", "wrap");
     const chips = el("div", "chip-row");
-    for (const r of p.roles) chips.append(el("span", `cx-role-chip ${r.role}`, `${ROLE_LABEL[r.role]} · ${unitName(r.unitId)}`));
-    for (const r of p.moduleRoles || []) chips.append(el("span", "chip", `${MODULE_ROLE_LABEL[`${r.module}:${r.role}`] || r.role} · ${unitName(r.unitId)}`));
+    for (const a of p.access || []) chips.append(el("span", `cx-role-chip ${a.role === "manager" ? "approver" : a.role}`, `${describe(a)} · ${unitName(a.unitId)}`));
+    if (p.developer) chips.append(el("span", "chip", "Developer"));
     access.append(chips);
     const last = el("td", "", p.lastSignIn ? S().ago(p.lastSignIn) : "Never");
     const state = el("td");
@@ -138,9 +232,9 @@ function paint() {
 function paintGuide() {
   const host = byId("role-guide");
   host.replaceChildren();
-  for (const r of data.roles) {
+  for (const r of data.access || []) {
     const card = el("div", "role-card");
-    card.append(el("span", `cx-role-chip ${r.role}`, r.label));
+    card.append(el("span", `cx-role-chip ${r.key === "manager" ? "approver" : r.key === "team" ? "finance" : r.key === "developer" ? "viewer" : r.key}`, r.label));
     const list = el("ul");
     for (const line of r.can) list.append(el("li", "", line));
     card.append(list);
@@ -185,10 +279,6 @@ function unitOptions() {
   return units.map((u) => [u.id, `${" ".repeat(Math.max(0, S().depth(u) - min))}${u.name} (${u.prefix})`]);
 }
 
-function roleOptions() {
-  return ROLES.map((r) => [r, ROLE_LABEL[r]]);
-}
-
 function dialogShell(title, lead) {
   const dialog = el("dialog", "cx-dialog people-dialog");
   dialog.append(el("h2", "", title));
@@ -200,14 +290,17 @@ function dialogShell(title, lead) {
 }
 
 function addDialog() {
-  const { dialog, note, actions } = dialogShell("Add a person", "They sign in with a code sent to this email. A role covers the unit and every unit beneath it.");
+  const { dialog, note, actions } = dialogShell("Add a person", "They sign in with a code sent to this email. The role covers the company or unit and every unit beneath it.");
   const email = input("", { type: "email", required: "", placeholder: "amos.gileara@gmail.com", autocomplete: "off" });
   const name = input("", { maxlength: "120", placeholder: "Amos Mensah" });
   const title = input("", { maxlength: "80", placeholder: "Finance Officer" });
   const unit = select(unitOptions(), adminUnits()[0] && adminUnits()[0].id);
-  const role = select(roleOptions(), "staff");
+  const role = select(ACCESS, "staff");
+  const teams = teamTicks(null, "");
+  const teamField = el("div", "field");
+  teamField.append(document.createTextNode("Module teams they run (optional)"), teams.box);
   const form = el("form", "dialog-form");
-  form.append(field("Email (name.company@gmail.com)", email), field("Name", name), field("Job title", title), field("Unit", unit), field("Centra role", role));
+  form.append(field("Email (name.company@gmail.com)", email), field("Name", name), field("Job title", title), field("Company or unit", unit), field("Role", role), teamField);
   const cancel = el("button", "cx-btn cx-btn-secondary", "Cancel");
   cancel.type = "button";
   cancel.onclick = () => dialog.close();
@@ -219,9 +312,9 @@ function addDialog() {
     event.preventDefault();
     save.disabled = true;
     try {
-      await S().call("PUT", "/api/people", { email: email.value, name: name.value, title: title.value, unitId: unit.value, role: role.value }, "");
+      const { granted } = await S().call("PUT", "/api/people", { email: email.value, name: name.value, title: title.value, unitId: unit.value, role: role.value, teams: teams.value() }, "");
       dialog.close();
-      status(`${name.value || email.value} can now sign in with the ${ROLE_LABEL[role.value]} role on ${unitName(unit.value)}. They have been notified.`);
+      status(`${name.value || email.value} can now sign in as ${granted.label} on ${unitName(unit.value)}. They have been notified.`);
       await load();
     } catch (err) {
       note.textContent = err.message;
@@ -241,60 +334,8 @@ function personDialog(p) {
   const title = input(p.title, { maxlength: "80" });
   form.append(field("Name", name), field("Job title", title));
 
-  // Roles: change one in place, remove it, or add another unit.
-  form.append(el("h3", "", "Access"));
-  const roles = el("div", "role-rows");
   const managed = new Set(adminUnits().map((u) => u.id));
-  for (const r of p.roles) {
-    const row = el("div", "role-row");
-    row.append(el("span", "role-unit", unitName(r.unitId)));
-    if (managed.has(r.unitId)) {
-      const pick = select(roleOptions(), r.role);
-      pick.setAttribute("aria-label", `Role on ${unitName(r.unitId)}`);
-      pick.onchange = async () => {
-        try {
-          await S().call("PUT", "/api/people", { email: p.email, unitId: r.unitId, role: pick.value }, "");
-          note.textContent = `Now ${ROLE_LABEL[pick.value]} on ${unitName(r.unitId)}.`;
-          r.role = pick.value;
-        } catch (err) {
-          note.textContent = err.message;
-          pick.value = r.role;
-        }
-      };
-      const remove = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Remove");
-      remove.type = "button";
-      remove.onclick = async () => {
-        try {
-          const res = await S().call("POST", "/api/people/revoke", { email: p.email, unitId: r.unitId }, "");
-          row.remove();
-          note.textContent = res.remainingRoles ? `Removed from ${unitName(r.unitId)}.` : "That was their last role. They can no longer sign in.";
-        } catch (err) {
-          note.textContent = err.message;
-        }
-      };
-      row.append(pick, remove);
-    } else {
-      row.append(el("span", `cx-role-chip ${r.role}`, ROLE_LABEL[r.role]), el("span", "muted", "Managed by another admin"));
-    }
-    roles.append(row);
-  }
-  const addRow = el("div", "role-row add");
-  const newUnit = select([["", "Give a role on another unit…"], ...unitOptions()], "");
-  const newRole = select(roleOptions(), "staff");
-  const add = el("button", "cx-btn cx-btn-secondary cx-btn-sm", "Add");
-  add.type = "button";
-  add.onclick = async () => {
-    if (!newUnit.value) return;
-    try {
-      await S().call("PUT", "/api/people", { email: p.email, unitId: newUnit.value, role: newRole.value }, "");
-      note.textContent = `Added ${ROLE_LABEL[newRole.value]} on ${unitName(newUnit.value)}.`;
-    } catch (err) {
-      note.textContent = err.message;
-    }
-  };
-  addRow.append(newUnit, newRole, add);
-  form.append(roles, addRow);
-  form.append(moduleRolesBox(p, note, managed));
+  form.append(accessBox(p, managed));
 
   const activeWrap = el("label", "cx-check switch-row");
   const active = input("", { type: "checkbox" });
@@ -403,7 +444,7 @@ window.startDesk = async () => {
         p.name,
         p.email,
         p.title,
-        p.roles.map((r) => `${ROLE_LABEL[r.role]} on ${unitName(r.unitId)}`).join("; "),
+        [...(p.access || []).map((a) => `${describe(a)} on ${unitName(a.unitId)}`), ...(p.developer ? ["Developer"] : [])].join("; "),
         p.lastSignIn ? String(p.lastSignIn).slice(0, 16).replace("T", " ") : "Never",
         Boolean(p.active),
       ]),
