@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
-import { FinanceHome } from "@finance-desk/contracts";
+import { FinanceHome, Insights } from "@finance-desk/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -354,6 +354,11 @@ describe("insights and budget", () => {
     const view = await call("GET", "/api/insights", { as: "mark.staff@gmail.com", unit });
     expect(view.status).toBe(200);
     expect(view.data.ageing).toHaveProperty("current");
+    expect(Insights.safeParse(view.data).success).toBe(true);
+    const mine = await call("GET", `/api/insights?scope=unit&unit=${unit}&year=${YEAR}`, { as: "mark.staff@gmail.com" });
+    expect(mine.data.scope).toBe("unit");
+    expect(mine.data.byUnit.every((u: any) => u.unitId === unit)).toBe(true);
+    expect((await call("GET", "/api/insights?year=1999", { as: "mark.staff@gmail.com", unit })).status).toBe(400);
     expect((await call("PUT", "/api/budget", { as: "mark.staff@gmail.com", unit, body: { lines: [{ name: "Sales", kind: "income", amount: "1000" }] } })).status).toBe(403);
     const saved = await call("PUT", "/api/budget", { as: "group.finance@gmail.com", unit, body: { lines: [{ name: "Sales", kind: "income", amount: "1000" }, { name: "Print", kind: "spend", amount: "200" }] } });
     expect(saved.status).toBe(200);

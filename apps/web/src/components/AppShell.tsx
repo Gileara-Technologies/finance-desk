@@ -75,7 +75,7 @@ function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
   const items: (NavItem & { page: FinancePage })[] = [
     { page: "home", label: "Finance home", icon: i(Home), to: "/finance" },
     { page: "tracker", label: "Tracker", icon: i(TrackerIcon), to: "/finance/tracker" },
-    { page: "insights", label: "Insights", icon: i(LineChart), href: "/insights.html" },
+    { page: "insights", label: "Insights", icon: i(LineChart), to: "/finance/insights" },
     { page: "group", label: "Group", icon: i(GroupIcon), href: "/group.html" },
     { page: "request", label: "Invoice tickets", icon: i(Inbox), href: "/request.html" },
     { page: "quotes", label: "Quotes", icon: i(FileText), href: "/quotes.html" },
@@ -210,7 +210,7 @@ function SideNav({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
         )}
         {nav.map((item) =>
           item.to ? (
-            <Link key={item.label} to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" }}>
+            <Link key={item.label} to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" || item.to === "/finance" || item.to === "/procurement" }}>
               {item.icon}
               {item.label}
             </Link>

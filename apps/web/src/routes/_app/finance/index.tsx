@@ -21,9 +21,10 @@ export const Route = createFileRoute("/_app/finance/")({ component: FinanceHomeP
 const RANK: Record<string, number> = { viewer: 1, staff: 2, approver: 3, finance: 4, admin: 5 };
 
 /** A link to a page: router links for pages in the new app, plain links to the old ones still to move. */
-type Go = { to: "/finance/tracker" } | { href: string };
+type Go = { to: "/finance/tracker" | "/finance/insights" } | { href: string };
 const old = (page: string): Go => ({ href: pageLink(`/${page}`) });
 const TRACKER: Go = { to: "/finance/tracker" };
+const INSIGHTS: Go = { to: "/finance/insights" };
 
 function GoLink({ go, className, children }: { go: Go; className?: string; children: ReactNode }) {
   return "to" in go ? (
@@ -66,8 +67,8 @@ function statsFor(h: FinanceHome, rank: number): Stat[] {
   return [
     { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", go: old("index.html") },
     { title: "Invoices", value: String(h.invoices), detail: "In this unit", go: old("index.html") },
-    { title: "Expenditure", value: String(h.moving), detail: "In approval", go: old("insights.html") },
-    { title: "Insights", value: "Open", detail: "Income, spending and trends", go: old("insights.html") },
+    { title: "Expenditure", value: String(h.moving), detail: "In approval", go: INSIGHTS },
+    { title: "Insights", value: "Open", detail: "Income, spending and trends", go: INSIGHTS },
   ];
 }
 
@@ -97,7 +98,7 @@ function FinanceHomePage() {
   if (rank >= 2) actions.push(["expenditure.html", "New expenditure request"], ["request.html", "Ask finance for an invoice"]);
   if (rank >= 2 && canSee("orders", me, unit)) actions.push(["orders.html", "New purchase order"]);
   if (rank >= 4) actions.push(["index.html", "New invoice"], ["quotes.html", "New quote"]);
-  if (rank === 1 || rank === 3) actions.push(["insights.html", "See the numbers"]);
+  if (rank === 1 || rank === 3) actions.push(["next/finance/insights", "See the numbers"]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">

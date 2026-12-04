@@ -295,7 +295,7 @@ Playwright runs the main flows against the new pages; then the old `ui/` pages, 
 | 2 | What's new | changes.js | 7 | Done: `/changes`, reads changelog.json and the same last-seen record |
 | 3 | Help | help.js | 232 | Done: `/help`, guides filtered by role, search, `?topic=` links |
 | 4 | Finance home | dashboard.js | 196 | Done: `/finance`, one Hono route (`GET /api/finance/home`) instead of six calls |
-| 5 | Insights | insights.js | 258 | |
+| 5 | Insights | insights.js | 258 | Done: `/finance/insights`, route on Hono with a checked query, chart with a table view |
 | 6 | Group | group.js | 157 | |
 | 7 | Budget | budget.js | 280 | |
 | 8 | Client statements | statements.js | 249 | |

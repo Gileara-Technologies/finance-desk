@@ -20,7 +20,6 @@ import { listForUnit } from "./receipts";
 import { Store } from "./store";
 import { Tree, requireRole, resolveAsset, type Role } from "./units";
 import { recordVatPayment, vatPosition } from "./vat";
-import { insights } from "./insights";
 import { readBudget, saveBudget } from "./budget";
 import { latestRates } from "./fx";
 import { listActivity, logActivity, type ActivityInput } from "./activity";
@@ -346,10 +345,6 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
   if (area === "people" && id === "photo" && method === "GET") return image(await photoOf(env, query.get("email") || email));
   if (area === "me" && !id && method === "PUT") return json({ ...(await updateProfile(env, email, await body(request))), units: listUnits(tree, access) });
   if (area === "group" && method === "GET") return json(await groupSummary(env, tree, access));
-  if (area === "insights" && method === "GET") {
-    const unitId = query.get("unit") || request.headers.get("X-Unit") || "";
-    return json(await insights(env, tree, access, { scope: query.get("scope") === "unit" ? "unit" : "all", unitId, year: Number(query.get("year")) || undefined }));
-}
   if (area === "search" && method === "GET") return json(await search(env, tree, access, email, query.get("q") || ""));
   if (area === "changes" && method === "GET") return json(await changesSince(env, access, query.get("since") || ""));
   if (area === "activity" && method === "GET") {

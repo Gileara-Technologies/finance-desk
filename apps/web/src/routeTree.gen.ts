@@ -16,6 +16,7 @@ import { Route as AppChangesRouteImport } from './routes/_app/changes'
 import { Route as AppHelpRouteImport } from './routes/_app/help'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
+import { Route as AppFinanceInsightsRouteImport } from './routes/_app/finance/insights'
 import { Route as AppFinanceTrackerRouteImport } from './routes/_app/finance/tracker'
 import { Route as AppHrIndexRouteImport } from './routes/_app/hr/index'
 import { Route as AppHrApprovalsRouteImport } from './routes/_app/hr/approvals'
@@ -95,6 +96,11 @@ const SignTokenRoute = SignTokenRouteImport.update({
 const AppFinanceIndexRoute = AppFinanceIndexRouteImport.update({
   id: '/finance/',
   path: '/finance/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceInsightsRoute = AppFinanceInsightsRouteImport.update({
+  id: '/finance/insights',
+  path: '/finance/insights',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFinanceTrackerRoute = AppFinanceTrackerRouteImport.update({
@@ -340,6 +346,7 @@ export interface FileRoutesByFullPath {
   '/changes': typeof AppChangesRoute
   '/help': typeof AppHelpRoute
   '/sign/$token': typeof SignTokenRoute
+  '/finance/insights': typeof AppFinanceInsightsRoute
   '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
@@ -394,6 +401,7 @@ export interface FileRoutesByTo {
   '/help': typeof AppHelpRoute
   '/sign/$token': typeof SignTokenRoute
   '/': typeof AppIndexRoute
+  '/finance/insights': typeof AppFinanceInsightsRoute
   '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
@@ -450,6 +458,7 @@ export interface FileRoutesById {
   '/_app/help': typeof AppHelpRoute
   '/sign/$token': typeof SignTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/finance/insights': typeof AppFinanceInsightsRoute
   '/_app/finance/tracker': typeof AppFinanceTrackerRoute
   '/_app/hr/approvals': typeof AppHrApprovalsRoute
   '/_app/hr/attendance': typeof AppHrAttendanceRoute
@@ -506,6 +515,7 @@ export interface FileRouteTypes {
     | '/changes'
     | '/help'
     | '/sign/$token'
+    | '/finance/insights'
     | '/finance/tracker'
     | '/hr/approvals'
     | '/hr/attendance'
@@ -560,6 +570,7 @@ export interface FileRouteTypes {
     | '/help'
     | '/sign/$token'
     | '/'
+    | '/finance/insights'
     | '/finance/tracker'
     | '/hr/approvals'
     | '/hr/attendance'
@@ -615,6 +626,7 @@ export interface FileRouteTypes {
     | '/_app/help'
     | '/sign/$token'
     | '/_app/'
+    | '/_app/finance/insights'
     | '/_app/finance/tracker'
     | '/_app/hr/approvals'
     | '/_app/hr/attendance'
@@ -721,6 +733,13 @@ declare module '@tanstack/react-router' {
       path: '/finance'
       fullPath: '/finance/'
       preLoaderRoute: typeof AppFinanceIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/insights': {
+      id: '/_app/finance/insights'
+      path: '/finance/insights'
+      fullPath: '/finance/insights'
+      preLoaderRoute: typeof AppFinanceInsightsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/finance/tracker': {
@@ -1052,6 +1071,7 @@ interface AppRouteChildren {
   AppChangesRoute: typeof AppChangesRoute
   AppHelpRoute: typeof AppHelpRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppFinanceInsightsRoute: typeof AppFinanceInsightsRoute
   AppFinanceTrackerRoute: typeof AppFinanceTrackerRoute
   AppHrApprovalsRoute: typeof AppHrApprovalsRoute
   AppHrAttendanceRoute: typeof AppHrAttendanceRoute
@@ -1103,6 +1123,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppChangesRoute: AppChangesRoute,
   AppHelpRoute: AppHelpRoute,
   AppIndexRoute: AppIndexRoute,
+  AppFinanceInsightsRoute: AppFinanceInsightsRoute,
   AppFinanceTrackerRoute: AppFinanceTrackerRoute,
   AppHrApprovalsRoute: AppHrApprovalsRoute,
   AppHrAttendanceRoute: AppHrAttendanceRoute,

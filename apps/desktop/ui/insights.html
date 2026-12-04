@@ -1,79 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-page="/finance/insights">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c1d31">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Centra">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <title>Centra · Insights</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="alternate icon" href="icon.png" type="image/png">
-  <link rel="stylesheet" href="app.css">
-  <link rel="stylesheet" href="shell.css">
-  <link rel="stylesheet" href="theme.css">
+  <title>Centra · Insights</title>
+  <script src="door.js"></script>
 </head>
-<body data-page="insights">
-  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
-  <div id="app" class="dash" hidden>
-    <header class="fd-topbar">
-      <a class="brand" href="dashboard.html"><img src="icon.svg" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
-      <span class="signed-in-as" id="signed-in-as"></span>
-    </header>
-    <main class="dash-main">
-      <header class="dash-hello">
-        <p class="eyebrow">Reporting</p>
-        <h1>Insights</h1>
-        <p class="muted">Figures from the register: what was invoiced, received and spent, what is owed and for how long, and where money goes. Nothing here is a GRA filing.</p>
-      </header>
-      <div class="cx-toolbar insights-toolbar">
-        <div class="cx-tabs" role="tablist" id="ins-scope"></div>
-        <select id="ins-year" aria-label="Year"></select>
-      </div>
-      <div class="dash-grid kpi-grid" id="ins-kpis"></div>
-      <section class="dash-panel">
-        <div class="cx-card-head"><h2>Month by month</h2><div class="chart-legend" id="ins-legend"></div></div>
-        <div id="ins-trend" class="chart-box"></div>
-      </section>
-      <div class="ins-two">
-        <section class="dash-panel">
-          <h2>Who owes what, and for how long</h2>
-          <div id="ins-ageing"></div>
-        </section>
-        <section class="dash-panel">
-          <h2>Largest balances</h2>
-          <div id="ins-debtors"></div>
-        </section>
-      </div>
-      <section class="dash-panel">
-        <h2>Overdue invoices</h2>
-        <div id="ins-overdue"></div>
-      </section>
-      <div class="ins-two">
-        <section class="dash-panel">
-          <h2>Where the money went</h2>
-          <div id="ins-spend"></div>
-        </section>
-        <section class="dash-panel">
-          <h2>Tax and approvals</h2>
-          <div id="ins-tax"></div>
-        </section>
-      </div>
-      <section class="dash-panel">
-        <h2>By unit</h2>
-        <div id="ins-units"></div>
-      </section>
-    </main>
-  </div>
-  <script src="config.js"></script>
-  <script src="logic.js"></script>
-  <script src="shell.js"></script>
-  <script src="news.js"></script>
-  <script src="passkey.js"></script>
-  <script src="signin.js"></script>
-  <script src="insights.js"></script>
+<body>
+  <p><a href="/next/finance/insights">Open Insights</a></p>
 </body>
 </html>

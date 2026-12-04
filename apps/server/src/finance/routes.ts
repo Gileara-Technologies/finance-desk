@@ -1,10 +1,11 @@
 // Centra Finance's routes on Hono (docs/UPGRADE-PLAN.md, Phase 3), moved out of legacy.ts one page
 // at a time and checked against @finance-desk/contracts. Mounted at /api before the old table, so a
 // path not answered here still falls through to legacy.ts.
-import { PutSignature } from "@finance-desk/contracts";
+import { InsightsQuery, PutSignature } from "@finance-desk/contracts";
 import { Hono } from "hono";
 import { json } from "../http";
-import { valid, type AppEnv } from "../hono";
+import { valid, validValue, type AppEnv } from "../hono";
+import { insights } from "../insights";
 import { putSignature, signatureOf } from "../people";
 import { tracker } from "../tracker";
 import { financeHome } from "./home";
@@ -25,6 +26,14 @@ financeApi.get("/me/signature", async (c) => {
 financeApi.put("/me/signature", async (c) => {
   const { env, email } = c.get("ctx");
   return json(await putSignature(env, email, await valid(c.req.raw, PutSignature)));
+});
+
+// Insights: reporting from the register, for every unit the person can see or one unit and below.
+// The unit comes from ?unit=, else the X-Unit header; a unit outside the person's reach is ignored.
+financeApi.get("/insights", async (c) => {
+  const { env, tree, access, request } = c.get("ctx");
+  const q = validValue(c.req.query(), InsightsQuery);
+  return json(await insights(env, tree, access, { scope: q.scope, unitId: q.unit || request.headers.get("X-Unit") || "", year: q.year }));
 });
 
 // Finance home: each role's figures, what waits on you, and recent activity, for the unit in X-Unit.

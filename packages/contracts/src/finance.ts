@@ -107,3 +107,47 @@ export const RecordVatPayment = z.object({
   paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date"),
   reference: z.string().trim().min(1, "the portal reference").max(80),
 });
+
+// ---- Insights (GET /api/insights?scope=all|unit&unit=…&year=…) ----
+
+export const InsightsQuery = z.object({
+  scope: z.enum(["all", "unit"]).default("all"),
+  unit: z.string().optional(),
+  year: z.coerce.number().int().min(2020).max(2100).optional(),
+});
+export type InsightsQuery = z.input<typeof InsightsQuery>;
+
+const money = z.string();
+/** Reporting from the register for every unit the person can see, or one unit and those beneath it. */
+export const Insights = z.object({
+  year: z.number(),
+  scope: z.enum(["all", "unit"]),
+  unitCount: z.number(),
+  kpis: z
+    .object({
+      invoiced: money,
+      revenue: money,
+      received: money,
+      outstanding: money,
+      overdue: money,
+      invoiceCount: z.number(),
+      collectionRate: z.number(),
+      dso: z.number(),
+      spent: money,
+      committed: money,
+      pending: money,
+      netCash: money,
+      taxCollected: money,
+      taxRemitted: money,
+    })
+    .partial(),
+  monthly: z.array(z.object({ month: z.string(), invoiced: money, received: money, spent: money })),
+  ageing: z.object({ current: money, d30: money, d60: money, d90: money, older: money }),
+  overdue: z.array(z.object({ number: z.string().nullable(), client: z.string(), dueDate: z.string(), daysLate: z.number(), balance: money, unitName: z.string() })),
+  debtors: z.array(z.object({ client: z.string(), balance: money, invoices: z.number(), oldestDays: z.number() })),
+  spendByType: z.array(z.object({ type: z.string(), label: z.string(), amount: money, requests: z.number() })),
+  byUnit: z.array(z.object({ unitId: z.string(), name: z.string(), prefix: z.string(), invoiced: money, received: money, spent: money })),
+  pipeline: z.record(z.string(), z.number()),
+  taxToRemit: money,
+});
+export type Insights = z.infer<typeof Insights>;
