@@ -38,10 +38,12 @@ export class Tree {
   }
 
   static async load(env: Env): Promise<Tree> {
-    const { results } = await env.DB.prepare("SELECT id, parent_id, kind, name, legal_name, prefix, active, sort FROM entities").all<UnitRow>();
-    return new Tree(
-      results.map((r) => ({ id: r.id, parentId: r.parent_id, kind: r.kind, name: r.name, legalName: r.legal_name, prefix: r.prefix, active: Boolean(r.active), sort: r.sort })),
-    );
+    const { results } = await env.DB.prepare(UNITS_SQL).all<UnitRow>();
+    return Tree.fromRows(results);
+  }
+
+  static fromRows(rows: UnitRow[]): Tree {
+    return new Tree(rows.map((r) => ({ id: r.id, parentId: r.parent_id, kind: r.kind, name: r.name, legalName: r.legal_name, prefix: r.prefix, active: Boolean(r.active), sort: r.sort })));
   }
 
   get(id: string): Unit {
@@ -86,15 +88,21 @@ export class Tree {
 
 /** Effective role on every unit the person can see. A role covers the whole subtree. */
 export async function accessFor(env: Env, tree: Tree, email: string): Promise<Map<string, Role>> {
-  const { results } = await env.DB.prepare(
-    "SELECT m.entity_id, m.role FROM memberships m JOIN users u ON u.email_norm = m.email_norm WHERE m.email_norm = ? AND u.active = 1",
-  )
-    .bind(normaliseEmail(email))
-    .all<{ entity_id: string; role: Role }>();
-  const access = new Map<string, Role>();
+  const { results } = await env.DB.prepare(OWN_ROLES_SQL("?")).bind(normaliseEmail(email)).all<{ entity_id: string; role: Role }>();
   // A stand-in also acts with the roles of whoever they cover today (admin capped at finance).
-  const borrowed = await borrowedMemberships(env, email);
-  for (const m of [...results, ...borrowed]) {
+  return accessFrom(tree, [...results, ...(await borrowedMemberships(env, email))]);
+}
+
+/** Every unit in the group, for Tree.fromRows. */
+export const UNITS_SQL = "SELECT id, parent_id, kind, name, legal_name, prefix, active, sort FROM entities";
+
+/** A person's own memberships; `who` is SQL for their email_norm. */
+export const OWN_ROLES_SQL = (who: string) => `SELECT m.entity_id, m.role FROM memberships m JOIN users u ON u.email_norm = m.email_norm WHERE m.email_norm = ${who} AND u.active = 1`;
+
+/** Each membership reaches its unit and everything beneath it; the highest role wins. */
+export function accessFrom(tree: Tree, memberships: { entity_id: string; role: Role }[]): Map<string, Role> {
+  const access = new Map<string, Role>();
+  for (const m of memberships) {
     if (!tree.byId.has(m.entity_id)) continue;
     for (const u of tree.subtree(m.entity_id)) {
       const current = access.get(u.id);

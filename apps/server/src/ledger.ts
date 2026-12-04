@@ -111,13 +111,28 @@ const p = (v: unknown) => toPesewas(String(v || "0"));
 export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "9999-12-31"): Promise<{ entries: Entry[]; accounts: Account[] }> {
   const { unitIds } = companyUnits(tree, legalId);
   const marks = unitIds.map(() => "?").join(",");
-  const { accounts, bankCode } = await chartFor(env, legalId);
+  // All the reads below are independent — they depend only on this company, not on each
+  // other's rows — so start them together and let them run concurrently. Each is awaited
+  // where its rows are used; the entries are sorted at the end, so fetch order does not matter.
+  // D1 is single-region, so overlapping the round trips is the win for a report far from it.
+  const chartP = chartFor(env, legalId);
+  const linesP = env.DB.prepare("SELECT id, account_id, on_date, description, amount_pesewas, match_kind, match_id, match_note FROM bank_lines WHERE entity_id = ? AND match_kind IS NOT NULL").bind(legalId).all<{ id: string; account_id: string; on_date: string; description: string; amount_pesewas: number; match_kind: string; match_id: string | null; match_note: string }>();
+  const banksP = env.DB.prepare("SELECT id, name, opening_on, opening_pesewas FROM bank_accounts WHERE entity_id = ?").bind(legalId).all<BankAccountRow>();
+  const invoicesP = env.DB.prepare(`SELECT id, entity_id, number, data FROM invoices WHERE status IN ('issued', 'paid') AND entity_id IN (${marks})`).bind(...unitIds).all<{ id: string; entity_id: string; number: string | null; data: string }>();
+  const receiptsP = env.DB.prepare(`SELECT id, entity_id, invoice_id, received_on, amount_pesewas, method, reference, ghs_pesewas FROM receipts WHERE reversed_at IS NULL AND entity_id IN (${marks}) AND received_on <= ?`).bind(...unitIds, to).all<{ id: string; entity_id: string; invoice_id: string; received_on: string; amount_pesewas: number; method: string; reference: string; ghs_pesewas: number | null }>();
+  const feeP = env.DB.prepare(`SELECT receipt_id, fee_pesewas FROM payment_attempts WHERE status = 'paid' AND fee_pesewas > 0 AND receipt_id IS NOT NULL AND refund_status = '' AND entity_id IN (${marks})`).bind(...unitIds).all<{ receipt_id: string; fee_pesewas: number }>();
+  const creditsP = creditsInGhs(env, unitIds, to);
+  const whtP = env.DB.prepare("SELECT id, month, paid_on, amount_pesewas, reference FROM wht_remittances WHERE entity_id = ? AND paid_on <= ?").bind(legalId, to).all<{ id: string; month: string; paid_on: string; amount_pesewas: number; reference: string }>();
+  const expensesP = paidExpenses(env, tree, legalId, "0000-01-01", to);
+  const vatP = env.DB.prepare("SELECT id, paid_on, amount, reference FROM vat_remittances WHERE entity_id = ? AND paid_on <= ?").bind(legalId, to).all<{ id: string; paid_on: string; amount: string; reference: string }>();
+  const pettyP = pettyEntries(env, legalId, to);
+  const journalsP = env.DB.prepare("SELECT id, number, on_date, memo, lines FROM journals WHERE entity_id = ? AND on_date <= ?").bind(legalId, to).all<{ id: string; number: string; on_date: string; memo: string; lines: string }>();
+
+  const { accounts, bankCode } = await chartP;
   const entries: Entry[] = [];
 
   // Which bank account each receipt and request was matched to on a statement.
-  const { results: lines } = await env.DB.prepare("SELECT id, account_id, on_date, description, amount_pesewas, match_kind, match_id, match_note FROM bank_lines WHERE entity_id = ? AND match_kind IS NOT NULL")
-    .bind(legalId)
-    .all<{ id: string; account_id: string; on_date: string; description: string; amount_pesewas: number; match_kind: string; match_id: string | null; match_note: string }>();
+  const { results: lines } = await linesP;
   const matchedTo = new Map<string, string>();
   for (const l of lines) {
     if (l.match_id) matchedTo.set(`${l.match_kind}:${l.match_id}`, bankCode.get(l.account_id) || "1090");
@@ -133,7 +148,7 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
   }
 
   // Opening balances of bank accounts.
-  const { results: banks } = await env.DB.prepare("SELECT id, name, opening_on, opening_pesewas FROM bank_accounts WHERE entity_id = ?").bind(legalId).all<BankAccountRow>();
+  const { results: banks } = await banksP;
   for (const b of banks) {
     if (!b.opening_pesewas || b.opening_on > to) continue;
     const code = bankCode.get(b.id)!;
@@ -145,9 +160,7 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
   }
 
   // Issued invoices and the payments received on them.
-  const { results: invoices } = await env.DB.prepare(`SELECT id, entity_id, number, data FROM invoices WHERE status IN ('issued', 'paid') AND entity_id IN (${marks})`)
-    .bind(...unitIds)
-    .all<{ id: string; entity_id: string; number: string | null; data: string }>();
+  const { results: invoices } = await invoicesP;
   const invoiceInfo = new Map<string, { number: string; client: string; rate: string; currency: string }>();
   for (const r of invoices) {
     const d = JSON.parse(r.data);
@@ -161,13 +174,9 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
     if (tax) postings.push({ code: "2100", debit: 0, credit: tax });
     entries.push({ id: `invoice:${r.id}`, date, kind: "invoice", ref: r.number || "", memo: `Invoice to ${d.client?.name || "a client"}`, unitId: r.entity_id, postings });
   }
-  const { results: receipts } = await env.DB.prepare(`SELECT id, entity_id, invoice_id, received_on, amount_pesewas, method, reference, ghs_pesewas FROM receipts WHERE reversed_at IS NULL AND entity_id IN (${marks}) AND received_on <= ?`)
-    .bind(...unitIds, to)
-    .all<{ id: string; entity_id: string; invoice_id: string; received_on: string; amount_pesewas: number; method: string; reference: string; ghs_pesewas: number | null }>();
+  const { results: receipts } = await receiptsP;
   // Paystack keeps its fee from each online payment: a cost, and less in the bank.
-  const { results: feeRows } = await env.DB.prepare(`SELECT receipt_id, fee_pesewas FROM payment_attempts WHERE status = 'paid' AND fee_pesewas > 0 AND receipt_id IS NOT NULL AND refund_status = '' AND entity_id IN (${marks})`)
-    .bind(...unitIds)
-    .all<{ receipt_id: string; fee_pesewas: number }>();
+  const { results: feeRows } = await feeP;
   const feeOf = new Map(feeRows.map((f) => [f.receipt_id, f.fee_pesewas]));
   for (const r of receipts) {
     const info = invoiceInfo.get(r.invoice_id);
@@ -191,7 +200,7 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
   }
 
   // Credit notes: sales and taxes taken back; any refund paid out of cash.
-  for (const c of await creditsInGhs(env, unitIds, to)) {
+  for (const c of await creditsP) {
     const info = invoiceInfo.get(c.invoice_id);
     if (!info) continue;
     const tax = c.nhil_pesewas + c.getfund_pesewas + c.vat_pesewas;
@@ -206,14 +215,14 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
   }
 
   // Withholding tax paid over to the GRA.
-  const { results: wht } = await env.DB.prepare("SELECT id, month, paid_on, amount_pesewas, reference FROM wht_remittances WHERE entity_id = ? AND paid_on <= ?").bind(legalId, to).all<{ id: string; month: string; paid_on: string; amount_pesewas: number; reference: string }>();
+  const { results: wht } = await whtP;
   for (const w of wht) {
     const bank = matchedTo.get(`wht:${w.id}`) || "1090";
     entries.push({ id: `wht:${w.id}`, date: w.paid_on, kind: "wht", ref: w.reference, memo: `Withholding tax for ${w.month} paid to the GRA`, unitId: null, postings: [{ code: "2150", debit: w.amount_pesewas, credit: 0 }, { code: bank, debit: 0, credit: w.amount_pesewas }] });
   }
 
   // Paid expenditure requests.
-  for (const e of await paidExpenses(env, tree, legalId, "0000-01-01", to)) {
+  for (const e of await expensesP) {
     const gross = p(e.gross);
     const vat = p(e.inputVat);
     const withheld = p(e.withheld);
@@ -237,17 +246,17 @@ export async function entriesFor(env: Env, tree: Tree, legalId: string, to = "99
   }
 
   // VAT paid to the GRA.
-  const { results: vat } = await env.DB.prepare("SELECT id, paid_on, amount, reference FROM vat_remittances WHERE entity_id = ? AND paid_on <= ?").bind(legalId, to).all<{ id: string; paid_on: string; amount: string; reference: string }>();
+  const { results: vat } = await vatP;
   for (const v of vat) {
     const amount = p(v.amount);
     entries.push({ id: `vat:${v.id}`, date: v.paid_on, kind: "vat", ref: v.reference, memo: "VAT, NHIL and GETFund paid to the GRA", unitId: null, postings: [{ code: "2100", debit: amount, credit: 0 }, { code: "1090", debit: 0, credit: amount }] });
   }
 
   // Petty cash boxes.
-  for (const e of await pettyEntries(env, legalId, to)) entries.push({ ...e, kind: "petty", unitId: null });
+  for (const e of await pettyP) entries.push({ ...e, kind: "petty", unitId: null });
 
   // Manual journals.
-  const { results: journals } = await env.DB.prepare("SELECT id, number, on_date, memo, lines FROM journals WHERE entity_id = ? AND on_date <= ?").bind(legalId, to).all<{ id: string; number: string; on_date: string; memo: string; lines: string }>();
+  const { results: journals } = await journalsP;
   for (const j of journals) {
     const ls = JSON.parse(j.lines) as { code: string; debit: string; credit: string }[];
     entries.push({ id: `journal:${j.id}`, date: j.on_date, kind: "journal", ref: j.number, memo: j.memo, unitId: null, postings: ls.map((l) => ({ code: l.code, debit: p(l.debit), credit: p(l.credit) })) });
@@ -387,10 +396,15 @@ const tinKey = (t: unknown) => String(t || "").toUpperCase().replace(/[^A-Z0-9]/
 export async function groupEntries(env: Env, tree: Tree, companies: string[], to: string) {
   const all: Entry[] = [];
   const tins = new Map<string, string>();
-  for (const id of companies) {
-    const row = await env.DB.prepare("SELECT data FROM settings WHERE entity_id = ?").bind(id).first<{ data: string }>();
-    const tin = tinKey(row ? JSON.parse(row.data).tin : "");
-    if (tin) tins.set(tin, id);
+  if (companies.length) {
+    // One read for every company's TIN, rather than one per company.
+    const { results } = await env.DB.prepare(`SELECT entity_id, data FROM settings WHERE entity_id IN (${companies.map(() => "?").join(",")})`).bind(...companies).all<{ entity_id: string; data: string }>();
+    const settingsById = new Map(results.map((r) => [r.entity_id, r.data]));
+    for (const id of companies) {
+      const data = settingsById.get(id);
+      const tin = tinKey(data ? JSON.parse(data).tin : "");
+      if (tin) tins.set(tin, id);
+    }
   }
   for (const id of companies) {
     const { entries } = await entriesFor(env, tree, id, to);
