@@ -107,9 +107,10 @@ async function startSession(env: Env, email: string, appVersion: unknown, web = 
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_HOURS * 3600_000);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO sessions (token_hash, email, google_sub, created_at, expires_at, kind, agent, app_version, last_seen_at) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)").bind(
+    env.DB.prepare("INSERT INTO sessions (token_hash, email, email_norm, google_sub, created_at, expires_at, kind, agent, app_version, last_seen_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)").bind(
       await sha256Hex(token),
       email,
+      normaliseEmail(email),
       now.toISOString(),
       expires.toISOString(),
       web ? "web" : "desktop",
@@ -274,11 +275,10 @@ function bearer(request: Request): string | null {
 }
 
 /**
- * The signed-in person, from a Bearer token (desktop) or the session cookie (web).
- * A cookie may only change data when the request comes from the app's own page, so another
- * site cannot use it (SameSite=Strict already blocks that in browsers; this is a second lock).
+ * The hash of the session token the request carries, from a Bearer token (desktop) or the
+ * session cookie (web); null when there is none, or a cookie arrives from another site's page.
  */
-export async function sessionOf(request: Request, env: Env): Promise<Session | null> {
+export async function sessionHash(request: Request): Promise<string | null> {
   let token = bearer(request);
   if (!token) {
     token = cookieToken(request);
@@ -287,8 +287,17 @@ export async function sessionOf(request: Request, env: Env): Promise<Session | n
       if (origin && origin !== new URL(request.url).origin) return null;
     }
   }
-  if (!token) return null;
-  const hash = await sha256Hex(token);
+  return token ? sha256Hex(token) : null;
+}
+
+/**
+ * The signed-in person, from a Bearer token (desktop) or the session cookie (web).
+ * A cookie may only change data when the request comes from the app's own page, so another
+ * site cannot use it (SameSite=Strict already blocks that in browsers; this is a second lock).
+ */
+export async function sessionOf(request: Request, env: Env): Promise<Session | null> {
+  const hash = await sessionHash(request);
+  if (!hash) return null;
   const row = await env.DB.prepare("SELECT email, expires_at, last_seen_at FROM sessions WHERE token_hash = ?")
     .bind(hash)
     .first<{ email: string; expires_at: string; last_seen_at: string | null }>();

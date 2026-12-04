@@ -115,18 +115,23 @@ export async function standingInFor(env: Env, email: string, today = isoToday())
   return results.map((r) => r.email);
 }
 
-/** Memberships a stand-in borrows today: the away people's roles, admin capped at finance. */
-export async function borrowedMemberships(env: Env, email: string, today = isoToday()): Promise<{ entity_id: string; role: Role }[]> {
-  const { results } = await env.DB.prepare(
-    `SELECT m.entity_id, m.role FROM stand_ins s
+/**
+ * The memberships a stand-in borrows today. ?1 is today; `who` is SQL for the stand-in's
+ * email_norm (a parameter, or a lookup by session in the sign-in batch).
+ */
+export const BORROWED_SQL = (who: string) => `SELECT m.entity_id, m.role FROM stand_ins s
        JOIN users away ON away.email_norm = s.email_norm AND away.active = 1
        JOIN users me ON me.email_norm = s.stand_in_norm AND me.active = 1
        JOIN memberships m ON m.email_norm = s.email_norm
-      WHERE ${ACTIVE} AND s.stand_in_norm = ?2`,
-  )
-    .bind(today, normaliseEmail(email))
-    .all<{ entity_id: string; role: Role }>();
-  return results.map((r) => ({ entity_id: r.entity_id, role: r.role === "admin" ? "finance" : r.role }));
+      WHERE ${ACTIVE} AND s.stand_in_norm = ${who}`;
+
+/** Borrowed roles have admin capped at finance. */
+export const capBorrowed = (rows: { entity_id: string; role: Role }[]) => rows.map((r) => ({ entity_id: r.entity_id, role: (r.role === "admin" ? "finance" : r.role) as Role }));
+
+/** Memberships a stand-in borrows today: the away people's roles, admin capped at finance. */
+export async function borrowedMemberships(env: Env, email: string, today = isoToday()): Promise<{ entity_id: string; role: Role }[]> {
+  const { results } = await env.DB.prepare(BORROWED_SQL("?2")).bind(today, normaliseEmail(email)).all<{ entity_id: string; role: Role }>();
+  return capBorrowed(results);
 }
 
 /** Units the caller administers, and whether the person has a role on one of them. */

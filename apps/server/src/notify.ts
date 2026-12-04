@@ -72,7 +72,7 @@ export function cleanNoticePrefs(raw: unknown): Record<NoticeCategory, "email" |
 }
 
 /** Notify each person once, leaving out whoever caused it. Never throws. */
-export async function notify(env: Env, recipients: string[], notice: Notice, exceptEmail = ""): Promise<number> {
+export async function notify(env: Env, recipients: string[], notice: Notice, exceptEmail = "", opts: { awaitDelivery?: boolean } = {}): Promise<number> {
   try {
     const skip = exceptEmail ? normaliseEmail(exceptEmail) : "";
     const seen = new Set<string>();
@@ -117,11 +117,17 @@ export async function notify(env: Env, recipients: string[], notice: Notice, exc
       .all<{ email_norm: string; digest: string; notice_prefs: string }>();
     const category = categoryOf(notice);
     const noEmail = new Set(prefs.filter((r) => r.digest === "daily" || cleanNoticePrefs(r.notice_prefs)[category] === "app").map((r) => r.email_norm));
-    await Promise.allSettled([
+    // The in-app notices are already saved; emailing and pushing them is slow external I/O
+    // (Resend, web push), so on the request path it runs after the answer (env.defer). The
+    // nightly jobs have no answer to hold up, so there it is awaited; and a caller whose whole
+    // purpose is the delivery (the "send a test notice" button) asks to wait for it too.
+    const fanOut = Promise.allSettled([
       ...chosen.filter((p) => !noEmail.has(p.norm)).map((p) => sendNotice(env, p.email, notice)),
       // Lock-screen notices on the devices that turned them on.
       pushTo(env, chosen.map((p) => p.norm)),
     ]);
+    if (env.defer && !opts.awaitDelivery) env.defer(fanOut);
+    else await fanOut;
     return chosen.length;
   } catch (error) {
     console.error("notify failed", error);

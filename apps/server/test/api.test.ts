@@ -267,6 +267,50 @@ describe("access", () => {
     expect((await call(devMf, "POST", "/auth/dev", { body: { email: "stranger.gileara@gmail.com" } })).status).toBe(403);
   });
 
+  it("the front door checks a session in one database trip and says so in Server-Timing", async () => {
+    const res = await call(mf, "GET", "/api/units", { token });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Server-Timing")).toMatch(/^db;desc="\d+ quer(y|ies) in 1 trip";dur=[\d.]+, app;dur=[\d.]+$/);
+    // Static and database-free answers carry no timing.
+    expect((await call(mf, "GET", "/health")).headers.get("Server-Timing")).toBeNull();
+  });
+
+  it("a session started before sessions kept the address still works, and is filled in", async () => {
+    await db.prepare("INSERT INTO users (email_norm, email, created_at) VALUES ('kofigileara@gmail.com', 'kofi.gileara@gmail.com', '2026-12-04')").run();
+    await db.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES ('kofigileara@gmail.com', 'gileara', 'viewer')").run();
+    const t = await signIn(mf, "kofi.gileara@gmail.com");
+    const stored = await db.prepare("SELECT token_hash, email_norm FROM sessions WHERE email = 'kofi.gileara@gmail.com'").first<{ token_hash: string; email_norm: string }>();
+    expect(stored?.email_norm).toBe("kofigileara@gmail.com");
+    await db.prepare("UPDATE sessions SET email_norm = NULL, last_seen_at = NULL WHERE token_hash = ?").bind(stored!.token_hash).run();
+    const units = await call(mf, "GET", "/api/units", { token: t });
+    expect(units.status).toBe(200);
+    expect(JSON.stringify(units.data)).toContain("gileara");
+    // Filled in (after the answer), so the next request takes the one-trip path.
+    let after: { email_norm: string | null; last_seen_at: string | null } | null = null;
+    for (let i = 0; i < 20 && !after?.email_norm; i++) {
+      after = await db.prepare("SELECT email_norm, last_seen_at FROM sessions WHERE token_hash = ?").bind(stored!.token_hash).first();
+      if (!after?.email_norm) await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(after?.email_norm).toBe("kofigileara@gmail.com");
+    expect(after?.last_seen_at).toBeTruthy();
+    expect((await call(mf, "GET", "/api/units", { token: t })).headers.get("Server-Timing")).toContain("in 1 trip");
+  });
+
+  it("removing someone ends their session at once, on both paths", async () => {
+    await db.prepare("INSERT INTO users (email_norm, email, created_at) VALUES ('esigileara@gmail.com', 'esi.gileara@gmail.com', '2026-12-04')").run();
+    await db.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES ('esigileara@gmail.com', 'gileara', 'viewer')").run();
+    const t = await signIn(mf, "esi.gileara@gmail.com");
+    expect((await call(mf, "GET", "/api/units", { token: t })).status).toBe(200);
+    await db.prepare("UPDATE users SET active = 0 WHERE email_norm = 'esigileara@gmail.com'").run();
+    expect((await call(mf, "GET", "/api/units", { token: t })).status).toBe(401);
+    await db.prepare("UPDATE sessions SET email_norm = NULL WHERE email = 'esi.gileara@gmail.com'").run();
+    expect((await call(mf, "GET", "/api/units", { token: t })).status).toBe(401);
+    // Back on the list but with no role anywhere: still refused.
+    await db.prepare("UPDATE users SET active = 1 WHERE email_norm = 'esigileara@gmail.com'").run();
+    await db.prepare("DELETE FROM memberships WHERE email_norm = 'esigileara@gmail.com'").run();
+    expect((await call(mf, "GET", "/api/units", { token: t })).status).toBe(401);
+  });
+
   it("CORS answers only the desktop app's origin", async () => {
     const ok = await call(mf, "GET", "/health", { origin: "http://tauri.localhost" });
     expect(ok.headers.get("Access-Control-Allow-Origin")).toBe("http://tauri.localhost");

@@ -40,6 +40,14 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  /** Requests slower than this many milliseconds are logged with their database time (default 1000). */
+  SLOW_REQUEST_MS?: string;
+  /**
+   * Set on the request path (index.ts): run side work — the email and push fan-out behind a
+   * notice — after the answer has gone, instead of making the caller wait for it. Absent on the
+   * cron path, where there is no answer to hold up, so that work is awaited there.
+   */
+  defer?: (work: Promise<unknown>) => void;
 }
 
 export const COMPANY = "gileara";
