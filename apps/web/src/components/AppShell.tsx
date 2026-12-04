@@ -2,7 +2,7 @@ import * as Drawer from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, Sun, User, Users, X } from "lucide-react";
+import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sun, User, Users, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
@@ -63,6 +63,21 @@ function hrNav(keepsRecords: boolean): NavItem[] {
   ];
 }
 
+/** Centra Procurement's menu. Purchase orders still live on the old Finance page. */
+function procurementNav(): NavItem[] {
+  return [
+    { label: "Procurement home", icon: <Home className="h-4 w-4" />, to: "/procurement" },
+    { label: "Requisitions", icon: <ClipboardList className="h-4 w-4" />, to: "/procurement/requisitions" },
+    { label: "Sourcing", icon: <Gavel className="h-4 w-4" />, to: "/procurement/sourcing" },
+    { label: "Procurement approvals", icon: <Stamp className="h-4 w-4" />, to: "/procurement/approvals" },
+    { label: "Suppliers", icon: <Truck className="h-4 w-4" />, to: "/procurement/suppliers" },
+    { label: "Framework agreements", icon: <Handshake className="h-4 w-4" />, to: "/procurement/frameworks" },
+    { label: "Policy", icon: <Scale className="h-4 w-4" />, to: "/procurement/policy" },
+    { label: "Purchase orders", icon: <Receipt className="h-4 w-4" />, href: "/orders.html" },
+    { label: "Organisation", icon: <Building className="h-4 w-4" />, href: "/org.html" },
+  ];
+}
+
 const navClass = "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-side-text hover:bg-white/5 hover:text-white";
 
 export function AppShell({ module = "centra", children }: { module?: ModuleKey; children: ReactNode }) {
@@ -70,7 +85,7 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   const mod = MODULES[module];
   const isAdmin = (me?.units ?? []).some((u) => u.role === "admin");
   const keepsRecords = (me?.units ?? []).some((u) => u.hr === "officer" || u.hr === "admin");
-  const nav = module === "hr" ? hrNav(keepsRecords) : centraNav(isAdmin);
+  const nav = module === "hr" ? hrNav(keepsRecords) : module === "procurement" ? procurementNav() : centraNav(isAdmin);
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
   const navigate = useNavigate();

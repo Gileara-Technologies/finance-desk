@@ -1,71 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-page="/procurement">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c1d31">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Centra">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <title>Centra Procurement</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="alternate icon" href="icon.png" type="image/png">
-  <link rel="stylesheet" href="app.css">
-  <link rel="stylesheet" href="shell.css">
-  <link rel="stylesheet" href="theme.css">
+  <title>Centra Procurement</title>
+  <script src="door.js"></script>
 </head>
-<body data-page="procurement">
-  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
-  <div id="app" class="dash" hidden>
-    <header class="fd-topbar">
-      <a class="brand" href="hub.html"><img src="icon.svg" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
-      <label class="unit-switch">Unit <select id="unit-switch" aria-label="Unit"></select></label>
-    </header>
-    <main class="dash-main module-home module-procurement">
-      <header class="module-hero">
-        <img class="module-hero-logo" src="brand/procurement-wide.svg" alt="Centra Procurement">
-        <img class="module-hero-logo dark-only" src="brand/procurement-wide-white.svg" alt="">
-        <p class="muted">Buying for the group, from the first request to the supplier being paid, with vetted suppliers and their contracts.</p>
-        <span class="chip warn">Opens in 0.18</span>
-      </header>
-      <div class="hub-columns">
-        <section class="dash-panel">
-          <h2>What Centra Procurement will do</h2>
-          <ul class="module-list">
-            <li>Purchase requisitions from any department, approved through the chain</li>
-            <li>Quotes from suppliers compared side by side</li>
-            <li>Purchase orders, with goods received recorded against them</li>
-            <li>The three-way match: order, goods received and the supplier’s invoice agree before anything is paid</li>
-            <li>Supplier vetting, ratings and contracts with renewal reminders</li>
-          </ul>
-        </section>
-        <section class="dash-panel">
-          <h2>Ready now</h2>
-          <ul class="module-list">
-            <li><a href="orders.html">Purchase orders</a> (in Centra Finance today)</li>
-            <li><a href="payables.html">The supplier register</a>, with tax and bank details</li>
-            <li><a href="budget.html">Cost centres and budgets</a> to charge purchases to</li>
-          </ul>
-          <h2>Where it connects</h2>
-          <p class="muted small">Data moves between the modules by hand-offs, never by re-typing.</p>
-          <ul class="module-links">
-          <li><span class="chip">Finance</span> An approved order is committed against the budget straight away</li>
-          <li><span class="chip">Finance</span> Matched supplier invoices are paid in a payment batch, and the books follow</li>
-          <li><span class="chip">Finance</span> Goods worth recording become assets</li>
-          <li><span class="chip">HR</span> Equipment received for a person goes onto their record</li>
-          </ul>
-        </section>
-      </div>
-    </main>
-  </div>
-  <script src="config.js"></script>
-  <script src="logic.js"></script>
-  <script src="shell.js"></script>
-  <script src="news.js"></script>
-  <script src="passkey.js"></script>
-  <script src="signin.js"></script>
-  <script src="module-home.js"></script>
+<body>
+  <p><a href="/next/procurement">Open Centra Procurement</a></p>
 </body>
 </html>

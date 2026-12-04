@@ -24,7 +24,7 @@ export const Route = createFileRoute("/_app")({
 /** The shell takes the colours and menu of the module the page belongs to. */
 function Layout() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const module = /^(\/next)?\/hr(\/|$)/.test(path) ? "hr" : "centra";
+  const module = /^(\/next)?\/hr(\/|$)/.test(path) ? "hr" : /^(\/next)?\/procurement(\/|$)/.test(path) ? "procurement" : "centra";
   return (
     <AppShell module={module}>
       <Outlet />

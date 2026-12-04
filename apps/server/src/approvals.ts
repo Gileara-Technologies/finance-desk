@@ -64,6 +64,9 @@ export const AREAS: Record<string, { module: Module; title: string }> = {
   dispute: { module: "hr", title: "Grievances and disputes" },
   payroll_change: { module: "hr", title: "Payroll changes" },
   hr_policy: { module: "hr", title: "HR policy" },
+  requisition: { module: "procurement", title: "Purchase requisitions" },
+  award: { module: "procurement", title: "Contract awards (competed)" },
+  award_direct: { module: "procurement", title: "Contract awards (direct / single source)" },
 };
 
 const s = (kind: StepKind, who: string | string[], label: string, extra: Partial<ChainStep> = {}): ChainStep => ({ kind, who: Array.isArray(who) ? who : [who], label, ...extra });
@@ -270,6 +273,63 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("recommend", "office:coo", "COO"),
     s("approve", "office:ceo", "Chairperson / CEO approves"),
   ], "office:head_hr"),
+  // Procurement (docs/PROCUREMENT-0.18-PLAN.md, 1.7): requisitions by value, awards by value and method.
+  chain("requisition-small", "requisition", "Requisition up to GHS 50,000", [
+    s("initiate", "requester", "Requester raises it"),
+    s("approve", "rel:operational", "Line manager approves", { key: "line_manager" }),
+  ], "role:procurement_admin", { maxAmount: "50000" }, 10),
+  chain("requisition", "requisition", "Requisition over GHS 50,000", [
+    s("initiate", "requester", "Requester raises it"),
+    s("approve", "rel:operational", "Line manager approves", { key: "line_manager" }),
+    s("review", "role:finance", "Finance confirms the budget"),
+    s("approve", "office:company_md", "Company MD approves"),
+  ], "role:procurement_admin", {}, 20),
+  chain("award-a", "award", "Award up to GHS 20,000", [
+    s("initiate", "requester", "Procurement recommends"),
+    s("approve", "office:head_procurement", "Head of Procurement approves"),
+  ], "role:procurement_admin", { maxAmount: "20000" }, 10),
+  chain("award-b", "award", "Award up to GHS 200,000", [
+    s("initiate", "requester", "Procurement recommends"),
+    s("review", "office:head_procurement", "Head of Procurement reviews"),
+    s("approve", "office:company_md", "Company MD approves"),
+  ], "role:procurement_admin", { maxAmount: "200000" }, 20),
+  chain("award-c", "award", "Award up to GHS 1,000,000", [
+    s("initiate", "requester", "Procurement recommends"),
+    s("review", "office:head_procurement", "Head of Procurement reviews"),
+    s("review", "office:head_finance", "Head of Finance reviews"),
+    s("approve", "office:ceo", "Chairperson / CEO approves"),
+  ], "role:procurement_admin", { maxAmount: "1000000" }, 30),
+  chain("award-d", "award", "Award over GHS 1,000,000", [
+    s("initiate", "requester", "Procurement recommends"),
+    s("review", "office:head_procurement", "Head of Procurement reviews"),
+    s("review", "office:head_finance", "Head of Finance reviews"),
+    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:board_chair", "The holding company's Board of Directors approves (recorded by the Board Chair)"),
+  ], "role:procurement_admin", {}, 40),
+  chain("award-direct-a", "award_direct", "Direct award up to GHS 20,000", [
+    s("initiate", "requester", "Procurement recommends"),
+    s("review", "office:head_procurement", "Head of Procurement reviews"),
+    s("approve", "office:company_md", "Company MD approves"),
+  ], "role:procurement_admin", { maxAmount: "20000" }, 10),
+  chain("award-direct-b", "award_direct", "Direct award up to GHS 200,000", [
+    s("initiate", "requester", "Procurement recommends"),
+    s("review", "office:head_procurement", "Head of Procurement reviews"),
+    s("review", "office:head_finance", "Head of Finance reviews"),
+    s("approve", "office:company_md", "Company MD approves"),
+  ], "role:procurement_admin", { maxAmount: "200000" }, 20),
+  chain("award-direct-c", "award_direct", "Direct award up to GHS 1,000,000", [
+    s("initiate", "requester", "Procurement recommends"),
+    s("review", "office:head_procurement", "Head of Procurement reviews"),
+    s("review", "office:head_finance", "Head of Finance reviews"),
+    s("approve", "office:ceo", "Chairperson / CEO approves"),
+  ], "role:procurement_admin", { maxAmount: "1000000" }, 30),
+  chain("award-direct-d", "award_direct", "Direct award over GHS 1,000,000", [
+    s("initiate", "requester", "Procurement recommends"),
+    s("review", "office:head_procurement", "Head of Procurement reviews"),
+    s("review", "office:head_finance", "Head of Finance reviews"),
+    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:board_chair", "The holding company's Board of Directors approves (recorded by the Board Chair)"),
+  ], "role:procurement_admin", {}, 40),
 ];
 
 const ROLE_WHO = ["role:viewer", "role:staff", "role:approver", "role:finance", "role:admin", "role:hr_manager", "role:hr_officer", "role:hr_admin", "role:procurement_buyer", "role:procurement_approver", "role:procurement_admin"];

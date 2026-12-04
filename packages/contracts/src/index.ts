@@ -12,6 +12,7 @@ import { AssetAssignment, AssignTask, Checklist, ChecklistSettings, ChecklistTas
 import { ActingInput, ActingManager, DecideLineRequest, EndLine, LinePerson, LineRequest, LinesView, MoveTeam, MyTeam, Position, PositionInput, SetLine } from "./hr-lines";
 import { CancelContractDoc, ContractDoc, ContractDocList, ContractTemplate, ContractTemplateInput, ContractTemplates, DraftContractDoc, EditContractDoc, PublicSigning, RecommendRenewal, SignContractDoc } from "./hr-contracts";
 import { BookPeople, CompleteBooking, CourseInput, Course, DecideTraining, MyTraining, NeedInput, Need, Nominate, PersonTraining, SessionInput, Session, TrainingBoard, Booking } from "./hr-training";
+import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcApproval, ProcApprovals, ProcDecide, ProcEvent, ProcEventList, ProcFramework, ProcFrameworkList, ProcHome, ProcOptions, ProcPolicy, ProcPolicyView, ProcScoreInput, ProcSupplier, ProcSupplierList, RecommendInput, Requisition, RequisitionInput, RequisitionList, SupplierStatusInput, VettingInput } from "./procurement";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
@@ -24,6 +25,7 @@ export * from "./hr-pay";
 export * from "./hr-recruit";
 export * from "./hr-relations";
 export * from "./hr-training";
+export * from "./procurement";
 
 export const Role = z.enum(["viewer", "staff", "approver", "finance", "admin"]);
 export type Role = z.infer<typeof Role>;
@@ -293,5 +295,36 @@ export const endpoints = {
   "POST /api/hr/training/bookings/:id/certificate": { response: Booking },
   "GET /api/hr/dashboard": { response: HrDashboard },
   "GET /api/hr/reports/:key": { response: HrReport },
+  "GET /api/procurement/options": { response: ProcOptions },
+  "GET /api/procurement/home": { response: ProcHome },
+  "GET /api/procurement/policy": { response: ProcPolicyView },
+  "PUT /api/procurement/policy/:entityId": { body: ProcPolicy, response: ProcPolicyView },
+  "GET /api/procurement/requisitions": { response: RequisitionList },
+  "POST /api/procurement/requisitions": { body: RequisitionInput, response: Requisition },
+  "GET /api/procurement/requisitions/:id": { response: Requisition },
+  "PUT /api/procurement/requisitions/:id": { body: RequisitionInput, response: Requisition },
+  "POST /api/procurement/requisitions/:id/submit": { response: Requisition },
+  "POST /api/procurement/requisitions/:id/cancel": { response: Requisition },
+  "GET /api/procurement/approvals": { response: ProcApprovals },
+  "POST /api/procurement/approvals/:id/decide": { body: ProcDecide, response: ProcApproval },
+  "POST /api/procurement/approvals/:id/withdraw": { response: ProcApproval },
+  "GET /api/procurement/suppliers": { response: ProcSupplierList },
+  "POST /api/procurement/suppliers": { body: NewProcSupplier, response: ProcSupplier },
+  "PUT /api/procurement/suppliers/:id/vetting": { body: VettingInput, response: ProcSupplier },
+  "POST /api/procurement/suppliers/:id/status": { body: SupplierStatusInput, response: ProcSupplier },
+  "POST /api/procurement/suppliers/:id/confirm-bank": { response: ProcSupplier },
+  "GET /api/procurement/events": { response: ProcEventList },
+  "POST /api/procurement/events": { body: EventInput, response: ProcEvent },
+  "GET /api/procurement/events/:id": { response: ProcEvent },
+  "PUT /api/procurement/events/:id": { body: EventInput, response: ProcEvent },
+  "POST /api/procurement/events/:id/open": { response: ProcEvent },
+  "POST /api/procurement/events/:id/bids": { body: BidInput, response: ProcEvent },
+  "POST /api/procurement/events/:id/close": { response: ProcEvent },
+  "POST /api/procurement/events/:id/declare": { body: DeclareInput, response: ProcEvent },
+  "POST /api/procurement/events/:id/score": { body: ProcScoreInput, response: ProcEvent },
+  "POST /api/procurement/events/:id/recommend": { body: RecommendInput, response: ProcEvent },
+  "POST /api/procurement/events/:id/cancel": { response: ProcEvent },
+  "GET /api/procurement/frameworks": { response: ProcFrameworkList },
+  "POST /api/procurement/frameworks": { body: FrameworkInput, response: ProcFramework },
 } as const;
 export type Endpoint = keyof typeof endpoints;

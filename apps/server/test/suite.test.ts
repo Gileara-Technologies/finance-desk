@@ -169,10 +169,10 @@ describe("the organisation", () => {
 });
 
 describe("approval chains", () => {
-  it("loads the expenditure route and the 15 HR areas from the authority matrix", async () => {
+  it("loads the expenditure route and the 15 HR areas and 3 procurement areas", async () => {
     const list = (await call("GET", "/api/approvals", { as: staff })).data;
     const areas = new Set(list.chains.map((c: any) => c.area));
-    expect(areas.size).toBe(16);
+    expect(areas.size).toBe(19);
     expect(list.editable).toEqual({ finance: false, hr: false, procurement: false });
     expect((await call("GET", "/api/approvals", { as: boss })).data.editable.hr).toBe(true);
   });

@@ -17,6 +17,7 @@ import { Tree, accessFor } from "./units";
 import { cors, legacyApi } from "./legacy";
 import { valid, type AppEnv } from "./hono";
 import { hr } from "./hr/routes";
+import { procurement } from "./procurement/routes";
 import { linkView, signByLink } from "./hr/contractdocs";
 import { careersApply, careersPage, careersRole } from "./hr/hiring";
 import { CAREERS_EMBED } from "./hr/careers-embed";
@@ -27,9 +28,9 @@ type App = AppEnv;
 /** The signed-in person's context, set by the /api middleware. */
 const ctxOf = (c: Context<App>) => c.get("ctx");
 
-// The new app (apps/web) is the front door: Centra's hub and Centra HR. Finance and Procurement
-// stay on the old pages until they move (docs/UPGRADE-PLAN.md).
-const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/dashboard.html", "/hr": "/next/hr", "/procurement": "/procurement.html" };
+// The new app (apps/web) is the front door: Centra's hub, Centra HR and Centra Procurement. Finance
+// stays on the old pages until it moves (docs/UPGRADE-PLAN.md).
+const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/dashboard.html", "/hr": "/next/hr", "/procurement": "/next/procurement" };
 
 export const app = new Hono<App>();
 
@@ -152,6 +153,9 @@ app.post("/api/notifications/read", async (c) => {
 
 // Centra HR (0.17), written on Hono from the start.
 app.route("/api/hr", hr);
+
+// Centra Procurement (0.18), on Hono.
+app.route("/api/procurement", procurement);
 
 // Not moved yet: the old route table.
 app.all("/api/*", (c) => legacyApi(ctxOf(c)));
