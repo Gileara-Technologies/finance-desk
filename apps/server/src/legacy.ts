@@ -236,7 +236,8 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
     if (!sub && method === "POST") return json(await subscribe(env, email, await body(request), deviceOf(request, true)), 201);
     if (!sub && method === "DELETE") return json(await unsubscribe(env, email, await body(request)));
     if (sub === "test" && method === "POST") {
-      await notify(env, [email], { unitId: null, kind: "people", title: "Lock-screen notices are on", body: "This is how notices from Centra arrive on this device.", link: "profile.html" });
+      // The point of this button is the push itself, so wait for it rather than deferring it.
+      await notify(env, [email], { unitId: null, kind: "people", title: "Lock-screen notices are on", body: "This is how notices from Centra arrive on this device.", link: "profile.html" }, "", { awaitDelivery: true });
       return json({ sent: true });
     }
 }
