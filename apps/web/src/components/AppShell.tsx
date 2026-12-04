@@ -24,7 +24,7 @@ function centraNav(isAdmin: boolean): NavItem[] {
     ...(isAdmin ? [{ label: "People and access", icon: <Users className="h-4 w-4" />, href: "/people.html" }] : []),
     { label: "Your profile", icon: <User className="h-4 w-4" />, href: "/profile.html" },
     { label: "What's new", icon: <Sparkles className="h-4 w-4" />, to: "/changes" },
-    { label: "Help", icon: <CircleHelp className="h-4 w-4" />, href: "/help.html" },
+    { label: "Help", icon: <CircleHelp className="h-4 w-4" />, to: "/help" },
   ];
 }
 
@@ -92,7 +92,7 @@ function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
     { page: "tax", label: "Tax", icon: i(Calculator), href: "/tax.html" },
     { page: "books", label: "Books", icon: i(BookOpen), href: "/books.html" },
     { page: "settings", label: "Company settings", icon: i(Settings2), href: "/settings.html" },
-    { page: "help", label: "Help", icon: i(CircleHelp), href: "/help.html" },
+    { page: "help", label: "Help", icon: i(CircleHelp), to: "/help" },
   ];
   return items.filter((n) => see(n.page));
 }

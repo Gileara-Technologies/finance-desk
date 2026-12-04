@@ -1,0 +1,113 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Card, CardBody } from "@/components/ui/card";
+import { atLeast, canSee, type FinancePage } from "@/lib/access";
+import { HELP_DOCS, type HelpDoc } from "@/lib/help-docs";
+import { pageLink } from "@/lib/platform";
+import { useCurrentUnit, useMe } from "@/lib/session";
+
+export const Route = createFileRoute("/_app/help")({
+  component: Help,
+  validateSearch: (s: Record<string, unknown>) => ({ topic: typeof s.topic === "string" ? s.topic : undefined }),
+});
+
+/** Where each guide's "Go to" button leads: old pages until they move, then their doors send people on. */
+const PAGE_HREF: Partial<Record<FinancePage, string>> = { invoices: "/index.html", suppliers: "/payables.html", tracker: "/next/finance/tracker", changes: "/next/changes" };
+const hrefFor = (page: FinancePage) => pageLink(PAGE_HREF[page] ?? `/${page}.html`);
+
+const scrollTo = (id: string, behavior: ScrollBehavior = "smooth") => document.getElementById(`help-${id}`)?.scrollIntoView({ behavior, block: "start" });
+
+/** How to use Centra: only the guides for the pages this person's role includes where they are working. */
+function Help() {
+  const me = useMe().data;
+  const unit = useCurrentUnit();
+  const { topic } = Route.useSearch();
+  const [q, setQ] = useState("");
+  const finance = atLeast(unit, "finance");
+  const mine = useMemo(() => HELP_DOCS.filter((d) => !d.page || canSee(d.page, me, unit)), [me, unit]);
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? mine.filter((d) => JSON.stringify([d.title, d.body]).toLowerCase().includes(needle)) : mine;
+
+  // A link to one guide (?topic=petty) opens at it.
+  useEffect(() => {
+    if (topic && me) setTimeout(() => scrollTo(topic, "instant"), 100);
+  }, [topic, me]);
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted">Help</p>
+      <h1 className="text-2xl font-semibold">How to use Centra</h1>
+      <p className="mt-1 text-sm text-muted">
+        Guides for what you do in Centra as {unit?.role ?? "a user"} on {unit?.name ?? "this unit"}: {mine.length} topics.
+      </p>
+      <label className="relative mt-4 block max-w-md">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+        <span className="sr-only">Search the guides</span>
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search the guides"
+          className="h-10 w-full rounded-md border border-border bg-surface pl-9 pr-3 text-sm outline-none focus:border-accent"
+        />
+      </label>
+
+      <div className="mt-6 grid gap-6 md:grid-cols-[14rem_1fr]">
+        <nav aria-label="Topics" className="md:sticky md:top-20 md:self-start">
+          <ul className="flex flex-wrap gap-1 md:flex-col">
+            {shown.map((d) => (
+              <li key={d.id}>
+                <button type="button" onClick={() => scrollTo(d.id)} className="w-full rounded-md px-2 py-1 text-left text-sm text-muted hover:bg-surface-2 hover:text-fg">
+                  {d.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="grid gap-4">
+          {shown.length === 0 && <p className="text-sm text-muted">Nothing matches. Try another word.</p>}
+          {shown.map((d) => (
+            <Guide key={d.id} doc={d} finance={finance} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Guide({ doc, finance }: { doc: HelpDoc; finance: boolean }) {
+  return (
+    <Card id={`help-${doc.id}`} className="scroll-mt-20">
+      <CardBody className="grid gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">{doc.title}</h2>
+          <p className="text-xs text-muted">For: {doc.who}</p>
+        </div>
+        {doc.body.map((block, n) => {
+          if (block[0] === "p") return <p key={n} className="text-sm">{block[1]}</p>;
+          if (block[0] === "finance")
+            return finance ? (
+              <p key={n} className="rounded-md border-l-4 border-accent bg-surface-2 px-3 py-2 text-sm">
+                {block[1]}
+              </p>
+            ) : null;
+          return (
+            <ol key={n} className="list-decimal space-y-1 pl-5 text-sm">
+              {block[1].map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+          );
+        })}
+        {doc.page && doc.page !== "home" && (
+          <div>
+            <a href={hrefFor(doc.page)} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm hover:bg-surface-2">
+              Go to {doc.title.split(" (")[0]}
+            </a>
+          </div>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
