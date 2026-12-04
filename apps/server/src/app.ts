@@ -13,7 +13,8 @@ import { openPixel } from "./outbound";
 import { paystackWebhook, publicView, startPayment, verifyPayment } from "./online";
 import { loginOptions } from "./passkeys";
 import { allow, limitsFrom } from "./ratelimit";
-import { Tree, accessFor } from "./units";
+import { Tree } from "./units";
+import { signedIn } from "./gate";
 import { cors, legacyApi } from "./legacy";
 import { valid, type AppEnv } from "./hono";
 import { hr } from "./hr/routes";
@@ -26,6 +27,16 @@ type App = AppEnv;
 
 /** The signed-in person's context, set by the /api middleware. */
 const ctxOf = (c: Context<App>) => c.get("ctx");
+
+/** Work that need not hold up the answer (bookkeeping writes): finished after it has gone. */
+function later(c: Context<App>, work: Promise<unknown>): void {
+  const logged = work.catch((e) => console.error("background work failed", e));
+  try {
+    c.executionCtx.waitUntil(logged);
+  } catch {
+    // No execution context (a direct call in tests): the promise still runs on its own.
+  }
+}
 
 // The new app (apps/web) is the front door: Centra's hub and Centra HR. Finance and Procurement
 // stay on the old pages until they move (docs/UPGRADE-PLAN.md).
@@ -129,16 +140,17 @@ app.get("/careers/:company", (c) => Response.redirect(new URL(`/next/careers/${e
 app.get("/careers/:company/:id", (c) => Response.redirect(new URL(`/next/careers/${encodeURIComponent(c.req.param("company"))}/${encodeURIComponent(c.req.param("id"))}`, c.req.url).toString(), 302));
 
 // Everything under /api needs a session, within the per-session rate limits.
+// The session, the approved list, the units and the person's roles come in one database trip (gate.ts).
 app.use("/api/*", async (c, next) => {
-  const session = await sessionOf(c.req.raw, c.env);
-  if (!session) return json({ error: "Sign in first" }, 401);
+  const gate = await signedIn(c.req.raw, c.env);
+  if (!gate) return json({ error: "Sign in first" }, 401);
+  const { session, tree, access, afterwards } = gate;
+  if (afterwards) later(c, afterwards());
   const limits = limitsFrom(c.env);
   const write = c.req.method !== "GET" && c.req.method !== "HEAD";
   if (!allow(`r:${session.id}`, limits.reads, 60_000) || (write && !allow(`w:${session.id}`, limits.writes, 60_000))) {
     return json({ error: "Too many requests at once. Wait a minute and try again." }, 429);
   }
-  const tree = await Tree.load(c.env);
-  const access = await accessFor(c.env, tree, session.email);
   c.set("ctx", { request: c.req.raw, env: c.env, email: session.email, sessionId: session.id, sessionEndsAt: session.expiresAt, tree, access });
   await next();
 });

@@ -20,6 +20,18 @@ run_worker_first = ["/api/*", "/auth/*", "/health", "/"]
 # /index.html into "/", which the Worker sends to Home, so Invoices could not be opened.
 html_handling = "none"
 
+# Run the Worker close to the database rather than close to the caller when that is faster:
+# a signed-in request talks to D1 several times, and D1 lives in one region. Static files are
+# still served from the nearest edge. Cloudflare decides from real traffic, so it takes effect
+# some minutes after a deploy with enough requests.
+[placement]
+mode = "smart"
+
+# Workers Logs: errors and the slow-request lines (timing.ts) can be read in the dashboard,
+# under Workers > finance-desk > Logs, or live with `npx wrangler tail`.
+[observability]
+enabled = true
+
 [[d1_databases]]
 binding = "DB"
 database_name = "finance-desk"

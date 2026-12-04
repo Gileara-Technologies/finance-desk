@@ -1172,18 +1172,29 @@ export async function legacyApi(ctx: Ctx): Promise<Response> {
 export async function scheduled(event: ScheduledController, env: Env): Promise<void> {
   // 06:00 in Accra (GMT): the daily digest. The other trigger is the nightly housekeeping.
   if (event.cron === DIGEST_CRON) {
-    // Reminders first, so they are in this morning's digest; then the reports by email.
-    await sendStaleReminders(env).catch((e) => console.error("stale reminders failed", e));
-    await sendHrAlerts(env).catch((e) => console.error("HR alerts failed", e));
+    // The reminders and HR alerts both add notices for this morning's digest, so they finish
+    // before it is sent; they do not depend on each other, so they run together.
+    await Promise.allSettled([
+      sendStaleReminders(env).catch((e) => console.error("stale reminders failed", e)),
+      sendHrAlerts(env).catch((e) => console.error("HR alerts failed", e)),
+    ]);
     await sendScheduledReports(env).catch((e) => console.error("scheduled reports failed", e));
     await sendDigests(env);
     return;
 }
-  await cleanup(env);
-  await pruneErrors(env).catch(() => undefined);
-  await latestRates(env).catch(() => undefined);
-  await runDueRecurring(env).catch((e) => console.error("recurring invoices failed", e));
-  await clearPresence(env).catch(() => undefined);
-  await runBackup(env).catch((e) => console.error("backup failed", e));
-  await postDueReleases(env, await Tree.load(env), null).catch((e) => console.error("prepayment releases failed", e));
+  // Nightly housekeeping. The tasks are independent, so they run together instead of one after
+  // another: a slow one (the backup) no longer delays or crowds out the rest, and each keeps its
+  // own failure to itself. Only the backup waits for cleanup, so it snapshots the tidied database.
+  const tree = await Tree.load(env);
+  await Promise.allSettled([
+    (async () => {
+      await cleanup(env).catch((e) => console.error("cleanup failed", e));
+      await runBackup(env).catch((e) => console.error("backup failed", e));
+    })(),
+    pruneErrors(env).catch(() => undefined),
+    latestRates(env).catch(() => undefined),
+    runDueRecurring(env).catch((e) => console.error("recurring invoices failed", e)),
+    clearPresence(env).catch(() => undefined),
+    postDueReleases(env, tree, null).catch((e) => console.error("prepayment releases failed", e)),
+  ]);
 }
