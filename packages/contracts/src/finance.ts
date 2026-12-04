@@ -60,3 +60,50 @@ export const ExpenseAct = z.object({ action: ExpenseAction, decision: z.string()
 export type ExpenseAct = z.input<typeof ExpenseAct>;
 /** The request as it stands after the step; its full shape is described when Expenditure moves. */
 export const ExpenseAfterAct = z.object({ id: z.string(), status: z.string(), number: z.string().nullable().optional() }).passthrough();
+
+// ---- Finance home (GET /api/finance/home, for the unit in X-Unit) ----
+
+export const ActivityItem = z
+  .object({
+    id: z.string(),
+    unitId: z.string().nullable(),
+    unitName: z.string(),
+    kind: z.string(),
+    recordId: z.string().nullable(),
+    action: z.string(),
+    summary: z.string(),
+    actor: z.string(),
+    actorName: z.string(),
+    at: z.string(),
+  })
+  .passthrough();
+export type ActivityItem = z.infer<typeof ActivityItem>;
+
+export const VatPosition = z.object({ collected: z.string(), remitted: z.string(), balance: z.string() }).passthrough();
+export type VatPosition = z.infer<typeof VatPosition>;
+
+/** Everything Finance home shows, in one trip: each role's figures, what waits on you, and recent activity. */
+export const FinanceHome = z.object({
+  unit: z.object({ id: z.string(), name: z.string(), legalName: z.string() }),
+  role: z.string(),
+  /** Issued invoices not yet received, this unit and those beneath it, in cedis. */
+  outstanding: z.string(),
+  invoices: z.number(),
+  /** Expenditure requests in this unit still moving through approval. */
+  moving: z.number(),
+  /** Your own requests: open in any unit; returned, drafts and paid in this one. */
+  mine: z.object({ open: z.number(), returned: z.number(), drafts: z.number(), paid: z.number() }),
+  /** Requests whose next step is yours, in every unit; the first eight. */
+  waiting: z.object({ count: z.number(), items: z.array(TrackerItem) }),
+  activity: z.array(ActivityItem),
+  /** Finance and admins, when online VAT payment is on for the company. */
+  vat: VatPosition.nullable(),
+});
+export type FinanceHome = z.infer<typeof FinanceHome>;
+
+/** Recording a VAT payment made on the GRA portal (POST /api/vat/payments, still in legacy.ts until Tax moves). */
+export const RecordVatPayment = z.object({
+  amount: z.string().regex(/^\d+(\.\d{1,2})?$/, "an amount like 1250.00"),
+  paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "a date"),
+  reference: z.string().trim().min(1, "the portal reference").max(80),
+});

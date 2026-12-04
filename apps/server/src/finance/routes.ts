@@ -7,6 +7,7 @@ import { json } from "../http";
 import { valid, type AppEnv } from "../hono";
 import { putSignature, signatureOf } from "../people";
 import { tracker } from "../tracker";
+import { financeHome } from "./home";
 
 export const financeApi = new Hono<AppEnv>();
 
@@ -24,4 +25,10 @@ financeApi.get("/me/signature", async (c) => {
 financeApi.put("/me/signature", async (c) => {
   const { env, email } = c.get("ctx");
   return json(await putSignature(env, email, await valid(c.req.raw, PutSignature)));
+});
+
+// Finance home: each role's figures, what waits on you, and recent activity, for the unit in X-Unit.
+financeApi.get("/finance/home", async (c) => {
+  const { env, tree, access, email, request } = c.get("ctx");
+  return json(await financeHome(env, tree, access, email, request.headers.get("X-Unit") || ""));
 });

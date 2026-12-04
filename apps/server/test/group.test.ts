@@ -4,6 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
+import { FinanceHome } from "@finance-desk/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -262,6 +263,22 @@ describe("online VAT payment", () => {
     expect(paid.data.remitted).toBe("25.50");
     expect(paid.data.portal).toBe("https://taxpayersportal.com/");
     await call("PUT", "/api/settings", { as: "lead.gileara@gmail.com", unit, body: { ...settings, vatRegistered: false, onlineVatPayments: false } });
+  });
+});
+
+describe("Finance home", () => {
+  it("gives each role its figures in one trip, checked against the contract", async () => {
+    const staff = await call("GET", "/api/finance/home", { as: "mark.staff@gmail.com", unit: "gileara-marketing" });
+    expect(staff.status).toBe(200);
+    expect(FinanceHome.safeParse(staff.data).success).toBe(true);
+    expect(staff.data.role).toBe("staff");
+    expect(staff.data.vat).toBeNull();
+    expect(staff.data.mine.drafts).toBeGreaterThanOrEqual(0);
+    const finance = await call("GET", "/api/finance/home", { as: "group.finance@gmail.com", unit: "gileara" });
+    expect(finance.status).toBe(200);
+    expect(FinanceHome.safeParse(finance.data).success).toBe(true);
+    expect(finance.data.waiting.items.length).toBeLessThanOrEqual(8);
+    expect((await call("GET", "/api/finance/home", { as: "mark.staff@gmail.com", unit: "gileara" })).status).toBe(404);
   });
 });
 

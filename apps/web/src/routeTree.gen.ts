@@ -15,6 +15,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppChangesRouteImport } from './routes/_app/changes'
 import { Route as AppHelpRouteImport } from './routes/_app/help'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
+import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
 import { Route as AppFinanceTrackerRouteImport } from './routes/_app/finance/tracker'
 import { Route as AppHrIndexRouteImport } from './routes/_app/hr/index'
 import { Route as AppHrApprovalsRouteImport } from './routes/_app/hr/approvals'
@@ -90,6 +91,11 @@ const SignTokenRoute = SignTokenRouteImport.update({
   id: '/sign/$token',
   path: '/sign/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppFinanceIndexRoute = AppFinanceIndexRouteImport.update({
+  id: '/finance/',
+  path: '/finance/',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppFinanceTrackerRoute = AppFinanceTrackerRouteImport.update({
   id: '/finance/tracker',
@@ -357,6 +363,7 @@ export interface FileRoutesByFullPath {
   '/procurement/policy': typeof AppProcurementPolicyRoute
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/careers/$company/$id': typeof CareersCompanyIdRoute
+  '/finance/': typeof AppFinanceIndexRoute
   '/hr/': typeof AppHrIndexRoute
   '/procurement/': typeof AppProcurementIndexRoute
   '/careers/$company/': typeof CareersCompanyIndexRoute
@@ -410,6 +417,7 @@ export interface FileRoutesByTo {
   '/procurement/policy': typeof AppProcurementPolicyRoute
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/careers/$company/$id': typeof CareersCompanyIdRoute
+  '/finance': typeof AppFinanceIndexRoute
   '/hr': typeof AppHrIndexRoute
   '/procurement': typeof AppProcurementIndexRoute
   '/careers/$company': typeof CareersCompanyIndexRoute
@@ -465,6 +473,7 @@ export interface FileRoutesById {
   '/_app/procurement/policy': typeof AppProcurementPolicyRoute
   '/_app/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/careers/$company/$id': typeof CareersCompanyIdRoute
+  '/_app/finance/': typeof AppFinanceIndexRoute
   '/_app/hr/': typeof AppHrIndexRoute
   '/_app/procurement/': typeof AppProcurementIndexRoute
   '/careers/$company/': typeof CareersCompanyIndexRoute
@@ -520,6 +529,7 @@ export interface FileRouteTypes {
     | '/procurement/policy'
     | '/procurement/suppliers'
     | '/careers/$company/$id'
+    | '/finance/'
     | '/hr/'
     | '/procurement/'
     | '/careers/$company/'
@@ -573,6 +583,7 @@ export interface FileRouteTypes {
     | '/procurement/policy'
     | '/procurement/suppliers'
     | '/careers/$company/$id'
+    | '/finance'
     | '/hr'
     | '/procurement'
     | '/careers/$company'
@@ -627,6 +638,7 @@ export interface FileRouteTypes {
     | '/_app/procurement/policy'
     | '/_app/procurement/suppliers'
     | '/careers/$company/$id'
+    | '/_app/finance/'
     | '/_app/hr/'
     | '/_app/procurement/'
     | '/careers/$company/'
@@ -703,6 +715,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sign/$token'
       preLoaderRoute: typeof SignTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/finance/': {
+      id: '/_app/finance/'
+      path: '/finance'
+      fullPath: '/finance/'
+      preLoaderRoute: typeof AppFinanceIndexRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/finance/tracker': {
       id: '/_app/finance/tracker'
@@ -1055,6 +1074,7 @@ interface AppRouteChildren {
   AppProcurementFrameworksRoute: typeof AppProcurementFrameworksRoute
   AppProcurementPolicyRoute: typeof AppProcurementPolicyRoute
   AppProcurementSuppliersRoute: typeof AppProcurementSuppliersRoute
+  AppFinanceIndexRoute: typeof AppFinanceIndexRoute
   AppHrIndexRoute: typeof AppHrIndexRoute
   AppProcurementIndexRoute: typeof AppProcurementIndexRoute
   AppHrCasesIdRoute: typeof AppHrCasesIdRoute
@@ -1105,6 +1125,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppProcurementFrameworksRoute: AppProcurementFrameworksRoute,
   AppProcurementPolicyRoute: AppProcurementPolicyRoute,
   AppProcurementSuppliersRoute: AppProcurementSuppliersRoute,
+  AppFinanceIndexRoute: AppFinanceIndexRoute,
   AppHrIndexRoute: AppHrIndexRoute,
   AppProcurementIndexRoute: AppProcurementIndexRoute,
   AppHrCasesIdRoute: AppHrCasesIdRoute,

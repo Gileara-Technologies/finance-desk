@@ -13,7 +13,7 @@ import { ActingInput, ActingManager, DecideLineRequest, EndLine, LinePerson, Lin
 import { CancelContractDoc, ContractDoc, ContractDocList, ContractTemplate, ContractTemplateInput, ContractTemplates, DraftContractDoc, EditContractDoc, PublicSigning, RecommendRenewal, SignContractDoc } from "./hr-contracts";
 import { BookPeople, CompleteBooking, CourseInput, Course, DecideTraining, MyTraining, NeedInput, Need, Nominate, PersonTraining, SessionInput, Session, TrainingBoard, Booking } from "./hr-training";
 import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcApproval, ProcApprovals, ProcDecide, ProcEvent, ProcEventList, ProcFramework, ProcFrameworkList, ProcHome, ProcOptions, ProcPolicy, ProcPolicyView, ProcScoreInput, ProcSupplier, ProcSupplierList, RecommendInput, Requisition, RequisitionInput, RequisitionList, SupplierStatusInput, VettingInput } from "./procurement";
-import { ExpenseAct, ExpenseAfterAct, PutSignature, SavedSignature, Tracker } from "./finance";
+import { ExpenseAct, ExpenseAfterAct, FinanceHome, PutSignature, RecordVatPayment, SavedSignature, Tracker, VatPosition } from "./finance";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
@@ -123,6 +123,8 @@ export const endpoints = {
   "GET /api/tracker": { response: Tracker },
   "GET /api/me/signature": { response: SavedSignature },
   "PUT /api/me/signature": { body: PutSignature, response: SavedSignature },
+  "GET /api/finance/home": { response: FinanceHome },
+  "POST /api/vat/payments": { body: RecordVatPayment, response: VatPosition },
   "POST /api/expenses/:id/act": { body: ExpenseAct, response: ExpenseAfterAct },
   "POST /api/notifications/read": { body: MarkRead, response: Notifications },
   "GET /api/hr/options": { response: HrOptions },

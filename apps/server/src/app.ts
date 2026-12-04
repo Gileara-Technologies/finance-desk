@@ -42,7 +42,7 @@ function later(c: Context<App>, work: Promise<unknown>): void {
 
 // The new app (apps/web) is the front door: Centra's hub, Centra HR and Centra Procurement. Finance
 // stays on the old pages until it moves (docs/UPGRADE-PLAN.md).
-const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/dashboard.html", "/hr": "/next/hr", "/procurement": "/next/procurement" };
+const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/next/finance", "/hr": "/next/hr", "/procurement": "/next/procurement" };
 
 export const app = new Hono<App>();
 

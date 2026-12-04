@@ -73,7 +73,7 @@ function hrNav(keepsRecords: boolean): NavItem[] {
 function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
   const i = (C: typeof Home) => <C className="h-4 w-4" />;
   const items: (NavItem & { page: FinancePage })[] = [
-    { page: "home", label: "Finance home", icon: i(Home), href: "/dashboard.html" },
+    { page: "home", label: "Finance home", icon: i(Home), to: "/finance" },
     { page: "tracker", label: "Tracker", icon: i(TrackerIcon), to: "/finance/tracker" },
     { page: "insights", label: "Insights", icon: i(LineChart), href: "/insights.html" },
     { page: "group", label: "Group", icon: i(GroupIcon), href: "/group.html" },

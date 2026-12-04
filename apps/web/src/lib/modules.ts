@@ -5,7 +5,7 @@ export type ModuleKey = "centra" | ModuleId;
 /** Centra and its modules: name, colour and mark, the same as the old pages' shell.js. */
 export const MODULES: Record<ModuleKey, { title: string; sub: string; accent: string; mark: string; about: string; home: string }> = {
   centra: { title: "Centra", sub: "", accent: "#2198b0", mark: "/brand/centra-mark.svg", about: "The central dashboard", home: "/next/" },
-  finance: { title: "Centra Finance", sub: "Finance", accent: "#1f9d68", mark: "/brand/finance-mark.svg", about: "Invoices, expenditure, the books, payroll and tax", home: "/dashboard.html" },
+  finance: { title: "Centra Finance", sub: "Finance", accent: "#1f9d68", mark: "/brand/finance-mark.svg", about: "Invoices, expenditure, the books, payroll and tax", home: "/next/finance" },
   hr: { title: "Centra HR", sub: "HR", accent: "#d9693e", mark: "/brand/hr-mark.svg", about: "Staff records, leave, reviews and recruitment", home: "/next/hr" },
   procurement: { title: "Centra Procurement", sub: "Procurement", accent: "#6d5ce8", mark: "/brand/procurement-mark.svg", about: "Requisitions to payment, suppliers and contracts", home: "/next/procurement" },
 };
