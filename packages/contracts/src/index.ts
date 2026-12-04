@@ -13,6 +13,7 @@ import { ActingInput, ActingManager, DecideLineRequest, EndLine, LinePerson, Lin
 import { CancelContractDoc, ContractDoc, ContractDocList, ContractTemplate, ContractTemplateInput, ContractTemplates, DraftContractDoc, EditContractDoc, PublicSigning, RecommendRenewal, SignContractDoc } from "./hr-contracts";
 import { BookPeople, CompleteBooking, CourseInput, Course, DecideTraining, MyTraining, NeedInput, Need, Nominate, PersonTraining, SessionInput, Session, TrainingBoard, Booking } from "./hr-training";
 import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcApproval, ProcApprovals, ProcDecide, ProcEvent, ProcEventList, ProcFramework, ProcFrameworkList, ProcHome, ProcOptions, ProcPolicy, ProcPolicyView, ProcScoreInput, ProcSupplier, ProcSupplierList, RecommendInput, Requisition, RequisitionInput, RequisitionList, SupplierStatusInput, VettingInput } from "./procurement";
+import { ExpenseAct, ExpenseAfterAct, PutSignature, SavedSignature, Tracker } from "./finance";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
@@ -26,6 +27,7 @@ export * from "./hr-recruit";
 export * from "./hr-relations";
 export * from "./hr-training";
 export * from "./procurement";
+export * from "./finance";
 
 export const Role = z.enum(["viewer", "staff", "approver", "finance", "admin"]);
 export type Role = z.infer<typeof Role>;
@@ -79,6 +81,8 @@ export const Me = z
     lineManager: Person.nullable().optional(),
     reportsCount: z.number().optional(),
     developer: z.boolean().optional(),
+    /** Keeps a petty cash box somewhere, so sees Petty cash whatever their role. */
+    pettyCustodian: z.boolean().optional(),
   })
   .passthrough();
 export type Me = z.infer<typeof Me>;
@@ -107,24 +111,6 @@ export type MarkRead = z.infer<typeof MarkRead>;
 /** GET /auth/me: just whether there is a session, without loading the whole profile. */
 export const SessionCheck = z.object({ email: z.string() });
 
-/** One item on the Tracker: a request or document and whose step it is. */
-export const TrackerItem = z
-  .object({
-    id: z.string(),
-    number: z.string().nullable().optional(),
-    title: z.string(),
-    unitName: z.string().optional().default(""),
-    open: z.boolean(),
-    actionable: z.boolean(),
-    nextStep: z.string(),
-    daysWaiting: z.number(),
-    link: z.string(),
-  })
-  .passthrough();
-export type TrackerItem = z.infer<typeof TrackerItem>;
-
-/** GET /api/tracker */
-export const Tracker = z.object({ items: z.array(TrackerItem) }).passthrough();
 
 /** Every error answer from the server. */
 export const ApiError = z.object({ error: z.string() }).passthrough();
@@ -135,6 +121,9 @@ export const endpoints = {
   "GET /api/me": { response: Me },
   "GET /api/notifications": { response: Notifications },
   "GET /api/tracker": { response: Tracker },
+  "GET /api/me/signature": { response: SavedSignature },
+  "PUT /api/me/signature": { body: PutSignature, response: SavedSignature },
+  "POST /api/expenses/:id/act": { body: ExpenseAct, response: ExpenseAfterAct },
   "POST /api/notifications/read": { body: MarkRead, response: Notifications },
   "GET /api/hr/options": { response: HrOptions },
   "GET /api/hr/me": { response: MyRecord },

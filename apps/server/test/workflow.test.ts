@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
+import { ExpenseAfterAct, Tracker } from "@finance-desk/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -112,11 +113,15 @@ describe("expenditure route", () => {
     const reviewed = await call("POST", `/api/expenses/${sent.data.id}/act`, { as: md, unit, body: { action: "review", decision: "Approved" } });
     expect(reviewed.status).toBe(200);
     expect(reviewed.data.status).toBe("verification");
+    expect(ExpenseAfterAct.safeParse(reviewed.data).success).toBe(true);
   });
 
   it("the tracker shows the line manager and the MD their own step", async () => {
     const sent = await submitted();
-    const mine = (await call("GET", "/api/tracker", { as: manager })).data.items.find((i: any) => i.id === sent.data.id);
+    const answer = (await call("GET", "/api/tracker", { as: manager })).data;
+    // The new Tracker page reads this answer through its contract.
+    expect(Tracker.safeParse(answer).success).toBe(true);
+    const mine = answer.items.find((i: any) => i.id === sent.data.id);
     expect(mine).toMatchObject({ actionable: true, nextStep: "Line manager's approval" });
     const notMine = (await call("GET", "/api/tracker", { as: other })).data.items.find((i: any) => i.id === sent.data.id);
     expect(notMine.actionable).toBe(false);

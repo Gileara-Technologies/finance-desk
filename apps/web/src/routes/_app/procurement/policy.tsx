@@ -150,7 +150,7 @@ function Policy() {
           {edit && (
             <div className="mt-6 flex items-center justify-end gap-3">
               {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-              {save.isSuccess && !save.isPending && <p className="text-sm text-ok">Saved.</p>}
+              {save.isSuccess && !save.isPending && <p className="text-sm text-success">Saved.</p>}
               <Button type="submit" disabled={save.isPending}>
                 Save for this company
               </Button>

@@ -19,6 +19,7 @@ import { cors, legacyApi } from "./legacy";
 import { valid, type AppEnv } from "./hono";
 import { hr } from "./hr/routes";
 import { procurement } from "./procurement/routes";
+import { financeApi } from "./finance/routes";
 import { linkView, signByLink } from "./hr/contractdocs";
 import { careersApply, careersPage, careersRole } from "./hr/hiring";
 import { CAREERS_EMBED } from "./hr/careers-embed";
@@ -168,6 +169,9 @@ app.route("/api/hr", hr);
 
 // Centra Procurement (0.18), on Hono.
 app.route("/api/procurement", procurement);
+
+// Centra Finance, moving page by page from the old table (docs/UPGRADE-PLAN.md, Phase 3).
+app.route("/api", financeApi);
 
 // Not moved yet: the old route table.
 app.all("/api/*", (c) => legacyApi(ctxOf(c)));

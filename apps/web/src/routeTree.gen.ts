@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
+import { Route as AppFinanceTrackerRouteImport } from './routes/_app/finance/tracker'
 import { Route as AppHrIndexRouteImport } from './routes/_app/hr/index'
 import { Route as AppHrApprovalsRouteImport } from './routes/_app/hr/approvals'
 import { Route as AppHrAttendanceRouteImport } from './routes/_app/hr/attendance'
@@ -77,6 +78,11 @@ const SignTokenRoute = SignTokenRouteImport.update({
   id: '/sign/$token',
   path: '/sign/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppFinanceTrackerRoute = AppFinanceTrackerRouteImport.update({
+  id: '/finance/tracker',
+  path: '/finance/tracker',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppHrIndexRoute = AppHrIndexRouteImport.update({
   id: '/hr/',
@@ -314,6 +320,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/signin': typeof SigninRoute
   '/sign/$token': typeof SignTokenRoute
+  '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
   '/hr/changes': typeof AppHrChangesRoute
@@ -364,6 +371,7 @@ export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/sign/$token': typeof SignTokenRoute
   '/': typeof AppIndexRoute
+  '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
   '/hr/changes': typeof AppHrChangesRoute
@@ -416,6 +424,7 @@ export interface FileRoutesById {
   '/signin': typeof SigninRoute
   '/sign/$token': typeof SignTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/finance/tracker': typeof AppFinanceTrackerRoute
   '/_app/hr/approvals': typeof AppHrApprovalsRoute
   '/_app/hr/attendance': typeof AppHrAttendanceRoute
   '/_app/hr/changes': typeof AppHrChangesRoute
@@ -468,6 +477,7 @@ export interface FileRouteTypes {
     | '/'
     | '/signin'
     | '/sign/$token'
+    | '/finance/tracker'
     | '/hr/approvals'
     | '/hr/attendance'
     | '/hr/changes'
@@ -518,6 +528,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/sign/$token'
     | '/'
+    | '/finance/tracker'
     | '/hr/approvals'
     | '/hr/attendance'
     | '/hr/changes'
@@ -569,6 +580,7 @@ export interface FileRouteTypes {
     | '/signin'
     | '/sign/$token'
     | '/_app/'
+    | '/_app/finance/tracker'
     | '/_app/hr/approvals'
     | '/_app/hr/attendance'
     | '/_app/hr/changes'
@@ -653,6 +665,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/sign/$token'
       preLoaderRoute: typeof SignTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/finance/tracker': {
+      id: '/_app/finance/tracker'
+      path: '/finance/tracker'
+      fullPath: '/finance/tracker'
+      preLoaderRoute: typeof AppFinanceTrackerRouteImport
+      parentRoute: typeof AppRoute
     }
     '/_app/hr/': {
       id: '/_app/hr/'
@@ -974,6 +993,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
+  AppFinanceTrackerRoute: typeof AppFinanceTrackerRoute
   AppHrApprovalsRoute: typeof AppHrApprovalsRoute
   AppHrAttendanceRoute: typeof AppHrAttendanceRoute
   AppHrChangesRoute: typeof AppHrChangesRoute
@@ -1021,6 +1041,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
+  AppFinanceTrackerRoute: AppFinanceTrackerRoute,
   AppHrApprovalsRoute: AppHrApprovalsRoute,
   AppHrAttendanceRoute: AppHrAttendanceRoute,
   AppHrChangesRoute: AppHrChangesRoute,

@@ -1,6 +1,9 @@
 # Centra system upgrade — the plan
 
-**Status: proposed, waiting on the owner's decisions (end of this page).** Written 3 December 2026.
+**Status (4 December 2026): decided and under way.** Phase 0 and Phase 1 (Centra HR) are done and
+released in 0.17; Procurement's new pages are built (Phase 2); Finance (Phase 3) is being moved on
+branch `upgrade-finance`, one page per commit. The work left is listed under "What is left" below.
+Written 3 December 2026.
 
 ## Why
 
@@ -259,15 +262,63 @@ the new home. Note: `tauri dev` serves pages from `127.0.0.1:1430`, which is not
 so test the desktop with `pnpm tauri build --debug --no-bundle` instead.
 
 **Phase 2: Centra Procurement (release 0.18)**
-Built in React. Purchase orders, quotes and requests move from the old pages.
+Built in React (docs/PROCUREMENT-0.18-PLAN.md): requisitions, sourcing, approvals, suppliers,
+framework agreements and policy, all on Hono. Left: the Purchase orders page (`orders.html`) moves
+into Centra Procurement (item 14 below).
 
 **Phase 3: Centra Finance, page by page**
-Smallest and simplest first, so the shared parts are proven before the big pages:
-tracker → budget → payables → bank → books → settings → people → profile → organisation →
-expenditure → invoices (the largest, last).
+Smallest and simplest first, so the shared parts are proven before the big pages. Each page moves
+with its routes: the routes leave `legacy.ts` for Hono with contracts, the React page replaces the
+old one, the old address becomes a door to the new page, and the page's tests still pass.
 
 **Phase 4: Clean-up**
-Delete the old `ui/` pages and `shell.js`, and remove the per-address switch in the Worker.
+Playwright runs the main flows against the new pages; then the old `ui/` pages, `shell.js` and
+`legacy.ts` are deleted, and the Worker loses its per-address switch.
+
+### What is left (4 December 2026)
+
+25 old pages (about 14,000 lines of old JavaScript) and 214 old-style routes in 54 areas.
+
+**First, the shared parts the Finance pages need** (built with the Tracker, done):
+- Centra Finance's own menu in the shell; pages not moved yet stay plain links to the old ones.
+- Calls for a named unit (the old pages send `X-Unit` per call; the Tracker acts across units).
+- Signing with the saved signature (the HR signature pad, plus "use my saved signature").
+- Saved views for lists, and CSV export in the browser and the desktop.
+- Short notes after an action (toasts). Finance routes live in `apps/server/src/finance/routes.ts`,
+  mounted at `/api` ahead of the old table; Finance contracts in `packages/contracts/src/finance.ts`.
+
+**Then the pages, in this order** (old script size in lines):
+
+| # | Page | Old file | Lines | Status |
+|---|---|---|---|---|
+| 1 | Tracker | tracker.js | 259 | Done: `/finance/tracker`, routes on Hono |
+| 2 | What's new | changes.js | 7 | |
+| 3 | Help | help.js | 232 | |
+| 4 | Finance home | dashboard.js | 196 | |
+| 5 | Insights | insights.js | 258 | |
+| 6 | Group | group.js | 157 | |
+| 7 | Budget | budget.js | 280 | |
+| 8 | Client statements | statements.js | 249 | |
+| 9 | Online payments | online.js | 121 | |
+| 10 | Petty cash | petty.js | 129 | |
+| 11 | Payroll | payroll.js | 128 | |
+| 12 | Tax | tax.js | 205 | |
+| 13 | Suppliers and bills | payables.js | 351 | |
+| 14 | Purchase orders (to Procurement) | orders.js | 240 | |
+| 15 | Bank | bank.js | 461 | |
+| 16 | Books | books.js | 596 | |
+| 17 | Company settings | settings.js | 352 | |
+| 18 | People and access | people.js | 519 | |
+| 19 | Profile | profile.js | 573 | |
+| 20 | Organisation | org.js | 698 | |
+| 21 | Quotes | quotes.js | 237 | |
+| 22 | Invoice tickets | request.js | 396 | |
+| 23 | Expenditure | expenditure.js | 1,358 | |
+| 24 | Invoices | app.js | 2,210 | |
+| 25 | Pay an invoice (public) | pay.js | 72 | |
+
+**Then Phase 4:** Playwright checks, delete the old pages, `shell.js` and `legacy.ts`, and the
+desktop loads only the new app.
 
 The clean-addresses change discussed earlier is not needed as separate work: the new router gives
 clean addresses as each page moves.

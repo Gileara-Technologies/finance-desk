@@ -13,7 +13,7 @@ import { changesSince, seedCostCentres } from "./workflow";
 import { listOnlinePayments, refundPayment, listSettlements } from "./online";
 import { listTemplates, removeTemplate, saveTemplate } from "./templates";
 import { NOTICE_CATEGORIES } from "./notify";
-import { addUnit, finishOnboarding, grant, listPeople, listUnits, photoOf, photosFor, profileOf, putAsset, putPhoto, putSignature, signatureOf, renameUnit, revoke, updatePerson, updateProfile } from "./people";
+import { addUnit, finishOnboarding, grant, listPeople, listUnits, photoOf, photosFor, profileOf, putAsset, putPhoto, renameUnit, revoke, updatePerson, updateProfile } from "./people";
 import { sendHrAlerts } from "./hr/alerts";
 import { MAX_FILE_BYTES, downloadAttachment, listAttachments, parseKind, removeAttachment, uploadAttachment } from "./attachments";
 import { listForUnit } from "./receipts";
@@ -25,7 +25,6 @@ import { readBudget, saveBudget } from "./budget";
 import { latestRates } from "./fx";
 import { listActivity, logActivity, type ActivityInput } from "./activity";
 import { notify, peopleWithRoles } from "./notify";
-import { tracker } from "./tracker";
 import { autoMatch, importStatement, listAccounts, listLines, matchLine, saveAccount, unmatchLine } from "./bank";
 import { createLink, linkState, revokeLinks } from "./online";
 import { clientBalances, clientStatement } from "./statements";
@@ -342,8 +341,6 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
     if (sub && method === "DELETE") return json(await removeTemplate(env, email, sub));
 }
   if (area === "me" && id === "photo" && method === "PUT") return json(await putPhoto(env, email, await body(request)));
-  if (area === "me" && id === "signature" && method === "GET") return json({ signature: await signatureOf(env, email) });
-  if (area === "me" && id === "signature" && method === "PUT") return json(await putSignature(env, email, await body(request)));
   if (area === "me" && id === "onboarded" && method === "POST") return json(await finishOnboarding(env, email));
   if (area === "people" && id === "photos" && method === "GET") return json({ photos: await photosFor(env, access) });
   if (area === "people" && id === "photo" && method === "GET") return image(await photoOf(env, query.get("email") || email));
@@ -353,7 +350,6 @@ async function groupRoutes(ctx: Ctx, parts: string[], method: string): Promise<R
     const unitId = query.get("unit") || request.headers.get("X-Unit") || "";
     return json(await insights(env, tree, access, { scope: query.get("scope") === "unit" ? "unit" : "all", unitId, year: Number(query.get("year")) || undefined }));
 }
-  if (area === "tracker" && method === "GET") return json(await tracker(env, tree, access, email));
   if (area === "search" && method === "GET") return json(await search(env, tree, access, email, query.get("q") || ""));
   if (area === "changes" && method === "GET") return json(await changesSince(env, access, query.get("since") || ""));
   if (area === "activity" && method === "GET") {

@@ -81,12 +81,15 @@ export function diskName(name: string) {
 
 const FOLDER = ["Centra HR"];
 
-/** Saves a file and says where. The browser downloads it; the desktop writes it and opens it. */
-export async function saveBlob(blob: Blob, name: string): Promise<string> {
+/**
+ * Saves a file and says where. The browser downloads it; the desktop writes it under
+ * Documents/FinanceDesk/<folder> and opens it.
+ */
+export async function saveBlob(blob: Blob, name: string, folder: string[] = FOLDER): Promise<string> {
   if (desktop) {
     const safe = diskName(name);
-    if (safe.endsWith(".csv")) return invoke<string>("save_export", { folder: FOLDER, name: safe, text: `﻿${await blob.text()}` });
-    return invoke<string>("save_attachment", { folder: FOLDER, name: safe, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) });
+    if (safe.endsWith(".csv")) return invoke<string>("save_export", { folder, name: safe, text: `﻿${await blob.text()}` });
+    return invoke<string>("save_attachment", { folder, name: safe, bytes: Array.from(new Uint8Array(await blob.arrayBuffer())) });
   }
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement("a"), { href: url, download: name });

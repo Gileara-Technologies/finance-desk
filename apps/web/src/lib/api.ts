@@ -66,7 +66,11 @@ async function send(method: string, path: string, body?: unknown, unitId = curre
 
 type Params<E extends string> = E extends `${string}:${infer P}/${infer Rest}` ? { [K in P]: string } & Params<Rest> : E extends `${string}:${infer P}` ? { [K in P]: string } : {};
 type Options<E extends Endpoint> = (keyof Params<E> extends never ? { params?: undefined } : { params: Params<E> }) &
-  (BodyOf<E> extends undefined ? { body?: undefined } : { body: BodyOf<E> }) & { query?: Record<string, string | undefined> };
+  (BodyOf<E> extends undefined ? { body?: undefined } : { body: BodyOf<E> }) & {
+    query?: Record<string, string | undefined>;
+    /** The unit the call acts on, when it is not the one the person is working in (sent as X-Unit). */
+    unit?: string;
+  };
 type Args<E extends Endpoint> = keyof Params<E> extends never ? (BodyOf<E> extends undefined ? [options?: Options<E>] : [options: Options<E>]) : [options: Options<E>];
 
 /** The address for an endpoint, with its :params filled in and its query added. */
@@ -82,8 +86,8 @@ export function pathFor(template: string, params: Record<string, string> = {}, q
  */
 export async function api<E extends Endpoint>(endpoint: E, ...args: Args<E>): Promise<Answer<E>> {
   const [method, template] = endpoint.split(" ") as [string, string];
-  const opts = (args[0] ?? {}) as { params?: Record<string, string>; body?: unknown; query?: Record<string, string | undefined> };
-  const data = await send(method, pathFor(template, opts.params, opts.query), opts.body);
+  const opts = (args[0] ?? {}) as { params?: Record<string, string>; body?: unknown; query?: Record<string, string | undefined>; unit?: string };
+  const data = await send(method, pathFor(template, opts.params, opts.query), opts.body, opts.unit ?? currentUnitId());
   if (import.meta.env.DEV) {
     const checked = endpoints[endpoint].response.safeParse(data);
     if (!checked.success) console.error(`${endpoint} answered outside its contract`, checked.error.issues);

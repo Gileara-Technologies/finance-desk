@@ -1,60 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-page="/finance/tracker">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c1d31">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Centra">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png">
-  <title>Centra · Tracker</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="alternate icon" href="icon.png" type="image/png">
-  <link rel="stylesheet" href="app.css">
-  <link rel="stylesheet" href="shell.css">
-  <link rel="stylesheet" href="theme.css">
+  <title>Centra · Tracker</title>
+  <script src="door.js"></script>
 </head>
-<body data-page="tracker">
-  <div id="fd-boot" role="status" aria-live="polite"><div class="fd-spin" aria-hidden="true"><svg class="fd-ring" viewBox="0 0 100 100"><circle class="fd-ring-track" cx="50" cy="50" r="46"/><circle class="fd-ring-arc" cx="50" cy="50" r="46"/></svg><img src="icon.svg" alt=""></div><p id="fd-boot-text"></p><div class="fd-boot-actions" id="fd-boot-actions"></div></div>
-  <div id="app" class="dash" hidden>
-    <header class="fd-topbar">
-      <a class="brand" href="dashboard.html"><img src="icon.svg" alt="" width="36" height="28"><span class="brand-name">Centra</span></a>
-      <span class="signed-in-as" id="signed-in-as"></span>
-    </header>
-    <main class="dash-main">
-      <header class="dash-hello">
-        <p class="eyebrow">Requests</p>
-        <h1>Tracker</h1>
-        <p class="muted">Every expenditure and invoice request you can see, across your units: where each one is, how long it has waited, and what needs you.</p>
-      </header>
-      <div class="dash-grid" id="track-stats"></div>
-      <section class="dash-panel">
-        <div class="cx-card-head">
-          <div class="cx-tabs" role="tablist" id="track-tabs"></div>
-          <div class="cx-toolbar">
-            <input id="track-search" type="search" placeholder="Search reference, name or payee" aria-label="Search requests">
-            <select id="track-type" aria-label="Kind of request"><option value="">All requests</option><option value="expense">Expenditure</option><option value="request">Invoice requests</option></select>
-            <select id="track-unit" aria-label="Unit"><option value="">All units</option></select>
-            <label class="cx-check"><input type="checkbox" id="track-closed"> Show closed</label>
-            <label class="list-date">From <input type="date" id="track-from" aria-label="Raised from"></label>
-            <label class="list-date">To <input type="date" id="track-to" aria-label="Raised up to"></label>
-          </div>
-          <div id="track-views"></div>
-        </div>
-        <div class="track-bulk" id="track-bulk" hidden><span id="track-bulk-count"></span><button type="button" class="cx-btn cx-btn-secondary cx-btn-sm" id="track-bulk-clear">Clear</button><button type="button" class="cx-btn cx-btn-primary cx-btn-sm" id="track-bulk-go">Approve selected</button></div>
-        <div class="table-scroll"><table class="group-table track-table" id="track-table"><thead><tr><th>Request</th><th>Unit</th><th>Stage</th><th>Next step</th><th class="num">Amount</th><th class="num">Waiting</th></tr></thead><tbody></tbody></table></div>
-        <p class="cx-empty-note" id="track-empty" hidden></p>
-      </section>
-    </main>
-  </div>
-  <script src="config.js"></script>
-  <script src="logic.js"></script>
-  <script src="shell.js"></script>
-  <script src="news.js"></script>
-  <script src="passkey.js"></script>
-  <script src="signin.js"></script>
-  <script src="tracker.js"></script>
+<body>
+  <p><a href="/next/finance/tracker">Open the Tracker</a></p>
 </body>
 </html>

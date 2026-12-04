@@ -2,15 +2,17 @@ import * as Drawer from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sun, User, Users, X } from "lucide-react";
+import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sun, User, Users, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
-import { useMe } from "@/lib/session";
+import { useCurrentUnit, useMe } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { DesktopUpdate } from "./DesktopUpdate";
 import { NotificationsBell } from "./NotificationsBell";
 import { UnitPicker } from "./UnitPicker";
+import { Toaster } from "@/lib/toast";
+import { canSee, type FinancePage } from "@/lib/access";
 
 type NavItem = { label: string; icon: ReactNode; to?: string; href?: string };
 
@@ -63,6 +65,37 @@ function hrNav(keepsRecords: boolean): NavItem[] {
   ];
 }
 
+/**
+ * Centra Finance's menu, in the old pages' order. Pages moved to the new app are router links; the
+ * rest are plain links to the old pages until they move (docs/UPGRADE-PLAN.md, Phase 3).
+ */
+function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
+  const i = (C: typeof Home) => <C className="h-4 w-4" />;
+  const items: (NavItem & { page: FinancePage })[] = [
+    { page: "home", label: "Finance home", icon: i(Home), href: "/dashboard.html" },
+    { page: "tracker", label: "Tracker", icon: i(TrackerIcon), to: "/finance/tracker" },
+    { page: "insights", label: "Insights", icon: i(LineChart), href: "/insights.html" },
+    { page: "group", label: "Group", icon: i(GroupIcon), href: "/group.html" },
+    { page: "request", label: "Invoice tickets", icon: i(Inbox), href: "/request.html" },
+    { page: "quotes", label: "Quotes", icon: i(FileText), href: "/quotes.html" },
+    { page: "invoices", label: "Invoices", icon: i(ReceiptText), href: "/index.html" },
+    { page: "orders", label: "Purchase orders", icon: i(Receipt), href: "/orders.html" },
+    { page: "expenditure", label: "Expenditure", icon: i(Wallet), href: "/expenditure.html" },
+    { page: "budget", label: "Budget", icon: i(PiggyBank), href: "/budget.html" },
+    { page: "statements", label: "Client statements", icon: i(FileSpreadsheet), href: "/statements.html" },
+    { page: "suppliers", label: "Suppliers", icon: i(Truck), href: "/payables.html" },
+    { page: "bank", label: "Bank", icon: i(Landmark), href: "/bank.html" },
+    { page: "online", label: "Online payments", icon: i(CreditCard), href: "/online.html" },
+    { page: "petty", label: "Petty cash", icon: i(Coins), href: "/petty.html" },
+    { page: "payroll", label: "Payroll", icon: i(Banknote), href: "/payroll.html" },
+    { page: "tax", label: "Tax", icon: i(Calculator), href: "/tax.html" },
+    { page: "books", label: "Books", icon: i(BookOpen), href: "/books.html" },
+    { page: "settings", label: "Company settings", icon: i(Settings2), href: "/settings.html" },
+    { page: "help", label: "Help", icon: i(CircleHelp), href: "/help.html" },
+  ];
+  return items.filter((n) => see(n.page));
+}
+
 /** Centra Procurement's menu. Purchase orders still live on the old Finance page. */
 function procurementNav(): NavItem[] {
   return [
@@ -82,10 +115,11 @@ const navClass = "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-side
 
 export function AppShell({ module = "centra", children }: { module?: ModuleKey; children: ReactNode }) {
   const me = useMe().data;
+  const unit = useCurrentUnit();
   const mod = MODULES[module];
   const isAdmin = (me?.units ?? []).some((u) => u.role === "admin");
   const keepsRecords = (me?.units ?? []).some((u) => u.hr === "officer" || u.hr === "admin");
-  const nav = module === "hr" ? hrNav(keepsRecords) : module === "procurement" ? procurementNav() : centraNav(isAdmin);
+  const nav = module === "hr" ? hrNav(keepsRecords) : module === "procurement" ? procurementNav() : module === "finance" ? financeNav((page) => canSee(page, me, unit)) : centraNav(isAdmin);
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -96,6 +130,7 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   };
   return (
     <div className="flex h-full" style={{ ["--cx-module" as string]: mod.accent }}>
+      <Toaster />
       <aside className="hidden w-62 shrink-0 flex-col bg-side md:flex">
         <SideNav module={module} nav={nav} />
       </aside>
