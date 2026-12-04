@@ -292,7 +292,7 @@ Playwright runs the main flows against the new pages; then the old `ui/` pages, 
 | # | Page | Old file | Lines | Status |
 |---|---|---|---|---|
 | 1 | Tracker | tracker.js | 259 | Done: `/finance/tracker`, routes on Hono |
-| 2 | What's new | changes.js | 7 | |
+| 2 | What's new | changes.js | 7 | Done: `/changes`, reads changelog.json and the same last-seen record |
 | 3 | Help | help.js | 232 | |
 | 4 | Finance home | dashboard.js | 196 | |
 | 5 | Insights | insights.js | 258 | |

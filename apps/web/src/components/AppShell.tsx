@@ -2,7 +2,7 @@ import * as Drawer from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sun, User, Users, X } from "lucide-react";
+import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
@@ -23,6 +23,7 @@ function centraNav(isAdmin: boolean): NavItem[] {
     { label: "Organisation", icon: <Building className="h-4 w-4" />, href: "/org.html" },
     ...(isAdmin ? [{ label: "People and access", icon: <Users className="h-4 w-4" />, href: "/people.html" }] : []),
     { label: "Your profile", icon: <User className="h-4 w-4" />, href: "/profile.html" },
+    { label: "What's new", icon: <Sparkles className="h-4 w-4" />, to: "/changes" },
     { label: "Help", icon: <CircleHelp className="h-4 w-4" />, href: "/help.html" },
   ];
 }
@@ -155,6 +156,11 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
                   <p className="text-sm font-medium">{me?.name || me?.email}</p>
                   {me?.title && <p className="text-xs text-muted">{me.title}</p>}
                 </div>
+                <Menu.Separator className="my-1 h-px bg-border" />
+                <Menu.Item onSelect={() => navigate({ to: "/changes" })} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2">
+                  <Sparkles className="h-4 w-4" />
+                  What's new
+                </Menu.Item>
                 <Menu.Separator className="my-1 h-px bg-border" />
                 <Menu.Label className="px-2 py-1 text-xs text-muted">Look</Menu.Label>
                 {(
