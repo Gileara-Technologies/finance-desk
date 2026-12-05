@@ -2,11 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <link rel="icon" type="image/svg+xml" href="/brand/centra-mark.svg" />
     <title>Centra</title>
   </head>
   <body>
+    <div id="fd-boot" class="fd-boot" role="status" aria-live="polite">
+      <div class="fd-boot-spin" aria-hidden="true">
+        <svg class="fd-boot-ring" viewBox="0 0 100 100">
+          <circle class="fd-boot-track" cx="50" cy="50" r="46" />
+          <circle class="fd-boot-arc" cx="50" cy="50" r="46" />
+        </svg>
+        <img src="/brand/centra-mark.svg" alt="" />
+      </div>
+      <p style="font-size:13px;font-weight:500;opacity:0.7">Opening Centra…</p>
+    </div>
     <div id="root"></div>
     <!-- The server address and platform; the desktop app names its server here (apps/desktop/build-ui.mjs). -->
     <script src="/config.js"></script>

@@ -32,9 +32,16 @@ function Hub() {
   });
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <h1 className="text-2xl font-semibold">{greeting(me?.name ?? "")}</h1>
-      <p className="mt-1 text-muted">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p>
+    <div className="mx-auto w-full max-w-6xl px-4 py-7 md:px-8">
+      <header className="grid gap-1">
+        <p className="text-xs font-semibold uppercase tracking-[0.06em] text-accent">
+          {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+        </p>
+        <h1 className="text-2xl font-bold tracking-[-0.02em] text-text">{greeting(me?.name ?? "")}</h1>
+        <p className="max-w-[70ch] text-sm text-muted">
+          Choose where to work. Each module is its own system; underneath they share one set of people, companies, budgets and approvals, so what you enter in one is there in the others.
+        </p>
+      </header>
 
       <section aria-label="Modules" className="mt-8 grid gap-4 md:grid-cols-3">
         {tiles.map(({ key, on, state, noRole, waiting }) => {
@@ -78,9 +85,9 @@ function Hub() {
               </div>
             </>
           );
-          const cls = "flex flex-col rounded-xl border border-border bg-surface p-5 border-t-4 transition-shadow";
+          const cls = "flex min-w-0 flex-col rounded-xl border border-border bg-surface p-5 border-t-4 shadow-xs transition-all";
           return open ? (
-            <a key={key} href={pageLink(m.home)} className={`${cls} hover:shadow-md`} style={{ borderTopColor: m.accent }}>
+            <a key={key} href={pageLink(m.home)} className={`${cls} hover:-translate-y-0.5 hover:shadow-md`} style={{ borderTopColor: m.accent }}>
               {body}
             </a>
           ) : (
@@ -95,8 +102,8 @@ function Hub() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Waiting for you</CardTitle>
-            <Link to="/finance/tracker" className="text-sm text-accent hover:underline">
-              Tracker
+            <Link to="/finance/tracker" className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-semibold text-text hover:bg-surface-2">
+              Open the Tracker
             </Link>
           </CardHeader>
           <ul>

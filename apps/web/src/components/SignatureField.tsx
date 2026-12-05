@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { SignaturePad } from "@/components/hr/SignaturePad";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 
 const KEY = ["me", "signature"];
 
@@ -18,15 +19,16 @@ export async function rememberSignature(qc: ReturnType<typeof useQueryClient>, d
 export type SignatureValue = { dataUrl: string; keep: boolean };
 
 /**
- * Sign a step, as on the old pages: the saved signature is shown when there is one, with "Sign
- * again" to draw a new one; a new drawing can be kept for next time.
+ * Sign a step: pick from your saved signature (when one exists), or draw / import a new image
+ * signature, and optionally save the new one for next time.
  */
 export function SignatureField({ onChange, label = "Your signature" }: { onChange: (v: SignatureValue) => void; label?: string }) {
-  const saved = useSavedSignature().data ?? "";
-  const [usingSaved, setUsingSaved] = useState(true);
+  const savedQuery = useSavedSignature();
+  const saved = savedQuery.data ?? "";
+  const [mode, setMode] = useState<"saved" | "new">("saved");
   const [drawn, setDrawn] = useState("");
   const [keep, setKeep] = useState(true);
-  const showSaved = usingSaved && Boolean(saved);
+  const showSaved = mode === "saved" && Boolean(saved);
 
   useEffect(() => {
     onChange(showSaved ? { dataUrl: saved, keep: false } : { dataUrl: drawn, keep });
@@ -34,22 +36,37 @@ export function SignatureField({ onChange, label = "Your signature" }: { onChang
 
   return (
     <div className="grid gap-2 text-sm">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-medium">{label}</span>
-        {showSaved && (
-          <button type="button" className="text-accent hover:underline" onClick={() => setUsingSaved(false)}>
-            Sign again
-          </button>
+        {saved && (
+          <div className="inline-flex rounded-md border border-border bg-surface-2 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setMode("saved")}
+              className={cn("rounded px-2.5 py-1 font-medium transition-colors", showSaved ? "bg-primary text-white" : "text-muted hover:text-text")}
+            >
+              Use saved signature
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("new")}
+              className={cn("rounded px-2.5 py-1 font-medium transition-colors", !showSaved ? "bg-primary text-white" : "text-muted hover:text-text")}
+            >
+              Draw or import new
+            </button>
+          </div>
         )}
       </div>
-      {showSaved ? (
+      {savedQuery.isLoading ? (
+        <p className="text-xs text-muted">Loading saved signature…</p>
+      ) : showSaved ? (
         <div className="rounded-md border border-border-strong bg-white p-2">
           <img src={saved} alt="Your saved signature" className="h-[100px] max-w-[360px] object-contain" />
         </div>
       ) : (
         <>
-          <SignaturePad onChange={setDrawn} label="Sign here" />
-          <label className="flex items-center gap-2">
+          <SignaturePad onChange={setDrawn} label="Sign here or import an image" />
+          <label className="flex items-center gap-2 text-xs text-muted">
             <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Save as my signature for next time
           </label>
         </>

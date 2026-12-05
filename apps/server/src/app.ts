@@ -21,9 +21,10 @@ import { hr } from "./hr/routes";
 import { procurement } from "./procurement/routes";
 import { financeApi } from "./finance/routes";
 import { linkView, signByLink } from "./hr/contractdocs";
+import { publicIntakeView, submitPublicIntake } from "./hr/intake";
 import { careersApply, careersPage, careersRole } from "./hr/hiring";
 import { CAREERS_EMBED } from "./hr/careers-embed";
-import { SignContractDoc } from "@finance-desk/contracts";
+import { SignContractDoc, SubmitIntake } from "@finance-desk/contracts";
 
 type App = AppEnv;
 
@@ -180,6 +181,16 @@ app.use("/sign/api/*", async (c, next) => {
 app.get("/sign/api/:token", async (c) => json(await linkView(c.env, await Tree.load(c.env), c.req.param("token"))));
 app.post("/sign/api/:token", async (c) => json(await signByLink(c.env, await Tree.load(c.env), c.req.param("token"), await valid(c.req.raw, SignContractDoc))));
 app.all("/sign/api/*", () => json({ error: "Not found" }, 404));
+
+// Public: someone invited by HR filling in their own onboarding & vault details.
+app.use("/intake/api/*", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`intake:${ip}`, limitsFrom(c.env).publicPerIp, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  await next();
+});
+app.get("/intake/api/:token", async (c) => json(await publicIntakeView(c.env, await Tree.load(c.env), c.req.param("token"))));
+app.post("/intake/api/:token", async (c) => json(await submitPublicIntake(c.env, await Tree.load(c.env), c.req.param("token"), await valid(c.req.raw, SubmitIntake))));
+app.all("/intake/api/*", () => json({ error: "Not found" }, 404));
 
 // Public: each company's careers page and its application form (docs/HR-0.17-PLAN.md, section C).
 // Reading is limited like the other public routes; applying is held to a few a quarter-hour per

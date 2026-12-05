@@ -25,7 +25,7 @@ function SignByLink() {
   });
 
   return (
-    <div className="min-h-full bg-side p-4 sm:p-8">
+    <div className="h-full overflow-y-auto overflow-x-hidden overscroll-contain bg-side p-4 sm:p-8">
       <div className="mx-auto w-full max-w-3xl rounded-xl bg-surface p-6 shadow-lg sm:p-10">
         <img src="/brand/centra-logo.svg" alt="Centra" className="h-10 dark:hidden" />
         <img src="/brand/centra-logo-white.svg" alt="Centra" className="hidden h-10 dark:block" />

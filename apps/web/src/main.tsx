@@ -23,12 +23,13 @@ declare module "@tanstack/react-router" {
 }
 
 // The desktop's saved sign-in is read first, so the first request already carries it.
-void ready().then(() =>
+void ready().then(() => {
+  document.getElementById("fd-boot")?.remove();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
       </QueryClientProvider>
     </StrictMode>,
-  ),
-);
+  );
+});

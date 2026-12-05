@@ -1,13 +1,18 @@
-import { CATEGORY_LABEL } from "@finance-desk/contracts";
+import { CATEGORY_LABEL, EmploymentCategory, type IntakeInvite } from "@finance-desk/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Search, UserPlus } from "lucide-react";
-import { useDeferredValue } from "react";
+import { Check, Copy, Link2, Search, Send, UserPlus, X } from "lucide-react";
+import { useDeferredValue, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Select } from "@/components/ui/field";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { day, useHrOptions, usePeople } from "@/lib/hr";
+import { api } from "@/lib/api";
+import { day, today, useHrOptions, usePeople } from "@/lib/hr";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/_app/hr/people/")({
   validateSearch: z.object({ q: z.string().optional(), unit: z.string().optional(), status: z.enum(["active", "left", "all"]).optional() }),
@@ -18,21 +23,63 @@ export const Route = createFileRoute("/_app/hr/people/")({
 function People() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const qc = useQueryClient();
   const q = useDeferredValue(search.q ?? "");
   const options = useHrOptions().data;
   const { data, isLoading, error } = usePeople({ q: q || undefined, unit: search.unit, status: search.status });
+  const intake = useQuery({ queryKey: ["hr", "intake"], queryFn: () => api("GET /api/hr/intake") });
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [reviewing, setReviewing] = useState<IntakeInvite | null>(null);
   const set = (patch: Partial<typeof search>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
+  const pendingInvites = (intake.data?.invites ?? []).filter((i) => i.status === "pending" || i.status === "submitted");
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">People</h1>
         {data?.canAdd && (
-          <Link to="/hr/people/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover">
-            <UserPlus className="h-4 w-4" /> Add an employee
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" onClick={() => setInviteOpen(true)}>
+              <Link2 className="h-4 w-4" /> Send intake form
+            </Button>
+            <Link to="/hr/people/new" className="inline-flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-hover">
+              <UserPlus className="h-4 w-4" /> Add an employee
+            </Link>
+          </div>
         )}
       </div>
+
+      {pendingInvites.length > 0 && (
+        <Card className="mt-5 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">Self-service intake ({pendingInvites.length})</h2>
+            <p className="text-xs text-muted">Staff invited to fill in their own onboarding &amp; vault details</p>
+          </div>
+          <div className="mt-3 divide-y divide-border">
+            {pendingInvites.map((inv) => (
+              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <span className="font-medium">{inv.firstName} {inv.lastName}</span>{" "}
+                  <span className="text-muted">({inv.email})</span>
+                  <p className="text-xs text-muted">
+                    {inv.entityName} · {inv.jobTitle || "Role TBD"} · Starts {day(inv.joinedOn)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge tone={inv.status === "submitted" ? "ok" : "warn"}>
+                    {inv.status === "submitted" ? "Ready for review" : "Waiting for staff"}
+                  </Badge>
+                  {inv.status === "submitted" && (
+                    <Button type="button" size="sm" onClick={() => setReviewing(inv)}>
+                      Review &amp; approve
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       <div className="mt-6 flex flex-wrap gap-3">
         <div className="relative min-w-64 flex-1">
@@ -98,6 +145,212 @@ function People() {
         )}
       </Card>
       {data && data.people.length > 0 && <p className="mt-2 text-xs text-muted">{data.people.length} {data.people.length === 1 ? "person" : "people"}</p>}
+      {inviteOpen && options && (
+        <SendIntakeDialog
+          options={options}
+          onClose={() => setInviteOpen(false)}
+          onCreated={() => void qc.invalidateQueries({ queryKey: ["hr", "intake"] })}
+        />
+      )}
+      {reviewing && options && (
+        <ApproveIntakeDialog
+          invite={reviewing}
+          options={options}
+          onClose={() => setReviewing(null)}
+          onApproved={(empId) => {
+            setReviewing(null);
+            void qc.invalidateQueries({ queryKey: ["hr", "intake"] });
+            void qc.invalidateQueries({ queryKey: ["hr", "people"] });
+            navigate({ to: "/hr/people/$id", params: { id: empId } });
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function SendIntakeDialog({ options, onClose, onCreated }: { options: NonNullable<ReturnType<typeof useHrOptions>["data"]>; onClose: () => void; onCreated: () => void }) {
+  const units = options.units.filter((u) => u.canAdd);
+  const [entityId, setEntityId] = useState(units[0]?.id ?? "");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [category, setCategory] = useState<EmploymentCategory>("probation");
+  const [joinedOn, setJoinedOn] = useState(today());
+  const [sendEmail, setSendEmail] = useState(true);
+  const [createdLink, setCreatedLink] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const create = useMutation({
+    mutationFn: () => api("POST /api/hr/intake", { body: { entityId, email, firstName, lastName, jobTitle, category, joinedOn, sendEmail } }),
+    onSuccess: (res) => {
+      setCreatedLink(res.link);
+      onCreated();
+      toast(res.emailed ? "Intake link sent by email." : "Intake link created.");
+    },
+  });
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!create.isPending) create.mutate();
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Send self-service intake form" description="The new starter fills in their own personal, ID, bank, and emergency details without HR typing them.">
+      {createdLink ? (
+        <div className="grid gap-4">
+          <p className="text-sm text-muted">Share this 7-day link with {firstName}:</p>
+          <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 p-2.5">
+            <code className="min-w-0 flex-1 truncate text-xs">{createdLink}</code>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                void navigator.clipboard.writeText(createdLink);
+                setCopied(true);
+              }}
+            >
+              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? "Copied" : "Copy"}
+            </Button>
+          </div>
+          <div className="flex justify-end">
+            <Button type="button" onClick={onClose}>Done</Button>
+          </div>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="grid gap-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="First name *" htmlFor="si-first">
+              <Input id="si-first" required value={firstName} onChange={(e) => setFirstName(e.target.value)} />
+            </Field>
+            <Field label="Last name *" htmlFor="si-last">
+              <Input id="si-last" required value={lastName} onChange={(e) => setLastName(e.target.value)} />
+            </Field>
+            <Field label="Email *" htmlFor="si-email">
+              <Input id="si-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+            <Field label="Company *" htmlFor="si-unit">
+              <Select id="si-unit" value={entityId} onChange={(e) => setEntityId(e.target.value)}>
+                {units.map((u) => <option key={u.id} value={u.id}>{u.path.join(" › ")}</option>)}
+              </Select>
+            </Field>
+            <Field label="Job title" htmlFor="si-job">
+              <Input id="si-job" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
+            </Field>
+            <Field label="Start date *" htmlFor="si-joined">
+              <Input id="si-joined" type="date" required value={joinedOn} onChange={(e) => setJoinedOn(e.target.value)} />
+            </Field>
+            <Field label="Category" htmlFor="si-cat" className="sm:col-span-2">
+              <Select id="si-cat" value={category} onChange={(e) => setCategory(e.target.value as EmploymentCategory)}>
+                {EmploymentCategory.options.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+              </Select>
+            </Field>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} /> Email the link to them automatically
+          </label>
+          {create.error && <p className="text-sm text-danger">{create.error.message}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={create.isPending}>
+              <Send className="h-4 w-4" /> {create.isPending ? "Creating…" : "Create & send link"}
+            </Button>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
+function ApproveIntakeDialog({ invite, options, onClose, onApproved }: { invite: IntakeInvite; options: NonNullable<ReturnType<typeof useHrOptions>["data"]>; onClose: () => void; onApproved: (employeeId: string) => void }) {
+  const [entityId, setEntityId] = useState(invite.entityId);
+  const [jobTitle, setJobTitle] = useState(invite.jobTitle || "");
+  const [category, setCategory] = useState<EmploymentCategory>(invite.category);
+  const [joinedOn, setJoinedOn] = useState(invite.joinedOn);
+  const [departmentCode, setDepartmentCode] = useState("");
+  const [workLocation, setWorkLocation] = useState("");
+  const p = invite.payload || {};
+
+  const approve = useMutation({
+    mutationFn: () =>
+      api("POST /api/hr/intake/:id/approve", {
+        params: { id: invite.id },
+        body: { entityId, jobTitle, category, joinedOn, departmentCode, workLocation },
+      }),
+    onSuccess: (res) => {
+      toast(`Created ${res.employee.id} (${res.employee.name}).`);
+      onApproved(res.employee.id);
+    },
+  });
+
+  const cancel = useMutation({
+    mutationFn: () => api("POST /api/hr/intake/:id/cancel", { params: { id: invite.id } }),
+    onSuccess: () => {
+      toast("Intake submission cancelled.");
+      onClose();
+    },
+  });
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Review & approve staff intake" description={`${p.firstName || invite.firstName} ${p.lastName || invite.lastName} (${invite.email})`}>
+      <div className="grid gap-4">
+        <div className="grid gap-2 rounded-lg border border-border bg-surface-2 p-3 text-xs sm:grid-cols-2">
+          <div><span className="text-muted">Phone:</span> {p.workPhone || "—"}</div>
+          <div><span className="text-muted">Date of birth:</span> {p.dateOfBirth || "—"}</div>
+          <div><span className="text-muted">ID:</span> {p.idNumber ? `${p.idType || "ID"}: ${p.idNumber}` : "—"}</div>
+          <div><span className="text-muted">SSNIT / TIN:</span> {[p.ssnit, p.tin].filter(Boolean).join(" / ") || "—"}</div>
+          <div className="sm:col-span-2"><span className="text-muted">Bank / MoMo:</span> {[p.bankName, p.bankAccountNumber, p.momoNumber].filter(Boolean).join(" · ") || "—"}</div>
+          <div className="sm:col-span-2"><span className="text-muted">Emergency:</span> {[p.emergencyName, p.emergencyRelation, p.emergencyPhone].filter(Boolean).join(" · ") || "—"}</div>
+        </div>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!approve.isPending) approve.mutate();
+          }}
+          className="grid gap-3 sm:grid-cols-2"
+        >
+          <Field label="Company *" htmlFor="ap-unit">
+            <Select id="ap-unit" value={entityId} onChange={(e) => setEntityId(e.target.value)}>
+              {options.units.filter((u) => u.canAdd).map((u) => <option key={u.id} value={u.id}>{u.path.join(" › ")}</option>)}
+            </Select>
+          </Field>
+          <Field label="Department" htmlFor="ap-dept">
+            <Select id="ap-dept" value={departmentCode} onChange={(e) => setDepartmentCode(e.target.value)}>
+              <option value="">None</option>
+              {options.departments.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="Job title *" htmlFor="ap-job">
+            <Input id="ap-job" required value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
+          </Field>
+          <Field label="Category" htmlFor="ap-cat">
+            <Select id="ap-cat" value={category} onChange={(e) => setCategory(e.target.value as EmploymentCategory)}>
+              {EmploymentCategory.options.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+            </Select>
+          </Field>
+          <Field label="Start date *" htmlFor="ap-join">
+            <Input id="ap-join" type="date" required value={joinedOn} onChange={(e) => setJoinedOn(e.target.value)} />
+          </Field>
+          <Field label="Work location" htmlFor="ap-loc">
+            <Input id="ap-loc" value={workLocation} onChange={(e) => setWorkLocation(e.target.value)} />
+          </Field>
+          {approve.error && <p className="text-sm text-danger sm:col-span-2">{approve.error.message}</p>}
+          <div className="flex justify-between gap-2 pt-2 sm:col-span-2">
+            <Button type="button" variant="danger" onClick={() => cancel.mutate()} disabled={cancel.isPending}>
+              <X className="h-4 w-4" /> Decline
+            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
+              <Button type="submit" disabled={approve.isPending}>
+                {approve.isPending ? "Creating…" : "Approve & create record"}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </Dialog>
   );
 }

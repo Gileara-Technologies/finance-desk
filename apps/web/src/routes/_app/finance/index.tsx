@@ -96,18 +96,21 @@ function FinanceHomePage() {
       </div>
     );
 
-  // Quick actions for the work this role does.
+  // Quick actions for the work this role does (Finance-only).
   const actions: [string, string][] = [];
   if (rank >= 2) actions.push(["next/finance/expenditure?new=1", "New expenditure request"], ["next/finance/request", "Ask finance for an invoice"]);
-  if (rank >= 2 && canSee("orders", me, unit)) actions.push(["next/procurement/orders", "New purchase order"]);
   if (rank >= 4) actions.push(["next/finance/invoices", "New invoice"], ["next/finance/quotes", "New quote"]);
   if (rank === 1 || rank === 3) actions.push(["next/finance/insights", "See the numbers"]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{today}</p>
-      <h1 className="text-2xl font-semibold">{unit?.name ?? "Finance"}</h1>
-      <p className="mt-1 text-sm text-muted">{home?.unit.legalName && home.unit.legalName !== home.unit.name ? `A service of ${home.unit.legalName}` : "What needs you today."}</p>
+    <div className="mx-auto w-full max-w-6xl px-4 py-7 md:px-8">
+      <header className="grid gap-1">
+        <p className="text-xs font-semibold uppercase tracking-[0.06em] text-accent">{today}</p>
+        <h1 className="text-2xl font-bold tracking-[-0.02em] text-text">{unit?.name ?? "Finance"}</h1>
+        <p className="max-w-[70ch] text-sm text-muted">
+          {home?.unit.legalName && home.unit.legalName !== home.unit.name ? `A service of ${home.unit.legalName}` : "What needs you today."}
+        </p>
+      </header>
 
       {actions.length > 0 && (
         <nav aria-label="Quick actions" className="mt-5 flex flex-wrap gap-2">
@@ -116,8 +119,8 @@ function FinanceHomePage() {
               key={page}
               href={pageLink(`/${page}`)}
               className={cn(
-                "inline-flex h-9 items-center rounded-md px-4 text-sm font-medium",
-                n === 0 ? "bg-primary text-white hover:bg-primary-hover" : "border border-border-strong bg-surface hover:bg-surface-2",
+                "inline-flex h-9 items-center rounded-lg px-4 text-sm font-semibold shadow-xs transition-colors",
+                n === 0 ? "bg-primary text-white hover:bg-primary-hover" : "border border-border-strong bg-surface text-text hover:bg-surface-2",
               )}
             >
               {label}
@@ -130,40 +133,39 @@ function FinanceHomePage() {
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
 
       {home && (
-        <>
-          <section aria-label="Today" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid gap-5">
+          <section aria-label="Today" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {statsFor(home, rank).map((s) => (
-              <GoLink key={s.title} go={s.go} className="block rounded-lg border border-border bg-surface p-4 transition-colors hover:border-accent">
-                <span className="text-xs font-medium uppercase tracking-wide text-muted">{s.title}</span>
-                <strong className="mt-1 block text-2xl font-semibold tabular-nums">{s.value}</strong>
-                <span className="text-sm text-muted">{s.detail}</span>
+              <GoLink
+                key={s.title}
+                go={s.go}
+                className="grid gap-1 rounded-xl border border-border bg-surface px-5 py-4 shadow-xs transition-all hover:border-accent hover:shadow-sm"
+              >
+                <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{s.title}</span>
+                <strong className="text-2xl font-bold tracking-tight tabular-nums text-text">{s.value}</strong>
+                <span className="text-xs text-muted">{s.detail}</span>
               </GoLink>
             ))}
           </section>
 
+          {rank !== 1 && <Waiting home={home} />}
+
+          <Activity items={home.activity} />
+
           <LatestNews />
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            {rank !== 1 && <Waiting home={home} />}
-            <Activity items={home.activity} />
-          </div>
-
           {rank >= 4 && (
-            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <>
               {home.vat && <VatPanel vat={home.vat} unitId={home.unit.id} />}
-              <Card>
-                <CardHeader>
-                  <h2 className="font-semibold">GRA</h2>
-                </CardHeader>
-                <CardBody>
-                  <p className="text-sm text-muted">
-                    Registered with the GRA. Online VAT payment can be turned on in Unit details. Invoice clearance with GRA comes later. This is not a certified E-VAT invoice.
-                  </p>
-                </CardBody>
-              </Card>
-            </div>
+              <aside aria-label="Tax status" className="rounded-xl border border-border border-l-[3px] border-l-accent bg-surface px-6 py-5 shadow-xs">
+                <h2 className="text-[15px] font-semibold text-text">GRA</h2>
+                <p className="mt-1.5 text-sm text-muted">
+                  Registered with the GRA. Online VAT payment can be turned on in Unit details. Invoice clearance with GRA comes later. This is not a certified E-VAT invoice.
+                </p>
+              </aside>
+            </>
           )}
-        </>
+        </div>
       )}
     </div>
   );
@@ -291,7 +293,7 @@ function VatPanel({ vat, unitId }: { vat: NonNullable<FinanceHome["vat"]>; unitI
     if (!record.isPending) record.mutate();
   };
   return (
-    <Card>
+    <Card className="border-l-[3px] border-l-accent">
       <CardHeader>
         <h2 className="font-semibold">VAT to remit</h2>
       </CardHeader>
@@ -299,24 +301,28 @@ function VatPanel({ vat, unitId }: { vat: NonNullable<FinanceHome["vat"]>; unitI
         <p className="text-sm">
           Collected {cedis(vat.collected)}. Remitted {cedis(vat.remitted)}. Still to pay <strong>{cedis(vat.balance)}</strong>.
         </p>
-        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3">
-          <Field label="Amount paid" htmlFor="vat-amount">
-            <Input id="vat-amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} />
-          </Field>
-          <Field label="Date" htmlFor="vat-date">
-            <Input id="vat-date" type="date" required value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
-          </Field>
-          <Field label="Portal reference" htmlFor="vat-ref">
-            <Input id="vat-ref" required maxLength={80} value={reference} onChange={(e) => setReference(e.target.value)} />
-          </Field>
-          <div className="flex flex-wrap gap-2 sm:col-span-3">
-            <Button type="submit" disabled={record.isPending}>
-              {record.isPending ? "Recording…" : "Record payment"}
-            </Button>
-            <a href="https://taxpayersportal.com/" target="_blank" rel="noopener" className="inline-flex h-10 items-center gap-2 rounded-md px-4 text-sm hover:bg-surface-2">
-              Open GRA portal <ExternalLink className="h-4 w-4" aria-hidden />
-            </a>
+        <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[140px] flex-1">
+            <Field label="Amount paid" htmlFor="vat-amount">
+              <Input id="vat-amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} />
+            </Field>
           </div>
+          <div className="min-w-[140px] flex-1">
+            <Field label="Date" htmlFor="vat-date">
+              <Input id="vat-date" type="date" required value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+            </Field>
+          </div>
+          <div className="min-w-[160px] flex-1">
+            <Field label="Portal reference" htmlFor="vat-ref">
+              <Input id="vat-ref" required maxLength={80} value={reference} onChange={(e) => setReference(e.target.value)} />
+            </Field>
+          </div>
+          <Button type="submit" disabled={record.isPending}>
+            {record.isPending ? "Recording…" : "Record payment"}
+          </Button>
+          <a href="https://taxpayersportal.com/" target="_blank" rel="noopener" className="inline-flex h-10 items-center gap-2 rounded-md border border-border-strong bg-surface px-4 text-sm font-medium hover:bg-surface-2">
+            Open GRA portal <ExternalLink className="h-4 w-4" aria-hidden />
+          </a>
         </form>
       </CardBody>
     </Card>

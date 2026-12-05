@@ -95,7 +95,7 @@ function SignIn() {
         : "Now type the 6-digit code from your authenticator app for Centra.";
 
   return (
-    <section className="grid min-h-full grid-cols-1 bg-bg md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]" aria-labelledby="signin-title">
+    <section className="grid h-full w-full grid-cols-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-bg md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]" aria-labelledby="signin-title">
       {/* Branded hero panel (ported from legacy hub.html / theme.css) */}
       <div
         aria-hidden="true"

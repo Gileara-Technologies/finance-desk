@@ -46,7 +46,7 @@ function Careers() {
 
 export function CareersFrame({ company, children }: { company?: string; children: React.ReactNode }) {
   return (
-    <div className="min-h-full bg-side p-4 sm:p-8">
+    <div className="h-full overflow-y-auto overflow-x-hidden overscroll-contain bg-side p-4 sm:p-8">
       <div className="mx-auto w-full max-w-3xl rounded-xl bg-surface p-6 shadow-lg sm:p-10">
         {company && <p className="text-sm font-semibold uppercase tracking-wide text-muted">{company}</p>}
         {children}

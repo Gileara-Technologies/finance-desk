@@ -656,153 +656,164 @@ function InvoicesPage() {
     }
   };
 
+  const statusBadge = (s: string) =>
+    s === "paid" ? "bg-success-bg text-success" : s === "issued" ? "bg-info-bg text-info" : s === "void" ? "bg-danger-bg text-danger" : "bg-surface-2 text-muted";
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Invoices</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">Start a draft, pick the work from the catalogue, and issue it when the figures are right. A number is assigned only when you issue.</p>
-        </div>
-        <div className="relative">
-          <Button type="button" variant="secondary" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((v) => !v)}>
-            <Download className="h-4 w-4" /> Export
-          </Button>
-          {exportOpen && (
-            <div role="menu" className="absolute right-0 z-10 mt-1 w-64 rounded-md border border-border bg-surface p-1 shadow-lg">
-              <p className="px-3 py-2 text-xs font-medium text-muted">Export to Excel (CSV)</p>
-              <button type="button" role="menuitem" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-surface-2" onClick={() => void runExport("All invoices", async () => {
-                const listing = await desk<Listing>("GET /api/invoices", { query: { all: "1" }, unit: unitId });
-                return {
-                  name: "Invoices",
-                  headers: ["Number", "Status", "Client", "Client TIN", "Supply date", "Issued", "Due", "Paid", "Currency", "Before tax", "Tax", "Amount payable", "Received", "Balance due", "Amount payable (GHS)"],
-                  rows: listing.invoices.map((i) => [
-                    i.number || "Draft", cap(i.status), i.clientName, i.clientTin || "", i.supplyDate || "", i.issuedOn || "", i.dueDate || "", i.paidOn || "", i.currency || "GHS",
-                    i.taxable || "", i.tax || "", i.gross, i.status === "draft" ? "" : i.received || "", i.status === "draft" || i.status === "void" ? "" : i.balance || "", i.grossGhs || i.gross,
-                  ]),
-                };
-              })}>
-                All invoices
-              </button>
-              <button type="button" role="menuitem" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-surface-2" onClick={() => void runExport(`Payments received in ${year}`, async () => {
-                const got = await desk<{ receipts: { receivedOn: string; invoiceNumber?: string; client: string; methodLabel: string; reference: string; amount: string; recordedByName?: string; recordedBy: string; reversed: boolean; reversalReason: string; note: string }[] }>("GET /api/receipts", { query: { from: `${year}-01-01`, to: `${year}-12-31` }, unit: unitId });
-                return {
-                  name: `Payments-for-${year}`,
-                  headers: ["Date received", "Invoice", "Client", "Method", "Reference", "Amount (GHS)", "Recorded by", "Reversed", "Reason reversed", "Note"],
-                  rows: got.receipts.map((r) => [r.receivedOn, r.invoiceNumber || "", r.client, r.methodLabel, r.reference, r.amount, r.recordedByName || r.recordedBy, r.reversed, r.reversalReason, r.note]),
-                };
-              })}>
-                {`Payments received in ${year}`}
-              </button>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+      {/* Left rail: invoice list, filters, and export */}
+      <aside className="flex max-h-[42vh] min-h-0 shrink-0 flex-col border-b border-border bg-surface lg:max-h-none lg:w-84 lg:border-b-0 lg:border-r">
+        <div className="grid gap-3 border-b border-border p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-text">Invoices</h1>
+              <p className="text-xs text-muted">{rows.length} {page.total ? `of ${page.total}` : ""} shown</p>
             </div>
-          )}
-        </div>
-      </div>
-
-      {!unit && <p className="mt-6 text-sm text-muted">Choose a unit to see its invoices.</p>}
-      {list.isLoading && <p className="mt-6 text-sm text-muted">Loading invoices…</p>}
-      {list.error && <p className="mt-6 text-sm text-danger">{(list.error as Error).message}</p>}
-      {boot.error && <p className="mt-6 text-sm text-danger">{(boot.error as Error).message}</p>}
-
-      {unit && list.data && (
-        <Card className="mt-6">
-          <CardBody className="grid gap-4">
-            <div className="flex flex-wrap items-end gap-3">
-              <Field label="Find an invoice" htmlFor="inv-search" className="min-w-56 flex-1">
-                <Input id="inv-search" type="search" placeholder="Find by number or client" value={q} onChange={(e) => setQ(e.target.value)} />
-              </Field>
-              <Field label="Status" htmlFor="inv-status">
-                <Select id="inv-status" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                  <option value="">Any status</option>
-                  <option value="draft">Draft</option>
-                  <option value="issued">Issued, not paid</option>
-                  <option value="paid">Paid</option>
-                  <option value="void">Void</option>
-                </Select>
-              </Field>
-              <Field label="From" htmlFor="inv-from">
-                <Input id="inv-from" type="date" aria-label="From date" value={from} onChange={(e) => setFrom(e.target.value)} />
-              </Field>
-              <Field label="To" htmlFor="inv-to">
-                <Input id="inv-to" type="date" aria-label="To date" value={to} onChange={(e) => setTo(e.target.value)} />
-              </Field>
+            <div className="flex items-center gap-1.5">
+              <div className="relative">
+                <Button type="button" size="sm" variant="secondary" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((v) => !v)}>
+                  <Download className="h-3.5 w-3.5" />
+                </Button>
+                {exportOpen && (
+                  <div role="menu" className="absolute right-0 z-20 mt-1 w-64 rounded-lg border border-border bg-surface p-1 shadow-lg">
+                    <p className="px-3 py-2 text-xs font-medium text-muted">Export to Excel (CSV)</p>
+                    <button type="button" role="menuitem" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-surface-2" onClick={() => void runExport("All invoices", async () => {
+                      const listing = await desk<Listing>("GET /api/invoices", { query: { all: "1" }, unit: unitId });
+                      return {
+                        name: "Invoices",
+                        headers: ["Number", "Status", "Client", "Client TIN", "Supply date", "Issued", "Due", "Paid", "Currency", "Before tax", "Tax", "Amount payable", "Received", "Balance due", "Amount payable (GHS)"],
+                        rows: listing.invoices.map((i) => [
+                          i.number || "Draft", cap(i.status), i.clientName, i.clientTin || "", i.supplyDate || "", i.issuedOn || "", i.dueDate || "", i.paidOn || "", i.currency || "GHS",
+                          i.taxable || "", i.tax || "", i.gross, i.status === "draft" ? "" : i.received || "", i.status === "draft" || i.status === "void" ? "" : i.balance || "", i.grossGhs || i.gross,
+                        ]),
+                      };
+                    })}>
+                      All invoices
+                    </button>
+                    <button type="button" role="menuitem" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-surface-2" onClick={() => void runExport(`Payments received in ${year}`, async () => {
+                      const got = await desk<{ receipts: { receivedOn: string; invoiceNumber?: string; client: string; methodLabel: string; reference: string; amount: string; recordedByName?: string; recordedBy: string; reversed: boolean; reversalReason: string; note: string }[] }>("GET /api/receipts", { query: { from: `${year}-01-01`, to: `${year}-12-31` }, unit: unitId });
+                      return {
+                        name: `Payments-for-${year}`,
+                        headers: ["Date received", "Invoice", "Client", "Method", "Reference", "Amount (GHS)", "Recorded by", "Reversed", "Reason reversed", "Note"],
+                        rows: got.receipts.map((r) => [r.receivedOn, r.invoiceNumber || "", r.client, r.methodLabel, r.reference, r.amount, r.recordedByName || r.recordedBy, r.reversed, r.reversalReason, r.note]),
+                      };
+                    })}>
+                      {`Payments received in ${year}`}
+                    </button>
+                  </div>
+                )}
+              </div>
               {canWrite && (
-                <Button type="button" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>
+                <Button type="button" size="sm" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>
                   New invoice
                 </Button>
               )}
             </div>
-            <SavedViews list="invoices" values={{ q, status, from, to }} apply={applyView} />
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="py-2 pr-3 font-medium">Client</th>
-                    <th className="py-2 pr-3 font-medium">Invoice</th>
-                    <th className="py-2 pr-3 font-medium">Status</th>
-                    <th className="py-2 text-right font-medium">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((item) => (
-                    <tr key={item.id} tabIndex={0} onClick={() => openInvoice(item.id)} onKeyDown={(e) => e.key === "Enter" && openInvoice(item.id)} className={cn("cursor-pointer border-b border-border last:border-0 hover:bg-surface-2", openId === item.id && "bg-surface-2", item.status === "void" && "text-muted line-through")}>
-                      <td className="py-2 pr-3">{item.clientName || "No client yet"}</td>
-                      <td className="py-2 pr-3">{item.number || "Draft"}</td>
-                      <td className="py-2 pr-3">{item.number ? cap(item.status) : "Draft"}</td>
-                      <td className="whitespace-nowrap py-2 text-right tabular-nums">{money(item.gross, item.currency || "GHS")}</td>
-                    </tr>
-                  ))}
-                  {!shown.length && (
-                    <tr>
-                      <td colSpan={4} className="py-3 text-muted">{rows.length ? "No invoice matches." : "No invoices yet."}</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            {page.more && (
-              <Button type="button" variant="secondary" size="sm" disabled={loadingMore} onClick={() => void loadMore()}>
+          </div>
+
+          {unit && (
+            <>
+              <Input id="inv-search" type="search" placeholder="Search number or client…" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 text-sm" />
+              <div className="grid grid-cols-3 gap-1.5">
+                <Select id="inv-status" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="h-8 text-xs">
+                  <option value="">All statuses</option>
+                  <option value="draft">Draft</option>
+                  <option value="issued">Issued</option>
+                  <option value="paid">Paid</option>
+                  <option value="void">Void</option>
+                </Select>
+                <Input id="inv-from" type="date" aria-label="From date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 text-xs" />
+                <Input id="inv-to" type="date" aria-label="To date" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 text-xs" />
+              </div>
+              <SavedViews list="invoices" values={{ q, status, from, to }} apply={applyView} />
+            </>
+          )}
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-border">
+          {!unit && <p className="p-4 text-sm text-muted">Choose a unit to see its invoices.</p>}
+          {list.isLoading && <p className="p-4 text-sm text-muted">Loading invoices…</p>}
+          {list.error && <p className="p-4 text-sm text-danger">{(list.error as Error).message}</p>}
+          {boot.error && <p className="p-4 text-sm text-danger">{(boot.error as Error).message}</p>}
+          {unit && list.data && shown.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => openInvoice(item.id)}
+              className={cn(
+                "grid w-full gap-1 border-l-3 border-l-transparent px-4 py-3 text-left transition-colors hover:bg-surface-2",
+                openId === item.id && "border-l-accent bg-surface-2",
+                item.status === "void" && "opacity-60",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className={cn("font-mono text-xs font-semibold text-text", item.status === "void" && "line-through")}>
+                  {item.number || "Draft"}
+                </span>
+                <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", statusBadge(item.status))}>
+                  {item.number ? cap(item.status) : "Draft"}
+                </span>
+              </div>
+              <p className="truncate text-sm font-medium text-text">{item.clientName || "No client yet"}</p>
+              <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                <span>{item.supplyDate || item.issuedOn || "Not dated"}</span>
+                <span className="font-semibold tabular-nums text-text">{money(item.gross, item.currency || "GHS")}</span>
+              </div>
+            </button>
+          ))}
+          {unit && list.data && !shown.length && (
+            <p className="p-4 text-sm text-muted">{rows.length ? "No invoice matches." : "No invoices yet."}</p>
+          )}
+          {page.more && (
+            <div className="p-3">
+              <Button type="button" variant="secondary" size="sm" className="w-full" disabled={loadingMore} onClick={() => void loadMore()}>
                 {loadingMore ? "Loading…" : `Show more (${rows.length} of ${page.total})`}
               </Button>
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Right pane: invoice sheet */}
+      <div className="min-h-0 flex-1 overflow-y-auto bg-bg p-4 md:p-6 lg:p-8">
+        {unit && !openId && !wizard && list.data && (
+          <div className="mx-auto mt-10 max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xs">
+            <h2 className="text-lg font-semibold text-text">No invoice open</h2>
+            <p className="mt-1.5 text-sm text-muted">Pick an invoice from the list, or start a new draft. A number is assigned only when you issue.</p>
+            {canWrite && (
+              <Button type="button" className="mt-5" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>
+                New invoice
+              </Button>
             )}
-          </CardBody>
-        </Card>
-      )}
+          </div>
+        )}
 
-      {unit && !openId && !wizard && list.data && (
-        <Card className="mt-6">
-          <CardBody>
-            <h2 className="text-lg font-semibold">No invoice open</h2>
-            <p className="mt-1 text-sm text-muted">Start a draft, pick the work from the catalogue, and issue it when the figures are right. A number is assigned only when you issue.</p>
-            {canWrite && <Button type="button" className="mt-4" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>New invoice</Button>}
-          </CardBody>
-        </Card>
-      )}
-
-      {unit && openId && detail.isLoading && !invoice && <p className="mt-6 text-sm text-muted">Loading the invoice…</p>}
-      {unit && openId && detail.error && <p className="mt-6 text-sm text-danger">{(detail.error as Error).message}</p>}
-      {unit && invoice && boot.data && (
-        <Editor
-          key={invoice.id}
-          invoice={invoice}
-          unit={unit}
-          clients={boot.data.clients}
-          catalogue={boot.data.catalogue}
-          catalogueSource={boot.data.catalogueSource || ""}
-          settings={boot.data.settings}
-          rates={rates.data?.rates}
-          nextNumber={list.data?.nextNumber || boot.data.nextNumber || ""}
-          earlier={rows}
-          onDirty={(v) => { dirty.current = v; }}
-          onSaved={show}
-          onClients={(clients) => qc.setQueryData(["invoice-boot", unit.id], { ...boot.data, clients })}
-          onClose={() => { dirty.current = false; setOpenId(""); }}
-          onDelete={(gone) => {
-            dirty.current = false;
-            setOpenId("");
-            setPending({ id: gone.id, label: gone.client.name || "no client yet" });
-          }}
-        />
-      )}
+        {unit && openId && detail.isLoading && !invoice && <p className="mx-auto max-w-4xl text-sm text-muted">Loading the invoice…</p>}
+        {unit && openId && detail.error && <p className="mx-auto max-w-4xl text-sm text-danger">{(detail.error as Error).message}</p>}
+        {unit && invoice && boot.data && (
+          <Editor
+            key={invoice.id}
+            invoice={invoice}
+            unit={unit}
+            clients={boot.data.clients}
+            catalogue={boot.data.catalogue}
+            catalogueSource={boot.data.catalogueSource || ""}
+            settings={boot.data.settings}
+            rates={rates.data?.rates}
+            nextNumber={list.data?.nextNumber || boot.data.nextNumber || ""}
+            earlier={rows}
+            onDirty={(v) => { dirty.current = v; }}
+            onSaved={show}
+            onClients={(clients) => qc.setQueryData(["invoice-boot", unit.id], { ...boot.data, clients })}
+            onClose={() => { dirty.current = false; setOpenId(""); }}
+            onDelete={(gone) => {
+              dirty.current = false;
+              setOpenId("");
+              setPending({ id: gone.id, label: gone.client.name || "no client yet" });
+            }}
+          />
+        )}
+      </div>
 
       {unit && wizard && boot.data && (
         <Wizard
@@ -1071,200 +1082,244 @@ function Editor({
   });
 
   return (
-    <Card className="mt-6">
-      <CardBody className="grid gap-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold">{issuer.vatRegistered ? "Tax invoice" : "Invoice"} {invoice.number || "Draft"}</h2>
-            {invoice.number && <p className="text-sm text-muted">{cap(invoice.status)}</p>}
-            {invoice.status === "paid" && <p className="text-sm text-success">Paid on {longDate(invoice.paidOn)}.</p>}
-            {invoice.status === "void" && <p className="text-sm text-danger">Void. This number is retired and must not be sent.</p>}
-            {invoice.requestId && (
-              <p className="text-sm">
-                {`Drafted from invoice ticket ${invoice.requestNumber || ""}. `}
-                <a className="text-accent hover:underline" href={ticketHref(invoice.requestId)}>Open the ticket and its documents</a>
-              </p>
+    <div className="mx-auto grid max-w-4xl gap-5">
+      {/* Sticky document action bar */}
+      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-5 py-3.5 shadow-xs backdrop-blur-sm">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-bold tracking-tight text-text">
+              {issuer.vatRegistered ? "Tax invoice" : "Invoice"} <span className="font-mono">{invoice.number || "Draft"}</span>
+            </h2>
+            {invoice.number && (
+              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", invoice.status === "paid" ? "bg-success-bg text-success" : invoice.status === "void" ? "bg-danger-bg text-danger" : "bg-info-bg text-info")}>
+                {cap(invoice.status)}
+              </span>
             )}
-            {presence && <p className="text-sm text-warn">{presence}</p>}
-            {saveState && <p role="status" className="text-sm text-muted">{saveState}</p>}
+            {saveState && <span role="status" className="text-xs text-muted">· {saveState}</span>}
           </div>
-          <div className="flex flex-wrap gap-2">
-            {!locked && <Button type="button" variant="secondary" disabled={busy} onClick={() => void run(async () => { await save(); toast("Draft saved."); })}>Save draft</Button>}
-            {!locked && finance && <Button type="button" disabled={busy} onClick={() => void run(async () => { await save(); setAsk("issue"); })}>Issue invoice</Button>}
-            <Button type="button" variant="secondary" disabled={pdfBusy} onClick={() => void downloadPdf()}>{pdfBusy ? "Generating PDF" : "Save PDF"}</Button>
-            {(invoice.status === "issued" || invoice.status === "paid") && finance && <Button type="button" variant="secondary" onClick={() => setAsk("email")}>Email to client</Button>}
-            {invoice.status === "issued" && finance && <Button type="button" variant="secondary" onClick={() => setAsk("settle")}>Mark paid</Button>}
-            {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" variant="secondary" onClick={() => setAsk("credit")}>Credit note</Button>}
-            {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" variant="secondary" onClick={() => setAsk("repeat")}>Repeat</Button>}
-            {staff && <Button type="button" variant="secondary" disabled={busy} onClick={() => { if (dirtyRef.current && !window.confirm("This draft has unsaved changes. Leave it without saving?")) return; void run(async () => { dirtyRef.current = false; onDirty(false); onSaved(await desk<Invoice>("POST /api/invoices/:id/copy", { params: { id: invoice.id }, unit: unit.id })); toast("Copied into a new draft."); }); }}>Copy as new draft</Button>}
-            {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" variant="danger" onClick={() => setAsk("void")}>Void</Button>}
-            {!locked && <Button type="button" variant="danger" onClick={onDelete.bind(null, invoice)}>Delete draft</Button>}
-          </div>
+          {invoice.status === "paid" && <p className="mt-0.5 text-xs text-success">Paid on {longDate(invoice.paidOn)}.</p>}
+          {invoice.status === "void" && <p className="mt-0.5 text-xs text-danger">Void. This number is retired and must not be sent.</p>}
+          {invoice.requestId && (
+            <p className="mt-0.5 text-xs text-muted">
+              Drafted from ticket {invoice.requestNumber || ""} ·{" "}
+              <a className="font-medium text-accent hover:underline" href={ticketHref(invoice.requestId)}>Open ticket</a>
+            </p>
+          )}
+          {presence && <p className="mt-0.5 text-xs text-warn">{presence}</p>}
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {!locked && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => { await save(); toast("Draft saved."); })}>Save draft</Button>}
+          {!locked && finance && <Button type="button" size="sm" disabled={busy} onClick={() => void run(async () => { await save(); setAsk("issue"); })}>Issue invoice</Button>}
+          <Button type="button" size="sm" variant="secondary" disabled={pdfBusy} onClick={() => void downloadPdf()}>{pdfBusy ? "Generating…" : "Save PDF"}</Button>
+          {(invoice.status === "issued" || invoice.status === "paid") && finance && <Button type="button" size="sm" variant="secondary" onClick={() => setAsk("email")}>Email</Button>}
+          {invoice.status === "issued" && finance && <Button type="button" size="sm" onClick={() => setAsk("settle")}>Mark paid</Button>}
+          {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" size="sm" variant="secondary" onClick={() => setAsk("credit")}>Credit note</Button>}
+          {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" size="sm" variant="secondary" onClick={() => setAsk("repeat")}>Repeat</Button>}
+          {staff && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { if (dirtyRef.current && !window.confirm("This draft has unsaved changes. Leave it without saving?")) return; void run(async () => { dirtyRef.current = false; onDirty(false); onSaved(await desk<Invoice>("POST /api/invoices/:id/copy", { params: { id: invoice.id }, unit: unit.id })); toast("Copied into a new draft."); }); }}>Copy</Button>}
+          {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" size="sm" variant="danger" onClick={() => setAsk("void")}>Void</Button>}
+          {!locked && <Button type="button" size="sm" variant="danger" onClick={onDelete.bind(null, invoice)}>Delete</Button>}
+          <Button type="button" size="sm" variant="ghost" onClick={() => { if (!dirtyRef.current || window.confirm("This draft has unsaved changes. Leave it without saving?")) onClose(); }}>Close</Button>
+        </div>
+      </div>
 
-        {activeProjects.length > 0 && (
-          <Field label="Project" htmlFor="inv-project">
-            <Select
-              id="inv-project"
-              disabled={!staff}
-              value={tagged.data?.projectId || ""}
-              onChange={(e) => {
-                const projectId = e.target.value;
-                void desk("PUT /api/invoices/:id/project", { params: { id: invoice.id }, body: { projectId }, unit: unit.id })
-                  .then(() => {
-                    qc.setQueryData(["invoice-project", unit.id, invoice.id], { projectId: projectId || null });
-                    toast(projectId ? "Project saved." : "Project cleared.");
-                  })
-                  .catch((err: Error) => toast(err.message, "warn"));
-              }}
-            >
-              <option value="">None</option>
-              {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
-            </Select>
-          </Field>
-        )}
+      {/* Main invoice paper sheet */}
+      <div className="rounded-xl border border-border bg-surface p-6 shadow-sm md:p-8">
+        <div className="grid gap-6">
+          <Warnings form={form} settings={issuer} />
 
-        <Warnings form={form} settings={issuer} />
-        <Parties settings={issuer} />
+          {/* Document Header: Issuer & Contact */}
+          <div className="border-b border-border pb-5">
+            <Parties settings={issuer} />
+          </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Saved client" htmlFor="inv-client-pick">
-            <Select id="inv-client-pick" disabled={locked} value={form.clientPick} onChange={(e) => {
-              const id = e.target.value;
-              const client = clients.find((c) => c.id === id);
-              patch({
-                clientPick: id,
-                ...(client ? { clientName: client.name || "", clientAddress: client.address || "", clientTin: client.tin || "", clientPhone: client.phone || "", clientEmail: client.email || "", withholding: Boolean(client.withholdingAgent) } : {}),
-              });
-            }}>
-              <option value="">Type a new client</option>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-          </Field>
-          <div className="flex items-end gap-2">
-            {staff && (
-              <>
-                <Button type="button" variant="secondary" size="sm" onClick={() => void run(async () => {
-                  const saved = await desk<{ clients: KnownClient[]; saved: string }>("PUT /api/clients", { body: { id: form.clientPick, name: form.clientName.trim(), address: form.clientAddress.trim(), tin: form.clientTin.trim(), email: form.clientEmail.trim(), phone: form.clientPhone.trim(), withholdingAgent: form.withholding }, unit: unit.id });
-                  onClients(saved.clients);
-                  setForm((old) => ({ ...old, clientPick: saved.saved }));
-                  toast("Client saved.");
-                })}>Save this client</Button>
-                {form.clientPick && (
-                  <Button type="button" variant="secondary" size="sm" onClick={() => void run(async () => {
-                    const saved = await desk<{ clients: KnownClient[] }>("DELETE /api/clients/:id", { params: { id: form.clientPick }, unit: unit.id });
-                    onClients(saved.clients);
-                    setForm((old) => ({ ...old, clientPick: "" }));
-                    toast("Saved client removed.");
-                  })}>Remove saved client</Button>
+          {/* Client & Invoice Details 2-column structured grid */}
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid content-start gap-3 rounded-lg border border-border bg-surface-2/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Bill to</h3>
+                {staff && (
+                  <div className="flex gap-1.5">
+                    <Button type="button" variant="secondary" size="sm" onClick={() => void run(async () => {
+                      const saved = await desk<{ clients: KnownClient[]; saved: string }>("PUT /api/clients", { body: { id: form.clientPick, name: form.clientName.trim(), address: form.clientAddress.trim(), tin: form.clientTin.trim(), email: form.clientEmail.trim(), phone: form.clientPhone.trim(), withholdingAgent: form.withholding }, unit: unit.id });
+                      onClients(saved.clients);
+                      setForm((old) => ({ ...old, clientPick: saved.saved }));
+                      toast("Client saved.");
+                    })}>Save client</Button>
+                    {form.clientPick && (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => void run(async () => {
+                        const saved = await desk<{ clients: KnownClient[] }>("DELETE /api/clients/:id", { params: { id: form.clientPick }, unit: unit.id });
+                        onClients(saved.clients);
+                        setForm((old) => ({ ...old, clientPick: "" }));
+                        toast("Saved client removed.");
+                      })}>Remove</Button>
+                    )}
+                  </div>
                 )}
-              </>
-            )}
-          </div>
-          <Field label="Client name" htmlFor="inv-client">
-            <Input ref={clientRef} id="inv-client" autoComplete="organization" disabled={locked} value={form.clientName} onChange={(e) => patch({ clientName: e.target.value })} />
-          </Field>
-          <Field label="Email" htmlFor="inv-email">
-            <Input id="inv-email" type="email" autoComplete="email" disabled={locked} value={form.clientEmail} onChange={(e) => patch({ clientEmail: e.target.value })} />
-          </Field>
-          <Field label="Address" htmlFor="inv-address" className="md:col-span-2">
-            <Textarea id="inv-address" rows={2} autoComplete="street-address" disabled={locked} value={form.clientAddress} onChange={(e) => patch({ clientAddress: e.target.value })} />
-          </Field>
-          <Field label="TIN" htmlFor="inv-tin">
-            <Input id="inv-tin" autoComplete="off" disabled={locked} value={form.clientTin} onChange={(e) => patch({ clientTin: e.target.value })} />
-          </Field>
-          <Field label="Phone" htmlFor="inv-phone">
-            <Input id="inv-phone" autoComplete="tel" disabled={locked} value={form.clientPhone} onChange={(e) => patch({ clientPhone: e.target.value })} />
-          </Field>
-          <Field label="Supply date" htmlFor="inv-supply">
-            <Input id="inv-supply" type="date" required disabled={locked} value={form.supplyDate} onChange={(e) => {
-              const supplyDate = e.target.value;
-              const days = Number(form.terms || 0);
-              patch({ supplyDate, dueDate: supplyDate && Number.isInteger(days) ? isoPlusDays(supplyDate, days) : form.dueDate });
-            }} />
-          </Field>
-          <Field label="Supply time" htmlFor="inv-time">
-            <Input id="inv-time" type="time" required disabled={locked} value={form.supplyTime} onChange={(e) => patch({ supplyTime: e.target.value })} />
-          </Field>
-          <Field label="Due date" htmlFor="inv-due">
-            <Input id="inv-due" type="date" required disabled={locked} value={form.dueDate} onChange={(e) => patch({ dueDate: e.target.value })} />
-          </Field>
-          <Field label="Terms (days)" htmlFor="inv-terms">
-            <Input id="inv-terms" inputMode="numeric" disabled={locked} value={form.terms} onChange={(e) => {
-              const terms = e.target.value;
-              const days = Number(terms || 0);
-              patch({ terms, dueDate: form.supplyDate && Number.isInteger(days) ? isoPlusDays(form.supplyDate, days) : form.dueDate });
-            }} />
-          </Field>
-          <Field label="Discount %" htmlFor="inv-discount">
-            <Input id="inv-discount" inputMode="decimal" disabled={locked} value={form.discount} onChange={(e) => patch({ discount: e.target.value })} />
-          </Field>
-          <Field label="Currency" htmlFor="inv-currency">
-            <Select id="inv-currency" disabled={locked} value={form.currency} onChange={(e) => patch({ currency: e.target.value, fxRate: e.target.value === "GHS" ? "" : form.fxRate })}>
-              <option value="GHS">GHS, Ghana cedis</option>
-              <option value="USD">USD, US dollars</option>
-              <option value="EUR">EUR, euros</option>
-              <option value="GBP">GBP, pounds sterling</option>
-            </Select>
-          </Field>
-          {shownCode !== "GHS" && (
-            <Field label={`Cedis for 1 ${shownCode}`} htmlFor="inv-fx" hint={invoice.fx?.rate ? `Fixed when issued: Bank of Ghana rate${invoice.fx.rateDate ? ` of ${invoice.fx.rateDate}` : ""}.` : "Leave blank to use the Bank of Ghana rate on the day it is issued. VAT and the books stay in cedis."}>
-              <Input id="inv-fx" inputMode="decimal" disabled={locked} placeholder={bogRate(rates, shownCode) ? `Today: ${bogRate(rates, shownCode)}` : "Bank of Ghana rate when issued"} value={form.fxRate} onChange={(e) => patch({ fxRate: e.target.value })} />
-            </Field>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Work</h3>
-          {!locked && (
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="secondary" size="sm" onClick={() => setAsk("catalogue")}>Add from catalogue</Button>
-              <Button type="button" variant="secondary" size="sm" onClick={() => patch((old) => ({ ...old, lines: [...old.lines, { key: crypto.randomUUID(), id: crypto.randomUUID(), catalogueId: null, description: "", quantity: "1", unit: "each", unitPrice: "", includes: [], group: "" }] }))}>Add a custom line</Button>
-              <Button type="button" variant="secondary" size="sm" onClick={() => setAsk("lines")}>Copy lines from an earlier invoice</Button>
-            </div>
-          )}
-        </div>
-        <Lines form={form} locked={locked} code={shownCode} quoted={quoted} catalogue={catalogue} onChange={setLine} onRemove={(key) => patch((old) => {
-          const lines = old.lines.filter((l) => l.key !== key);
-          return { ...old, lines: lines.length ? lines : [{ key: crypto.randomUUID(), id: crypto.randomUUID(), catalogueId: null, description: "", quantity: "1", unit: "each", unitPrice: "", includes: [], group: "" }] };
-        })} />
-        {pendingNote && <p className="text-sm text-warn">{pendingNote}</p>}
-        <Paying form={form} locked={locked} code={shownCode} quoted={quoted} catalogue={catalogue} onIncludes={(key, includes) => setLine(key, { includes })} />
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <label className="flex items-start gap-2 text-sm" htmlFor="inv-wht">
-              <input id="inv-wht" type="checkbox" className="mt-1" checked={form.withholding} disabled={locked} onChange={(e) => patch({ withholding: e.target.checked })} />
-              <span>This client is a withholding agent. Show the 7.5% settlement split. The invoice total stays the same.</span>
-            </label>
-            {quoted?.yearToDate?.over && <p className="mt-2 text-sm text-warn">{`Issued invoices for this client this year, including this one, come to ${money(quoted.yearToDate.withThis, shownCode)}. Withholding at 7.5% can apply once that passes GHS 2,000. Confirm it with an accountant before you tick the box.`}</p>}
-            {!locked && (
-              <Field label="Received before issue" htmlFor="inv-received" className="mt-3">
-                <Input id="inv-received" inputMode="decimal" disabled={invoice.status === "void"} value={form.received} onChange={(e) => patch({ received: e.target.value })} />
+              </div>
+              <Field label="Saved client" htmlFor="inv-client-pick">
+                <Select id="inv-client-pick" disabled={locked} value={form.clientPick} onChange={(e) => {
+                  const id = e.target.value;
+                  const client = clients.find((c) => c.id === id);
+                  patch({
+                    clientPick: id,
+                    ...(client ? { clientName: client.name || "", clientAddress: client.address || "", clientTin: client.tin || "", clientPhone: client.phone || "", clientEmail: client.email || "", withholding: Boolean(client.withholdingAgent) } : {}),
+                  });
+                }}>
+                  <option value="">Type a new client</option>
+                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
               </Field>
-            )}
+              <Field label="Client name" htmlFor="inv-client">
+                <Input ref={clientRef} id="inv-client" autoComplete="organization" disabled={locked} value={form.clientName} onChange={(e) => patch({ clientName: e.target.value })} />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="TIN" htmlFor="inv-tin">
+                  <Input id="inv-tin" autoComplete="off" disabled={locked} value={form.clientTin} onChange={(e) => patch({ clientTin: e.target.value })} />
+                </Field>
+                <Field label="Phone" htmlFor="inv-phone">
+                  <Input id="inv-phone" autoComplete="tel" disabled={locked} value={form.clientPhone} onChange={(e) => patch({ clientPhone: e.target.value })} />
+                </Field>
+              </div>
+              <Field label="Email" htmlFor="inv-email">
+                <Input id="inv-email" type="email" autoComplete="email" disabled={locked} value={form.clientEmail} onChange={(e) => patch({ clientEmail: e.target.value })} />
+              </Field>
+              <Field label="Address" htmlFor="inv-address">
+                <Textarea id="inv-address" rows={2} autoComplete="street-address" disabled={locked} value={form.clientAddress} onChange={(e) => patch({ clientAddress: e.target.value })} />
+              </Field>
+            </div>
+
+            <div className="grid content-start gap-3 rounded-lg border border-border bg-surface-2/50 p-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Invoice details</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Supply date" htmlFor="inv-supply">
+                  <Input id="inv-supply" type="date" required disabled={locked} value={form.supplyDate} onChange={(e) => {
+                    const supplyDate = e.target.value;
+                    const days = Number(form.terms || 0);
+                    patch({ supplyDate, dueDate: supplyDate && Number.isInteger(days) ? isoPlusDays(supplyDate, days) : form.dueDate });
+                  }} />
+                </Field>
+                <Field label="Supply time" htmlFor="inv-time">
+                  <Input id="inv-time" type="time" required disabled={locked} value={form.supplyTime} onChange={(e) => patch({ supplyTime: e.target.value })} />
+                </Field>
+                <Field label="Due date" htmlFor="inv-due">
+                  <Input id="inv-due" type="date" required disabled={locked} value={form.dueDate} onChange={(e) => patch({ dueDate: e.target.value })} />
+                </Field>
+                <Field label="Terms (days)" htmlFor="inv-terms">
+                  <Input id="inv-terms" inputMode="numeric" disabled={locked} value={form.terms} onChange={(e) => {
+                    const terms = e.target.value;
+                    const days = Number(terms || 0);
+                    patch({ terms, dueDate: form.supplyDate && Number.isInteger(days) ? isoPlusDays(form.supplyDate, days) : form.dueDate });
+                  }} />
+                </Field>
+                <Field label="Discount %" htmlFor="inv-discount">
+                  <Input id="inv-discount" inputMode="decimal" disabled={locked} value={form.discount} onChange={(e) => patch({ discount: e.target.value })} />
+                </Field>
+                <Field label="Currency" htmlFor="inv-currency">
+                  <Select id="inv-currency" disabled={locked} value={form.currency} onChange={(e) => patch({ currency: e.target.value, fxRate: e.target.value === "GHS" ? "" : form.fxRate })}>
+                    <option value="GHS">GHS, Ghana cedis</option>
+                    <option value="USD">USD, US dollars</option>
+                    <option value="EUR">EUR, euros</option>
+                    <option value="GBP">GBP, pounds sterling</option>
+                  </Select>
+                </Field>
+              </div>
+              {shownCode !== "GHS" && (
+                <Field label={`Cedis for 1 ${shownCode}`} htmlFor="inv-fx" hint={invoice.fx?.rate ? `Fixed when issued: Bank of Ghana rate${invoice.fx.rateDate ? ` of ${invoice.fx.rateDate}` : ""}.` : "Leave blank to use the Bank of Ghana rate on the day it is issued. VAT and the books stay in cedis."}>
+                  <Input id="inv-fx" inputMode="decimal" disabled={locked} placeholder={bogRate(rates, shownCode) ? `Today: ${bogRate(rates, shownCode)}` : "Bank of Ghana rate when issued"} value={form.fxRate} onChange={(e) => patch({ fxRate: e.target.value })} />
+                </Field>
+              )}
+              {activeProjects.length > 0 && (
+                <Field label="Project" htmlFor="inv-project">
+                  <Select
+                    id="inv-project"
+                    disabled={!staff}
+                    value={tagged.data?.projectId || ""}
+                    onChange={(e) => {
+                      const projectId = e.target.value;
+                      void desk("PUT /api/invoices/:id/project", { params: { id: invoice.id }, body: { projectId }, unit: unit.id })
+                        .then(() => {
+                          qc.setQueryData(["invoice-project", unit.id, invoice.id], { projectId: projectId || null });
+                          toast(projectId ? "Project saved." : "Project cleared.");
+                        })
+                        .catch((err: Error) => toast(err.message, "warn"));
+                    }}
+                  >
+                    <option value="">None</option>
+                    {activeProjects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
+                  </Select>
+                </Field>
+              )}
+            </div>
           </div>
-          {totals && <TotalsBox totals={totals} code={shownCode} invoice={invoice} form={form} rates={rates} issuerName={issuerName} />}
+
+          {/* Line items */}
+          <div className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Line items</h3>
+              {!locked && (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setAsk("catalogue")}>Add from catalogue</Button>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => patch((old) => ({ ...old, lines: [...old.lines, { key: crypto.randomUUID(), id: crypto.randomUUID(), catalogueId: null, description: "", quantity: "1", unit: "each", unitPrice: "", includes: [], group: "" }] }))}>Add custom line</Button>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setAsk("lines")}>Copy lines</Button>
+                </div>
+              )}
+            </div>
+            <div className="overflow-hidden rounded-lg border border-border">
+              <Lines form={form} locked={locked} code={shownCode} quoted={quoted} catalogue={catalogue} onChange={setLine} onRemove={(key) => patch((old) => {
+                const lines = old.lines.filter((l) => l.key !== key);
+                return { ...old, lines: lines.length ? lines : [{ key: crypto.randomUUID(), id: crypto.randomUUID(), catalogueId: null, description: "", quantity: "1", unit: "each", unitPrice: "", includes: [], group: "" }] };
+              })} />
+            </div>
+            {pendingNote && <p className="text-sm text-warn">{pendingNote}</p>}
+          </div>
+
+          <Paying form={form} locked={locked} code={shownCode} quoted={quoted} catalogue={catalogue} onIncludes={(key, includes) => setLine(key, { includes })} />
+
+          {/* Footer: Notes & Withholding on left, Totals summary box on right */}
+          <div className="grid gap-6 border-t border-border pt-5 lg:grid-cols-12">
+            <div className="grid content-start gap-4 lg:col-span-7">
+              <Field label="Notes & payment terms" htmlFor="inv-notes">
+                <Textarea id="inv-notes" rows={3} disabled={locked} value={form.notes} onChange={(e) => patch({ notes: e.target.value })} />
+              </Field>
+              <label className="flex items-start gap-2.5 rounded-lg border border-border bg-surface-2/50 p-3 text-sm" htmlFor="inv-wht">
+                <input id="inv-wht" type="checkbox" className="mt-1" checked={form.withholding} disabled={locked} onChange={(e) => patch({ withholding: e.target.checked })} />
+                <span>This client is a withholding agent. Show the 7.5% settlement split. The invoice total stays the same.</span>
+              </label>
+              {quoted?.yearToDate?.over && <p className="text-sm text-warn">{`Issued invoices for this client this year, including this one, come to ${money(quoted.yearToDate.withThis, shownCode)}. Withholding at 7.5% can apply once that passes GHS 2,000. Confirm it with an accountant before you tick the box.`}</p>}
+              {!locked && (
+                <Field label="Received before issue" htmlFor="inv-received">
+                  <Input id="inv-received" inputMode="decimal" disabled={invoice.status === "void"} value={form.received} onChange={(e) => patch({ received: e.target.value })} />
+                </Field>
+              )}
+            </div>
+            <div className="lg:col-span-5">
+              {totals && (
+                <div className="rounded-lg border border-border bg-surface-2 p-4">
+                  <TotalsBox totals={totals} code={shownCode} invoice={invoice} form={form} rates={rates} issuerName={issuerName} />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Payment instructions & GRA notice */}
+          <div className="grid gap-4 border-t border-border pt-5">
+            <PayBlock settings={issuer} />
+            <p className="text-xs leading-relaxed text-muted">{issuer.vatRegistered
+              ? `VAT, NHIL and the GETFund levy are each charged on the taxable value. This is ${issuerName}’s own tax invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature.`
+              : `${issuerName} is not registered for VAT. NHIL, the GETFund levy, and VAT are not charged. This is ${issuerName}’s own invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature.`}</p>
+          </div>
         </div>
+      </div>
 
-        <Field label="Notes" htmlFor="inv-notes">
-          <Textarea id="inv-notes" rows={3} disabled={locked} value={form.notes} onChange={(e) => patch({ notes: e.target.value })} />
-        </Field>
-        <PayBlock settings={issuer} />
-        <p className="text-xs text-muted">{issuer.vatRegistered
-          ? `VAT, NHIL and the GETFund levy are each charged on the taxable value. This is ${issuerName}’s own tax invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature.`
-          : `${issuerName} is not registered for VAT. NHIL, the GETFund levy, and VAT are not charged. This is ${issuerName}’s own invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature.`}</p>
-
-        {invoice.status !== "draft" && (
-          <Receipts invoice={invoice} finance={finance} code={shownCode} onPay={() => setAsk("pay")} onLink={() => setAsk("link")} onReverse={setReverse} />
-        )}
-        {credits.data && credits.data.creditNotes.length > 0 && (
-          <Credits data={credits.data} code={shownCode} invoice={invoice} unit={unit} settings={issuer} />
-        )}
-        <FilesPanel recordId={invoice.id} unit={unit} email={email} finance={finance} />
-        <CommentsPanel recordId={invoice.id} unitId={unit.id} email={email} />
-        <Button type="button" variant="ghost" onClick={() => { if (!dirtyRef.current || window.confirm("This draft has unsaved changes. Leave it without saving?")) onClose(); }}>Close</Button>
-      </CardBody>
+      {/* Secondary panels below the invoice paper */}
+      {invoice.status !== "draft" && (
+        <Receipts invoice={invoice} finance={finance} code={shownCode} onPay={() => setAsk("pay")} onLink={() => setAsk("link")} onReverse={setReverse} />
+      )}
+      {credits.data && credits.data.creditNotes.length > 0 && (
+        <Credits data={credits.data} code={shownCode} invoice={invoice} unit={unit} settings={issuer} />
+      )}
+      <FilesPanel recordId={invoice.id} unit={unit} email={email} finance={finance} />
+      <CommentsPanel recordId={invoice.id} unitId={unit.id} email={email} />
 
       {ask === "issue" && totals && (
         <IssueDialog invoice={invoice} totals={totals} code={shownCode} nextNumber={nextNumber} settings={settings} unitId={unit.id} onClose={() => setAsk(null)} onDone={(issued) => { onSaved(issued); setAsk(null); toast(`Issued ${issued.number}.`); }} />
@@ -1297,7 +1352,7 @@ function Editor({
       {ask === "catalogue" && (
         <CatalogueDialog catalogue={catalogue} source={catalogueSource} code={shownCode} onClose={() => setAsk(null)} onAdd={(items) => { addLines(items.map(catalogueLine)); setAsk(null); }} />
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -1526,13 +1581,16 @@ function TotalsBox({ totals, code, invoice, form, rates, issuerName }: { totals:
     }
   }
   return (
-    <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm">
-      {rows.map(([label, value]) => (
-        <span key={label} className="contents">
-          <dt className={label === "Amount payable" ? "font-semibold" : ""}>{label}</dt>
-          <dd className={cn("text-right tabular-nums", label === "Amount payable" && "font-semibold")}>{value}</dd>
-        </span>
-      ))}
+    <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2 text-sm">
+      {rows.map(([label, value]) => {
+        const strong = label === "Amount payable" || label === "Balance due";
+        return (
+          <span key={label} className={cn("contents", strong && "text-text")}>
+            <dt className={cn(strong ? "border-t border-border pt-2 font-semibold text-text" : "text-muted")}>{label}</dt>
+            <dd className={cn("text-right tabular-nums", strong ? "border-t border-border pt-2 text-base font-bold text-text" : "font-medium text-text")}>{value}</dd>
+          </span>
+        );
+      })}
     </dl>
   );
 }

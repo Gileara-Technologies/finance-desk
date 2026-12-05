@@ -17,6 +17,7 @@ import { Route as AppHelpRouteImport } from './routes/_app/help'
 import { Route as AppOrgRouteImport } from './routes/_app/org'
 import { Route as AppPeopleRouteImport } from './routes/_app/people'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
+import { Route as IntakeTokenRouteImport } from './routes/intake.$token'
 import { Route as PayTokenRouteImport } from './routes/pay.$token'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
@@ -122,6 +123,11 @@ const AppProfileRoute = AppProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
   getParentRoute: () => AppRoute,
+} as any)
+const IntakeTokenRoute = IntakeTokenRouteImport.update({
+  id: '/intake/$token',
+  path: '/intake/$token',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const PayTokenRoute = PayTokenRouteImport.update({
   id: '/pay/$token',
@@ -468,6 +474,7 @@ export interface FileRoutesByFullPath {
   '/org': typeof AppOrgRoute
   '/people': typeof AppPeopleRoute
   '/profile': typeof AppProfileRoute
+  '/intake/$token': typeof IntakeTokenRoute
   '/pay/$token': typeof PayTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/finance/bank': typeof AppFinanceBankRoute
@@ -542,6 +549,7 @@ export interface FileRoutesByTo {
   '/org': typeof AppOrgRoute
   '/people': typeof AppPeopleRoute
   '/profile': typeof AppProfileRoute
+  '/intake/$token': typeof IntakeTokenRoute
   '/pay/$token': typeof PayTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/': typeof AppIndexRoute
@@ -619,6 +627,7 @@ export interface FileRoutesById {
   '/_app/org': typeof AppOrgRoute
   '/_app/people': typeof AppPeopleRoute
   '/_app/profile': typeof AppProfileRoute
+  '/intake/$token': typeof IntakeTokenRoute
   '/pay/$token': typeof PayTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/_app/': typeof AppIndexRoute
@@ -697,6 +706,7 @@ export interface FileRouteTypes {
     | '/org'
     | '/people'
     | '/profile'
+    | '/intake/$token'
     | '/pay/$token'
     | '/sign/$token'
     | '/finance/bank'
@@ -771,6 +781,7 @@ export interface FileRouteTypes {
     | '/org'
     | '/people'
     | '/profile'
+    | '/intake/$token'
     | '/pay/$token'
     | '/sign/$token'
     | '/'
@@ -847,6 +858,7 @@ export interface FileRouteTypes {
     | '/_app/org'
     | '/_app/people'
     | '/_app/profile'
+    | '/intake/$token'
     | '/pay/$token'
     | '/sign/$token'
     | '/_app/'
@@ -919,6 +931,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   SigninRoute: typeof SigninRoute
+  IntakeTokenRoute: typeof IntakeTokenRoute
   PayTokenRoute: typeof PayTokenRoute
   SignTokenRoute: typeof SignTokenRoute
   CareersCompanyIdRoute: typeof CareersCompanyIdRoute
@@ -982,6 +995,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/profile'
       preLoaderRoute: typeof AppProfileRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/intake/$token': {
+      id: '/intake/$token'
+      path: '/intake/$token'
+      fullPath: '/intake/$token'
+      preLoaderRoute: typeof IntakeTokenRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/pay/$token': {
       id: '/pay/$token'
@@ -1595,6 +1615,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SigninRoute: SigninRoute,
+  IntakeTokenRoute: IntakeTokenRoute,
   PayTokenRoute: PayTokenRoute,
   SignTokenRoute: SignTokenRoute,
   CareersCompanyIdRoute: CareersCompanyIdRoute,

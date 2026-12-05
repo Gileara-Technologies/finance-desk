@@ -272,101 +272,98 @@ function Expenditure() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">{unit.path?.length ? unit.path.join(" · ") : unit.name}</p>
-          <h1 className="text-2xl font-semibold">Expenditure</h1>
-          <p className="mt-1 text-sm text-muted">Requests for money, printed on the official expenditure form with this unit's brand.</p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={exportRows} title="Export the requests to Excel (CSV)">
-            <Download className="h-4 w-4" /> Export
-          </Button>
-          <Button onClick={newRequest} disabled={!canWrite || busy}>
-            <Plus className="h-4 w-4" /> New request
-          </Button>
-        </div>
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+      {/* Left rail: expenditure request list & filters */}
+      <aside aria-label="Requests" className="flex max-h-[42vh] min-h-0 shrink-0 flex-col border-b border-border bg-surface lg:max-h-none lg:w-84 lg:border-b-0 lg:border-r">
+        <div className="grid gap-3 border-b border-border p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold tracking-tight text-text">Expenditure</h1>
+              <p className="truncate text-xs text-muted">{unit.path?.length ? unit.path.join(" · ") : unit.name}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button size="sm" variant="secondary" onClick={exportRows} title="Export the requests to Excel (CSV)">
+                <Download className="h-3.5 w-3.5" />
+              </Button>
+              <Button size="sm" onClick={newRequest} disabled={!canWrite || busy}>
+                <Plus className="h-3.5 w-3.5" /> New
+              </Button>
+            </div>
+          </div>
 
-      {gone && (
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-md border border-border bg-surface-2 px-4 py-2 text-sm" role="status">
-          <span>Deleted the draft{gone.record.payee ? ` for ${gone.record.payee}` : ""}.</span>
-          <Button size="sm" variant="secondary" onClick={undoDelete}>
-            Undo
-          </Button>
-        </div>
-      )}
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-[320px_1fr]">
-        <aside aria-label="Requests" className="grid content-start gap-3">
-          <Input type="search" aria-label="Find a request" placeholder="Find by reference, payee, purpose" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
-          <div className="flex flex-wrap gap-2">
-            <Select aria-label="Status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>
-              <option value="">Any status</option>
+          <Input type="search" aria-label="Find a request" placeholder="Search ref, payee, purpose…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} className="h-9 text-sm" />
+          <div className="grid grid-cols-3 gap-1.5">
+            <Select aria-label="Status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} className="h-8 text-xs">
+              <option value="">All statuses</option>
               <option value="draft">Draft</option>
-              <option value="returned">Back with requester</option>
+              <option value="returned">Returned</option>
               <option value="open">In approval</option>
               <option value="paid">Paid</option>
-              <option value="closed">Rejected or cancelled</option>
+              <option value="closed">Closed</option>
             </Select>
-            <label className="flex flex-1 items-center gap-2 text-sm text-muted">
-              From <Input type="date" aria-label="From date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} />
-            </label>
-            <label className="flex flex-1 items-center gap-2 text-sm text-muted">
-              To <Input type="date" aria-label="To date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
-            </label>
+            <Input type="date" aria-label="From date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} className="h-8 text-xs" />
+            <Input type="date" aria-label="To date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} className="h-8 text-xs" />
           </div>
           <SavedViews list="expenditure" values={f} apply={applyView} />
-          <div role="list" className="grid gap-1">
-            {list.isLoading && <p className="text-sm text-muted">Loading…</p>}
-            {list.error && <p className="text-sm text-danger">{list.error.message}</p>}
-            {list.data && !rows.length && <p className="text-sm text-muted">{requests.length ? "No request matches." : "No requests yet."}</p>}
-            {rows.map((r) => (
-              <ListItem key={r.id} r={r} current={current?.id === r.id} onOpen={() => openRequest(r.id)} />
-            ))}
-          </div>
-        </aside>
+        </div>
 
-        <main>
-          {current ? (
-            <RequestView
-              key={`${current.id}:${shown}`}
-              record={current}
-              me={me}
-              unit={unit}
-              data={data}
-              requests={requests}
-              banner={banner}
-              say={say}
-              clearBanner={() => setBanner(null)}
-              busy={busy}
-              guarded={guarded}
-              saver={saver}
-              onSaved={(r) => {
-                setCurrent(r);
-                refreshList();
-              }}
-              onShow={(r) => {
-                show(r);
-                refreshList();
-              }}
-              onDelete={deleteDraft}
-            />
-          ) : (
-            <Card className="p-8 text-center">
-              <h2 className="text-lg font-semibold">No request open</h2>
-              <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
-                Start a request, fill in what the money is for, and Centra prints it on the official expenditure form with this unit's brand. A request gets its reference (EXP-unit-year-number) when it is submitted.
-              </p>
-              {banner && <BannerLine banner={banner} />}
-              <Button className="mt-4" onClick={newRequest} disabled={!canWrite || busy}>
-                New request
-              </Button>
-            </Card>
-          )}
-        </main>
-      </div>
+        <div role="list" className="min-h-0 flex-1 overflow-y-auto divide-y divide-border">
+          {list.isLoading && <p className="p-4 text-sm text-muted">Loading…</p>}
+          {list.error && <p className="p-4 text-sm text-danger">{list.error.message}</p>}
+          {list.data && !rows.length && <p className="p-4 text-sm text-muted">{requests.length ? "No request matches." : "No requests yet."}</p>}
+          {rows.map((r) => (
+            <ListItem key={r.id} r={r} current={current?.id === r.id} onOpen={() => openRequest(r.id)} />
+          ))}
+        </div>
+      </aside>
+
+      {/* Right pane: expenditure sheet */}
+      <main className="min-h-0 flex-1 overflow-y-auto bg-bg p-4 md:p-6 lg:p-8">
+        {gone && (
+          <div className="mx-auto mb-4 flex max-w-4xl items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm shadow-xs" role="status">
+            <span>Deleted the draft{gone.record.payee ? ` for ${gone.record.payee}` : ""}.</span>
+            <Button size="sm" variant="secondary" onClick={undoDelete}>
+              Undo
+            </Button>
+          </div>
+        )}
+        {current ? (
+          <RequestView
+            key={`${current.id}:${shown}`}
+            record={current}
+            me={me}
+            unit={unit}
+            data={data}
+            requests={requests}
+            banner={banner}
+            say={say}
+            clearBanner={() => setBanner(null)}
+            busy={busy}
+            guarded={guarded}
+            saver={saver}
+            onSaved={(r) => {
+              setCurrent(r);
+              refreshList();
+            }}
+            onShow={(r) => {
+              show(r);
+              refreshList();
+            }}
+            onDelete={deleteDraft}
+          />
+        ) : (
+          <div className="mx-auto mt-10 max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xs">
+            <h2 className="text-lg font-semibold text-text">No request open</h2>
+            <p className="mx-auto mt-2 text-sm text-muted">
+              Pick a request from the list or start a new one. Centra prints it on the official expenditure form with this unit's brand.
+            </p>
+            {banner && <BannerLine banner={banner} />}
+            <Button className="mt-5" onClick={newRequest} disabled={!canWrite || busy}>
+              New request
+            </Button>
+          </div>
+        )}
+      </main>
 
       {picking && (
         <Dialog open onOpenChange={(o) => !o && setPicking(false)} title="Which part of the organisation is it for?" description="The request is raised, numbered and paid in that unit.">
@@ -406,7 +403,16 @@ function Expenditure() {
 
 function ListItem({ r, current, onOpen }: { r: ExpenseSummary; current: boolean; onOpen: () => void }) {
   return (
-    <button type="button" role="listitem" aria-current={current} onClick={onOpen} className={cn("grid gap-0.5 rounded-md border px-3 py-2 text-left text-sm", current ? "border-accent bg-surface-2" : "border-border bg-surface hover:bg-surface-2")}>
+    <button
+      type="button"
+      role="listitem"
+      aria-current={current}
+      onClick={onOpen}
+      className={cn(
+        "grid w-full gap-1 border-l-3 border-l-transparent px-4 py-3 text-left transition-colors hover:bg-surface-2",
+        current && "border-l-accent bg-surface-2",
+      )}
+    >
       <span className="flex items-center justify-between gap-2">
         <strong>{refOf(r)}</strong>
         <span className="tabular-nums">{r.total ? `GHS ${money(Number(r.total))}` : ""}</span>
@@ -674,64 +680,109 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
     .join(" → ");
   const count = form.items.length;
 
+  const stages = [
+    ["draft", "Draft"],
+    ["endorsement", "Endorsement"],
+    ["ops", "Ops review"],
+    ["verification", "Verification"],
+    ["authorisation", "Authorisation"],
+    ["paid", "Paid"],
+  ] as const;
+  const stageIdx = stages.findIndex(([k]) => k === record.status);
+
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {editable && canWrite && (
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() =>
-              guarded(async () => {
-                clearBanner();
-                await save();
-              })
-            }
-          >
-            Save
+    <div className="mx-auto grid max-w-4xl gap-5">
+      {/* Sticky action toolbar */}
+      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-5 py-3.5 shadow-xs backdrop-blur-sm">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <strong className="font-mono text-base text-text">{refOf(record)}</strong>
+            <StatusBadge status={record.status} />
+            <span aria-live="polite" className={cn("text-xs", dirty ? "text-warn" : "text-muted")}>
+              {saveState ? `· ${saveState}` : ""}
+            </span>
+          </div>
+          {presence && <p className="mt-0.5 text-xs text-warn">{presence}</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {editable && canWrite && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                guarded(async () => {
+                  clearBanner();
+                  await save();
+                })
+              }
+            >
+              Save
+            </Button>
+          )}
+          {editable && canWrite && (
+            <Button size="sm" onClick={submit} disabled={busy}>
+              {record.status === "returned" ? "Submit again" : "Submit request"}
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onClick={pdf} disabled={busy}>
+            Save PDF
           </Button>
-        )}
-        {editable && canWrite && (
-          <Button onClick={submit} disabled={busy}>
-            {record.status === "returned" ? "Submit again" : "Submit request"}
+          <Button size="sm" variant="secondary" onClick={() => setDialog("template")} disabled={busy}>
+            Template
           </Button>
-        )}
-        <Button variant="secondary" onClick={pdf} disabled={busy}>
-          Save PDF
-        </Button>
-        <Button variant="secondary" onClick={() => setDialog("template")} disabled={busy}>
-          Save as template
-        </Button>
-        <Button variant="secondary" onClick={duplicate} disabled={busy || !canWrite}>
-          Duplicate
-        </Button>
-        {record.status === "draft" && canWrite && (
-          <Button variant="danger" onClick={() => onDelete(record)} disabled={busy}>
-            Delete draft
+          <Button size="sm" variant="secondary" onClick={duplicate} disabled={busy || !canWrite}>
+            Duplicate
           </Button>
-        )}
-        <span aria-live="polite" className={cn("text-sm", dirty ? "text-warn" : "text-muted")}>
-          {saveState}
-        </span>
+          {record.status === "draft" && canWrite && (
+            <Button size="sm" variant="danger" onClick={() => onDelete(record)} disabled={busy}>
+              Delete
+            </Button>
+          )}
+        </div>
       </div>
-      {presence && <p className="text-sm text-warn">{presence}</p>}
+
       {banner && <BannerLine banner={banner} />}
 
-      <Card className="p-6">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
+      {/* Horizontal approval progress */}
+      {!["rejected", "cancelled"].includes(record.status) && (
+        <ol className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-surface px-4 py-3 sm:grid-cols-6" aria-label="Approval stages">
+          {stages.map(([key, label], idx) => {
+            const done = record.status === "reconciled" || (stageIdx >= 0 && idx < stageIdx) || (record.status === "paid" && key === "paid");
+            const active = record.status === key;
+            return (
+              <li key={key} className="flex items-center gap-2 text-xs">
+                <span
+                  className={cn(
+                    "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-bold",
+                    done ? "bg-success-bg text-success" : active ? "bg-accent text-white" : "bg-surface-2 text-muted",
+                  )}
+                >
+                  {done ? "✓" : idx + 1}
+                </span>
+                <span className={cn("truncate", active ? "font-semibold text-text" : "text-muted")}>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {/* Main Expenditure Document Card */}
+      <Card className="p-6 shadow-sm md:p-8">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
           <div>
-            <p className="text-xs uppercase tracking-wide text-muted">{data.settings?.serviceOf ? `${unit.name}, a service of ${data.settings.serviceOf}` : data.settings?.legalName || unit.name}</p>
-            <h2 className="text-xl font-semibold">Internal Expenditure Request &amp; Approval</h2>
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted">{data.settings?.serviceOf ? `${unit.name}, a service of ${data.settings.serviceOf}` : data.settings?.legalName || unit.name}</p>
+            <h2 className="mt-1 text-xl font-bold tracking-tight text-text">Internal Expenditure Request &amp; Approval</h2>
           </div>
           <div className="grid justify-items-end gap-1">
-            <strong className="text-lg">{refOf(record)}</strong>
+            <strong className="font-mono text-lg text-text">{refOf(record)}</strong>
             <StatusBadge status={record.status} />
           </div>
         </header>
 
-        <fieldset disabled={locked} className="mt-4 grid gap-4">
-          <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md p-1 text-sm", ring("types"))}>
-            <span className="font-medium">Transaction type</span>
+        <fieldset disabled={locked} className="mt-6 grid gap-6">
+          <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-2/60 p-3.5 text-sm", ring("types"))}>
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Transaction type</span>
             {TYPE_CHOICES.map(([value, title]) => (
               <label key={value} className="flex items-center gap-1.5">
                 <input type="checkbox" checked={form.types.includes(value)} onChange={(e) => change({ types: TYPE_CHOICES.map(([v]) => v).filter((v) => (v === value ? e.target.checked : form.types.includes(v))) })} />
@@ -741,7 +792,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
             <Input aria-label="Other transaction type" maxLength={60} value={form.typeOther} onChange={(e) => change({ typeOther: e.target.value })} className={cn("h-8 w-48", ring("typeOther"))} />
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 rounded-lg border border-border bg-surface-2/40 p-4 md:grid-cols-2">
             <Field label="Request reference" htmlFor="x-ref">
               <Input id="x-ref" readOnly tabIndex={-1} value={refOf(record)} />
             </Field>
@@ -797,25 +848,35 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
             </Field>
           </div>
 
-          <h3 className="mt-2 font-semibold">Expenditure details</h3>
-          <div className={cn("overflow-x-auto rounded-md", ring("items"))}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Expenditure details</h3>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" disabled={count >= MAX_ITEMS} onClick={() => change({ items: [...form.items, { description: "", qty: "", unit: "" }] })}>
+                Add a line
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setDialog("copy")}>
+                Copy lines
+              </Button>
+            </div>
+          </div>
+          <div className={cn("overflow-x-auto rounded-lg border border-border", ring("items"))}>
             <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted">
+              <thead className="bg-surface-2 text-left text-xs uppercase tracking-wider text-muted">
                 <tr className="border-b border-border">
-                  <th className="py-2 pr-2 font-medium">Description / purpose</th>
-                  <th className="w-24 px-2 py-2 text-right font-medium">Qty</th>
-                  <th className="w-32 px-2 py-2 text-right font-medium">Unit (GHS)</th>
-                  <th className="w-32 py-2 pl-2 text-right font-medium">Total (GHS)</th>
+                  <th className="px-3 py-2.5 font-semibold">Description / purpose</th>
+                  <th className="w-24 px-3 py-2.5 text-right font-semibold">Qty</th>
+                  <th className="w-32 px-3 py-2.5 text-right font-semibold">Unit (GHS)</th>
+                  <th className="w-32 px-3 py-2.5 text-right font-semibold">Total (GHS)</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-border">
                 {form.items.map((l, i) => {
                   const total = lineTotal(l);
                   const badQ = Number.isNaN(toNumber(l.qty));
                   const badU = Number.isNaN(toNumber(l.unit));
                   return (
-                    <tr key={i} className="border-b border-border">
-                      <td className="py-1 pr-2">
+                    <tr key={i}>
+                      <td className="px-3 py-2">
                         <div className="flex items-center gap-1">
                           <Input aria-label={`Line ${i + 1} description`} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} className="h-9" />
                           {i >= ITEM_ROWS && (
@@ -825,42 +886,34 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
                           )}
                         </div>
                       </td>
-                      <td className="px-2 py-1">
+                      <td className="px-3 py-2">
                         <Input inputMode="decimal" aria-label={`Line ${i + 1} quantity`} value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} className={cn("h-9 text-right", badQ && "border-danger")} />
                       </td>
-                      <td className="px-2 py-1">
+                      <td className="px-3 py-2">
                         <Input inputMode="decimal" aria-label={`Line ${i + 1} unit price in GHS`} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} className={cn("h-9 text-right", badU && "border-danger")} />
                       </td>
-                      <td className="py-1 pl-2 text-right tabular-nums">{badQ || badU ? "?" : total === null ? "—" : money(total)}</td>
+                      <td className="px-3 py-2 text-right font-medium tabular-nums">{badQ || badU ? "?" : total === null ? "—" : money(total)}</td>
                     </tr>
                   );
                 })}
               </tbody>
-              <tfoot>
+              <tfoot className="border-t-2 border-border bg-surface-2">
                 <tr>
-                  <th colSpan={3} className="py-2 text-left font-medium">
+                  <th colSpan={3} className="px-3 py-2.5 text-left font-semibold">
                     Total requested
                   </th>
-                  <td className="py-2 text-right font-semibold tabular-nums">GHS {grand.bad ? "check the numbers" : grand.any ? money(grand.sum) : "0.00"}</td>
+                  <td className="px-3 py-2.5 text-right text-base font-bold tabular-nums">GHS {grand.bad ? "check the numbers" : grand.any ? money(grand.sum) : "0.00"}</td>
                 </tr>
               </tfoot>
             </table>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="secondary" disabled={count >= MAX_ITEMS} onClick={() => change({ items: [...form.items, { description: "", qty: "", unit: "" }] })}>
-              Add a line
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => setDialog("copy")}>
-              Copy lines from an earlier request
-            </Button>
-            <p className="text-xs text-muted">
-              {count > ITEM_ROWS
-                ? `${count} lines. The printed form shows the first ${ITEM_ROWS - 1} and a total for the rest, with every line on a schedule page.`
-                : `Add more lines if you need them (up to ${MAX_ITEMS}). Past ${ITEM_ROWS}, the printed form adds a schedule page.`}
-            </p>
-          </div>
+          <p className="text-xs text-muted">
+            {count > ITEM_ROWS
+              ? `${count} lines. The printed form shows the first ${ITEM_ROWS - 1} and a total for the rest, with every line on a schedule page.`
+              : `Add more lines if you need them (up to ${MAX_ITEMS}). Past ${ITEM_ROWS}, the printed form adds a schedule page.`}
+          </p>
 
-          <h3 className="mt-2 font-semibold">Business purpose and evidence</h3>
+          <h3 className="border-t border-border pt-5 text-xs font-semibold uppercase tracking-wider text-muted">Business purpose and evidence</h3>
           <Field label="Reason for request, how it supports approved work and any urgency *" htmlFor="x-reason">
             <textarea id="x-reason" rows={3} value={form.reason} onChange={(e) => change({ reason: e.target.value })} className={cn(AREA, ring("reason"))} />
           </Field>
@@ -901,10 +954,10 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
         </fieldset>
       </Card>
 
+      <StepPanel record={record} me={me} unit={unit} data={data} busy={busy} guarded={guarded} onShow={onShow} qc={qc} />
       <AdvancePanel record={record} unit={unit} onShow={onShow} guarded={guarded} />
       <FilesPanel record={record} unit={unit} beforeUpload={async () => void (dirty && canWrite && editable && (await save()))} onChange={async () => onShow(await api("GET /api/expenses/:id", { params: { id: record.id }, unit: unitId }))} />
       <CommentsPanel record={record} unit={unit} />
-      <StepPanel record={record} me={me} unit={unit} data={data} busy={busy} guarded={guarded} onShow={onShow} qc={qc} />
 
       <details className="rounded-lg border border-border bg-surface p-4" open={!editable}>
         <summary className="cursor-pointer">

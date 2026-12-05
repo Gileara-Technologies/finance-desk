@@ -1,5 +1,6 @@
 import { Outlet, createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
+import { BootScreen } from "@/components/BootScreen";
 import { api, ApiError } from "@/lib/api";
 
 // Every page inside needs a session: without one, the person goes to sign in and comes back.
@@ -12,6 +13,7 @@ export const Route = createFileRoute("/_app")({
       throw error;
     }
   },
+  pendingComponent: () => <BootScreen text="Opening your desk…" />,
   component: Layout,
   errorComponent: ({ error }) => (
     <div className="mx-auto max-w-md p-10 text-center">

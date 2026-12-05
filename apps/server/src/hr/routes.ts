@@ -7,7 +7,7 @@ import { AssignInvestigator, AttendanceSettingsInput, CASE_KIND_LABEL, CaseNote,
 import { AcknowledgeReview, AdvertDown, AdvertInput, InternalApply, PanelInput, ScoreInput, GoalInput, Hire, ManagerReview, MoveApplication, NewApplication, NewCycle, NewOffer, NewVacancy, OfferResponse, REVIEW_KIND_LABEL, SelfReview, STAGE_LABEL, StartProbationReviews, VacancyStatusChange } from "@finance-desk/contracts";
 import { CONTRACT_DOC_KIND_LABEL, CancelContractDoc, ContractTemplateInput, DraftContractDoc, EditContractDoc, RecommendRenewal, SignContractDoc } from "@finance-desk/contracts";
 import { BookPeople, CompleteBooking, CourseInput, DecideTraining, NeedInput, Nominate, SessionInput } from "@finance-desk/contracts";
-import { ActingInput, DecideLineRequest, EndLine, MoveTeam, PositionInput, SetLine } from "@finance-desk/contracts";
+import { ActingInput, ApproveIntake, CreateIntakeInvite, DecideLineRequest, EndLine, MoveTeam, PositionInput, SetLine } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { MAX_FILE_BYTES } from "../attachments";
 import { Hono } from "hono";
@@ -31,6 +31,7 @@ import { acknowledge, addGoal, cancelReview, closeCycle, editGoal, myReviews, pe
 import { addCertificate, bookPeople, cancelBooking, completeBooking, decideBooking, decideNeed, dropNeed, myTraining, nominate, personTraining, raiseNeed, saveCourse, saveSession, trainingBoard } from "./training";
 import { askLine, decideLine, endActing, endLine, linesView, moveTeam, myTeam, savePosition, setActing, setLine, withdrawLine } from "./lines";
 import { addEmployee, changeEmployment, employeeRecord, hrOptions, listEmployees, myRecord, updateEmployee } from "./people";
+import { approveIntakeInvite, cancelIntakeInvite, createIntakeInvite, listIntakeInvites } from "./intake";
 
 export const hr = new Hono<AppEnv>();
 
@@ -1027,4 +1028,31 @@ hr.get("/reports/:key", async (c) => {
   const key = ReportKey.safeParse(c.req.param("key"));
   if (!key.success) throw new InvoiceError("There is no such report", 404);
   return json(await hrReport(env, tree, email, key.data, { from: c.req.query("from"), to: c.req.query("to") }));
+});
+
+// Self-service staff data intake invites and HR approval queue.
+hr.get("/intake", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await listIntakeInvites(env, tree, email));
+});
+
+hr.post("/intake", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const input = await valid(request, CreateIntakeInvite);
+  const created = await createIntakeInvite(env, tree, email, input);
+  await logActivity(env, { unitId: input.entityId, kind: "hr", recordId: created.invite.id, action: "intake", summary: `Invited ${input.firstName} ${input.lastName} (${input.email}) to fill in their staff details`, actor: email });
+  return json(created, 201);
+});
+
+hr.post("/intake/:id/cancel", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await cancelIntakeInvite(env, tree, email, c.req.param("id")));
+});
+
+hr.post("/intake/:id/approve", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const input = await valid(request, ApproveIntake);
+  const approved = await approveIntakeInvite(env, tree, email, c.req.param("id"), input);
+  await logActivity(env, { unitId: input.entityId, kind: "hr", recordId: approved.employee.id, action: "intake", summary: `Approved ${approved.employee.name}'s intake form and created ${approved.employee.id}`, actor: email });
+  return json(approved, 201);
 });

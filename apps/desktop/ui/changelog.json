@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.18.1",
+    "date": "2026-12-05",
+    "title": "Desktop viewport lock, redesigned sheets, signatures & staff intake",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Self-service staff onboarding intake form: HR sends a 7-day link, new starters fill in their own personal, ID, bank and emergency details, and HR approves into the register in one click."
+      },
+      {
+        "kind": "added",
+        "text": "Restored the Centra loading screen, sleek scrollbars, sidebar gradient and holding-company gold accent, and added image import + saved signature picking on SignatureField."
+      },
+      {
+        "kind": "changed",
+        "text": "Restored the classic Finance dashboard and Centra hub layouts, enforced strict module separation across Finance, HR and Procurement, and redesigned the Invoice and Expenditure sheets as split-pane documents."
+      },
+      {
+        "kind": "fixed",
+        "text": "Locked the desktop viewport so trackpad scrolling no longer shifts the window frame, and fixed the SignaturePad first-stroke bug."
+      }
+    ]
+  },
+  {
     "version": "0.18.0",
     "date": "2026-12-05",
     "title": "Centra Procurement and full React & Hono upgrade",

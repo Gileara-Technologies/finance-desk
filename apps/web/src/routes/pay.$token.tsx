@@ -120,7 +120,7 @@ function PayInvoicePage() {
   const companyLine = view ? (view.brand && view.brand !== view.company ? `${view.brand}, ${view.company}` : view.company) : "";
 
   return (
-    <div className="min-h-full bg-side p-4 sm:p-8">
+    <div className="h-full overflow-y-auto overflow-x-hidden overscroll-contain bg-side p-4 sm:p-8">
       <div className="mx-auto w-full max-w-md">
         <div className="mb-4 px-1">
           <img src="/brand/centra-logo.svg" alt="Centra" className="h-9 dark:hidden" />

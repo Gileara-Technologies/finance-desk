@@ -62,12 +62,11 @@ function hrNav(keepsRecords: boolean): NavItem[] {
           { label: "Checklist settings", icon: <ListChecks className="h-4 w-4" />, to: "/hr/checklists" },
         ]
       : []),
-    { label: "Organisation", icon: <Building className="h-4 w-4" />, to: "/org" },
   ];
 }
 
 /**
- * Centra Finance's menu.
+ * Centra Finance's menu — strictly Finance pages.
  */
 function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
   const i = (C: typeof Home) => <C className="h-4 w-4" />;
@@ -79,7 +78,6 @@ function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
     { page: "request", label: "Invoice tickets", icon: i(Inbox), to: "/finance/request" },
     { page: "quotes", label: "Quotes", icon: i(FileText), to: "/finance/quotes" },
     { page: "invoices", label: "Invoices", icon: i(ReceiptText), to: "/finance/invoices" },
-    { page: "orders", label: "Purchase orders", icon: i(Receipt), to: "/procurement/orders" },
     { page: "expenditure", label: "Expenditure", icon: i(Wallet), to: "/finance/expenditure" },
     { page: "budget", label: "Budget", icon: i(PiggyBank), to: "/finance/budget" },
     { page: "statements", label: "Client statements", icon: i(FileSpreadsheet), to: "/finance/statements" },
@@ -91,12 +89,11 @@ function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
     { page: "tax", label: "Tax", icon: i(Calculator), to: "/finance/tax" },
     { page: "books", label: "Books", icon: i(BookOpen), to: "/finance/books" },
     { page: "settings", label: "Company settings", icon: i(Settings2), to: "/finance/settings" },
-    { page: "help", label: "Help", icon: i(CircleHelp), to: "/help" },
   ];
   return items.filter((n) => see(n.page));
 }
 
-/** Centra Procurement's menu. */
+/** Centra Procurement's menu — strictly Procurement pages. */
 function procurementNav(): NavItem[] {
   return [
     { label: "Procurement home", icon: <Home className="h-4 w-4" />, to: "/procurement" },
@@ -107,7 +104,6 @@ function procurementNav(): NavItem[] {
     { label: "Framework agreements", icon: <Handshake className="h-4 w-4" />, to: "/procurement/frameworks" },
     { label: "Policy", icon: <Scale className="h-4 w-4" />, to: "/procurement/policy" },
     { label: "Purchase orders", icon: <Receipt className="h-4 w-4" />, to: "/procurement/orders" },
-    { label: "Organisation", icon: <Building className="h-4 w-4" />, to: "/org" },
   ];
 }
 
@@ -128,14 +124,16 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     qc.clear();
     navigate({ to: "/signin" });
   };
+  const isHolding = unit?.kind === "holding";
+  const accent = isHolding ? "#d4af37" : mod.accent;
   return (
-    <div className="flex h-full" style={{ ["--cx-module" as string]: mod.accent }}>
+    <div className="flex h-full w-full overflow-hidden" style={{ ["--cx-module" as string]: accent }}>
       <Toaster />
-      <aside className="hidden w-62 shrink-0 flex-col bg-side md:flex">
+      <aside className="cx-sidebar hidden w-62 shrink-0 select-none flex-col border-r border-white/5 md:flex">
         <SideNav module={module} nav={nav} />
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-15 shrink-0 items-center gap-3 border-b border-border bg-surface px-4 md:px-6">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <header className="flex h-15 shrink-0 select-none items-center gap-3 border-b border-border bg-surface px-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:px-6">
           <PhoneMenu module={module} nav={nav} />
           <UnitPicker />
           <div className="flex-1" />
@@ -184,7 +182,7 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
             </Menu.Portal>
           </Menu.Root>
         </header>
-        <main className="flex-1 overflow-y-auto">{children}</main>
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain">{children}</main>
         <DesktopUpdate />
       </div>
     </div>

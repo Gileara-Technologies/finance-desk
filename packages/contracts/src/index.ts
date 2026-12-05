@@ -26,9 +26,11 @@ import { peopleEndpoints } from "./centra-people";
 import { profileEndpoints } from "./centra-profile";
 import { orgEndpoints } from "./centra-org";
 import { ticketsCoreEndpoints } from "./finance-tickets-core";
+import { hrIntakeEndpoints } from "./hr-intake";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
+export * from "./hr-intake";
 export * from "./hr-contracts";
 export * from "./hr-files";
 export * from "./hr-leave";
@@ -398,5 +400,6 @@ export const endpoints = {
   ...profileEndpoints,
   ...orgEndpoints,
   ...ticketsCoreEndpoints,
+  ...hrIntakeEndpoints,
 } as const;
 export type Endpoint = keyof typeof endpoints;

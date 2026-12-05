@@ -1,50 +1,68 @@
 @import "tailwindcss";
 
-/* Centra's colours and shapes, the same values as the old pages' theme.css, so old and new pages
-   look like one system while the move is under way. Dark mode follows data-theme on <html>. */
+/* Centra's colours, tokens, scrollbars, and boot screen — ported from legacy theme.css so every
+   page shares the exact original Centra look in both light and dark mode. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 :root {
+  color-scheme: light;
   --cx-bg: #f4f6f9;
   --cx-surface: #ffffff;
   --cx-surface-2: #f8fafc;
   --cx-border: #e3e8ef;
   --cx-border-strong: #cdd5df;
   --cx-text: #0f1b2d;
-  --cx-muted: #5b6b80;
+  --cx-text-2: #44546a;
+  --cx-muted: #6b7a90;
   --cx-primary: #0b3457;
   --cx-primary-hover: #0f4471;
   --cx-accent: #2198b0;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
   --cx-side-bg: #0c1d31;
+  --cx-side-bg-2: #12283f;
   --cx-side-text: #b8c4d3;
   --cx-side-muted: #7387a0;
   --cx-success: #067647; --cx-success-bg: #ecfdf3;
+  --cx-info: #175cd3;    --cx-info-bg: #eff8ff;
   --cx-warn: #b54708;    --cx-warn-bg: #fffaeb;
   --cx-danger: #b42318;  --cx-danger-bg: #fef3f2;
   --cx-module: var(--cx-accent);
+  --cx-scroll-thumb: rgba(15, 27, 45, 0.22);
+  --cx-scroll-thumb-hover: rgba(15, 27, 45, 0.38);
   /* Chart series (fixed order, checked for colour-blind separation): invoiced, received, spent. */
   --cx-series-1: #257de0; --cx-series-2: #f47230; --cx-series-3: #00b894;
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --cx-bg: #0b1320;
   --cx-surface: #121c2b;
-  --cx-surface-2: #172234;
+  --cx-surface-2: #172335;
   --cx-border: #243247;
   --cx-border-strong: #33445d;
   --cx-text: #e6edf6;
-  --cx-muted: #93a3b8;
+  --cx-text-2: #b3c0d1;
+  --cx-muted: #8b9bb2;
   --cx-primary: #2a6aa3;
   --cx-primary-hover: #1a5a8f;
+  --cx-accent: #2db4cf;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
   --cx-side-bg: #070e18;
+  --cx-side-bg-2: #0b1626;
+  --cx-side-text: #b8c4d3;
+  --cx-side-muted: #7387a0;
   --cx-success: #6ee7a7; --cx-success-bg: #0e2a1d;
+  --cx-info: #7cc4ff;    --cx-info-bg: #0d2238;
   --cx-warn: #f5c26b;    --cx-warn-bg: #2d2008;
   --cx-danger: #ff9b91;  --cx-danger-bg: #2e1214;
+  --cx-scroll-thumb: rgba(184, 196, 211, 0.22);
+  --cx-scroll-thumb-hover: rgba(184, 196, 211, 0.4);
   --cx-series-1: #338ced; --cx-series-2: #e76624; --cx-series-3: #00a888;
 }
 
 @theme inline {
-  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  --font-mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --color-bg: var(--cx-bg);
   --color-surface: var(--cx-surface);
   --color-surface-2: var(--cx-surface-2);
@@ -61,6 +79,8 @@
   --color-side-muted: var(--cx-side-muted);
   --color-success: var(--cx-success);
   --color-success-bg: var(--cx-success-bg);
+  --color-info: var(--cx-info);
+  --color-info-bg: var(--cx-info-bg);
   --color-warn: var(--cx-warn);
   --color-warn-bg: var(--cx-warn-bg);
   --color-danger: var(--cx-danger);
@@ -74,6 +94,126 @@
   --radius-xl: 16px;
 }
 
-html, body, #root { height: 100%; }
-body { @apply bg-bg text-text font-sans antialiased; }
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  @apply bg-bg text-text font-sans antialiased;
+  font-size: 14px;
+  line-height: 1.5;
+  touch-action: pan-y;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--cx-accent-tint); }
+img { -webkit-user-drag: none; }
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--cx-accent) 60%, transparent); outline-offset: 2px; }
+
+/* Dark-mode form controls match legacy theme.css (surface-2 inputs, crisp borders) */
+[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background-color: var(--cx-surface-2);
+  color: var(--cx-text);
+  border-color: var(--cx-border-strong);
+}
+
+/* Sleek native-app scrollbars (WebView2 / Chromium & Firefox) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cx-scroll-thumb) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background-color: var(--cx-scroll-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--cx-scroll-thumb-hover);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Sidebar gradient & dark scrollbar */
+.cx-sidebar {
+  background: linear-gradient(180deg, var(--cx-side-bg) 0%, var(--cx-side-bg-2) 100%);
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+.cx-sidebar::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+.cx-sidebar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Legacy #fd-boot loading screen */
+@keyframes fd-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes fd-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.92; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+.fd-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: radial-gradient(1200px 600px at 50% 35%, #ffffff 0%, var(--cx-bg) 70%);
+  color: var(--cx-text);
+  transition: opacity 0.22s ease;
+}
+[data-theme="dark"] .fd-boot {
+  background: radial-gradient(1200px 600px at 50% 35%, #142235 0%, var(--cx-bg) 70%);
+}
+.fd-boot-spin {
+  position: relative;
+  width: 112px;
+  height: 112px;
+}
+.fd-boot-spin img {
+  position: absolute;
+  inset: 26px;
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+  animation: fd-breathe 1.8s ease-in-out infinite;
+}
+.fd-boot-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: fd-turn 1s linear infinite;
+}
+.fd-boot-ring circle {
+  fill: none;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.fd-boot-track {
+  stroke: rgba(33, 152, 176, 0.18);
+}
+.fd-boot-arc {
+  stroke: var(--cx-accent);
+  stroke-dasharray: 92 220;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fd-boot-ring, .fd-boot-spin img { animation: none; }
+}

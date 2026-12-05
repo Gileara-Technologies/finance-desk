@@ -4,7 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Ban, Download, Mail, Send, Upload } from "lucide-react";
 import { useState } from "react";
 import { DocBody, StatusBadge, TermsFields, termsOut, type Terms } from "@/components/hr/ContractDocParts";
-import { SignaturePad } from "@/components/hr/SignaturePad";
+import { SignatureField, rememberSignature, type SignatureValue } from "@/components/SignatureField";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
@@ -340,15 +340,17 @@ function Signatures({ d }: { d: ContractDoc }) {
 }
 
 function SignHere({ d }: { d: ContractDoc }) {
+  const qc = useQueryClient();
   const [name, setName] = useState("");
-  const [signature, setSignature] = useState("");
-  const [useSaved_, setUseSaved] = useState(false);
-  const [keep, setKeep] = useState(false);
+  const [sig, setSig] = useState<SignatureValue>({ dataUrl: "", keep: false });
   const [agree, setAgree] = useState(false);
   const saved = useSaved(d.id);
   const sign = useMutation({
-    mutationFn: () => api("POST /api/hr/contract-docs/:id/sign", { params: { id: d.id }, body: { name, signature: useSaved_ ? "" : signature, save: keep, agree: agree as true } }),
-    onSuccess: saved,
+    mutationFn: () => api("POST /api/hr/contract-docs/:id/sign", { params: { id: d.id }, body: { name, signature: sig.dataUrl, save: sig.keep, agree: agree as true } }),
+    onSuccess: async (doc) => {
+      await rememberSignature(qc, sig.dataUrl, sig.keep);
+      saved(doc);
+    },
   });
   return (
     <form
@@ -362,23 +364,13 @@ function SignHere({ d }: { d: ContractDoc }) {
       <Field label="Your full name" htmlFor="s-name">
         <Input id="s-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={useSaved_} onChange={(e) => setUseSaved(e.target.checked)} /> Use the signature I saved in Centra
-      </label>
-      {!useSaved_ && (
-        <>
-          <SignaturePad onChange={setSignature} />
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /> Save this as my signature
-          </label>
-        </>
-      )}
+      <SignatureField onChange={setSig} />
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> I have read this document and agree to it. Signing here counts as my signature.
       </label>
       {sign.error && <p className="text-sm text-danger">{sign.error.message}</p>}
       <div>
-        <Button type="submit" disabled={sign.isPending || !agree || !name.trim() || (!useSaved_ && !signature)}>
+        <Button type="submit" disabled={sign.isPending || !agree || !name.trim() || !sig.dataUrl}>
           Sign
         </Button>
       </div>
