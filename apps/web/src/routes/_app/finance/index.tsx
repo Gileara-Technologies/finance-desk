@@ -21,11 +21,12 @@ export const Route = createFileRoute("/_app/finance/")({ component: FinanceHomeP
 const RANK: Record<string, number> = { viewer: 1, staff: 2, approver: 3, finance: 4, admin: 5 };
 
 /** A link to a page: router links for pages in the new app, plain links to the old ones still to move. */
-type Go = { to: "/finance/tracker" | "/finance/insights" | "/finance/expenditure" } | { href: string };
+type Go = { to: "/finance/tracker" | "/finance/insights" | "/finance/expenditure" | "/finance/invoices" } | { href: string };
 const old = (page: string): Go => ({ href: pageLink(`/${page}`) });
 const TRACKER: Go = { to: "/finance/tracker" };
 const INSIGHTS: Go = { to: "/finance/insights" };
 const EXPENDITURE: Go = { to: "/finance/expenditure" };
+const INVOICES: Go = { to: "/finance/invoices" };
 
 function GoLink({ go, className, children }: { go: Go; className?: string; children: ReactNode }) {
   return "to" in go ? (
@@ -47,7 +48,7 @@ function statsFor(h: FinanceHome, rank: number): Stat[] {
   if (rank >= 4)
     return [
       { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", go: old("group.html") },
-      { title: "Invoices", value: String(h.invoices), detail: "In this unit", go: old("index.html") },
+      { title: "Invoices", value: String(h.invoices), detail: "In this unit", go: INVOICES },
       { title: "Expenditure", value: String(h.moving), detail: "Still moving through approval", go: EXPENDITURE },
       { title: "Your step", value: String(w), detail: w ? "Requests waiting for you, in every unit" : "Nothing waiting on you", go: TRACKER },
     ];
@@ -66,8 +67,8 @@ function statsFor(h: FinanceHome, rank: number): Stat[] {
       { title: "Paid this year", value: String(h.mine.paid), detail: "Your requests that were paid", go: TRACKER },
     ];
   return [
-    { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", go: old("index.html") },
-    { title: "Invoices", value: String(h.invoices), detail: "In this unit", go: old("index.html") },
+    { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", go: INVOICES },
+    { title: "Invoices", value: String(h.invoices), detail: "In this unit", go: INVOICES },
     { title: "Expenditure", value: String(h.moving), detail: "In approval", go: INSIGHTS },
     { title: "Insights", value: "Open", detail: "Income, spending and trends", go: INSIGHTS },
   ];
@@ -98,7 +99,7 @@ function FinanceHomePage() {
   const actions: [string, string][] = [];
   if (rank >= 2) actions.push(["next/finance/expenditure?new=1", "New expenditure request"], ["request.html", "Ask finance for an invoice"]);
   if (rank >= 2 && canSee("orders", me, unit)) actions.push(["orders.html", "New purchase order"]);
-  if (rank >= 4) actions.push(["index.html", "New invoice"], ["quotes.html", "New quote"]);
+  if (rank >= 4) actions.push(["next/finance/invoices", "New invoice"], ["quotes.html", "New quote"]);
   if (rank === 1 || rank === 3) actions.push(["next/finance/insights", "See the numbers"]);
 
   return (

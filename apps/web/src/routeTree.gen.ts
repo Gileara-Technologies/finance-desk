@@ -18,6 +18,7 @@ import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
 import { Route as AppFinanceExpenditureRouteImport } from './routes/_app/finance/expenditure'
 import { Route as AppFinanceInsightsRouteImport } from './routes/_app/finance/insights'
+import { Route as AppFinanceInvoicesRouteImport } from './routes/_app/finance/invoices'
 import { Route as AppFinanceTrackerRouteImport } from './routes/_app/finance/tracker'
 import { Route as AppHrIndexRouteImport } from './routes/_app/hr/index'
 import { Route as AppHrApprovalsRouteImport } from './routes/_app/hr/approvals'
@@ -107,6 +108,11 @@ const AppFinanceExpenditureRoute = AppFinanceExpenditureRouteImport.update({
 const AppFinanceInsightsRoute = AppFinanceInsightsRouteImport.update({
   id: '/finance/insights',
   path: '/finance/insights',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceInvoicesRoute = AppFinanceInvoicesRouteImport.update({
+  id: '/finance/invoices',
+  path: '/finance/invoices',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFinanceTrackerRoute = AppFinanceTrackerRouteImport.update({
@@ -354,6 +360,7 @@ export interface FileRoutesByFullPath {
   '/sign/$token': typeof SignTokenRoute
   '/finance/expenditure': typeof AppFinanceExpenditureRoute
   '/finance/insights': typeof AppFinanceInsightsRoute
+  '/finance/invoices': typeof AppFinanceInvoicesRoute
   '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
@@ -410,6 +417,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/finance/expenditure': typeof AppFinanceExpenditureRoute
   '/finance/insights': typeof AppFinanceInsightsRoute
+  '/finance/invoices': typeof AppFinanceInvoicesRoute
   '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
@@ -468,6 +476,7 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/finance/expenditure': typeof AppFinanceExpenditureRoute
   '/_app/finance/insights': typeof AppFinanceInsightsRoute
+  '/_app/finance/invoices': typeof AppFinanceInvoicesRoute
   '/_app/finance/tracker': typeof AppFinanceTrackerRoute
   '/_app/hr/approvals': typeof AppHrApprovalsRoute
   '/_app/hr/attendance': typeof AppHrAttendanceRoute
@@ -526,6 +535,7 @@ export interface FileRouteTypes {
     | '/sign/$token'
     | '/finance/expenditure'
     | '/finance/insights'
+    | '/finance/invoices'
     | '/finance/tracker'
     | '/hr/approvals'
     | '/hr/attendance'
@@ -582,6 +592,7 @@ export interface FileRouteTypes {
     | '/'
     | '/finance/expenditure'
     | '/finance/insights'
+    | '/finance/invoices'
     | '/finance/tracker'
     | '/hr/approvals'
     | '/hr/attendance'
@@ -639,6 +650,7 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/finance/expenditure'
     | '/_app/finance/insights'
+    | '/_app/finance/invoices'
     | '/_app/finance/tracker'
     | '/_app/hr/approvals'
     | '/_app/hr/attendance'
@@ -759,6 +771,13 @@ declare module '@tanstack/react-router' {
       path: '/finance/insights'
       fullPath: '/finance/insights'
       preLoaderRoute: typeof AppFinanceInsightsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/invoices': {
+      id: '/_app/finance/invoices'
+      path: '/finance/invoices'
+      fullPath: '/finance/invoices'
+      preLoaderRoute: typeof AppFinanceInvoicesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/finance/tracker': {
@@ -1092,6 +1111,7 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppFinanceExpenditureRoute: typeof AppFinanceExpenditureRoute
   AppFinanceInsightsRoute: typeof AppFinanceInsightsRoute
+  AppFinanceInvoicesRoute: typeof AppFinanceInvoicesRoute
   AppFinanceTrackerRoute: typeof AppFinanceTrackerRoute
   AppHrApprovalsRoute: typeof AppHrApprovalsRoute
   AppHrAttendanceRoute: typeof AppHrAttendanceRoute
@@ -1145,6 +1165,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppFinanceExpenditureRoute: AppFinanceExpenditureRoute,
   AppFinanceInsightsRoute: AppFinanceInsightsRoute,
+  AppFinanceInvoicesRoute: AppFinanceInvoicesRoute,
   AppFinanceTrackerRoute: AppFinanceTrackerRoute,
   AppHrApprovalsRoute: AppHrApprovalsRoute,
   AppHrAttendanceRoute: AppHrAttendanceRoute,

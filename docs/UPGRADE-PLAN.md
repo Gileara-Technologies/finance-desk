@@ -314,7 +314,7 @@ Playwright runs the main flows against the new pages; then the old `ui/` pages, 
 | 21 | Quotes | quotes.js | 237 | |
 | 22 | Invoice tickets | request.js | 396 | |
 | 23 | Expenditure | expenditure.js | 1,358 | Done: `/finance/expenditure`, `/api/expenses*` on Hono with checked bodies, step-by-step new request, form PDF |
-| 24 | Invoices | app.js | 2,210 | |
+| 24 | Invoices | app.js | 2,210 | Done: `/finance/invoices`, routes on Hono in `finance/invoices.ts` with contracts; `index.html` is a door that keeps `?open=` |
 | 25 | Pay an invoice (public) | pay.js | 72 | |
 
 **Then Phase 4:** Playwright checks, delete the old pages, `shell.js` and `legacy.ts`, and the
