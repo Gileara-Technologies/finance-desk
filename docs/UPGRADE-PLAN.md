@@ -313,7 +313,7 @@ Playwright runs the main flows against the new pages; then the old `ui/` pages, 
 | 20 | Organisation | org.js | 698 | |
 | 21 | Quotes | quotes.js | 237 | |
 | 22 | Invoice tickets | request.js | 396 | |
-| 23 | Expenditure | expenditure.js | 1,358 | |
+| 23 | Expenditure | expenditure.js | 1,358 | Done: `/finance/expenditure`, `/api/expenses*` on Hono with checked bodies, step-by-step new request, form PDF |
 | 24 | Invoices | app.js | 2,210 | |
 | 25 | Pay an invoice (public) | pay.js | 72 | |
 

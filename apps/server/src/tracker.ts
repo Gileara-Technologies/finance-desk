@@ -169,7 +169,7 @@ export async function tracker(env: Env, tree: Tree, access: Map<string, Role>, e
       mine: requester,
       actionable: next.actionable,
       nextStep: next.step,
-      link: `expenditure.html?open=${encodeURIComponent(r.id)}`,
+      link: `next/finance/expenditure?open=${encodeURIComponent(r.id)}`,
     });
   }
 

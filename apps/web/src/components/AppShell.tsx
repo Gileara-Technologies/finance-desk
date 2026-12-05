@@ -81,7 +81,7 @@ function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
     { page: "quotes", label: "Quotes", icon: i(FileText), href: "/quotes.html" },
     { page: "invoices", label: "Invoices", icon: i(ReceiptText), href: "/index.html" },
     { page: "orders", label: "Purchase orders", icon: i(Receipt), href: "/orders.html" },
-    { page: "expenditure", label: "Expenditure", icon: i(Wallet), href: "/expenditure.html" },
+    { page: "expenditure", label: "Expenditure", icon: i(Wallet), to: "/finance/expenditure" },
     { page: "budget", label: "Budget", icon: i(PiggyBank), href: "/budget.html" },
     { page: "statements", label: "Client statements", icon: i(FileSpreadsheet), href: "/statements.html" },
     { page: "suppliers", label: "Suppliers", icon: i(Truck), href: "/payables.html" },

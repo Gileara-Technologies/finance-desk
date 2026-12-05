@@ -16,6 +16,7 @@ import { Route as AppChangesRouteImport } from './routes/_app/changes'
 import { Route as AppHelpRouteImport } from './routes/_app/help'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
+import { Route as AppFinanceExpenditureRouteImport } from './routes/_app/finance/expenditure'
 import { Route as AppFinanceInsightsRouteImport } from './routes/_app/finance/insights'
 import { Route as AppFinanceTrackerRouteImport } from './routes/_app/finance/tracker'
 import { Route as AppHrIndexRouteImport } from './routes/_app/hr/index'
@@ -96,6 +97,11 @@ const SignTokenRoute = SignTokenRouteImport.update({
 const AppFinanceIndexRoute = AppFinanceIndexRouteImport.update({
   id: '/finance/',
   path: '/finance/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceExpenditureRoute = AppFinanceExpenditureRouteImport.update({
+  id: '/finance/expenditure',
+  path: '/finance/expenditure',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFinanceInsightsRoute = AppFinanceInsightsRouteImport.update({
@@ -346,6 +352,7 @@ export interface FileRoutesByFullPath {
   '/changes': typeof AppChangesRoute
   '/help': typeof AppHelpRoute
   '/sign/$token': typeof SignTokenRoute
+  '/finance/expenditure': typeof AppFinanceExpenditureRoute
   '/finance/insights': typeof AppFinanceInsightsRoute
   '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
@@ -401,6 +408,7 @@ export interface FileRoutesByTo {
   '/help': typeof AppHelpRoute
   '/sign/$token': typeof SignTokenRoute
   '/': typeof AppIndexRoute
+  '/finance/expenditure': typeof AppFinanceExpenditureRoute
   '/finance/insights': typeof AppFinanceInsightsRoute
   '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
@@ -458,6 +466,7 @@ export interface FileRoutesById {
   '/_app/help': typeof AppHelpRoute
   '/sign/$token': typeof SignTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/finance/expenditure': typeof AppFinanceExpenditureRoute
   '/_app/finance/insights': typeof AppFinanceInsightsRoute
   '/_app/finance/tracker': typeof AppFinanceTrackerRoute
   '/_app/hr/approvals': typeof AppHrApprovalsRoute
@@ -515,6 +524,7 @@ export interface FileRouteTypes {
     | '/changes'
     | '/help'
     | '/sign/$token'
+    | '/finance/expenditure'
     | '/finance/insights'
     | '/finance/tracker'
     | '/hr/approvals'
@@ -570,6 +580,7 @@ export interface FileRouteTypes {
     | '/help'
     | '/sign/$token'
     | '/'
+    | '/finance/expenditure'
     | '/finance/insights'
     | '/finance/tracker'
     | '/hr/approvals'
@@ -626,6 +637,7 @@ export interface FileRouteTypes {
     | '/_app/help'
     | '/sign/$token'
     | '/_app/'
+    | '/_app/finance/expenditure'
     | '/_app/finance/insights'
     | '/_app/finance/tracker'
     | '/_app/hr/approvals'
@@ -733,6 +745,13 @@ declare module '@tanstack/react-router' {
       path: '/finance'
       fullPath: '/finance/'
       preLoaderRoute: typeof AppFinanceIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/expenditure': {
+      id: '/_app/finance/expenditure'
+      path: '/finance/expenditure'
+      fullPath: '/finance/expenditure'
+      preLoaderRoute: typeof AppFinanceExpenditureRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/finance/insights': {
@@ -1071,6 +1090,7 @@ interface AppRouteChildren {
   AppChangesRoute: typeof AppChangesRoute
   AppHelpRoute: typeof AppHelpRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppFinanceExpenditureRoute: typeof AppFinanceExpenditureRoute
   AppFinanceInsightsRoute: typeof AppFinanceInsightsRoute
   AppFinanceTrackerRoute: typeof AppFinanceTrackerRoute
   AppHrApprovalsRoute: typeof AppHrApprovalsRoute
@@ -1123,6 +1143,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppChangesRoute: AppChangesRoute,
   AppHelpRoute: AppHelpRoute,
   AppIndexRoute: AppIndexRoute,
+  AppFinanceExpenditureRoute: AppFinanceExpenditureRoute,
   AppFinanceInsightsRoute: AppFinanceInsightsRoute,
   AppFinanceTrackerRoute: AppFinanceTrackerRoute,
   AppHrApprovalsRoute: AppHrApprovalsRoute,
