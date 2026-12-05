@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
+import { DeleteClientAnswer, Invoice, InvoiceListing, InvoiceQuote, InvoicesBootstrap, SaveClientAnswer } from "@finance-desk/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -326,6 +327,7 @@ describe("register", () => {
     expect(boot.data.invoices).toEqual([]);
     expect(boot.data.settings.legalName).toBe("EXAMPLE TECHNOLOGIES LTD");
     expect(boot.data.user.email).toBe("rodney.gileara@gmail.com");
+    expect(InvoicesBootstrap.safeParse(boot.data).success).toBe(true);
   });
 
   it("checks 6–7: draft, preview totals, issue with a server number and frozen details", async () => {
@@ -333,6 +335,8 @@ describe("register", () => {
     expect(created.status).toBe(201);
     const saved = await call(mf, "PUT", `/api/invoices/${created.data.id}`, { token, body: draftBody("Ada Retail", "275") });
     expect(saved.data.totals.gross).toBe("275.00");
+    expect(Invoice.safeParse(created.data).success).toBe(true);
+    expect(Invoice.safeParse(saved.data).success).toBe(true);
     const year = new Date().getUTCFullYear();
     const issued = await call(mf, "POST", `/api/invoices/${created.data.id}/issue`, { token });
     expect(issued.status).toBe(200);
@@ -341,6 +345,7 @@ describe("register", () => {
     expect(issued.data.issuer.bankAccountNumber).toBe("9990001112223");
     expect(issued.data.issuedBy).toBe("rodney.gileara@gmail.com");
     expect(issued.data.totals.gross).toBe("275.00");
+    expect(Invoice.safeParse(issued.data).success).toBe(true);
     // Turning VAT on later does not change the issued total.
     const settings = (await call(mf, "GET", "/api/settings", { token })).data;
     await call(mf, "PUT", "/api/settings", { token, unit: "gileara", body: { ...settings, vatRegistered: true } });
@@ -348,6 +353,8 @@ describe("register", () => {
     expect(again.data.totals.gross).toBe("275.00");
     const preview = await call(mf, "POST", "/api/quote", { token, body: draftBody("Kojo Shop", "275") });
     expect(preview.data.totals.gross).toBe("330.01");
+    expect(InvoiceQuote.safeParse(preview.data).success).toBe(true);
+    expect(InvoiceListing.safeParse((await call(mf, "GET", "/api/invoices", { token })).data).success).toBe(true);
     await call(mf, "PUT", "/api/settings", { token, unit: "gileara", body: { ...settings, vatRegistered: false } });
     // Issued invoices cannot be edited, re-issued or deleted.
     expect((await call(mf, "PUT", `/api/invoices/${created.data.id}`, { token, body: draftBody("Changed") })).status).toBe(409);
@@ -427,10 +434,12 @@ describe("register", () => {
     const saved = await call(mf, "PUT", "/api/clients", { token, body: { name: "Ada Retail", tin: "C001", withholdingAgent: true } });
     expect(saved.data.clients.length).toBe(1);
     expect(saved.data.clients[0].withholdingAgent).toBe(true);
+    expect(SaveClientAnswer.safeParse(saved.data).success).toBe(true);
     const again = await call(mf, "PUT", "/api/clients", { token, body: { ...saved.data.clients[0], phone: "+233200000001" } });
     expect(again.data.clients.length).toBe(1);
     const gone = await call(mf, "DELETE", `/api/clients/${saved.data.saved}`, { token });
     expect(gone.data.clients.length).toBe(0);
+    expect(DeleteClientAnswer.safeParse(gone.data).success).toBe(true);
   });
 
   it("year-to-date crosses GHS 2,000 for the withholding note", async () => {

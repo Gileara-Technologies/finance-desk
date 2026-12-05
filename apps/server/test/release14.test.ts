@@ -4,6 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
+import { CreditNoteRaised, InvoiceCreditNotes } from "@finance-desk/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { splitCredit } from "../src/credits";
 import { nthDate } from "../src/recurring";
@@ -164,6 +165,7 @@ describe("credit notes", () => {
     expect(cn.status).toBe(201);
     expect(cn.data.number).toMatch(/^CN-[A-Z]+-\d{4}-001$/);
     expect(cn.data).toMatchObject({ amount: "200.00", applied: "200.00", refund: "0.00" });
+    expect(CreditNoteRaised.safeParse(cn.data).success).toBe(true);
     let got = (await call("GET", `/api/invoices/${inv.id}`, { as: fin, unit })).data;
     expect(got.totals.balanceDue).toBe("800.00");
     expect(got.status).toBe("issued");
@@ -179,6 +181,7 @@ describe("credit notes", () => {
     const list = (await call("GET", `/api/invoices/${inv.id}/credit-notes`, { as: fin, unit })).data;
     expect(list.creditNotes).toHaveLength(2);
     expect(list.creditable).toBe("700.00");
+    expect(InvoiceCreditNotes.safeParse(list).success).toBe(true);
     expect((await call("POST", `/api/invoices/${inv.id}/void`, { as: fin, unit })).status).toBe(409);
     // Books: sales 1000 - 300 credited; receivables back to zero; the refund came out of cash.
     const tb = await books(`trial-balance?to=${today}`);

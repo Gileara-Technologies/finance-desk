@@ -269,3 +269,300 @@ export const Insights = z.object({
   taxToRemit: money,
 });
 export type Insights = z.infer<typeof Insights>;
+
+// ---- Invoices (GET /api/bootstrap, /api/invoices*, /api/quote, /api/clients*, /api/receipts) ----
+
+const text = z.string();
+const maybe = z.string().nullable();
+
+/** An invoice's figures, worked out by @finance-desk/core on the server. Amounts are decimal strings. */
+export const InvoiceTotals = z
+  .object({
+    subtotal: text,
+    discountRate: text,
+    discount: text,
+    taxable: text,
+    nhil: text,
+    getfund: text,
+    vat: text,
+    totalTax: text,
+    vatRegistered: z.boolean(),
+    gross: text,
+    withholding: z.boolean(),
+    withholdingTax: text,
+    payToGileara: text,
+    remitToGra: text,
+    amountReceived: text,
+    balanceDue: text,
+  })
+  .passthrough();
+export type InvoiceTotals = z.infer<typeof InvoiceTotals>;
+
+export const InvoiceLine = z
+  .object({
+    id: text,
+    catalogueId: maybe,
+    description: text,
+    quantity: text,
+    unitPrice: text,
+    unit: text,
+    includes: z.array(text).optional(),
+    group: text.optional(),
+    amount: text.optional(),
+  })
+  .passthrough();
+export type InvoiceLine = z.infer<typeof InvoiceLine>;
+
+export const InvoiceClient = z.object({ name: text, address: text, tin: text, email: text, phone: text }).passthrough();
+export type InvoiceClient = z.infer<typeof InvoiceClient>;
+
+/** A unit's details as printed on an invoice (frozen on the invoice once issued). */
+export const InvoiceIssuer = z
+  .object({
+    legalName: text,
+    address: text,
+    tin: text,
+    email: text,
+    phone: text,
+    bankName: text,
+    bankAccountName: text,
+    bankAccountNumber: text,
+    bankBranch: text,
+    momoNetwork: text,
+    momoNumber: text,
+    momoName: text,
+    paymentTermsDays: z.number(),
+    vatRegistered: z.boolean(),
+    brandName: text.optional(),
+    serviceOf: text.optional(),
+  })
+  .passthrough();
+export type InvoiceIssuer = z.infer<typeof InvoiceIssuer>;
+
+/** One payment received on an invoice. A mistake is reversed with a reason, never deleted. */
+export const InvoiceReceipt = z
+  .object({
+    id: text,
+    invoiceId: text,
+    receivedOn: text,
+    amount: text,
+    method: text,
+    methodLabel: text,
+    reference: text,
+    note: text,
+    recordedBy: text,
+    recordedByName: text,
+    reversed: z.boolean(),
+    reversedBy: maybe,
+    reversedByName: text,
+    reversalReason: text,
+  })
+  .passthrough();
+export type InvoiceReceipt = z.infer<typeof InvoiceReceipt>;
+
+export const InvoiceStatus = z.enum(["draft", "issued", "paid", "void"]);
+export type InvoiceStatus = z.infer<typeof InvoiceStatus>;
+
+export const Invoice = z
+  .object({
+    id: text,
+    company: text,
+    number: maybe,
+    status: InvoiceStatus,
+    client: InvoiceClient,
+    lines: z.array(InvoiceLine),
+    discountRate: text,
+    withholdingAgent: z.boolean(),
+    supplyDate: text,
+    supplyTime: text,
+    dueDate: text,
+    paymentTermsDays: z.number(),
+    notes: text,
+    amountReceived: text,
+    issuedOn: maybe.optional(),
+    paidOn: maybe.optional(),
+    voidedOn: maybe.optional(),
+    issuer: InvoiceIssuer.nullable(),
+    totals: InvoiceTotals.nullable(),
+    pending: z.boolean().optional(),
+    currency: text.optional(),
+    fxRate: text.optional(),
+    fx: z.object({ currency: text, rate: text, rateDate: text, source: text }).passthrough().nullable().optional(),
+    totalsGhs: InvoiceTotals.nullable().optional(),
+    amountCredited: text.optional(),
+    receipts: z.array(InvoiceReceipt).optional(),
+    requestId: text.optional(),
+    requestNumber: text.optional(),
+    createdAt: text,
+    updatedAt: text,
+  })
+  .passthrough();
+export type Invoice = z.infer<typeof Invoice>;
+
+/** One invoice in the list, with the figures an export needs without opening each one. */
+export const InvoiceListItem = z
+  .object({
+    id: text,
+    number: maybe,
+    status: InvoiceStatus,
+    clientName: text,
+    supplyDate: text,
+    updatedAt: text,
+    gross: text,
+    clientTin: text,
+    issuedOn: maybe,
+    dueDate: text,
+    paidOn: maybe,
+    taxable: text,
+    tax: text,
+    received: text,
+    balance: text,
+    currency: text,
+    grossGhs: text,
+    balanceGhs: text,
+  })
+  .passthrough();
+export type InvoiceListItem = z.infer<typeof InvoiceListItem>;
+
+export const InvoiceListing = z.object({ invoices: z.array(InvoiceListItem), nextNumber: text, total: z.number(), more: z.boolean(), next: maybe }).passthrough();
+export type InvoiceListing = z.infer<typeof InvoiceListing>;
+
+/** A saved client, with whether they withhold tax. */
+export const SavedClient = InvoiceClient.extend({ id: text, withholdingAgent: z.boolean().optional() }).passthrough();
+export type SavedClient = z.infer<typeof SavedClient>;
+export const SavedClients = z.object({ clients: z.array(SavedClient) }).passthrough();
+export const SaveClientAnswer = z.object({ clients: z.array(SavedClient), saved: text }).passthrough();
+export const DeleteClientAnswer = z.object({ clients: z.array(SavedClient), deleted: text }).passthrough();
+
+/** A priced item in the unit's catalogue. */
+export const CatalogueItem = z
+  .object({
+    id: text,
+    package: text,
+    name: text,
+    description: text,
+    unitPrice: text,
+    unit: text,
+    group: text.optional(),
+    includes: z.array(text).optional(),
+    annualDiscount: z.union([z.number(), text]).optional().nullable(),
+  })
+  .passthrough();
+export type CatalogueItem = z.infer<typeof CatalogueItem>;
+
+/** The Invoices page's first load. */
+export const InvoicesBootstrap = z
+  .object({
+    settings: InvoiceIssuer,
+    catalogue: z.array(CatalogueItem),
+    catalogueSource: text,
+    clients: z.array(SavedClient),
+    invoices: z.array(InvoiceListItem),
+    nextNumber: text,
+    invoicesTotal: z.number(),
+    invoicesMore: z.boolean(),
+    invoicesNext: maybe,
+    user: z.object({ email: text, role: text }),
+  })
+  .passthrough();
+export type InvoicesBootstrap = z.infer<typeof InvoicesBootstrap>;
+
+/** The figures for a draft as it is typed, and this client's issued invoices this year. */
+export const InvoiceQuote = z
+  .object({
+    lines: z.array(InvoiceLine),
+    totals: InvoiceTotals,
+    pending: z.boolean(),
+    yearToDate: z.object({ prior: text, withThis: text, threshold: text, over: z.boolean() }),
+  })
+  .passthrough();
+export type InvoiceQuote = z.infer<typeof InvoiceQuote>;
+
+/** A draft's fields as the page sends them; the server checks every one (parseEditable). */
+export const InvoiceDraft = z
+  .object({
+    expectedUpdatedAt: text.optional(),
+    id: text.optional(),
+    client: InvoiceClient.partial().optional(),
+    lines: z.array(z.object({ id: text }).passthrough()).optional(),
+    discountRate: text.optional(),
+    amountReceived: text.optional(),
+    withholdingAgent: z.boolean().optional(),
+    currency: text.optional(),
+    fxRate: text.optional(),
+    supplyDate: text.optional(),
+    supplyTime: text.optional(),
+    dueDate: text.optional(),
+    paymentTermsDays: z.number().optional(),
+    notes: text.optional(),
+  })
+  .passthrough();
+export type InvoiceDraft = z.infer<typeof InvoiceDraft>;
+
+export const SaveClient = z
+  .object({ id: text.optional(), name: text, address: text.optional(), tin: text.optional(), email: text.optional(), phone: text.optional(), withholdingAgent: z.boolean().optional() })
+  .passthrough();
+export const RecordPayment = z.object({ receivedOn: text, amount: text, rate: text.optional(), method: text, reference: text.optional(), note: text.optional() }).passthrough();
+export const ReversePayment = z.object({ reason: text }).passthrough();
+
+export const PaymentsReceived = z
+  .object({ from: text, to: text, receipts: z.array(InvoiceReceipt.extend({ invoiceNumber: maybe, client: text, currency: text }).passthrough()), total: text })
+  .passthrough();
+export type PaymentsReceived = z.infer<typeof PaymentsReceived>;
+
+/** Email to the client: the drafted message and the emails sent before. */
+export const InvoiceEmailDraft = z
+  .object({
+    draft: z.object({ kind: text, to: text, subject: text, text: text, number: maybe, client: text, replyTo: text, balance: text, canPayOnline: z.boolean() }).passthrough(),
+    emails: z.array(z.object({ id: text, kind: text, to: text, subject: text, sentBy: text, sentAt: text, status: text, openedAt: maybe, opens: z.number() }).passthrough()),
+  })
+  .passthrough();
+export type InvoiceEmailDraft = z.infer<typeof InvoiceEmailDraft>;
+export const SendInvoiceEmail = z
+  .object({ kind: z.enum(["invoice", "reminder"]).optional(), to: text, cc: text.optional(), note: text.optional(), payLink: z.boolean().optional(), pdf: text.optional(), fileName: text.optional() })
+  .passthrough();
+export const InvoiceEmailSent = z.object({ id: text, kind: text, to: text, cc: z.array(text), subject: text, payLink: z.boolean(), number: maybe }).passthrough();
+
+export const InvoiceProject = z.object({ projectId: maybe }).passthrough();
+export const TagInvoiceProject = z.object({ projectId: text }).passthrough();
+
+/** A link the client opens to pay online, and the payments started through it. */
+export const PayLinkState = z
+  .object({
+    active: z.boolean(),
+    createdAt: maybe,
+    attempts: z.array(z.object({ reference: text, amount: text, status: text, channel: maybe, at: text, note: maybe }).passthrough()),
+  })
+  .passthrough();
+export type PayLinkState = z.infer<typeof PayLinkState>;
+export const PayLinkMade = z.object({ url: text }).passthrough();
+export const PayLinkRevoked = z.object({ revoked: z.number() }).passthrough();
+
+export const CreditNote = z
+  .object({ id: text, number: text, issuedOn: text, reason: text, amount: text, taxable: text, nhil: text, getfund: text, vat: text, tax: text, refund: text, refundMethod: maybe, refundReference: maybe })
+  .passthrough();
+export type CreditNote = z.infer<typeof CreditNote>;
+export const InvoiceCreditNotes = z.object({ invoiceNumber: maybe, status: text, creditNotes: z.array(CreditNote), creditable: text, outstanding: text }).passthrough();
+export type InvoiceCreditNotes = z.infer<typeof InvoiceCreditNotes>;
+export const RaiseCreditNote = z
+  .object({ full: z.boolean().optional(), amount: text.optional(), reason: text, date: text.optional(), refundMethod: text.optional(), refundReference: text.optional() })
+  .passthrough();
+export const CreditNoteRaised = CreditNote.extend({ invoiceNumber: text }).passthrough();
+
+// Still served by legacy.ts, and used by the Invoices page.
+export const FxRates = z.object({ base: text, date: text, source: text, rates: z.record(text, z.number()) }).passthrough();
+export const ProjectList = z.object({ projects: z.array(z.object({ id: text, code: text, name: text, active: z.boolean() }).passthrough()) }).passthrough();
+export const RecurringList = z.object({ schedules: z.array(z.object({ id: text, sourceInvoiceId: text, active: z.boolean(), everyLabel: text, nextOn: maybe }).passthrough()) }).passthrough();
+export const NewRecurring = z.object({ every: text, startOn: text, endsOn: text.optional(), autoIssue: z.boolean().optional(), sourceInvoiceId: text }).passthrough();
+export const RecurringMade = z.object({ everyLabel: text, startsOn: text, autoIssue: z.boolean() }).passthrough();
+export const AttachmentList = z
+  .object({ attachments: z.array(z.object({ id: text, name: text, size: z.number(), uploadedBy: text, uploadedByName: text, uploadedAt: text }).passthrough()), storage: z.boolean(), closed: z.boolean() })
+  .passthrough();
+export type AttachmentList = z.infer<typeof AttachmentList>;
+export const AttachmentSaved = z.object({ id: text }).passthrough();
+export const CommentList = z
+  .object({ comments: z.array(z.object({ id: text, author: text, authorName: text, body: text, createdAt: text, removed: z.boolean() }).passthrough()) })
+  .passthrough();
+export type CommentList = z.infer<typeof CommentList>;
+export const NewComment = z.object({ body: text }).passthrough();
+export const CommentSaved = z.object({ id: text }).passthrough();

@@ -16,7 +16,6 @@ import { NOTICE_CATEGORIES } from "./notify";
 import { addUnit, finishOnboarding, grant, listPeople, listUnits, photoOf, photosFor, profileOf, putAsset, putPhoto, renameUnit, revoke, updatePerson, updateProfile } from "./people";
 import { sendHrAlerts } from "./hr/alerts";
 import { MAX_FILE_BYTES, downloadAttachment, listAttachments, parseKind, removeAttachment, uploadAttachment } from "./attachments";
-import { listForUnit } from "./receipts";
 import { Store } from "./store";
 import { Tree, requireRole, resolveAsset, type Role } from "./units";
 import { recordVatPayment, vatPosition } from "./vat";
@@ -25,20 +24,19 @@ import { latestRates } from "./fx";
 import { listActivity, logActivity, type ActivityInput } from "./activity";
 import { notify, peopleWithRoles } from "./notify";
 import { autoMatch, importStatement, listAccounts, listLines, matchLine, saveAccount, unmatchLine } from "./bank";
-import { createLink, linkState, revokeLinks } from "./online";
 import { clientBalances, clientStatement } from "./statements";
 import { vatReturn } from "./tax";
 import { accountLedger, addJournal, balanceSheet, chartFor, entriesFor, financeCompanies, groupEntries, listJournals, listPeriods, profitAndLoss, reverseJournal, setPeriod, trialBalance } from "./ledger";
 import { certificateFor, listAdvances, listSuppliers, saveSupplier, withholdingRegister } from "./payables";
-import { composeEmail, emailsFor, overdueForReminders, sendInvoiceEmail } from "./outbound";
+import { overdueForReminders } from "./outbound";
 import { cashView } from "./cash";
 import { auditPack } from "./auditpack";
-import { invoiceProject, listProjects, saveProject, tagInvoice } from "./projects";
+import { listProjects, saveProject } from "./projects";
 import { addAsset, disposeAsset, listAssets, runDepreciation } from "./assets";
 import { addComment, listComments, mentionable, parseCommentKind, removeComment } from "./comments";
 import { endAllOfPerson, endMine, listSessions, sessionsOfPerson } from "./sessions";
 import { addStandIn, cancelStandIn, colleagues, listStandIns, readRules, saveRules, sendDigests } from "./controls";
-import { addCreditNote, creditNotesFor, listCreditNotes } from "./credits";
+import { listCreditNotes } from "./credits";
 import { addRecurring, listRecurring, runDueRecurring, runRecurringNow, updateRecurring } from "./recurring";
 import { batchFile, cancelBatch, createBatch, getBatch, listBatches, markBatchPaid } from "./batches";
 import { recordWhtPayment, whtReturn } from "./wht";
@@ -465,18 +463,6 @@ async function payablesRoutes(ctx: Ctx, unitId: string, role: Role, parts: strin
   const need = (r: Role) => requireRole(access, unitId, r);
   const [, area, a, b, c] = parts;
   const q = new URL(request.url).searchParams;
-  if (area === "invoices" && a && b === "email") {
-    need("finance");
-    if (!c && method === "GET") {
-      const kind = q.get("kind") === "reminder" ? "reminder" : "invoice";
-      return json({ draft: await composeEmail(env, tree, unitId, a, kind), ...(await emailsFor(env, unitId, a)) });
-    }
-    if (!c && method === "POST") {
-      const sent = await sendInvoiceEmail(env, tree, unitId, a, await body(request), email);
-      await record(env, { unitId, kind: "invoice", recordId: a, action: "email", summary: `Emailed ${sent.kind === "reminder" ? "a reminder about" : ""} ${sent.number} to the client`.replace("  ", " "), actor: email });
-      return json(sent, 201);
-    }
-}
   if (area === "online-payments") {
     need("finance");
     if (!a && method === "GET") return json(await listOnlinePayments(env, tree, unitId));
@@ -498,13 +484,6 @@ async function payablesRoutes(ctx: Ctx, unitId: string, role: Role, parts: strin
       return json(saved, a ? 200 : 201);
     }
 }
-  if (area === "invoices" && a && b === "project") {
-    if (method === "GET") return json({ projectId: await invoiceProject(env, a) });
-    if (method === "PUT") {
-      need("staff");
-      return json(await tagInvoice(env, tree, unitId, a, String((await body(request)).projectId || "")));
-    }
-}
   if (area === "cash" && method === "GET") {
     need("finance");
     return json(await cashView(env, tree, access, unitId, q.get("scope") === "group" ? "group" : "company"));
@@ -517,20 +496,6 @@ async function payablesRoutes(ctx: Ctx, unitId: string, role: Role, parts: strin
     need("finance");
     return json(await overdueForReminders(env, unitId));
 }
-  if (area === "invoices" && a && b === "pay-link") {
-    need("finance");
-    if (!c && method === "GET") return json(await linkState(env, a));
-    if (!c && method === "POST") {
-      const made = await createLink(env, tree, unitId, a, email);
-      await record(env, { unitId, kind: "invoice", recordId: a, action: "payLink", summary: `Made a payment link for ${made.number}`, actor: email });
-      return json(made, 201);
-    }
-    if (c === "revoke" && method === "POST") {
-      const done = await revokeLinks(env, unitId, a, email);
-      await record(env, { unitId, kind: "invoice", recordId: a, action: "payLink", summary: "Withdrew the payment link", actor: email });
-      return json(done);
-    }
-}
   if (area === "comments") {
     if (a === "people" && method === "GET") return json(await mentionable(env, tree, unitId));
     if (!a && method === "GET") return json(await listComments(env, unitId, parseCommentKind(q.get("kind")), q.get("record") || ""));
@@ -542,15 +507,6 @@ async function payablesRoutes(ctx: Ctx, unitId: string, role: Role, parts: strin
       return json(saved, 201);
     }
     if (a && b === "remove" && method === "POST") return json(await removeComment(env, unitId, a, email));
-}
-  if (area === "invoices" && a && b === "credit-notes") {
-    if (method === "GET") return json(await creditNotesFor(env, unitId, a));
-    if (method === "POST") {
-      need("finance");
-      const made = await addCreditNote(env, tree, unitId, a, await body(request), email);
-      await record(env, { unitId, kind: "invoice", recordId: a, action: "credit", summary: `Raised credit note ${made.number} on ${made.invoiceNumber}${Number(made.refund) > 0 ? `, with a refund to the client` : ""}`, actor: email });
-      return json(made, 201);
-    }
 }
   if (area === "credit-notes" && !a && method === "GET") {
     const year = new Date().getUTCFullYear();
@@ -878,34 +834,12 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
 
   if (parts.length === 2) {
     const [, area] = parts;
-    if (area === "bootstrap" && method === "GET") {
-      const [settings, catalogue, clients, listing] = await Promise.all([store.settings(), store.catalogue(), store.listClients(), store.listInvoices()]);
-      return json({
-        settings,
-        catalogue: catalogue.items,
-        catalogueSource: catalogue.source,
-        clients,
-        invoices: listing.invoices,
-        nextNumber: listing.nextNumber,
-        invoicesTotal: listing.total,
-        invoicesMore: listing.more,
-        invoicesNext: listing.next,
-        user: { email, role },
-        unit: tree.get(unitId),
-        units: listUnits(tree, access),
-      });
-    }
     if (area === "settings" && method === "GET") return json(await store.settings());
     if (area === "settings" && method === "PUT") {
       need("finance");
       const saved = await store.saveSettings(await body(request), email);
       await record(env, { unitId, kind: "settings", action: "save", summary: "Changed the unit's details", actor: email });
       return json(saved);
-    }
-    if (area === "quote" && method === "POST") return json(await store.preview(await body(request)));
-    if (area === "invoices" && method === "GET") {
-      const q = new URL(request.url).searchParams;
-      return json(await store.listInvoices({ limit: Number(q.get("limit")) || undefined, before: q.get("before") || "", q: q.get("q") || "", status: q.get("status") || "", from: q.get("from") || "", to: q.get("to") || "", all: q.get("all") === "1" }));
     }
     if (area === "attachments") {
       const q = new URL(request.url).searchParams;
@@ -924,22 +858,6 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
         await record(env, { unitId, kind, recordId, action: "attach", summary: "Added a file", actor: email });
         return json(saved, 201);
       }
-    }
-    if (area === "receipts" && method === "GET") {
-      const q = new URL(request.url).searchParams;
-      const year = new Date().getUTCFullYear();
-      const from = /^\d{4}-\d{2}-\d{2}$/.test(q.get("from") || "") ? q.get("from")! : `${year}-01-01`;
-      const to = /^\d{4}-\d{2}-\d{2}$/.test(q.get("to") || "") ? q.get("to")! : `${year}-12-31`;
-      return json(await listForUnit(env, unitId, from, to));
-    }
-    if (area === "invoices" && method === "POST") {
-      need("staff");
-      return json(await store.create(), 201);
-    }
-    if (area === "clients" && method === "GET") return json({ clients: await store.listClients() });
-    if (area === "clients" && method === "PUT") {
-      need("staff");
-      return json(await store.saveClient(await body(request)));
     }
     if (area === "icon" && method === "GET") return image(await resolveAsset(env, tree, unitId, "icon"));
     if (area === "logo" && method === "GET") return image(await resolveAsset(env, tree, unitId, "logo"));
@@ -986,67 +904,6 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
     const removed = await removeAttachment(env, unitId, parts[2], email, ["finance", "admin"].includes(role));
     await record(env, { unitId, kind: removed.recordKind, recordId: removed.recordId, action: "remove-file", summary: "Removed a file", actor: email });
     return json(removed);
-}
-  if (parts.length === 3 && parts[1] === "clients" && method === "DELETE") {
-    need("staff");
-    return json(await store.deleteClient(parts[2]));
-}
-  if (parts.length >= 3 && parts[1] === "invoices") {
-    const id = parts[2];
-    const action = parts[3];
-    if (!action) {
-      if (method === "GET") return json(await store.get(id));
-      if (method === "PUT") {
-        need("staff");
-        return json(await store.update(id, await body(request)));
-      }
-      if (method === "DELETE") {
-        need("staff");
-        await store.delete(id);
-        return json({ deleted: id });
-      }
-    } else if (method === "POST") {
-      if (action === "issue") {
-        need("finance");
-        const issued = await store.issue(id, email);
-        await record(env, { unitId, kind: "invoice", recordId: id, action: "issue", summary: `Issued ${issued.number}`, actor: email });
-        return json(issued);
-      }
-      if (action === "copy") {
-        need("staff");
-        return json(await store.copy(id), 201);
-      }
-      if (action === "payments" && !parts[4]) {
-        need("finance");
-        const got = await store.addPayment(id, await body(request), email);
-        await record(env, { unitId, kind: "invoice", recordId: id, action: "payment", summary: `Recorded a payment on ${got.number}${got.status === "paid" ? ", now paid in full" : ""}`, actor: email });
-        return json(got, 201);
-      }
-      if (action === "payments" && parts[4] && parts[5] === "reverse") {
-        need("finance");
-        const got = await store.reversePayment(id, parts[4], (await body(request)).reason, email);
-        await record(env, { unitId, kind: "invoice", recordId: id, action: "reverse-payment", summary: `Reversed a payment on ${got.number}`, actor: email });
-        return json(got);
-      }
-      if (action === "pay") {
-        need("finance");
-        const paid = await store.markPaid(id, await body(request), email);
-        await record(env, { unitId, kind: "invoice", recordId: id, action: "pay", summary: `Marked ${paid.number} paid`, actor: email });
-        return json(paid);
-      }
-      if (action === "void") {
-        need("finance");
-        const voided = await store.void(id);
-        await record(env, { unitId, kind: "invoice", recordId: id, action: "void", summary: `Voided ${voided.number}`, actor: email });
-        return json(voided);
-      }
-      if (action === "receipt") {
-        need("finance");
-        const got = await store.recordReceipt(id, (await body(request)).amountReceived, email);
-        await record(env, { unitId, kind: "invoice", recordId: id, action: "receipt", summary: `Recorded a receipt on ${got.number}`, actor: email });
-        return json(got);
-      }
-    }
 }
   if (parts.length >= 3 && parts[1] === "invoice-requests") {
     const requests = new InvoiceRequests(env, tree, unitId, email, role);

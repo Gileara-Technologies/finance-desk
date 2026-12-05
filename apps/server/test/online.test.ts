@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
+import { PayLinkState } from "@finance-desk/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -154,6 +155,7 @@ describe("paying an invoice online", () => {
     expect((await call("POST", `/pay/api/${token}/start`, { body: { email: "payer@example.com" } })).status).toBe(409);
     const state = (await call("GET", `/api/invoices/${inv.id}/pay-link`, { as: fin, unit })).data;
     expect(state.attempts[0]).toMatchObject({ status: "paid", channel: "mobile_money" });
+    expect(PayLinkState.safeParse(state).success).toBe(true);
     const notices = (await call("GET", "/api/notifications", { as: fin })).data.notifications.map((n: any) => n.title);
     expect(notices).toContain(`${inv.number} was paid online in full`);
   });

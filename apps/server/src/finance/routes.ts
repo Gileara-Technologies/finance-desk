@@ -10,6 +10,7 @@ import { putSignature, signatureOf } from "../people";
 import { tracker } from "../tracker";
 import { expensesApi } from "./expenses";
 import { financeHome } from "./home";
+import { invoicesApi } from "./invoices";
 
 export const financeApi = new Hono<AppEnv>();
 
@@ -45,3 +46,6 @@ financeApi.get("/finance/home", async (c) => {
   const { env, tree, access, email, request } = c.get("ctx");
   return json(await financeHome(env, tree, access, email, request.headers.get("X-Unit") || ""));
 });
+
+// Invoices: the list, drafts, issue, payments, credit notes, email and pay links (finance/invoices.ts).
+financeApi.route("/", invoicesApi);

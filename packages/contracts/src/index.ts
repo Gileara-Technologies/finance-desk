@@ -13,7 +13,7 @@ import { ActingInput, ActingManager, DecideLineRequest, EndLine, LinePerson, Lin
 import { CancelContractDoc, ContractDoc, ContractDocList, ContractTemplate, ContractTemplateInput, ContractTemplates, DraftContractDoc, EditContractDoc, PublicSigning, RecommendRenewal, SignContractDoc } from "./hr-contracts";
 import { BookPeople, CompleteBooking, CourseInput, Course, DecideTraining, MyTraining, NeedInput, Need, Nominate, PersonTraining, SessionInput, Session, TrainingBoard, Booking } from "./hr-training";
 import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcApproval, ProcApprovals, ProcDecide, ProcEvent, ProcEventList, ProcFramework, ProcFrameworkList, ProcHome, ProcOptions, ProcPolicy, ProcPolicyView, ProcScoreInput, ProcSupplier, ProcSupplierList, RecommendInput, Requisition, RequisitionInput, RequisitionList, SupplierStatusInput, VettingInput } from "./procurement";
-import { ExpenseAct, ExpenseAfterAct, ExpenseFields, ExpenseList, ExpenseRequest, ExpenseSubmit, ExpenseTemplates, FinanceHome, SaveExpenseTemplate, SavedExpenseTemplate, Insights, PutSignature, RecordVatPayment, SavedSignature, Tracker, VatPosition } from "./finance";
+import { AttachmentList, AttachmentSaved, CommentList, CommentSaved, CreditNoteRaised, DeleteClientAnswer, ExpenseAct, ExpenseAfterAct, ExpenseFields, ExpenseList, ExpenseRequest, ExpenseSubmit, ExpenseTemplates, FinanceHome, FxRates, Insights, Invoice, InvoiceCreditNotes, InvoiceDraft, InvoiceEmailDraft, InvoiceEmailSent, InvoiceListing, InvoiceProject, InvoiceQuote, InvoicesBootstrap, NewComment, NewRecurring, PayLinkMade, PayLinkRevoked, PayLinkState, PaymentsReceived, ProjectList, PutSignature, RaiseCreditNote, RecordPayment, RecordVatPayment, RecurringList, RecurringMade, ReversePayment, SaveClient, SaveClientAnswer, SaveExpenseTemplate, SavedClients, SavedExpenseTemplate, SavedSignature, SendInvoiceEmail, TagInvoiceProject, Tracker, VatPosition } from "./finance";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
@@ -125,6 +125,41 @@ export const endpoints = {
   "PUT /api/me/signature": { body: PutSignature, response: SavedSignature },
   "GET /api/finance/home": { response: FinanceHome },
   "GET /api/insights": { response: Insights },
+  "GET /api/bootstrap": { response: InvoicesBootstrap },
+  "POST /api/quote": { body: InvoiceDraft, response: InvoiceQuote },
+  "GET /api/invoices": { response: InvoiceListing },
+  "POST /api/invoices": { response: Invoice },
+  "GET /api/invoices/:id": { response: Invoice },
+  "PUT /api/invoices/:id": { body: InvoiceDraft, response: Invoice },
+  "DELETE /api/invoices/:id": { response: z.object({ deleted: z.string() }) },
+  "POST /api/invoices/:id/issue": { response: Invoice },
+  "POST /api/invoices/:id/copy": { response: Invoice },
+  "POST /api/invoices/:id/void": { response: Invoice },
+  "POST /api/invoices/:id/payments": { body: RecordPayment, response: Invoice },
+  "POST /api/invoices/:id/payments/:receiptId/reverse": { body: ReversePayment, response: Invoice },
+  "GET /api/invoices/:id/email": { response: InvoiceEmailDraft },
+  "POST /api/invoices/:id/email": { body: SendInvoiceEmail, response: InvoiceEmailSent },
+  "GET /api/invoices/:id/project": { response: InvoiceProject },
+  "PUT /api/invoices/:id/project": { body: TagInvoiceProject, response: z.object({}).passthrough() },
+  "GET /api/invoices/:id/pay-link": { response: PayLinkState },
+  "POST /api/invoices/:id/pay-link": { response: PayLinkMade },
+  "POST /api/invoices/:id/pay-link/revoke": { response: PayLinkRevoked },
+  "GET /api/invoices/:id/credit-notes": { response: InvoiceCreditNotes },
+  "POST /api/invoices/:id/credit-notes": { body: RaiseCreditNote, response: CreditNoteRaised },
+  "GET /api/receipts": { response: PaymentsReceived },
+  "GET /api/clients": { response: SavedClients },
+  "PUT /api/clients": { body: SaveClient, response: SaveClientAnswer },
+  "DELETE /api/clients/:id": { response: DeleteClientAnswer },
+  "GET /api/rates": { response: FxRates },
+  "GET /api/projects": { response: ProjectList },
+  "GET /api/recurring": { response: RecurringList },
+  "POST /api/recurring": { body: NewRecurring, response: RecurringMade },
+  "GET /api/attachments": { response: AttachmentList },
+  "POST /api/attachments": { response: AttachmentSaved },
+  "POST /api/attachments/:id/remove": { response: z.object({}).passthrough() },
+  "GET /api/comments": { response: CommentList },
+  "POST /api/comments": { body: NewComment, response: CommentSaved },
+  "POST /api/comments/:id/remove": { response: z.object({}).passthrough() },
   "POST /api/vat/payments": { body: RecordVatPayment, response: VatPosition },
   "GET /api/expenses": { response: ExpenseList },
   "POST /api/expenses": { response: ExpenseRequest },

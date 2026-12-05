@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
-import { FinanceHome, Insights } from "@finance-desk/contracts";
+import { FinanceHome, Insights, Invoice, InvoiceListing, PaymentsReceived } from "@finance-desk/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -643,13 +643,16 @@ describe("receipts ledger", () => {
     expect(first.data).toMatchObject({ status: "issued", amountReceived: "400.00" });
     expect(first.data.totals.balanceDue).toBe("600.00");
     expect(first.data.receipts).toHaveLength(1);
+    expect(Invoice.safeParse(first.data).success).toBe(true);
     expect(first.data.receipts[0]).toMatchObject({ receivedOn: "2026-11-14", amount: "400.00", method: "momo", methodLabel: "Mobile money", reference: "MP2611140001", recordedBy: fin, reversed: false });
     const second = await pay(inv.id, { receivedOn: "2026-11-20", amount: "600.00", method: "bank" });
     expect(second.data).toMatchObject({ status: "paid", paidOn: "2026-11-20", amountReceived: "1000.00" });
     expect(second.data.totals.balanceDue).toBe("0.00");
     expect((await pay(inv.id, { receivedOn: "2026-11-21", amount: "1" })).status).toBe(409);
     // The invoice list carries what an export needs without opening each invoice.
-    const listed = (await call("GET", "/api/invoices", { as: fin, unit })).data.invoices.find((i: any) => i.id === inv.id);
+    const listing = (await call("GET", "/api/invoices", { as: fin, unit })).data;
+    expect(InvoiceListing.safeParse(listing).success).toBe(true);
+    const listed = listing.invoices.find((i: any) => i.id === inv.id);
     expect(listed).toMatchObject({ status: "paid", clientTin: "C001", dueDate: "2026-11-26", paidOn: "2026-11-20", received: "1000.00", balance: "0.00", gross: "1000.00" });
     expect(listed.issuedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const log = (await call("GET", `/api/activity?unit=${unit}&record=${inv.id}`, { as: fin })).data;
@@ -719,6 +722,7 @@ describe("receipts ledger", () => {
     await call("POST", `/api/invoices/${inv.id}/payments/${a.data.receipts[0].id}/reverse`, { as: fin, unit, body: { reason: "Wrong client" } });
     const list = await call("GET", "/api/receipts?from=2026-10-01&to=2026-10-31", { as: "mark.staff@gmail.com", unit });
     expect(list.status).toBe(200);
+    expect(PaymentsReceived.safeParse(list.data).success).toBe(true);
     expect(list.data.receipts.map((r: any) => [r.receivedOn, r.amount, r.reversed, r.invoiceNumber, r.client])).toEqual([
       ["2026-10-03", "40.00", false, inv.number, "Listing Client"],
       ["2026-10-02", "60.00", true, inv.number, "Listing Client"],
