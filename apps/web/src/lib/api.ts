@@ -130,8 +130,9 @@ export async function postForm<E extends Endpoint>(endpoint: E, form: FormData, 
 /** Fetch a stored file with a POST (so a reason can go with it) and save it under its own name. */
 export async function saveFile(path: string, body: unknown, fallbackName: string): Promise<void> {
   let res: Response;
+  const unitId = currentUnitId();
   try {
-    res = await fetch(address(path), requestInit({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+    res = await fetch(address(path), requestInit({ method: "POST", headers: { "Content-Type": "application/json", ...(unitId ? { "X-Unit": unitId } : {}) }, body: JSON.stringify(body) }));
   } catch {
     throw new ApiError("Can't reach the server. Check the connection and try again.", 0);
   }

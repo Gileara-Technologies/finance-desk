@@ -1,8 +1,6 @@
 # Centra system upgrade — the plan
 
-**Status (4 December 2026): decided and under way.** Phase 0 and Phase 1 (Centra HR) are done and
-released in 0.17; Procurement's new pages are built (Phase 2); Finance (Phase 3) is being moved on
-branch `upgrade-finance`, one page per commit. The work left is listed under "What is left" below.
+**Status (5 December 2026): complete.** Phase 0, Phase 1 (Centra HR), Phase 2 (Centra Procurement, including Purchase orders), Phase 3 (all 25 Centra Finance & shared pages, all routes on Hono with Zod contracts), and Phase 4 (clean-up: `legacy.ts`, `shell.js`, and all old HTML/JS/CSS pages deleted, with Worker redirects kept for old `.html` bookmarks) are done.
 Written 3 December 2026.
 
 ## Why
@@ -296,29 +294,28 @@ Playwright runs the main flows against the new pages; then the old `ui/` pages, 
 | 3 | Help | help.js | 232 | Done: `/help`, guides filtered by role, search, `?topic=` links |
 | 4 | Finance home | dashboard.js | 196 | Done: `/finance`, one Hono route (`GET /api/finance/home`) instead of six calls |
 | 5 | Insights | insights.js | 258 | Done: `/finance/insights`, route on Hono with a checked query, chart with a table view |
-| 6 | Group | group.js | 157 | |
-| 7 | Budget | budget.js | 280 | |
-| 8 | Client statements | statements.js | 249 | |
-| 9 | Online payments | online.js | 121 | |
-| 10 | Petty cash | petty.js | 129 | |
-| 11 | Payroll | payroll.js | 128 | |
-| 12 | Tax | tax.js | 205 | |
-| 13 | Suppliers and bills | payables.js | 351 | |
-| 14 | Purchase orders (to Procurement) | orders.js | 240 | |
-| 15 | Bank | bank.js | 461 | |
-| 16 | Books | books.js | 596 | |
-| 17 | Company settings | settings.js | 352 | |
-| 18 | People and access | people.js | 519 | |
-| 19 | Profile | profile.js | 573 | |
-| 20 | Organisation | org.js | 698 | |
-| 21 | Quotes | quotes.js | 237 | |
-| 22 | Invoice tickets | request.js | 396 | |
+| 6 | Group | group.js | 157 | Done: `/finance/group`, routes on Hono (`finance/group-budget.ts`) |
+| 7 | Budget | budget.js | 280 | Done: `/finance/budget`, routes on Hono (`finance/group-budget.ts`) |
+| 8 | Client statements | statements.js | 249 | Done: `/finance/statements`, routes on Hono (`finance/receivables.ts`) |
+| 9 | Online payments | online.js | 121 | Done: `/finance/online`, routes on Hono (`finance/receivables.ts`) |
+| 10 | Petty cash | petty.js | 129 | Done: `/finance/petty`, routes on Hono (`finance/petty-payroll.ts`) |
+| 11 | Payroll | payroll.js | 128 | Done: `/finance/payroll`, routes on Hono (`finance/petty-payroll.ts`) |
+| 12 | Tax | tax.js | 205 | Done: `/finance/tax`, routes on Hono (`finance/tax-payables.ts`) |
+| 13 | Suppliers and bills | payables.js | 351 | Done: `/finance/payables`, routes on Hono (`finance/tax-payables.ts`) |
+| 14 | Purchase orders (to Procurement) | orders.js | 240 | Done: `/procurement/orders`, routes on Hono (`finance/orders-quotes.ts`) |
+| 15 | Bank | bank.js | 461 | Done: `/finance/bank`, routes on Hono (`finance/bank.ts`) |
+| 16 | Books | books.js | 596 | Done: `/finance/books`, routes on Hono (`finance/books.ts`) |
+| 17 | Company settings | settings.js | 352 | Done: `/finance/settings`, routes on Hono (`finance/settings.ts`) |
+| 18 | People and access | people.js | 519 | Done: `/people`, routes on Hono (`finance/people.ts`) |
+| 19 | Profile | profile.js | 573 | Done: `/profile`, routes on Hono (`finance/profile.ts`) |
+| 20 | Organisation | org.js | 698 | Done: `/org`, routes on Hono (`finance/org.ts`) |
+| 21 | Quotes | quotes.js | 237 | Done: `/finance/quotes`, routes on Hono (`finance/orders-quotes.ts`) |
+| 22 | Invoice tickets | request.js | 396 | Done: `/finance/request`, routes on Hono (`finance/tickets-core.ts`) |
 | 23 | Expenditure | expenditure.js | 1,358 | Done: `/finance/expenditure`, `/api/expenses*` on Hono with checked bodies, step-by-step new request, form PDF |
-| 24 | Invoices | app.js | 2,210 | Done: `/finance/invoices`, routes on Hono in `finance/invoices.ts` with contracts; `index.html` is a door that keeps `?open=` |
-| 25 | Pay an invoice (public) | pay.js | 72 | |
+| 24 | Invoices | app.js | 2,210 | Done: `/finance/invoices`, routes on Hono in `finance/invoices.ts` with contracts |
+| 25 | Pay an invoice (public) | pay.js | 72 | Done: `/pay/$token` public React route with contracts |
 
-**Then Phase 4:** Playwright checks, delete the old pages, `shell.js` and `legacy.ts`, and the
-desktop loads only the new app.
+**Phase 4 (Done):** `legacy.ts`, `shell.js`, and all legacy HTML/JS/CSS pages are deleted; Worker redirects keep old `.html` bookmarks working, and the desktop loads only the React app (`next/index.html`).
 
 The clean-addresses change discussed earlier is not needed as separate work: the new router gives
 clean addresses as each page moves.

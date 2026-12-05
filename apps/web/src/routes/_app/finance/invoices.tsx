@@ -877,7 +877,7 @@ function Editor({
   const email = me?.email ?? "";
   const finance = atLeast(unit, "finance");
   const staff = atLeast(unit, "staff");
-  const locked = invoice.status !== "draft";
+  const locked = invoice.status !== "draft" || !staff;
   const code = invoice.currency || "GHS";
   const [form, setForm] = useState(() => toForm(invoice, clients, catalogue));
   const [quoted, setQuoted] = useState<QuoteResult | null>(null);
@@ -895,6 +895,7 @@ function Editor({
   formRef.current = form;
   const shownCode = locked ? code : form.currency || "GHS";
   const issuer = invoice.issuer || settings;
+  const issuerName = issuer.legalName || unit?.name || "the company";
   const presence = usePresence(invoice.id, !locked, unit.id);
 
   const projects = useQuery({
@@ -1092,11 +1093,11 @@ function Editor({
             {!locked && finance && <Button type="button" disabled={busy} onClick={() => void run(async () => { await save(); setAsk("issue"); })}>Issue invoice</Button>}
             <Button type="button" variant="secondary" disabled={pdfBusy} onClick={() => void downloadPdf()}>{pdfBusy ? "Generating PDF" : "Save PDF"}</Button>
             {(invoice.status === "issued" || invoice.status === "paid") && finance && <Button type="button" variant="secondary" onClick={() => setAsk("email")}>Email to client</Button>}
-            {invoice.status === "issued" && <Button type="button" variant="secondary" onClick={() => setAsk("settle")}>Mark paid</Button>}
+            {invoice.status === "issued" && finance && <Button type="button" variant="secondary" onClick={() => setAsk("settle")}>Mark paid</Button>}
             {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" variant="secondary" onClick={() => setAsk("credit")}>Credit note</Button>}
             {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" variant="secondary" onClick={() => setAsk("repeat")}>Repeat</Button>}
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => { if (dirtyRef.current && !window.confirm("This draft has unsaved changes. Leave it without saving?")) return; void run(async () => { dirtyRef.current = false; onDirty(false); onSaved(await desk<Invoice>("POST /api/invoices/:id/copy", { params: { id: invoice.id }, unit: unit.id })); toast("Copied into a new draft."); }); }}>Copy as new draft</Button>
-            {["issued", "paid"].includes(invoice.status) && <Button type="button" variant="danger" onClick={() => setAsk("void")}>Void</Button>}
+            {staff && <Button type="button" variant="secondary" disabled={busy} onClick={() => { if (dirtyRef.current && !window.confirm("This draft has unsaved changes. Leave it without saving?")) return; void run(async () => { dirtyRef.current = false; onDirty(false); onSaved(await desk<Invoice>("POST /api/invoices/:id/copy", { params: { id: invoice.id }, unit: unit.id })); toast("Copied into a new draft."); }); }}>Copy as new draft</Button>}
+            {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" variant="danger" onClick={() => setAsk("void")}>Void</Button>}
             {!locked && <Button type="button" variant="danger" onClick={onDelete.bind(null, invoice)}>Delete draft</Button>}
           </div>
         </div>
@@ -1141,19 +1142,23 @@ function Editor({
             </Select>
           </Field>
           <div className="flex items-end gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => void run(async () => {
-              const saved = await desk<{ clients: KnownClient[]; saved: string }>("PUT /api/clients", { body: { id: form.clientPick, name: form.clientName.trim(), address: form.clientAddress.trim(), tin: form.clientTin.trim(), email: form.clientEmail.trim(), phone: form.clientPhone.trim(), withholdingAgent: form.withholding }, unit: unit.id });
-              onClients(saved.clients);
-              setForm((old) => ({ ...old, clientPick: saved.saved }));
-              toast("Client saved.");
-            })}>Save this client</Button>
-            {form.clientPick && (
-              <Button type="button" variant="secondary" size="sm" onClick={() => void run(async () => {
-                const saved = await desk<{ clients: KnownClient[] }>("DELETE /api/clients/:id", { params: { id: form.clientPick }, unit: unit.id });
-                onClients(saved.clients);
-                setForm((old) => ({ ...old, clientPick: "" }));
-                toast("Saved client removed.");
-              })}>Remove saved client</Button>
+            {staff && (
+              <>
+                <Button type="button" variant="secondary" size="sm" onClick={() => void run(async () => {
+                  const saved = await desk<{ clients: KnownClient[]; saved: string }>("PUT /api/clients", { body: { id: form.clientPick, name: form.clientName.trim(), address: form.clientAddress.trim(), tin: form.clientTin.trim(), email: form.clientEmail.trim(), phone: form.clientPhone.trim(), withholdingAgent: form.withholding }, unit: unit.id });
+                  onClients(saved.clients);
+                  setForm((old) => ({ ...old, clientPick: saved.saved }));
+                  toast("Client saved.");
+                })}>Save this client</Button>
+                {form.clientPick && (
+                  <Button type="button" variant="secondary" size="sm" onClick={() => void run(async () => {
+                    const saved = await desk<{ clients: KnownClient[] }>("DELETE /api/clients/:id", { params: { id: form.clientPick }, unit: unit.id });
+                    onClients(saved.clients);
+                    setForm((old) => ({ ...old, clientPick: "" }));
+                    toast("Saved client removed.");
+                  })}>Remove saved client</Button>
+                )}
+              </>
             )}
           </div>
           <Field label="Client name" htmlFor="inv-client">
@@ -1239,7 +1244,7 @@ function Editor({
               </Field>
             )}
           </div>
-          {totals && <TotalsBox totals={totals} code={shownCode} invoice={invoice} form={form} rates={rates} />}
+          {totals && <TotalsBox totals={totals} code={shownCode} invoice={invoice} form={form} rates={rates} issuerName={issuerName} />}
         </div>
 
         <Field label="Notes" htmlFor="inv-notes">
@@ -1247,8 +1252,8 @@ function Editor({
         </Field>
         <PayBlock settings={issuer} />
         <p className="text-xs text-muted">{issuer.vatRegistered
-          ? "VAT, NHIL and the GETFund levy are each charged on the taxable value. This is Gileara’s own tax invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature."
-          : "GILEARA TECHNOLOGIES LTD is not registered for VAT. NHIL, the GETFund levy, and VAT are not charged. This is Gileara’s own invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature."}</p>
+          ? `VAT, NHIL and the GETFund levy are each charged on the taxable value. This is ${issuerName}’s own tax invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature.`
+          : `${issuerName} is not registered for VAT. NHIL, the GETFund levy, and VAT are not charged. This is ${issuerName}’s own invoice. It is not a GRA certified E-VAT invoice, and it has no QR code or fiscal signature.`}</p>
 
         {invoice.status !== "draft" && (
           <Receipts invoice={invoice} finance={finance} code={shownCode} onPay={() => setAsk("pay")} onLink={() => setAsk("link")} onReverse={setReverse} />
@@ -1501,7 +1506,7 @@ function Paying({ form, locked, code, quoted, catalogue, onIncludes }: { form: F
   );
 }
 
-function TotalsBox({ totals, code, invoice, form, rates }: { totals: Totals; code: string; invoice: Invoice; form: FormState; rates?: Record<string, number> }) {
+function TotalsBox({ totals, code, invoice, form, rates, issuerName }: { totals: Totals; code: string; invoice: Invoice; form: FormState; rates?: Record<string, number>; issuerName: string }) {
   const rate = Number(totals.discountRate);
   const rows: [string, string][] = [["Subtotal", money(totals.subtotal, code)], ["Discount", percentText(totals.discountRate)]];
   if (rate > 0) rows.push(["Price after discount", money(totals.taxable, code)]);
@@ -1510,7 +1515,7 @@ function TotalsBox({ totals, code, invoice, form, rates }: { totals: Totals; cod
     rows.push(["NHIL 2.5%", money(totals.nhil, code)], ["GETFund levy 2.5%", money(totals.getfund, code)], ["VAT 15%", money(totals.vat, code)], ["Total NHIL, GETFund levy and VAT", money(totals.totalTax, code)]);
   }
   if (!(rate > 0) || totals.vatRegistered) rows.push(["Amount payable", money(totals.gross, code)]);
-  if (totals.withholding) rows.push(["Remit to the GRA", money(totals.remitToGra, code)], ["Pay Gileara", money(totals.payToGileara, code)]);
+  if (totals.withholding) rows.push(["Remit to the GRA", money(totals.remitToGra, code)], [`Pay ${issuerName}`, money(totals.payToGileara, code)]);
   if (Number(totals.amountReceived) > 0) rows.push(["Received", money(totals.amountReceived, code)], ["Balance due", money(totals.balanceDue, code)]);
   if (code !== "GHS") {
     const fx = Number((invoice.fx && invoice.fx.rate) || form.fxRate.replace(/,/g, "") || bogRate(rates, code) || 0);
@@ -1597,8 +1602,8 @@ function Credits({ data, code, invoice, unit, settings }: { data: CreditList; co
       title: "Credit note",
       subtitle: `${c.number} · on invoice ${invoice.number}`,
       facts: [["Credit note", c.number], ["Date", longDate(c.issuedOn)], ["Invoice", `${invoice.number} of ${longDate(invoice.issuedOn)}`], ["Client", invoice.client.name || ""], ["Client TIN", invoice.client.tin || "-"], ["Reason", c.reason]],
-      tables: [{ headers: ["", "GHS"], align: ["l", "r"], widths: [4, 1.4], rows, footer: [["Total credited", c.amount]] }],
-      notes: [Number(c.refund) > 0 ? `GHS ${c.refund} of this was refunded to the client${c.refundReference ? ` (${c.refundReference})` : ""}. The rest reduces what is owed on ${invoice.number}.` : `This reduces what is owed on ${invoice.number}.`],
+      tables: [{ headers: ["", code], align: ["l", "r"], widths: [4, 1.4], rows, footer: [["Total credited", c.amount]] }],
+      notes: [Number(c.refund) > 0 ? `${code} ${c.refund} of this was refunded to the client${c.refundReference ? ` (${c.refundReference})` : ""}. The rest reduces what is owed on ${invoice.number}.` : `This reduces what is owed on ${invoice.number}.`],
       signatures: ["Authorised by"],
     });
     const where = await saveBlob(pdfBlob(bytes), `${c.number}.pdf`, folderFor(unit, "Invoices"));
@@ -1812,7 +1817,7 @@ function CreditDialog({ invoice, unitId, onClose, onDone }: { invoice: Invoice; 
             .catch((err: Error) => { setProblem(err.message); setBusy(false); });
         }}>
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={full} onChange={(e) => setFull(e.target.checked)} />{`Credit everything that is left (${money(data.data.creditable, code)})`}</label>
-          <Field label="Or the amount to credit, tax included (GHS)" htmlFor="cn-amount"><Input id="cn-amount" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+          <Field label={`Or the amount to credit, tax included (${code})`} htmlFor="cn-amount"><Input id="cn-amount" inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Why" htmlFor="cn-why"><Input id="cn-why" required maxLength={300} placeholder="e.g. two days of work not delivered" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
           <Field label="Date" htmlFor="cn-date"><Input id="cn-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <h3 className="text-sm font-semibold">If part of it was already paid</h3>

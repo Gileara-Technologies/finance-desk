@@ -16,13 +16,13 @@ import { canSee, type FinancePage } from "@/lib/access";
 
 type NavItem = { label: string; icon: ReactNode; to?: string; href?: string };
 
-/** Centra's own menu. Pages not moved yet are plain links to the old pages. */
+/** Centra's own menu. */
 function centraNav(isAdmin: boolean): NavItem[] {
   return [
     { label: "Centra home", icon: <Home className="h-4 w-4" />, to: "/" },
-    { label: "Organisation", icon: <Building className="h-4 w-4" />, href: "/org.html" },
-    ...(isAdmin ? [{ label: "People and access", icon: <Users className="h-4 w-4" />, href: "/people.html" }] : []),
-    { label: "Your profile", icon: <User className="h-4 w-4" />, href: "/profile.html" },
+    { label: "Organisation", icon: <Building className="h-4 w-4" />, to: "/org" },
+    ...(isAdmin ? [{ label: "People and access", icon: <Users className="h-4 w-4" />, to: "/people" }] : []),
+    { label: "Your profile", icon: <User className="h-4 w-4" />, to: "/profile" },
     { label: "What's new", icon: <Sparkles className="h-4 w-4" />, to: "/changes" },
     { label: "Help", icon: <CircleHelp className="h-4 w-4" />, to: "/help" },
   ];
@@ -62,13 +62,12 @@ function hrNav(keepsRecords: boolean): NavItem[] {
           { label: "Checklist settings", icon: <ListChecks className="h-4 w-4" />, to: "/hr/checklists" },
         ]
       : []),
-    { label: "Organisation", icon: <Building className="h-4 w-4" />, href: "/org.html" },
+    { label: "Organisation", icon: <Building className="h-4 w-4" />, to: "/org" },
   ];
 }
 
 /**
- * Centra Finance's menu, in the old pages' order. Pages moved to the new app are router links; the
- * rest are plain links to the old pages until they move (docs/UPGRADE-PLAN.md, Phase 3).
+ * Centra Finance's menu.
  */
 function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
   const i = (C: typeof Home) => <C className="h-4 w-4" />;
@@ -76,28 +75,28 @@ function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
     { page: "home", label: "Finance home", icon: i(Home), to: "/finance" },
     { page: "tracker", label: "Tracker", icon: i(TrackerIcon), to: "/finance/tracker" },
     { page: "insights", label: "Insights", icon: i(LineChart), to: "/finance/insights" },
-    { page: "group", label: "Group", icon: i(GroupIcon), href: "/group.html" },
-    { page: "request", label: "Invoice tickets", icon: i(Inbox), href: "/request.html" },
-    { page: "quotes", label: "Quotes", icon: i(FileText), href: "/quotes.html" },
+    { page: "group", label: "Group", icon: i(GroupIcon), to: "/finance/group" },
+    { page: "request", label: "Invoice tickets", icon: i(Inbox), to: "/finance/request" },
+    { page: "quotes", label: "Quotes", icon: i(FileText), to: "/finance/quotes" },
     { page: "invoices", label: "Invoices", icon: i(ReceiptText), to: "/finance/invoices" },
-    { page: "orders", label: "Purchase orders", icon: i(Receipt), href: "/orders.html" },
+    { page: "orders", label: "Purchase orders", icon: i(Receipt), to: "/procurement/orders" },
     { page: "expenditure", label: "Expenditure", icon: i(Wallet), to: "/finance/expenditure" },
-    { page: "budget", label: "Budget", icon: i(PiggyBank), href: "/budget.html" },
-    { page: "statements", label: "Client statements", icon: i(FileSpreadsheet), href: "/statements.html" },
-    { page: "suppliers", label: "Suppliers", icon: i(Truck), href: "/payables.html" },
-    { page: "bank", label: "Bank", icon: i(Landmark), href: "/bank.html" },
-    { page: "online", label: "Online payments", icon: i(CreditCard), href: "/online.html" },
-    { page: "petty", label: "Petty cash", icon: i(Coins), href: "/petty.html" },
-    { page: "payroll", label: "Payroll", icon: i(Banknote), href: "/payroll.html" },
-    { page: "tax", label: "Tax", icon: i(Calculator), href: "/tax.html" },
-    { page: "books", label: "Books", icon: i(BookOpen), href: "/books.html" },
-    { page: "settings", label: "Company settings", icon: i(Settings2), href: "/settings.html" },
+    { page: "budget", label: "Budget", icon: i(PiggyBank), to: "/finance/budget" },
+    { page: "statements", label: "Client statements", icon: i(FileSpreadsheet), to: "/finance/statements" },
+    { page: "suppliers", label: "Suppliers", icon: i(Truck), to: "/finance/payables" },
+    { page: "bank", label: "Bank", icon: i(Landmark), to: "/finance/bank" },
+    { page: "online", label: "Online payments", icon: i(CreditCard), to: "/finance/online" },
+    { page: "petty", label: "Petty cash", icon: i(Coins), to: "/finance/petty" },
+    { page: "payroll", label: "Payroll", icon: i(Banknote), to: "/finance/payroll" },
+    { page: "tax", label: "Tax", icon: i(Calculator), to: "/finance/tax" },
+    { page: "books", label: "Books", icon: i(BookOpen), to: "/finance/books" },
+    { page: "settings", label: "Company settings", icon: i(Settings2), to: "/finance/settings" },
     { page: "help", label: "Help", icon: i(CircleHelp), to: "/help" },
   ];
   return items.filter((n) => see(n.page));
 }
 
-/** Centra Procurement's menu. Purchase orders still live on the old Finance page. */
+/** Centra Procurement's menu. */
 function procurementNav(): NavItem[] {
   return [
     { label: "Procurement home", icon: <Home className="h-4 w-4" />, to: "/procurement" },
@@ -107,8 +106,8 @@ function procurementNav(): NavItem[] {
     { label: "Suppliers", icon: <Truck className="h-4 w-4" />, to: "/procurement/suppliers" },
     { label: "Framework agreements", icon: <Handshake className="h-4 w-4" />, to: "/procurement/frameworks" },
     { label: "Policy", icon: <Scale className="h-4 w-4" />, to: "/procurement/policy" },
-    { label: "Purchase orders", icon: <Receipt className="h-4 w-4" />, href: "/orders.html" },
-    { label: "Organisation", icon: <Building className="h-4 w-4" />, href: "/org.html" },
+    { label: "Purchase orders", icon: <Receipt className="h-4 w-4" />, to: "/procurement/orders" },
+    { label: "Organisation", icon: <Building className="h-4 w-4" />, to: "/org" },
   ];
 }
 

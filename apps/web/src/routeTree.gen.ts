@@ -14,11 +14,28 @@ import { Route as SigninRouteImport } from './routes/signin'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppChangesRouteImport } from './routes/_app/changes'
 import { Route as AppHelpRouteImport } from './routes/_app/help'
+import { Route as AppOrgRouteImport } from './routes/_app/org'
+import { Route as AppPeopleRouteImport } from './routes/_app/people'
+import { Route as AppProfileRouteImport } from './routes/_app/profile'
+import { Route as PayTokenRouteImport } from './routes/pay.$token'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
+import { Route as AppFinanceBankRouteImport } from './routes/_app/finance/bank'
+import { Route as AppFinanceBooksRouteImport } from './routes/_app/finance/books'
+import { Route as AppFinanceBudgetRouteImport } from './routes/_app/finance/budget'
 import { Route as AppFinanceExpenditureRouteImport } from './routes/_app/finance/expenditure'
+import { Route as AppFinanceGroupRouteImport } from './routes/_app/finance/group'
 import { Route as AppFinanceInsightsRouteImport } from './routes/_app/finance/insights'
 import { Route as AppFinanceInvoicesRouteImport } from './routes/_app/finance/invoices'
+import { Route as AppFinanceOnlineRouteImport } from './routes/_app/finance/online'
+import { Route as AppFinancePayablesRouteImport } from './routes/_app/finance/payables'
+import { Route as AppFinancePayrollRouteImport } from './routes/_app/finance/payroll'
+import { Route as AppFinancePettyRouteImport } from './routes/_app/finance/petty'
+import { Route as AppFinanceQuotesRouteImport } from './routes/_app/finance/quotes'
+import { Route as AppFinanceRequestRouteImport } from './routes/_app/finance/request'
+import { Route as AppFinanceSettingsRouteImport } from './routes/_app/finance/settings'
+import { Route as AppFinanceStatementsRouteImport } from './routes/_app/finance/statements'
+import { Route as AppFinanceTaxRouteImport } from './routes/_app/finance/tax'
 import { Route as AppFinanceTrackerRouteImport } from './routes/_app/finance/tracker'
 import { Route as AppHrIndexRouteImport } from './routes/_app/hr/index'
 import { Route as AppHrApprovalsRouteImport } from './routes/_app/hr/approvals'
@@ -41,6 +58,7 @@ import { Route as AppHrTeamRouteImport } from './routes/_app/hr/team'
 import { Route as AppProcurementIndexRouteImport } from './routes/_app/procurement/index'
 import { Route as AppProcurementApprovalsRouteImport } from './routes/_app/procurement/approvals'
 import { Route as AppProcurementFrameworksRouteImport } from './routes/_app/procurement/frameworks'
+import { Route as AppProcurementOrdersRouteImport } from './routes/_app/procurement/orders'
 import { Route as AppProcurementPolicyRouteImport } from './routes/_app/procurement/policy'
 import { Route as AppProcurementSuppliersRouteImport } from './routes/_app/procurement/suppliers'
 import { Route as CareersCompanyIndexRouteImport } from './routes/careers.$company.index'
@@ -90,6 +108,26 @@ const AppHelpRoute = AppHelpRouteImport.update({
   path: '/help',
   getParentRoute: () => AppRoute,
 } as any)
+const AppOrgRoute = AppOrgRouteImport.update({
+  id: '/org',
+  path: '/org',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPeopleRoute = AppPeopleRouteImport.update({
+  id: '/people',
+  path: '/people',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProfileRoute = AppProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AppRoute,
+} as any)
+const PayTokenRoute = PayTokenRouteImport.update({
+  id: '/pay/$token',
+  path: '/pay/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignTokenRoute = SignTokenRouteImport.update({
   id: '/sign/$token',
   path: '/sign/$token',
@@ -100,9 +138,29 @@ const AppFinanceIndexRoute = AppFinanceIndexRouteImport.update({
   path: '/finance/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppFinanceBankRoute = AppFinanceBankRouteImport.update({
+  id: '/finance/bank',
+  path: '/finance/bank',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceBooksRoute = AppFinanceBooksRouteImport.update({
+  id: '/finance/books',
+  path: '/finance/books',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceBudgetRoute = AppFinanceBudgetRouteImport.update({
+  id: '/finance/budget',
+  path: '/finance/budget',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppFinanceExpenditureRoute = AppFinanceExpenditureRouteImport.update({
   id: '/finance/expenditure',
   path: '/finance/expenditure',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceGroupRoute = AppFinanceGroupRouteImport.update({
+  id: '/finance/group',
+  path: '/finance/group',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFinanceInsightsRoute = AppFinanceInsightsRouteImport.update({
@@ -113,6 +171,51 @@ const AppFinanceInsightsRoute = AppFinanceInsightsRouteImport.update({
 const AppFinanceInvoicesRoute = AppFinanceInvoicesRouteImport.update({
   id: '/finance/invoices',
   path: '/finance/invoices',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceOnlineRoute = AppFinanceOnlineRouteImport.update({
+  id: '/finance/online',
+  path: '/finance/online',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinancePayablesRoute = AppFinancePayablesRouteImport.update({
+  id: '/finance/payables',
+  path: '/finance/payables',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinancePayrollRoute = AppFinancePayrollRouteImport.update({
+  id: '/finance/payroll',
+  path: '/finance/payroll',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinancePettyRoute = AppFinancePettyRouteImport.update({
+  id: '/finance/petty',
+  path: '/finance/petty',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceQuotesRoute = AppFinanceQuotesRouteImport.update({
+  id: '/finance/quotes',
+  path: '/finance/quotes',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceRequestRoute = AppFinanceRequestRouteImport.update({
+  id: '/finance/request',
+  path: '/finance/request',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceSettingsRoute = AppFinanceSettingsRouteImport.update({
+  id: '/finance/settings',
+  path: '/finance/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceStatementsRoute = AppFinanceStatementsRouteImport.update({
+  id: '/finance/statements',
+  path: '/finance/statements',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFinanceTaxRoute = AppFinanceTaxRouteImport.update({
+  id: '/finance/tax',
+  path: '/finance/tax',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFinanceTrackerRoute = AppFinanceTrackerRouteImport.update({
@@ -226,6 +329,11 @@ const AppProcurementFrameworksRoute =
     path: '/procurement/frameworks',
     getParentRoute: () => AppRoute,
   } as any)
+const AppProcurementOrdersRoute = AppProcurementOrdersRouteImport.update({
+  id: '/procurement/orders',
+  path: '/procurement/orders',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProcurementPolicyRoute = AppProcurementPolicyRouteImport.update({
   id: '/procurement/policy',
   path: '/procurement/policy',
@@ -357,10 +465,27 @@ export interface FileRoutesByFullPath {
   '/signin': typeof SigninRoute
   '/changes': typeof AppChangesRoute
   '/help': typeof AppHelpRoute
+  '/org': typeof AppOrgRoute
+  '/people': typeof AppPeopleRoute
+  '/profile': typeof AppProfileRoute
+  '/pay/$token': typeof PayTokenRoute
   '/sign/$token': typeof SignTokenRoute
+  '/finance/bank': typeof AppFinanceBankRoute
+  '/finance/books': typeof AppFinanceBooksRoute
+  '/finance/budget': typeof AppFinanceBudgetRoute
   '/finance/expenditure': typeof AppFinanceExpenditureRoute
+  '/finance/group': typeof AppFinanceGroupRoute
   '/finance/insights': typeof AppFinanceInsightsRoute
   '/finance/invoices': typeof AppFinanceInvoicesRoute
+  '/finance/online': typeof AppFinanceOnlineRoute
+  '/finance/payables': typeof AppFinancePayablesRoute
+  '/finance/payroll': typeof AppFinancePayrollRoute
+  '/finance/petty': typeof AppFinancePettyRoute
+  '/finance/quotes': typeof AppFinanceQuotesRoute
+  '/finance/request': typeof AppFinanceRequestRoute
+  '/finance/settings': typeof AppFinanceSettingsRoute
+  '/finance/statements': typeof AppFinanceStatementsRoute
+  '/finance/tax': typeof AppFinanceTaxRoute
   '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
@@ -381,6 +506,7 @@ export interface FileRoutesByFullPath {
   '/hr/team': typeof AppHrTeamRoute
   '/procurement/approvals': typeof AppProcurementApprovalsRoute
   '/procurement/frameworks': typeof AppProcurementFrameworksRoute
+  '/procurement/orders': typeof AppProcurementOrdersRoute
   '/procurement/policy': typeof AppProcurementPolicyRoute
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/careers/$company/$id': typeof CareersCompanyIdRoute
@@ -413,11 +539,28 @@ export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/changes': typeof AppChangesRoute
   '/help': typeof AppHelpRoute
+  '/org': typeof AppOrgRoute
+  '/people': typeof AppPeopleRoute
+  '/profile': typeof AppProfileRoute
+  '/pay/$token': typeof PayTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/': typeof AppIndexRoute
+  '/finance/bank': typeof AppFinanceBankRoute
+  '/finance/books': typeof AppFinanceBooksRoute
+  '/finance/budget': typeof AppFinanceBudgetRoute
   '/finance/expenditure': typeof AppFinanceExpenditureRoute
+  '/finance/group': typeof AppFinanceGroupRoute
   '/finance/insights': typeof AppFinanceInsightsRoute
   '/finance/invoices': typeof AppFinanceInvoicesRoute
+  '/finance/online': typeof AppFinanceOnlineRoute
+  '/finance/payables': typeof AppFinancePayablesRoute
+  '/finance/payroll': typeof AppFinancePayrollRoute
+  '/finance/petty': typeof AppFinancePettyRoute
+  '/finance/quotes': typeof AppFinanceQuotesRoute
+  '/finance/request': typeof AppFinanceRequestRoute
+  '/finance/settings': typeof AppFinanceSettingsRoute
+  '/finance/statements': typeof AppFinanceStatementsRoute
+  '/finance/tax': typeof AppFinanceTaxRoute
   '/finance/tracker': typeof AppFinanceTrackerRoute
   '/hr/approvals': typeof AppHrApprovalsRoute
   '/hr/attendance': typeof AppHrAttendanceRoute
@@ -438,6 +581,7 @@ export interface FileRoutesByTo {
   '/hr/team': typeof AppHrTeamRoute
   '/procurement/approvals': typeof AppProcurementApprovalsRoute
   '/procurement/frameworks': typeof AppProcurementFrameworksRoute
+  '/procurement/orders': typeof AppProcurementOrdersRoute
   '/procurement/policy': typeof AppProcurementPolicyRoute
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/careers/$company/$id': typeof CareersCompanyIdRoute
@@ -472,11 +616,28 @@ export interface FileRoutesById {
   '/signin': typeof SigninRoute
   '/_app/changes': typeof AppChangesRoute
   '/_app/help': typeof AppHelpRoute
+  '/_app/org': typeof AppOrgRoute
+  '/_app/people': typeof AppPeopleRoute
+  '/_app/profile': typeof AppProfileRoute
+  '/pay/$token': typeof PayTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/finance/bank': typeof AppFinanceBankRoute
+  '/_app/finance/books': typeof AppFinanceBooksRoute
+  '/_app/finance/budget': typeof AppFinanceBudgetRoute
   '/_app/finance/expenditure': typeof AppFinanceExpenditureRoute
+  '/_app/finance/group': typeof AppFinanceGroupRoute
   '/_app/finance/insights': typeof AppFinanceInsightsRoute
   '/_app/finance/invoices': typeof AppFinanceInvoicesRoute
+  '/_app/finance/online': typeof AppFinanceOnlineRoute
+  '/_app/finance/payables': typeof AppFinancePayablesRoute
+  '/_app/finance/payroll': typeof AppFinancePayrollRoute
+  '/_app/finance/petty': typeof AppFinancePettyRoute
+  '/_app/finance/quotes': typeof AppFinanceQuotesRoute
+  '/_app/finance/request': typeof AppFinanceRequestRoute
+  '/_app/finance/settings': typeof AppFinanceSettingsRoute
+  '/_app/finance/statements': typeof AppFinanceStatementsRoute
+  '/_app/finance/tax': typeof AppFinanceTaxRoute
   '/_app/finance/tracker': typeof AppFinanceTrackerRoute
   '/_app/hr/approvals': typeof AppHrApprovalsRoute
   '/_app/hr/attendance': typeof AppHrAttendanceRoute
@@ -497,6 +658,7 @@ export interface FileRoutesById {
   '/_app/hr/team': typeof AppHrTeamRoute
   '/_app/procurement/approvals': typeof AppProcurementApprovalsRoute
   '/_app/procurement/frameworks': typeof AppProcurementFrameworksRoute
+  '/_app/procurement/orders': typeof AppProcurementOrdersRoute
   '/_app/procurement/policy': typeof AppProcurementPolicyRoute
   '/_app/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/careers/$company/$id': typeof CareersCompanyIdRoute
@@ -532,10 +694,27 @@ export interface FileRouteTypes {
     | '/signin'
     | '/changes'
     | '/help'
+    | '/org'
+    | '/people'
+    | '/profile'
+    | '/pay/$token'
     | '/sign/$token'
+    | '/finance/bank'
+    | '/finance/books'
+    | '/finance/budget'
     | '/finance/expenditure'
+    | '/finance/group'
     | '/finance/insights'
     | '/finance/invoices'
+    | '/finance/online'
+    | '/finance/payables'
+    | '/finance/payroll'
+    | '/finance/petty'
+    | '/finance/quotes'
+    | '/finance/request'
+    | '/finance/settings'
+    | '/finance/statements'
+    | '/finance/tax'
     | '/finance/tracker'
     | '/hr/approvals'
     | '/hr/attendance'
@@ -556,6 +735,7 @@ export interface FileRouteTypes {
     | '/hr/team'
     | '/procurement/approvals'
     | '/procurement/frameworks'
+    | '/procurement/orders'
     | '/procurement/policy'
     | '/procurement/suppliers'
     | '/careers/$company/$id'
@@ -588,11 +768,28 @@ export interface FileRouteTypes {
     | '/signin'
     | '/changes'
     | '/help'
+    | '/org'
+    | '/people'
+    | '/profile'
+    | '/pay/$token'
     | '/sign/$token'
     | '/'
+    | '/finance/bank'
+    | '/finance/books'
+    | '/finance/budget'
     | '/finance/expenditure'
+    | '/finance/group'
     | '/finance/insights'
     | '/finance/invoices'
+    | '/finance/online'
+    | '/finance/payables'
+    | '/finance/payroll'
+    | '/finance/petty'
+    | '/finance/quotes'
+    | '/finance/request'
+    | '/finance/settings'
+    | '/finance/statements'
+    | '/finance/tax'
     | '/finance/tracker'
     | '/hr/approvals'
     | '/hr/attendance'
@@ -613,6 +810,7 @@ export interface FileRouteTypes {
     | '/hr/team'
     | '/procurement/approvals'
     | '/procurement/frameworks'
+    | '/procurement/orders'
     | '/procurement/policy'
     | '/procurement/suppliers'
     | '/careers/$company/$id'
@@ -646,11 +844,28 @@ export interface FileRouteTypes {
     | '/signin'
     | '/_app/changes'
     | '/_app/help'
+    | '/_app/org'
+    | '/_app/people'
+    | '/_app/profile'
+    | '/pay/$token'
     | '/sign/$token'
     | '/_app/'
+    | '/_app/finance/bank'
+    | '/_app/finance/books'
+    | '/_app/finance/budget'
     | '/_app/finance/expenditure'
+    | '/_app/finance/group'
     | '/_app/finance/insights'
     | '/_app/finance/invoices'
+    | '/_app/finance/online'
+    | '/_app/finance/payables'
+    | '/_app/finance/payroll'
+    | '/_app/finance/petty'
+    | '/_app/finance/quotes'
+    | '/_app/finance/request'
+    | '/_app/finance/settings'
+    | '/_app/finance/statements'
+    | '/_app/finance/tax'
     | '/_app/finance/tracker'
     | '/_app/hr/approvals'
     | '/_app/hr/attendance'
@@ -671,6 +886,7 @@ export interface FileRouteTypes {
     | '/_app/hr/team'
     | '/_app/procurement/approvals'
     | '/_app/procurement/frameworks'
+    | '/_app/procurement/orders'
     | '/_app/procurement/policy'
     | '/_app/procurement/suppliers'
     | '/careers/$company/$id'
@@ -703,6 +919,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   SigninRoute: typeof SigninRoute
+  PayTokenRoute: typeof PayTokenRoute
   SignTokenRoute: typeof SignTokenRoute
   CareersCompanyIdRoute: typeof CareersCompanyIdRoute
   CareersCompanyIndexRoute: typeof CareersCompanyIndexRoute
@@ -745,6 +962,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHelpRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/org': {
+      id: '/_app/org'
+      path: '/org'
+      fullPath: '/org'
+      preLoaderRoute: typeof AppOrgRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/people': {
+      id: '/_app/people'
+      path: '/people'
+      fullPath: '/people'
+      preLoaderRoute: typeof AppPeopleRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/profile': {
+      id: '/_app/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AppProfileRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/pay/$token': {
+      id: '/pay/$token'
+      path: '/pay/$token'
+      fullPath: '/pay/$token'
+      preLoaderRoute: typeof PayTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sign/$token': {
       id: '/sign/$token'
       path: '/sign/$token'
@@ -759,11 +1004,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFinanceIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/finance/bank': {
+      id: '/_app/finance/bank'
+      path: '/finance/bank'
+      fullPath: '/finance/bank'
+      preLoaderRoute: typeof AppFinanceBankRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/books': {
+      id: '/_app/finance/books'
+      path: '/finance/books'
+      fullPath: '/finance/books'
+      preLoaderRoute: typeof AppFinanceBooksRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/budget': {
+      id: '/_app/finance/budget'
+      path: '/finance/budget'
+      fullPath: '/finance/budget'
+      preLoaderRoute: typeof AppFinanceBudgetRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/finance/expenditure': {
       id: '/_app/finance/expenditure'
       path: '/finance/expenditure'
       fullPath: '/finance/expenditure'
       preLoaderRoute: typeof AppFinanceExpenditureRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/group': {
+      id: '/_app/finance/group'
+      path: '/finance/group'
+      fullPath: '/finance/group'
+      preLoaderRoute: typeof AppFinanceGroupRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/finance/insights': {
@@ -778,6 +1051,69 @@ declare module '@tanstack/react-router' {
       path: '/finance/invoices'
       fullPath: '/finance/invoices'
       preLoaderRoute: typeof AppFinanceInvoicesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/online': {
+      id: '/_app/finance/online'
+      path: '/finance/online'
+      fullPath: '/finance/online'
+      preLoaderRoute: typeof AppFinanceOnlineRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/payables': {
+      id: '/_app/finance/payables'
+      path: '/finance/payables'
+      fullPath: '/finance/payables'
+      preLoaderRoute: typeof AppFinancePayablesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/payroll': {
+      id: '/_app/finance/payroll'
+      path: '/finance/payroll'
+      fullPath: '/finance/payroll'
+      preLoaderRoute: typeof AppFinancePayrollRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/petty': {
+      id: '/_app/finance/petty'
+      path: '/finance/petty'
+      fullPath: '/finance/petty'
+      preLoaderRoute: typeof AppFinancePettyRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/quotes': {
+      id: '/_app/finance/quotes'
+      path: '/finance/quotes'
+      fullPath: '/finance/quotes'
+      preLoaderRoute: typeof AppFinanceQuotesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/request': {
+      id: '/_app/finance/request'
+      path: '/finance/request'
+      fullPath: '/finance/request'
+      preLoaderRoute: typeof AppFinanceRequestRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/settings': {
+      id: '/_app/finance/settings'
+      path: '/finance/settings'
+      fullPath: '/finance/settings'
+      preLoaderRoute: typeof AppFinanceSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/statements': {
+      id: '/_app/finance/statements'
+      path: '/finance/statements'
+      fullPath: '/finance/statements'
+      preLoaderRoute: typeof AppFinanceStatementsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/tax': {
+      id: '/_app/finance/tax'
+      path: '/finance/tax'
+      fullPath: '/finance/tax'
+      preLoaderRoute: typeof AppFinanceTaxRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/finance/tracker': {
@@ -932,6 +1268,13 @@ declare module '@tanstack/react-router' {
       path: '/procurement/frameworks'
       fullPath: '/procurement/frameworks'
       preLoaderRoute: typeof AppProcurementFrameworksRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/procurement/orders': {
+      id: '/_app/procurement/orders'
+      path: '/procurement/orders'
+      fullPath: '/procurement/orders'
+      preLoaderRoute: typeof AppProcurementOrdersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/procurement/policy': {
@@ -1108,10 +1451,26 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppChangesRoute: typeof AppChangesRoute
   AppHelpRoute: typeof AppHelpRoute
+  AppOrgRoute: typeof AppOrgRoute
+  AppPeopleRoute: typeof AppPeopleRoute
+  AppProfileRoute: typeof AppProfileRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppFinanceBankRoute: typeof AppFinanceBankRoute
+  AppFinanceBooksRoute: typeof AppFinanceBooksRoute
+  AppFinanceBudgetRoute: typeof AppFinanceBudgetRoute
   AppFinanceExpenditureRoute: typeof AppFinanceExpenditureRoute
+  AppFinanceGroupRoute: typeof AppFinanceGroupRoute
   AppFinanceInsightsRoute: typeof AppFinanceInsightsRoute
   AppFinanceInvoicesRoute: typeof AppFinanceInvoicesRoute
+  AppFinanceOnlineRoute: typeof AppFinanceOnlineRoute
+  AppFinancePayablesRoute: typeof AppFinancePayablesRoute
+  AppFinancePayrollRoute: typeof AppFinancePayrollRoute
+  AppFinancePettyRoute: typeof AppFinancePettyRoute
+  AppFinanceQuotesRoute: typeof AppFinanceQuotesRoute
+  AppFinanceRequestRoute: typeof AppFinanceRequestRoute
+  AppFinanceSettingsRoute: typeof AppFinanceSettingsRoute
+  AppFinanceStatementsRoute: typeof AppFinanceStatementsRoute
+  AppFinanceTaxRoute: typeof AppFinanceTaxRoute
   AppFinanceTrackerRoute: typeof AppFinanceTrackerRoute
   AppHrApprovalsRoute: typeof AppHrApprovalsRoute
   AppHrAttendanceRoute: typeof AppHrAttendanceRoute
@@ -1132,6 +1491,7 @@ interface AppRouteChildren {
   AppHrTeamRoute: typeof AppHrTeamRoute
   AppProcurementApprovalsRoute: typeof AppProcurementApprovalsRoute
   AppProcurementFrameworksRoute: typeof AppProcurementFrameworksRoute
+  AppProcurementOrdersRoute: typeof AppProcurementOrdersRoute
   AppProcurementPolicyRoute: typeof AppProcurementPolicyRoute
   AppProcurementSuppliersRoute: typeof AppProcurementSuppliersRoute
   AppFinanceIndexRoute: typeof AppFinanceIndexRoute
@@ -1162,10 +1522,26 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppChangesRoute: AppChangesRoute,
   AppHelpRoute: AppHelpRoute,
+  AppOrgRoute: AppOrgRoute,
+  AppPeopleRoute: AppPeopleRoute,
+  AppProfileRoute: AppProfileRoute,
   AppIndexRoute: AppIndexRoute,
+  AppFinanceBankRoute: AppFinanceBankRoute,
+  AppFinanceBooksRoute: AppFinanceBooksRoute,
+  AppFinanceBudgetRoute: AppFinanceBudgetRoute,
   AppFinanceExpenditureRoute: AppFinanceExpenditureRoute,
+  AppFinanceGroupRoute: AppFinanceGroupRoute,
   AppFinanceInsightsRoute: AppFinanceInsightsRoute,
   AppFinanceInvoicesRoute: AppFinanceInvoicesRoute,
+  AppFinanceOnlineRoute: AppFinanceOnlineRoute,
+  AppFinancePayablesRoute: AppFinancePayablesRoute,
+  AppFinancePayrollRoute: AppFinancePayrollRoute,
+  AppFinancePettyRoute: AppFinancePettyRoute,
+  AppFinanceQuotesRoute: AppFinanceQuotesRoute,
+  AppFinanceRequestRoute: AppFinanceRequestRoute,
+  AppFinanceSettingsRoute: AppFinanceSettingsRoute,
+  AppFinanceStatementsRoute: AppFinanceStatementsRoute,
+  AppFinanceTaxRoute: AppFinanceTaxRoute,
   AppFinanceTrackerRoute: AppFinanceTrackerRoute,
   AppHrApprovalsRoute: AppHrApprovalsRoute,
   AppHrAttendanceRoute: AppHrAttendanceRoute,
@@ -1186,6 +1562,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppHrTeamRoute: AppHrTeamRoute,
   AppProcurementApprovalsRoute: AppProcurementApprovalsRoute,
   AppProcurementFrameworksRoute: AppProcurementFrameworksRoute,
+  AppProcurementOrdersRoute: AppProcurementOrdersRoute,
   AppProcurementPolicyRoute: AppProcurementPolicyRoute,
   AppProcurementSuppliersRoute: AppProcurementSuppliersRoute,
   AppFinanceIndexRoute: AppFinanceIndexRoute,
@@ -1218,6 +1595,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   SigninRoute: SigninRoute,
+  PayTokenRoute: PayTokenRoute,
   SignTokenRoute: SignTokenRoute,
   CareersCompanyIdRoute: CareersCompanyIdRoute,
   CareersCompanyIndexRoute: CareersCompanyIndexRoute,

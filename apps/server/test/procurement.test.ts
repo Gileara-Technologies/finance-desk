@@ -112,7 +112,7 @@ describe("the procurement policy", () => {
 
 describe("supplier vetting", () => {
   it("adds suppliers as prospective; approval needs the checks and a second person's bank confirmation", async () => {
-    for (const [key, name, tin] of [["a", "Accra Office Supplies", "C0001112223"], ["b", "Bright Stationers", "C0001112224"], ["c", "Coastal Traders", "C0001112225"], ["d", "Delta Consulting", "C0001112226"]]) {
+    for (const [key, name, tin] of [["a", "Accra Office Supplies", "TIN-TEST-A"], ["b", "Bright Stationers", "TIN-TEST-B"], ["c", "Coastal Traders", "TIN-TEST-C"], ["d", "Delta Consulting", "TIN-TEST-D"]]) {
       const r = await call("POST", "/api/procurement/suppliers", { as: buyer, body: { entityId: UNIT, name, tin, bankName: "GCB", bankAccountNumber: "1234567890", bankAccountName: name, categories: key === "d" ? ["services"] : ["goods"] } });
       expect(r.status).toBe(201);
       expect(r.data).toMatchObject({ status: "prospective", hasBank: true, whtCode: key === "d" ? "services" : "goods" });

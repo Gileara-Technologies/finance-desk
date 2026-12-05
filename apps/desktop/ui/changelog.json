@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.18.0",
+    "date": "2026-12-05",
+    "title": "Centra Procurement and full React & Hono upgrade",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Centra Procurement opens with requisitions, sourcing (RFQ, RFP and direct), approvals, supplier vetting, framework agreements, policy and Purchase orders."
+      },
+      {
+        "kind": "changed",
+        "text": "Every Centra Finance, Organisation, People, Profile and public invoice payment page now runs in the new React app on Hono routes with shared Zod contracts."
+      },
+      {
+        "kind": "changed",
+        "text": "Restored the split-screen Centra sign-in page with two-step email/code verification and passkey support, and removed all legacy HTML pages and scripts."
+      },
+      {
+        "kind": "fixed",
+        "text": "Tightened Finance role guards and unit scoping, fixed unit-switch state resets on Expenditure, and updated all internal links across Centra, HR and Procurement."
+      }
+    ]
+  },
+  {
     "version": "0.17.0",
     "date": "2026-12-03",
     "title": "Centra HR: records, leave, contracts, hiring, training and more",

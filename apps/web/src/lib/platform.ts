@@ -79,7 +79,7 @@ export function diskName(name: string) {
   return `${stem.slice(0, 80 - ext.length)}${ext}`;
 }
 
-const FOLDER = ["Centra HR"];
+const FOLDER = ["Centra"];
 
 /**
  * Saves a file and says where. The browser downloads it; the desktop writes it under

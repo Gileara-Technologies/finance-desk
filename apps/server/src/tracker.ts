@@ -200,7 +200,7 @@ export async function tracker(env: Env, tree: Tree, access: Map<string, Role>, e
       mine: requester,
       actionable: next.actionable,
       nextStep: next.step,
-      link: `request.html?open=${encodeURIComponent(r.id)}`,
+      link: `next/finance/request?open=${encodeURIComponent(r.id)}`,
     });
   }
 

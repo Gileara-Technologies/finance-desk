@@ -1,6 +1,7 @@
 // Invoices on Hono (docs/UPGRADE-PLAN.md, Phase 3, page 24): the list, drafts, issue, payments,
 // credit notes, email, pay links and project tags, for the unit in the X-Unit header. Moved out of
 // legacy.ts with the same role rules: viewer to read, then staff or finance per action.
+import { InvoiceError } from "@finance-desk/core";
 import { Hono, type Context } from "hono";
 import { logActivity } from "../activity";
 import { addCreditNote, creditNotesFor } from "../credits";
@@ -180,8 +181,11 @@ invoicesApi.post("/invoices/:id/email", async (c) => {
 });
 
 invoicesApi.get("/invoices/:id/project", async (c) => {
-  const { env } = unitOf(c);
-  return json({ projectId: await invoiceProject(env, c.req.param("id")) });
+  const { env, unitId } = unitOf(c);
+  const id = c.req.param("id");
+  const found = await env.DB.prepare("SELECT 1 FROM invoices WHERE id = ? AND entity_id = ?").bind(id, unitId).first();
+  if (!found) throw new InvoiceError("Invoice not found", 404);
+  return json({ projectId: await invoiceProject(env, id) });
 });
 invoicesApi.put("/invoices/:id/project", async (c) => {
   const { need, env, tree, unitId, request } = unitOf(c);
@@ -191,9 +195,12 @@ invoicesApi.put("/invoices/:id/project", async (c) => {
 
 // A payment link the client can pay by mobile money or card; a new link stops the old one.
 invoicesApi.get("/invoices/:id/pay-link", async (c) => {
-  const { need, env } = unitOf(c);
+  const { need, env, unitId } = unitOf(c);
   need("finance");
-  return json(await linkState(env, c.req.param("id")));
+  const id = c.req.param("id");
+  const found = await env.DB.prepare("SELECT 1 FROM invoices WHERE id = ? AND entity_id = ?").bind(id, unitId).first();
+  if (!found) throw new InvoiceError("Invoice not found", 404);
+  return json(await linkState(env, id));
 });
 invoicesApi.post("/invoices/:id/pay-link", async (c) => {
   const { need, env, tree, unitId, email } = unitOf(c);

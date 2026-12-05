@@ -128,6 +128,7 @@ function Expenditure() {
   const [gone, setGone] = useState<{ record: ExpenseRequest; timer: number } | null>(null);
   const saver = useRef<(() => Promise<void>) | null>(null);
   const started = useRef(false);
+  const lastUnit = useRef(unitId);
 
   /** Show a request on the form, as the server has it now. */
   const show = useCallback((r: ExpenseRequest) => {
@@ -196,6 +197,18 @@ function Expenditure() {
     await navigate({ to: "/finance/expenditure", search: { new: "1" } });
     location.reload();
   };
+
+  useEffect(() => {
+    if (!unitId) return;
+    if (lastUnit.current && lastUnit.current !== unitId) {
+      saver.current = null;
+      setCurrent(null);
+      setWizard(null);
+      setBanner(null);
+      started.current = false;
+    }
+    lastUnit.current = unitId;
+  }, [unitId]);
 
   // First load: a ?open= link opens that request, ?new=1 starts one, else the latest opens.
   useEffect(() => {
@@ -1065,20 +1078,22 @@ function StepPanel({ record, me, unit, data, busy, guarded, onShow, qc }: { reco
           ))}
         </div>
       )}
-      <Field label="Decision" htmlFor="x-decision">
-        <Input id="x-decision" maxLength={500} value={decision} onChange={(e) => setDecision(e.target.value)} />
-      </Field>
-      {status === "endorsement" && (
+      {(mine || signing) && (
+        <Field label="Decision" htmlFor="x-decision">
+          <Input id="x-decision" maxLength={500} value={decision} onChange={(e) => setDecision(e.target.value)} />
+        </Field>
+      )}
+      {mine && status === "endorsement" && (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={ops} onChange={(e) => setOps(e.target.checked)} /> Needs operational oversight: send it to the Company MD next
         </label>
       )}
-      {status === "authorisation" && !needed.length && (
+      {mine && status === "authorisation" && !needed.length && (
         <Field label="Approved amount (GHS)" htmlFor="x-approved">
           <Input id="x-approved" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </Field>
       )}
-      {status === "payment" && (
+      {mine && status === "payment" && (
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Recipient" htmlFor="x-pay-recipient">
             <Input id="x-pay-recipient" value={pay.recipient} onChange={(e) => setPay({ ...pay, recipient: e.target.value })} />
@@ -1546,7 +1561,7 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
   const useTemplate = (tpl: ExpenseTemplate) => {
     const t = tpl as Record<string, unknown>;
     const patch: Partial<WizData> = {};
-    for (const k of ["typeOther", "requester", "department", "lineManager", "project", "supplierId", "payee", "paymentRoute", "budgetLine", "reason", "documents"] as const) if (t[k] !== undefined && t[k] !== "") patch[k] = String(t[k]);
+    for (const k of ["typeOther", "requester", "department", "lineManager", "lineManagerEmail", "project", "supplierId", "payee", "paymentRoute", "budgetLine", "reason", "documents"] as const) if (t[k] !== undefined && t[k] !== "") patch[k] = String(t[k]);
     if (Array.isArray(tpl.types) && tpl.types.length) patch.types = [...tpl.types];
     if (Array.isArray(tpl.items) && tpl.items.length) patch.lines = tpl.items.map((i) => ({ description: i.description || "", qty: i.qty || "1", unitPrice: i.unit || "" }));
     patch.appliedTemplate = tpl.id;
@@ -1846,7 +1861,6 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
                 ["Department", d.department],
                 ["Line manager", d.lineManager || d.lineManagerEmail],
                 ["Cost centre", d.project],
-                ["Project", d.project],
                 ["Payee", d.payee],
                 ["Needed by", ghanaDate(d.dateRequired)],
                 ["Budget line", d.budgetLine],

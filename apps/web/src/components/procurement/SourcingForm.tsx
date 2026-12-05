@@ -106,7 +106,7 @@ export function SourcingForm({ requisition, existing, onSaved }: { requisition?:
       <Field label={method === "rfp" ? "Terms of reference" : "Specification or scope"} htmlFor="ev-scope" className="sm:col-span-2" hint={method === "rft" ? "For an open tender, say where it is advertised." : undefined}>
         <Textarea id="ev-scope" rows={4} value={scope} onChange={(e) => setScope(e.target.value)} />
       </Field>
-      {!requisition && (method === "direct" || method === "call_off") && (
+      {!requisition && !existing && (method === "direct" || method === "call_off") && (
         <Field label={method === "call_off" ? "Call-off value (GHS)" : "Estimated value (GHS)"} htmlFor="ev-amount">
           <Input id="ev-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
         </Field>

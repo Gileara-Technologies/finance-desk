@@ -14,8 +14,8 @@ import { paystackWebhook, publicView, startPayment, verifyPayment } from "./onli
 import { loginOptions } from "./passkeys";
 import { allow, limitsFrom } from "./ratelimit";
 import { Tree } from "./units";
+import type { Env } from "./env";
 import { signedIn } from "./gate";
-import { cors, legacyApi } from "./legacy";
 import { valid, type AppEnv } from "./hono";
 import { hr } from "./hr/routes";
 import { procurement } from "./procurement/routes";
@@ -40,9 +40,57 @@ function later(c: Context<App>, work: Promise<unknown>): void {
   }
 }
 
-// The new app (apps/web) is the front door: Centra's hub, Centra HR and Centra Procurement. Finance
-// stays on the old pages until it moves (docs/UPGRADE-PLAN.md).
+const DEFAULT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost", "tauri://localhost"];
+
+function cors(request: Request, env: Env): Record<string, string> {
+  const origin = request.headers.get("Origin") || "";
+  if (new URL(request.url).pathname.startsWith("/careers/api/")) {
+    return origin ? { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Content-Type, Accept", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Max-Age": "600" } : {};
+  }
+  const allowed = (env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(",").map((s) => s.trim()) : DEFAULT_ORIGINS).filter(Boolean);
+  if (!origin || !allowed.includes(origin)) return {};
+  return {
+    "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Unit",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Max-Age": "600",
+    Vary: "Origin",
+  };
+}
+
+// The new React app (apps/web) serves every module and page (docs/UPGRADE-PLAN.md).
 const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/next/finance", "/hr": "/next/hr", "/procurement": "/next/procurement" };
+
+// Legacy .html addresses redirect to the React app so bookmarks and emailed links keep working.
+const LEGACY_DOORS: Record<string, string> = {
+  "/hub.html": "/next/",
+  "/hr.html": "/next/hr",
+  "/procurement.html": "/next/procurement",
+  "/dashboard.html": "/next/finance",
+  "/tracker.html": "/next/finance/tracker",
+  "/insights.html": "/next/finance/insights",
+  "/group.html": "/next/finance/group",
+  "/budget.html": "/next/finance/budget",
+  "/statements.html": "/next/finance/statements",
+  "/online.html": "/next/finance/online",
+  "/petty.html": "/next/finance/petty",
+  "/payroll.html": "/next/finance/payroll",
+  "/tax.html": "/next/finance/tax",
+  "/payables.html": "/next/finance/payables",
+  "/orders.html": "/next/procurement/orders",
+  "/bank.html": "/next/finance/bank",
+  "/books.html": "/next/finance/books",
+  "/settings.html": "/next/finance/settings",
+  "/quotes.html": "/next/finance/quotes",
+  "/request.html": "/next/finance/request",
+  "/expenditure.html": "/next/finance/expenditure",
+  "/index.html": "/next/finance/invoices",
+  "/people.html": "/next/people",
+  "/profile.html": "/next/profile",
+  "/org.html": "/next/org",
+  "/changes.html": "/next/changes",
+  "/help.html": "/next/help",
+};
 
 export const app = new Hono<App>();
 
@@ -72,6 +120,28 @@ for (const [path, home] of Object.entries(MODULE_HOMES)) {
   app.get(path, (c) => (c.env.ASSETS ? Response.redirect(new URL(home, c.req.url).toString(), 302) : c.notFound()));
   if (path !== "/") app.get(`${path}/`, (c) => (c.env.ASSETS ? Response.redirect(new URL(home, c.req.url).toString(), 302) : c.notFound()));
 }
+for (const [oldPath, target] of Object.entries(LEGACY_DOORS)) {
+  app.get(oldPath, (c) => {
+    const dest = new URL(target, c.req.url);
+    dest.search = new URL(c.req.url).search;
+    return Response.redirect(dest.toString(), 302);
+  });
+}
+app.get("/pay.html", (c) => {
+  const url = new URL(c.req.url);
+  const token = url.searchParams.get("t") || url.searchParams.get("token") || "";
+  if (!token) return c.notFound();
+  url.searchParams.delete("t");
+  url.searchParams.delete("token");
+  const dest = new URL(`/next/pay/${encodeURIComponent(token)}`, c.req.url);
+  dest.search = url.search;
+  return Response.redirect(dest.toString(), 302);
+});
+app.get("/pay/:token", (c) => {
+  const dest = new URL(`/next/pay/${encodeURIComponent(c.req.param("token"))}`, c.req.url);
+  dest.search = new URL(c.req.url).search;
+  return Response.redirect(dest.toString(), 302);
+});
 
 // Signing in and out.
 app.post("/auth/code", (c) => requestCode(c.req.raw, c.env));
@@ -170,11 +240,11 @@ app.route("/api/hr", hr);
 // Centra Procurement (0.18), on Hono.
 app.route("/api/procurement", procurement);
 
-// Centra Finance, moving page by page from the old table (docs/UPGRADE-PLAN.md, Phase 3).
+// Centra Finance & Centra shared routes, all on Hono (docs/UPGRADE-PLAN.md).
 app.route("/api", financeApi);
 
-// Not moved yet: the old route table.
-app.all("/api/*", (c) => legacyApi(ctxOf(c)));
+// Any unknown /api path returns 404.
+app.all("/api/*", () => json({ error: "That address is not part of Centra" }, 404));
 
 // The new React app (docs/UPGRADE-PLAN.md): its files are static; any other address under /next/
 // is one of its pages, so it gets the app's index.html and the app's router shows the page.

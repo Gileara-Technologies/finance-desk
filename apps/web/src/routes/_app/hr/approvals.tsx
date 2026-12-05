@@ -1,7 +1,6 @@
 import { APPROVAL_KIND_LABEL, type HrApproval } from "@finance-desk/contracts";
-import { pageLink } from "@/lib/platform";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check, Undo2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ChainSteps } from "@/components/hr/LeaveParts";
@@ -90,7 +89,7 @@ export function ApprovalRow({ approval: a, actions }: { approval: HrApproval; ac
     <li className="flex flex-wrap items-start justify-between gap-4 border-b border-border px-5 py-4 last:border-0">
       <div className="min-w-0 text-sm">
         <p className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{a.link ? <a href={pageLink(`next${a.link}`)} className="hover:underline">{a.title}</a> : a.title}</span>
+          <span className="font-medium">{a.link ? <Link to={a.link as "/hr"} className="hover:underline">{a.title}</Link> : a.title}</span>
           <Badge>{APPROVAL_KIND_LABEL[a.kind]}</Badge>
           <Badge tone={STATUS[a.status][1]}>{STATUS[a.status][0]}</Badge>
         </p>

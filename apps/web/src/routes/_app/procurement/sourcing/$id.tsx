@@ -204,7 +204,7 @@ function EventPage() {
             {e.flow && <ChainSteps steps={e.flow.steps} step={e.flow.status === "pending" ? e.flow.step : null} />}
             {e.orderNumber && (
               <p>
-                Purchase order <a href="/orders.html" className="font-mono text-accent hover:underline">{e.orderNumber}</a> is raised and approved.
+                Purchase order <Link to="/procurement/orders" search={e.orderId ? { open: e.orderId } : {}} className="font-mono text-accent hover:underline">{e.orderNumber}</Link> is raised and approved.
               </p>
             )}
             {e.createdFrameworkId && (
@@ -221,7 +221,7 @@ function EventPage() {
       )}
       {e.method === "call_off" && e.orderNumber && !e.recommendation && (
         <p className="mt-6 text-sm">
-          Call-off order <a href="/orders.html" className="font-mono text-accent hover:underline">{e.orderNumber}</a> is raised and approved under the framework agreement.
+          Call-off order <Link to="/procurement/orders" search={e.orderId ? { open: e.orderId } : {}} className="font-mono text-accent hover:underline">{e.orderNumber}</Link> is raised and approved under the framework agreement.
         </p>
       )}
 

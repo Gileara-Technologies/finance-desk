@@ -710,7 +710,8 @@ hr.post("/approvals/:id/decide", async (c) => {
   const { env, tree, email, request } = c.get("ctx");
   const input = await valid(request, DecideLeave);
   const saved = await decideFlow(env, tree, email, c.req.param("id"), input);
-  await logActivity(env, { unitId: null, kind: "hr", recordId: saved.employeeId ?? saved.id, action: "approval", summary: `${input.decision === "approve" ? "Approved" : "Declined"} at "${saved.steps.find((s, i) => i === (saved.step ?? -1))?.label ?? "the last step"}": ${saved.title}${input.note ? ` (${input.note})` : ""}`, actor: email });
+  const decidedStep = [...saved.steps].reverse().find((s) => s.decisions.some((d) => d.by === email && d.decision === input.decision));
+  await logActivity(env, { unitId: null, kind: "hr", recordId: saved.employeeId ?? saved.id, action: "approval", summary: `${input.decision === "approve" ? "Approved" : "Declined"} at "${decidedStep?.label ?? "the last step"}": ${saved.title}${input.note ? ` (${input.note})` : ""}`, actor: email });
   return json(saved);
 });
 

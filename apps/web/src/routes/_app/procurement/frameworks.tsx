@@ -85,11 +85,12 @@ function AddFramework({ onClose }: { onClose: () => void }) {
   const options = useProcOptions().data;
   const companies = [...new Set((options?.units ?? []).filter((u) => u.team).map((u) => u.legalId))];
   const [entityId, setEntityId] = useState(companies[0] ?? "");
-  const suppliers = (useSuppliers(entityId, Boolean(entityId)).data?.suppliers ?? []).filter((s) => s.status === "approved");
+  const chosenEntityId = entityId || companies[0] || "";
+  const suppliers = (useSuppliers(chosenEntityId, Boolean(chosenEntityId)).data?.suppliers ?? []).filter((s) => s.status === "approved");
   const [v, setV] = useState({ supplierId: "", category: "goods" as ProcCategory, title: "", startsOn: today(), endsOn: "", perOrder: "", ceiling: "", rates: "" });
   const qc = useQueryClient();
   const save = useMutation({
-    mutationFn: () => api("POST /api/procurement/frameworks", { body: { entityId, ...v } }),
+    mutationFn: () => api("POST /api/procurement/frameworks", { body: { entityId: chosenEntityId, ...v } }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["proc"] });
       onClose();
@@ -105,7 +106,14 @@ function AddFramework({ onClose }: { onClose: () => void }) {
         }}
       >
         <Field label="Company" htmlFor="fa-co">
-          <Select id="fa-co" value={entityId} onChange={(e) => setEntityId(e.target.value)}>
+          <Select
+            id="fa-co"
+            value={chosenEntityId}
+            onChange={(e) => {
+              setEntityId(e.target.value);
+              setV((cur) => ({ ...cur, supplierId: "" }));
+            }}
+          >
             {companies.map((id) => (
               <option key={id} value={id}>
                 {options?.units.find((u) => u.id === id)?.name ?? id}

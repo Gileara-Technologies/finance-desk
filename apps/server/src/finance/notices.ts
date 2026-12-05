@@ -22,7 +22,7 @@ export async function expenseNotices(
   actor: string,
 ) {
   const ref = saved.number || "An expenditure request";
-  const base = { unitId, kind: "expense", recordId: saved.id, link: "expenditure.html" };
+  const base = { unitId, kind: "expense", recordId: saved.id, link: `/next/finance/expenditure?open=${encodeURIComponent(saved.id)}` };
   const pending = saved.status === "authorisation" ? saved.signoffsNeeded || [] : [];
   if (pending.length) {
     // Amount rules: the named signers hear first; finance authorises after them.

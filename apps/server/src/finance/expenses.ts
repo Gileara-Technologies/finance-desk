@@ -5,9 +5,8 @@ import { ExpenseAct, ExpenseFields, ExpenseSubmit } from "@finance-desk/contract
 import { Hono } from "hono";
 import { logActivity } from "../activity";
 import { Expenses } from "../expenditure";
-import { valid, type AppEnv } from "../hono";
+import { valid, type AppEnv, type Ctx } from "../hono";
 import { json } from "../http";
-import type { Ctx } from "../legacy";
 import { requireRole, type Role } from "../units";
 import { expenseNotices } from "./notices";
 

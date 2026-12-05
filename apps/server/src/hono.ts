@@ -3,7 +3,17 @@ import { InvoiceError } from "@finance-desk/core";
 import type { z } from "zod";
 import type { Env } from "./env";
 import { body } from "./http";
-import type { Ctx } from "./legacy";
+import type { Role, Tree } from "./units";
+
+export interface Ctx {
+  request: Request;
+  env: Env;
+  email: string;
+  sessionId: string;
+  sessionEndsAt: string;
+  tree: Tree;
+  access: Map<string, Role>;
+}
 
 export type AppEnv = { Bindings: Env; Variables: { ctx: Ctx } };
 

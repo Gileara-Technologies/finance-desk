@@ -21,12 +21,13 @@ export const Route = createFileRoute("/_app/finance/")({ component: FinanceHomeP
 const RANK: Record<string, number> = { viewer: 1, staff: 2, approver: 3, finance: 4, admin: 5 };
 
 /** A link to a page: router links for pages in the new app, plain links to the old ones still to move. */
-type Go = { to: "/finance/tracker" | "/finance/insights" | "/finance/expenditure" | "/finance/invoices" } | { href: string };
-const old = (page: string): Go => ({ href: pageLink(`/${page}`) });
+type Go = { to: "/finance/tracker" | "/finance/insights" | "/finance/expenditure" | "/finance/invoices" | "/finance/group" | "/finance/budget" } | { href: string };
 const TRACKER: Go = { to: "/finance/tracker" };
 const INSIGHTS: Go = { to: "/finance/insights" };
 const EXPENDITURE: Go = { to: "/finance/expenditure" };
 const INVOICES: Go = { to: "/finance/invoices" };
+const GROUP: Go = { to: "/finance/group" };
+const BUDGET: Go = { to: "/finance/budget" };
 
 function GoLink({ go, className, children }: { go: Go; className?: string; children: ReactNode }) {
   return "to" in go ? (
@@ -47,7 +48,7 @@ function statsFor(h: FinanceHome, rank: number): Stat[] {
   const w = h.waiting.count;
   if (rank >= 4)
     return [
-      { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", go: old("group.html") },
+      { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", go: GROUP },
       { title: "Invoices", value: String(h.invoices), detail: "In this unit", go: INVOICES },
       { title: "Expenditure", value: String(h.moving), detail: "Still moving through approval", go: EXPENDITURE },
       { title: "Your step", value: String(w), detail: w ? "Requests waiting for you, in every unit" : "Nothing waiting on you", go: TRACKER },
@@ -57,7 +58,7 @@ function statsFor(h: FinanceHome, rank: number): Stat[] {
       { title: "Your step", value: String(w), detail: w ? "Requests waiting for your approval" : "Nothing waiting on you", go: TRACKER },
       { title: "Moving", value: String(h.moving), detail: "Requests in approval in this unit", go: EXPENDITURE },
       { title: "Your requests", value: String(h.mine.open), detail: "Open requests you raised", go: TRACKER },
-      { title: "Budget", value: "View", detail: "How spending compares with the budget", go: old("budget.html") },
+      { title: "Budget", value: "View", detail: "How spending compares with the budget", go: BUDGET },
     ];
   if (rank === 2)
     return [
@@ -97,9 +98,9 @@ function FinanceHomePage() {
 
   // Quick actions for the work this role does.
   const actions: [string, string][] = [];
-  if (rank >= 2) actions.push(["next/finance/expenditure?new=1", "New expenditure request"], ["request.html", "Ask finance for an invoice"]);
-  if (rank >= 2 && canSee("orders", me, unit)) actions.push(["orders.html", "New purchase order"]);
-  if (rank >= 4) actions.push(["next/finance/invoices", "New invoice"], ["quotes.html", "New quote"]);
+  if (rank >= 2) actions.push(["next/finance/expenditure?new=1", "New expenditure request"], ["next/finance/request", "Ask finance for an invoice"]);
+  if (rank >= 2 && canSee("orders", me, unit)) actions.push(["next/procurement/orders", "New purchase order"]);
+  if (rank >= 4) actions.push(["next/finance/invoices", "New invoice"], ["next/finance/quotes", "New quote"]);
   if (rank === 1 || rank === 3) actions.push(["next/finance/insights", "See the numbers"]);
 
   return (
@@ -171,7 +172,7 @@ function FinanceHomePage() {
 function Waiting({ home }: { home: FinanceHome }) {
   const open = (i: TrackerItem) => {
     rememberUnit(i.unitId);
-    location.href = pageLink(i.link || "expenditure.html");
+    location.href = pageLink(i.link || "/next/finance/expenditure");
   };
   return (
     <Card>

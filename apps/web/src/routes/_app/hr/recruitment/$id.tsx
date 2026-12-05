@@ -36,6 +36,7 @@ import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { api, pathFor, saveFile } from "@/lib/api";
 import { cedis, day, today, useVacancy } from "@/lib/hr";
+import { address } from "@/lib/platform";
 import { VACANCY_TONE } from "./index";
 
 export const Route = createFileRoute("/_app/hr/recruitment/$id")({ component: VacancyPage });
@@ -523,7 +524,7 @@ function Advert({ v }: { v: Vacancy }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["hr", "recruit"] }),
   });
   const a = v.advert;
-  const careers = `${window.location.origin}${v.careersPath}`;
+  const careers = new URL(address(v.careersPath), window.location.href).href;
   const internalOnly = a.internalUntil && a.internalUntil > today();
   return (
     <Card className="mt-6">

@@ -98,21 +98,10 @@ test("Requests: only drafts and sent-back requests can be changed, by the reques
   assert.equal(logic.canEditRequest({ ...mine, status: "waiting" }, "me.staff@gmail.com", true), false);
 });
 
-test("Every page loads logic.js before shell.js, and its scripts exist", () => {
+test("Legacy HTML pages and shell.js are removed (Phase 4 complete)", () => {
   const pages = readdirSync(ui).filter((f) => f.endsWith(".html"));
-  assert.ok(pages.length > 5);
-  const generated = new Set(["config.js", "core.js"]); // written by build-ui.mjs
-  for (const page of pages) {
-    const html = readFileSync(new URL(page, ui), "utf8");
-    const scripts = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-    if (scripts.includes("shell.js")) {
-      assert.ok(scripts.indexOf("logic.js") > -1 && scripts.indexOf("logic.js") < scripts.indexOf("shell.js"), `${page} must load logic.js before shell.js`);
-    }
-    for (const src of scripts) {
-      if (generated.has(src)) continue;
-      assert.doesNotThrow(() => readFileSync(new URL(src, ui)), `${page} loads ${src}, which is missing`);
-    }
-  }
+  assert.equal(pages.length, 0, `Legacy HTML pages remain: ${pages.join(", ")}`);
+  assert.ok(!readdirSync(ui).includes("shell.js"), "Legacy shell.js must be removed");
 });
 
 test("Every page script parses", async () => {

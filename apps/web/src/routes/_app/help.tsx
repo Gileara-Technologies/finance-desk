@@ -12,9 +12,34 @@ export const Route = createFileRoute("/_app/help")({
   validateSearch: (s: Record<string, unknown>) => ({ topic: typeof s.topic === "string" ? s.topic : undefined }),
 });
 
-/** Where each guide's "Go to" button leads: old pages until they move, then their doors send people on. */
-const PAGE_HREF: Partial<Record<FinancePage, string>> = { invoices: "/index.html", suppliers: "/payables.html", tracker: "/next/finance/tracker", changes: "/next/changes" };
-const hrefFor = (page: FinancePage) => pageLink(PAGE_HREF[page] ?? `/${page}.html`);
+/** Where each guide's "Go to" button leads inside the new React app. */
+const PAGE_HREF: Partial<Record<FinancePage, string>> = {
+  home: "/next/finance",
+  tracker: "/next/finance/tracker",
+  insights: "/next/finance/insights",
+  group: "/next/finance/group",
+  request: "/next/finance/request",
+  quotes: "/next/finance/quotes",
+  invoices: "/next/finance/invoices",
+  orders: "/next/procurement/orders",
+  expenditure: "/next/finance/expenditure",
+  budget: "/next/finance/budget",
+  statements: "/next/finance/statements",
+  suppliers: "/next/finance/payables",
+  bank: "/next/finance/bank",
+  online: "/next/finance/online",
+  petty: "/next/finance/petty",
+  payroll: "/next/finance/payroll",
+  tax: "/next/finance/tax",
+  books: "/next/finance/books",
+  settings: "/next/finance/settings",
+  people: "/next/people",
+  profile: "/next/profile",
+  org: "/next/org",
+  changes: "/next/changes",
+  help: "/next/help",
+};
+const hrefFor = (page: FinancePage) => pageLink(PAGE_HREF[page] ?? `/next/finance/${page}`);
 
 const scrollTo = (id: string, behavior: ScrollBehavior = "smooth") => document.getElementById(`help-${id}`)?.scrollIntoView({ behavior, block: "start" });
 

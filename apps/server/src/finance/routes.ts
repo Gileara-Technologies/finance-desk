@@ -11,6 +11,18 @@ import { tracker } from "../tracker";
 import { expensesApi } from "./expenses";
 import { financeHome } from "./home";
 import { invoicesApi } from "./invoices";
+import { groupBudgetApi } from "./group-budget";
+import { receivablesApi } from "./receivables";
+import { pettyPayrollApi } from "./petty-payroll";
+import { taxPayablesApi } from "./tax-payables";
+import { ordersQuotesApi } from "./orders-quotes";
+import { bankApi } from "./bank";
+import { booksApi } from "./books";
+import { settingsApi } from "./settings";
+import { peopleApi } from "./people";
+import { profileApi } from "./profile";
+import { orgApi } from "./org";
+import { ticketsCoreApi } from "./tickets-core";
 
 export const financeApi = new Hono<AppEnv>();
 
@@ -49,3 +61,27 @@ financeApi.get("/finance/home", async (c) => {
 
 // Invoices: the list, drafts, issue, payments, credit notes, email and pay links (finance/invoices.ts).
 financeApi.route("/", invoicesApi);
+// Group, budget and projects (pages 6-7).
+financeApi.route("/", groupBudgetApi);
+// Client statements, reminders and online payments (pages 8-9).
+financeApi.route("/", receivablesApi);
+// Petty cash and payroll (pages 10-11).
+financeApi.route("/", pettyPayrollApi);
+// Tax, VAT, withholding, suppliers, advances and payment batches (pages 12-13).
+financeApi.route("/", taxPayablesApi);
+// Purchase orders and quotes (pages 14, 21).
+financeApi.route("/", ordersQuotesApi);
+// Bank accounts, statement imports and reconciliation (page 15).
+financeApi.route("/", bankApi);
+// Books, journals, adjustments, fixed assets, periods, cash, scenarios, duties and reports (page 16).
+financeApi.route("/", booksApi);
+// Company settings, approval rules, icon/logo, backups and error reports (page 17).
+financeApi.route("/", settingsApi);
+// People and access, units, colleagues and stand-ins (page 18).
+financeApi.route("/", peopleApi);
+// Profile, /me/* and sessions (page 19).
+financeApi.route("/", profileApi);
+// Organisation, offices, reporting lines, approval chains and restricted vault (page 20).
+financeApi.route("/", orgApi);
+// Invoice tickets, attachments, comments, activity, search, changes, rates, presence, credit notes and recurring (page 22).
+financeApi.route("/", ticketsCoreApi);

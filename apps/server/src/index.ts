@@ -2,7 +2,7 @@
 // Each request's database use is counted (timing.ts): answers carry Server-Timing, slow ones are logged.
 import { app } from "./app";
 import type { Env } from "./env";
-import { scheduled } from "./legacy";
+import { scheduled } from "./scheduled";
 import { isSlow, maskPath, newStats, serverTiming, timedEnv, withTiming } from "./timing";
 
 export default {

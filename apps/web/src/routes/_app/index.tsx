@@ -1,10 +1,10 @@
 import type { ModuleId, TrackerItem } from "@finance-desk/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
-import { api } from "@/lib/api";
+import { api, rememberUnit } from "@/lib/api";
 import { MODULES, MODULE_STATE } from "@/lib/modules";
 import { pageLink } from "@/lib/platform";
 import { greeting, useCurrentUnit, useMe } from "@/lib/session";
@@ -53,9 +53,9 @@ function Hub() {
                 {noRole && (
                   <p className="mt-2 text-xs text-muted">
                     You have no {m.sub} role yet. Give yourself and your team one under{" "}
-                    <a href="/people.html" className="text-accent hover:underline">
+                    <Link to="/people" className="text-accent hover:underline">
                       People and access
-                    </a>
+                    </Link>
                     , then open Centra again.
                   </p>
                 )}
@@ -95,15 +95,22 @@ function Hub() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Waiting for you</CardTitle>
-            <a href="/tracker.html" className="text-sm text-accent hover:underline">
+            <Link to="/finance/tracker" className="text-sm text-accent hover:underline">
               Tracker
-            </a>
+            </Link>
           </CardHeader>
           <ul>
             {tracker.isLoading && <li className="px-5 py-4 text-sm text-muted">Loading…</li>}
             {mine.slice(0, 8).map((i: TrackerItem) => (
               <li key={i.id} className="border-b border-border last:border-0">
-                <a href={i.link} className="flex items-start gap-3 px-5 py-3 hover:bg-surface-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    rememberUnit(i.unitId);
+                    location.href = pageLink(i.link || "/next/finance/tracker");
+                  }}
+                  className="flex w-full items-start gap-3 px-5 py-3 text-left hover:bg-surface-2"
+                >
                   <Badge className="mt-0.5 text-white" style={{ background: MODULES.finance.accent }}>
                     Finance
                   </Badge>
@@ -116,7 +123,7 @@ function Hub() {
                       {i.daysWaiting ? ` · ${i.daysWaiting} day${i.daysWaiting === 1 ? "" : "s"}` : ""}
                     </span>
                   </span>
-                </a>
+                </button>
               </li>
             ))}
             {tracker.isSuccess && !mine.length && <li className="px-5 py-4 text-sm text-muted">Nothing is waiting for you. Well done.</li>}
@@ -129,16 +136,18 @@ function Hub() {
             <CardTitle>Across Centra</CardTitle>
           </CardHeader>
           <CardBody className="flex flex-col gap-1">
-            {[
-              ["/org.html", "Organisation", "Companies, offices, reporting lines and approval chains"],
-              ...(isAdmin ? [["/people.html", "People and access", "Who can sign in, and their roles in each module"]] : []),
-              ["/profile.html", "Your profile", "Your details, signature, private details and stand-ins"],
-              ["/help.html", "Help", "Guides for each part of Centra"],
-            ].map(([href, label, about]) => (
-              <a key={href} href={href} className="rounded-md px-2 py-2 hover:bg-surface-2">
+            {(
+              [
+                ["/org", "Organisation", "Companies, offices, reporting lines and approval chains"],
+                ...(isAdmin ? ([["/people", "People and access", "Who can sign in, and their roles in each module"]] as const) : []),
+                ["/profile", "Your profile", "Your details, signature, private details and stand-ins"],
+                ["/help", "Help", "Guides for each part of Centra"],
+              ] as const
+            ).map(([to, label, about]) => (
+              <Link key={to} to={to} className="rounded-md px-2 py-2 hover:bg-surface-2">
                 <strong className="block text-sm">{label}</strong>
                 <span className="text-xs text-muted">{about}</span>
-              </a>
+              </Link>
             ))}
             {me?.lineManager && <p className="mt-3 text-xs text-muted">You report to {me.lineManager.name || me.lineManager.email}.</p>}
             {!!me?.reportsCount && (
