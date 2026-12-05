@@ -505,7 +505,7 @@ export async function renderInvoicePdf(invoice: Invoice, options: RenderOptions 
   // Supply facts.
   const issued = invoice.issuedOn ? longDate(invoice.issuedOn) : "Not yet issued";
   w.para(
-    `Sale of services    Supply ${longDate(invoice.supplyDate)} ${invoice.supplyTime}    Invoice date ${issued}    Due ${longDate(invoice.dueDate)}`,
+    `Sale of services  ·  Supply ${longDate(invoice.supplyDate)} ${invoice.supplyTime}  ·  Invoice date ${issued}  ·  Due ${longDate(invoice.dueDate)}`,
     { size: 10, before: 10, after: 8 },
   );
 

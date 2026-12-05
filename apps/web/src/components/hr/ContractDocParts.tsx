@@ -206,7 +206,7 @@ export function DraftDialog({ employeeId, name, contracts, open, onClose }: { em
         </div>
         <TermsFields kind={kind} terms={terms} onChange={setTerms} prefix="d" />
         {draft.error && <p className="text-sm text-danger">{draft.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

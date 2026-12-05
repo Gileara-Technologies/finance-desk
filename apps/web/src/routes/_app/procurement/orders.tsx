@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/ui/section-tabs";
 import type { PurchaseOrder, PurchaseOrderLine, PurchaseOrderStatus } from "@finance-desk/contracts";
 import { renderDocPdf } from "@finance-desk/core/docpdf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -479,7 +480,7 @@ function PurchaseOrdersPage() {
             What is ordered from a supplier, approved before it is placed. Someone other than the person who drafts it approves it. When it arrives, mark it received and raise the payment request from it: the order, the request and the payment stay linked.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="cx-actions cx-panel flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => void handleExport()} disabled={!orders.length}>
             <Download className="h-4 w-4" aria-hidden /> Export CSV
           </Button>
@@ -505,23 +506,7 @@ function PurchaseOrdersPage() {
             aria-label="Find an order"
             className="h-9 max-w-xs"
           />
-          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Filter by state">
-            {STATUS_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === f.id}
-                onClick={() => setStatusFilter(f.id)}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  statusFilter === f.id ? "bg-primary text-white" : "text-muted hover:bg-surface-2 hover:text-text",
-                )}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <SectionTabs label="Filter by state" items={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
         </CardHeader>
         <CardBody className="p-0">
           {ordersQuery.isLoading && <p className="p-5 text-sm text-muted">Loading…</p>}
@@ -837,7 +822,7 @@ function PurchaseOrdersPage() {
       >
         <div className="grid gap-4">
           <SignatureField onChange={setSig} label="Your signature" />
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setApproveOpen(false)}>
               Cancel
             </Button>
@@ -863,7 +848,7 @@ function PurchaseOrdersPage() {
               onChange={(e) => setReceiveNote(e.target.value)}
             />
           </Field>
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setReceiveOpen(false)}>
               Cancel
             </Button>

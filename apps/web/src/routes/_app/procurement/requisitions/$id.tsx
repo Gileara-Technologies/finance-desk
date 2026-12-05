@@ -44,7 +44,7 @@ function RequisitionPage() {
             {r.entityName} · raised by {r.requestedByName} on {day(r.createdAt)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="cx-actions cx-panel flex flex-wrap gap-2">
           {r.can.edit && (
             <Button variant="secondary" onClick={() => setEditing(true)}>
               <Pencil className="h-4 w-4" /> Change

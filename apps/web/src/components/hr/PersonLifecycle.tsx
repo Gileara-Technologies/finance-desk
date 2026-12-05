@@ -146,7 +146,7 @@ function ChecklistBlock({ c, reports, startOpen = false }: { c: Checklist; repor
               ))}
             </ul>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setClosing(null)}>
               Not yet
             </Button>

@@ -190,22 +190,24 @@ function PayablesPage() {
             Suppliers are kept on the legal company and shared by every unit beneath it. Pick one on an expenditure request and its details and withholding type come with it.
           </p>
         </div>
-        {exportChoices.length > 0 && (
-          <Menu.Root>
-            <Menu.Trigger className="inline-flex h-9 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm hover:bg-surface-2">
-              <Download className="h-4 w-4" aria-hidden /> Export CSV
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
-                {exportChoices.map(([label, name, headers, rows]) => (
-                  <Menu.Item key={label} onSelect={() => void runExport(name, headers, rows)} className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2">
-                    {label}
-                  </Menu.Item>
-                ))}
-              </Menu.Content>
-            </Menu.Portal>
-          </Menu.Root>
-        )}
+        <div className="cx-actions">
+          {exportChoices.length > 0 && (
+            <Menu.Root>
+              <Menu.Trigger className="inline-flex h-9 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm hover:bg-surface-2">
+                <Download className="h-4 w-4" aria-hidden /> Export CSV
+              </Menu.Trigger>
+              <Menu.Portal>
+                <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
+                  {exportChoices.map(([label, name, headers, rows]) => (
+                    <Menu.Item key={label} onSelect={() => void runExport(name, headers, rows)} className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2">
+                      {label}
+                    </Menu.Item>
+                  ))}
+                </Menu.Content>
+              </Menu.Portal>
+            </Menu.Root>
+          )}
+        </div>
       </div>
 
       {/* Suppliers directory */}
@@ -519,10 +521,10 @@ function PayablesPage() {
                   : "Tax withheld from supplier payments, by the month it was paid."}
               </p>
             </div>
-            <label className="flex items-center gap-2 text-sm">
-              <span className="text-muted">Month</span>
-              <Input type="month" value={whtMonth} onChange={(e) => setWhtMonth(e.target.value)} className="h-9 w-40" />
-            </label>
+            <div className="cx-field max-sm:w-full">
+              <label htmlFor="payables-wht-month">Month</label>
+              <Input id="payables-wht-month" type="month" value={whtMonth} onChange={(e) => setWhtMonth(e.target.value)} className="h-9 w-40 max-sm:w-full" />
+            </div>
           </CardHeader>
           <CardBody>
             {whtQuery.error && <p className="text-sm text-danger">{(whtQuery.error as Error).message}</p>}
@@ -831,7 +833,7 @@ function SupplierDialog({
           </label>
         )}
 
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="cx-actions mt-2 flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
             Cancel
           </Button>
@@ -910,7 +912,7 @@ function MakeBatchDialog({
         <Field label="Note (optional)" htmlFor="batch-note">
           <Input id="batch-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="cx-actions mt-2 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
             Cancel
           </Button>
@@ -956,7 +958,7 @@ function MarkBatchPaidDialog({
           : ""
       }
     >
-      <div className="flex justify-end gap-2">
+      <div className="cx-actions flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
           Cancel
         </Button>
@@ -996,7 +998,7 @@ function CancelBatchDialog({
       title={batch ? `Cancel ${batch.number}?` : ""}
       description="Its requests go back to waiting for payment and can go into another batch. Cancel only if the file was not sent to the bank."
     >
-      <div className="flex justify-end gap-2">
+      <div className="cx-actions flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
           Keep batch
         </Button>
@@ -1078,7 +1080,7 @@ function WhtCertificateDialog({ certificate, company, onClose }: { certificate: 
             <div className="border-t border-border-strong pt-1">Date</div>
           </div>
 
-          <div className="mt-2 flex justify-end gap-2 print:hidden">
+          <div className="cx-actions mt-2 flex justify-end gap-2 print:hidden">
             <Button variant="secondary" onClick={onClose}>
               Close
             </Button>

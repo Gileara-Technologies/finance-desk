@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/ui/section-tabs";
 import { PROC_METHOD_LABEL, REQUISITION_STATUS_LABEL } from "@finance-desk/contracts";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -21,11 +22,13 @@ function Requisitions() {
           <h1 className="text-2xl font-semibold">Requisitions</h1>
           <p className="mt-1 text-sm text-muted">{data?.team ? "Every requisition in the companies where you are on the Procurement team, and your own." : "Your requisitions, and those you decide on."}</p>
         </div>
-        <Link to="/procurement/requisitions/new">
-          <Button>
-            <Plus className="h-4 w-4" /> Raise a requisition
-          </Button>
-        </Link>
+        <div className="cx-actions">
+          <Link to="/procurement/requisitions/new">
+            <Button>
+              <Plus className="h-4 w-4" /> Raise a requisition
+            </Button>
+          </Link>
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
@@ -33,13 +36,8 @@ function Requisitions() {
         <Card className="mt-6">
           <CardHeader>
             <CardTitle>{filter === "open" ? "Open" : "All"}</CardTitle>
-            <div className="flex gap-1 text-sm">
-              <Button size="sm" variant={filter === "open" ? "primary" : "ghost"} onClick={() => setFilter("open")}>
-                Open
-              </Button>
-              <Button size="sm" variant={filter === "all" ? "primary" : "ghost"} onClick={() => setFilter("all")}>
-                All
-              </Button>
+            <div className="w-56 max-w-full">
+              <SectionTabs label="Which requisitions" items={[{ id: "open", label: "Open" }, { id: "all", label: "All" }]} value={filter} onChange={setFilter} />
             </div>
           </CardHeader>
           {list.length === 0 && <p className="px-5 pb-4 text-sm text-muted">No requisitions here.</p>}

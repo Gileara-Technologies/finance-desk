@@ -113,13 +113,13 @@ function FinanceHomePage() {
       </header>
 
       {actions.length > 0 && (
-        <nav aria-label="Quick actions" className="mt-5 flex flex-wrap gap-2">
+        <nav aria-label="Quick actions" className="mt-5 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
           {actions.map(([page, label], n) => (
             <a
               key={page}
               href={pageLink(`/${page}`)}
               className={cn(
-                "inline-flex h-9 items-center rounded-lg px-4 text-sm font-semibold shadow-xs transition-colors",
+                "inline-flex h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold shadow-xs transition-colors sm:h-9 sm:justify-start",
                 n === 0 ? "bg-primary text-white hover:bg-primary-hover" : "border border-border-strong bg-surface text-text hover:bg-surface-2",
               )}
             >
@@ -301,7 +301,7 @@ function VatPanel({ vat, unitId }: { vat: NonNullable<FinanceHome["vat"]>; unitI
         <p className="text-sm">
           Collected {cedis(vat.collected)}. Remitted {cedis(vat.remitted)}. Still to pay <strong>{cedis(vat.balance)}</strong>.
         </p>
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+        <form onSubmit={submit} className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*]:col-span-auto">
           <div className="min-w-[140px] flex-1">
             <Field label="Amount paid" htmlFor="vat-amount">
               <Input id="vat-amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} />

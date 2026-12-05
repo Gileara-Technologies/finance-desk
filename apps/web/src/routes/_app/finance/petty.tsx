@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/ui/section-tabs";
 import type { PettyAccount, PettyBox, PettyEntryKind } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -70,35 +71,25 @@ function PettyCashPage() {
         Each box is kept at a fixed float by its custodian. Record every small payment with its receipt number; finance tops the box back up to the float and counts it. A count that does not match is posted straight away, so the books match the box.
       </p>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <div className="mt-5 flex flex-wrap items-center gap-3">
         {boxes.length > 0 && (
-          <div role="tablist" aria-label="Petty cash boxes" className="inline-flex flex-wrap gap-1 rounded-md border border-border bg-surface p-0.5">
-            {boxes.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                role="tab"
-                aria-selected={current?.id === b.id}
-                onClick={() => setSelectedId(b.id)}
-                className={cn("rounded px-3 py-1.5 text-sm transition-colors", current?.id === b.id ? "bg-primary text-white" : "text-muted hover:text-text")}
-              >
-                {b.name}
-                {!b.active && " (closed)"}
-              </button>
-            ))}
+          <div className="w-full min-w-0 sm:w-auto">
+            <SectionTabs label="Petty cash boxes" items={boxes.map((b) => ({ id: b.id, label: `${b.name}${b.active ? "" : " (closed)"}` }))} value={current?.id ?? ""} onChange={setSelectedId} />
           </div>
         )}
-        <div className="flex-1" />
+        <div className="hidden flex-1 sm:block" />
+        <div className="cx-actions cx-panel flex flex-wrap items-center gap-2">
         {current && (
           <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
             <Download className="h-4 w-4" aria-hidden /> Export CSV
           </Button>
         )}
         {data?.finance && (
-          <Button size="sm" onClick={() => setBoxModal({ open: true, editing: null })}>
+          <Button variant="secondary" size="sm" onClick={() => setBoxModal({ open: true, editing: null })}>
             <Plus className="h-4 w-4" aria-hidden /> New box
           </Button>
         )}
+        </div>
       </div>
 
       {error && <p className="mt-6 text-sm text-danger">{(error as Error).message}</p>}
@@ -125,7 +116,7 @@ function PettyCashPage() {
             <Kpi label="Top-up due" value={cedis(current.topUpDue)} detail="What was spent since the last top-up" />
           </section>
 
-          <div className="mt-5 flex flex-wrap items-center gap-2">
+          <div className="cx-actions cx-panel mt-5 flex flex-wrap items-center gap-2">
             {current.active && current.canSpend && <Button onClick={() => setEntryModal("spend")}>Record a payment</Button>}
             {current.active && data.finance && (
               <>
@@ -331,7 +322,7 @@ function BoxDialog({ editing, unitId, onClose, onSaved }: { editing: PettyBox | 
             {formError}
           </p>
         )}
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="cx-actions mt-2 flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -462,7 +453,7 @@ function EntryDialog({
             {formError}
           </p>
         )}
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="cx-actions mt-2 flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

@@ -226,9 +226,11 @@ function BankPage() {
       <Card className="mt-6">
         <CardHeader className="flex-wrap">
           <h2 className="font-semibold">Accounts</h2>
-          <Button size="sm" onClick={() => setAccountDialog({ open: true, existing: null })}>
-            <Plus className="h-4 w-4" aria-hidden /> Add account
-          </Button>
+          <div className="cx-actions">
+            <Button size="sm" onClick={() => setAccountDialog({ open: true, existing: null })}>
+              <Plus className="h-4 w-4" aria-hidden /> Add account
+            </Button>
+          </div>
         </CardHeader>
         <CardBody>
           {accountsQuery.isLoading ? (
@@ -256,7 +258,7 @@ function BankPage() {
                           key={a.id}
                           className={cn("border-b border-border last:border-0", isSelected && "bg-surface-2/60")}
                         >
-                          <td className="py-2.5 pr-3">
+                          <td className="py-2.5 pr-3" data-stack-title="">
                             <div className="font-medium">{a.name}</div>
                             {sub && <div className="text-xs text-muted">{sub}</div>}
                           </td>
@@ -309,7 +311,7 @@ function BankPage() {
                   {selectedAccount.lines ? ` (${selectedAccount.lines - selectedAccount.unmatched} of ${selectedAccount.lines} matched)` : ""}.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="cx-actions flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
                   variant="secondary"
@@ -336,8 +338,8 @@ function BankPage() {
               </div>
             </CardHeader>
             <CardBody>
-              <div className="mb-4 flex flex-wrap items-end gap-3">
-                <div className="w-40">
+              <div className="cx-fields mb-4 flex flex-wrap items-end gap-3">
+                <div className="cx-field cx-wide w-40">
                   <label htmlFor="bank-lines-show" className="mb-1 block text-xs font-medium text-muted">
                     Show
                   </label>
@@ -351,7 +353,7 @@ function BankPage() {
                     <option value="">All lines</option>
                   </Select>
                 </div>
-                <div className="w-40">
+                <div className="cx-field w-40">
                   <label htmlFor="bank-lines-from" className="mb-1 block text-xs font-medium text-muted">
                     From
                   </label>
@@ -363,7 +365,7 @@ function BankPage() {
                     className="h-9"
                   />
                 </div>
-                <div className="w-40">
+                <div className="cx-field w-40">
                   <label htmlFor="bank-lines-to" className="mb-1 block text-xs font-medium text-muted">
                     To
                   </label>
@@ -431,7 +433,7 @@ function BankPage() {
                                     </Button>
                                   </div>
                                 ) : (
-                                  <div className="flex flex-wrap items-center gap-1.5">
+                                  <div className="cx-actions flex flex-wrap items-center gap-1.5">
                                     {l.suggestions.map((s) => (
                                       <Button
                                         key={`${s.kind}:${s.id}`}
@@ -704,7 +706,7 @@ function AccountDialog({
           </p>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -902,7 +904,7 @@ function ImportDialog({
           </p>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -1064,7 +1066,7 @@ function MatchLineDialog({
           </Field>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

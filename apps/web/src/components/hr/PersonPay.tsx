@@ -215,7 +215,7 @@ function AskReason({ name, onClose, onOpen }: { name: string; onClose: () => voi
         <Field label="Reason" htmlFor="pay-reason" hint="For example: Checking a pay change before approving it">
           <Input id="pay-reason" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
         </Field>
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

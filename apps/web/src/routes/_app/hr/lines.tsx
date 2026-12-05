@@ -287,7 +287,7 @@ function MoveTeamDialog({ from, people, onClose }: { from: LinePerson | null; pe
             </Field>
           </div>
           {move.error && <p className="text-sm text-danger">{move.error.message}</p>}
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button variant="secondary" onClick={close}>
               Cancel
             </Button>

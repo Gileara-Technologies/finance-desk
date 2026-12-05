@@ -1048,7 +1048,7 @@ function ApprovalRulesPanel({ unit, people, admin }: { unit: Unit; people: Colle
           ))}
         </datalist>
         {admin && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="cx-actions flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={() => setRows((list) => [...list, { key: nextKey(), over: "", label: "", approvers: "" }])}>
               <Plus className="h-3.5 w-3.5" aria-hidden />
               Add a tier

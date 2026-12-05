@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/ui/section-tabs";
 import type { ExpenseAction, TrackerItem } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -111,9 +112,11 @@ function Tracker() {
           <h1 className="text-2xl font-semibold">Tracker</h1>
           <p className="mt-1 text-sm text-muted">Every expenditure and invoice request you can see, across your units: where each one is, how long it has waited, and what needs you.</p>
         </div>
-        <Button variant="secondary" onClick={exportRows} title="Export the requests in this view to Excel (CSV)">
-          <Download className="h-4 w-4" /> Export
-        </Button>
+        <div className="cx-actions">
+          <Button variant="secondary" onClick={exportRows} title="Export the requests in this view to Excel (CSV)">
+            <Download className="h-4 w-4" /> Export
+          </Button>
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
@@ -128,23 +131,14 @@ function Tracker() {
 
           <Card className="mt-6">
             <div className="grid gap-3 border-b border-border px-5 py-4">
-              <div role="tablist" className="flex flex-wrap gap-1">
-                {TABS.map(([id, label, t]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={id === tab}
-                    onClick={() => pickTab(id)}
-                    className={cn("inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm", id === tab ? "bg-surface-2 font-medium text-text" : "text-muted hover:text-text")}
-                  >
-                    {label}
-                    <span className="rounded-full bg-surface-2 px-2 text-xs">{items.filter((i) => t(i) && (i.open || f.closed)).length}</span>
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-end gap-3">
-                <Input type="search" aria-label="Search requests" placeholder="Search reference, name or payee" value={f.q} onChange={(e) => set({ q: e.target.value })} className="w-64" />
+              <SectionTabs
+                label="Requests by tab"
+                items={TABS.map(([id, label, t]) => ({ id, label: <>{label}<span className="ml-2 rounded-full bg-surface-2 px-2 text-xs">{items.filter((i) => t(i) && (i.open || f.closed)).length}</span></> }))}
+                value={tab}
+                onChange={pickTab}
+              />
+              <div className="cx-fields flex flex-wrap items-center gap-3">
+                <Input type="search" aria-label="Search requests" placeholder="Search reference, name or payee" value={f.q} onChange={(e) => set({ q: e.target.value })} className="cx-wide w-64" />
                 <Select aria-label="Kind of request" value={f.type} onChange={(e) => set({ type: e.target.value })} className="w-44">
                   <option value="">All requests</option>
                   <option value="expense">Expenditure</option>
@@ -158,15 +152,17 @@ function Tracker() {
                     </option>
                   ))}
                 </Select>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="cx-wide flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={f.closed} onChange={(e) => set({ closed: e.target.checked })} /> Show closed
                 </label>
-                <label className="flex items-center gap-2 text-sm text-muted">
-                  From <Input type="date" aria-label="Raised from" value={f.from} onChange={(e) => set({ from: e.target.value })} className="w-40" />
-                </label>
-                <label className="flex items-center gap-2 text-sm text-muted">
-                  To <Input type="date" aria-label="Raised up to" value={f.to} onChange={(e) => set({ to: e.target.value })} className="w-40" />
-                </label>
+                <div className="cx-field">
+                  <label htmlFor="tr-from">From</label>
+                  <Input id="tr-from" type="date" aria-label="Raised from" value={f.from} onChange={(e) => set({ from: e.target.value })} className="w-40" />
+                </div>
+                <div className="cx-field">
+                  <label htmlFor="tr-to">To</label>
+                  <Input id="tr-to" type="date" aria-label="Raised up to" value={f.to} onChange={(e) => set({ to: e.target.value })} className="w-40" />
+                </div>
               </div>
               <SavedViews list="tracker" values={{ ...f, tab }} apply={applyView} />
             </div>
@@ -347,7 +343,7 @@ function ApproveTogether({ items, onClose }: { items: TrackerItem[]; onClose: (d
         </Field>
         <SignatureField onChange={onSig} />
         {go.error && <p className="text-sm text-danger">{go.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={() => onClose(false)}>
             Cancel
           </Button>

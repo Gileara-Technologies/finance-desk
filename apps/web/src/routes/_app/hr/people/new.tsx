@@ -84,7 +84,7 @@ function AddEmployee() {
             {save.error.message}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Link to="/hr/people" className="inline-flex h-10 items-center rounded-md border border-border-strong px-4 text-sm hover:bg-surface-2">
             Cancel
           </Link>

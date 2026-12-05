@@ -58,7 +58,7 @@ function EventPage() {
             )}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="cx-actions cx-panel flex flex-wrap gap-2">
           {team && (e.status === "draft" || e.status === "open") && (
             <Button variant="secondary" onClick={() => setDialog("edit")}>
               <Pencil className="h-4 w-4" /> Change

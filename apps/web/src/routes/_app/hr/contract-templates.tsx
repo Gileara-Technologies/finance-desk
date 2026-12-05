@@ -30,11 +30,13 @@ function Templates() {
           <h1 className="text-2xl font-semibold">Contract templates</h1>
           <p className="mt-1 text-sm text-muted">A company's own template is used before the group's. HR admins keep them; the starters are plain wording to rewrite.</p>
         </div>
-        {data?.can.add && (
-          <Button onClick={() => setEditing("new")}>
-            <Plus className="h-4 w-4" /> Add a template
-          </Button>
-        )}
+        <div className="cx-actions">
+          {data?.can.add && (
+            <Button onClick={() => setEditing("new")}>
+              <Plus className="h-4 w-4" /> Add a template
+            </Button>
+          )}
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}

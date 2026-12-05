@@ -29,11 +29,13 @@ function MyTrainingPage() {
           <h1 className="text-2xl font-semibold">My training</h1>
           <p className="mt-1 text-sm text-muted">Ask for training, put yourself forward for sessions, and keep your certificates in date.</p>
         </div>
-        {people.length > 0 && (
-          <Button onClick={() => setRaising(true)}>
-            <Plus className="h-4 w-4" /> Raise a training need
-          </Button>
-        )}
+        <div className="cx-actions">
+          {people.length > 0 && (
+            <Button onClick={() => setRaising(true)}>
+              <Plus className="h-4 w-4" /> Raise a training need
+            </Button>
+          )}
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
@@ -123,7 +125,7 @@ function Nominate({ session: s, onClose }: { session: Session; onClose: () => vo
           <Textarea id="nom-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {send.error && <p className="text-sm text-danger">{send.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

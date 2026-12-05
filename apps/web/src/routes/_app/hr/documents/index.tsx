@@ -158,7 +158,7 @@ function RecommendDialog({ row, onClose }: { row: Ending; onClose: () => void })
           <Input id="rec-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

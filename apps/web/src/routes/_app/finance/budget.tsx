@@ -191,11 +191,13 @@ function BudgetPage() {
           <h1 className="text-2xl font-semibold">Budget</h1>
           {budget?.assumption && <p className="mt-1 max-w-3xl text-sm text-muted">{budget.assumption}</p>}
         </div>
-        {budget && (
-          <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
-            <Download className="h-4 w-4" aria-hidden /> Export CSV
-          </Button>
-        )}
+        <div className="cx-actions">
+          {budget && (
+            <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
+              <Download className="h-4 w-4" aria-hidden /> Export CSV
+            </Button>
+          )}
+        </div>
       </div>
 
       {budgetError && <p className="mt-6 text-sm text-danger">{(budgetError as Error).message}</p>}
@@ -218,8 +220,8 @@ function BudgetPage() {
       {/* Annual budget lines */}
       <Card className="mt-6">
         <CardHeader className="flex-wrap gap-3">
-          <div className="flex flex-wrap items-end gap-3">
-            <div>
+          <div className="cx-fields flex flex-wrap items-end gap-3">
+            <div className="cx-field">
               <label htmlFor="budget-year" className="mb-1 block text-xs font-medium text-muted">
                 Year
               </label>
@@ -231,7 +233,7 @@ function BudgetPage() {
                 ))}
               </Select>
             </div>
-            <div>
+            <div className="cx-field cx-wide">
               <label htmlFor="budget-control" className="mb-1 block text-xs font-medium text-muted">
                 When a request would go over
               </label>
@@ -248,7 +250,7 @@ function BudgetPage() {
             </div>
           </div>
           {canEdit && (
-            <Button size="sm" onClick={openAddLine}>
+            <Button size="sm" className="max-sm:h-10 max-sm:w-full" onClick={openAddLine}>
               <Plus className="h-4 w-4" aria-hidden /> Add line
             </Button>
           )}
@@ -326,7 +328,7 @@ function BudgetPage() {
             </p>
           </div>
           {canEdit && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="cx-actions flex flex-wrap items-center gap-2">
               <Button variant="secondary" size="sm" disabled={seedStandard.isPending} onClick={() => seedStandard.mutate()}>
                 {seedStandard.isPending ? "Setting up…" : "Set up the standard cost centres"}
               </Button>
@@ -610,7 +612,7 @@ function BudgetLineDialog({
           </p>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -727,7 +729,7 @@ function ProjectDialog({
           </label>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

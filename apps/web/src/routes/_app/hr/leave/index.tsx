@@ -31,11 +31,13 @@ function MyLeave() {
           <h1 className="text-2xl font-semibold">My leave</h1>
           <p className="mt-1 text-sm text-muted">Your balances come from the leave ledger: entitlement, carry-over and adjustments, less the leave you take.</p>
         </div>
-        {data?.employeeId && (
-          <Button onClick={() => setAsking(true)}>
-            <Plus className="h-4 w-4" /> Ask for leave
-          </Button>
-        )}
+        <div className="cx-actions">
+          {data?.employeeId && (
+            <Button onClick={() => setAsking(true)}>
+              <Plus className="h-4 w-4" /> Ask for leave
+            </Button>
+          )}
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}

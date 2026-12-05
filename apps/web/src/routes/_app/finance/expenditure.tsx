@@ -1,7 +1,7 @@
 import type { ExpenseAction, ExpenseRequest, ExpenseSummary, ExpenseTemplate, Me, Unit } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Download, Plus, X } from "lucide-react";
+import { ArrowLeft, Download, Plus, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SavedViews } from "@/components/SavedViews";
 import { rememberSignature, SignatureField, type SignatureValue } from "@/components/SignatureField";
@@ -220,7 +220,7 @@ function Expenditure() {
     } else if (search.new) {
       navigate({ to: "/finance/expenditure", search: {}, replace: true });
       if (canWrite) startWizard();
-    } else if (requests.length) openRequest(requests[0]!.id);
+    } else if (requests.length && window.matchMedia("(min-width: 1024px)").matches) openRequest(requests[0]!.id); // a phone opens on the list
   }, [unitId, list.data, me, search.open, search.new, requests, navigate, openRequest, startWizard, canWrite]);
 
   const rows = useMemo(() => {
@@ -274,7 +274,7 @@ function Expenditure() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
       {/* Left rail: expenditure request list & filters */}
-      <aside aria-label="Requests" className="flex max-h-[42vh] min-h-0 shrink-0 flex-col border-b border-border bg-surface lg:max-h-none lg:w-84 lg:border-b-0 lg:border-r">
+      <aside aria-label="Requests" className={cn("min-h-0 flex-col overflow-y-auto border-border bg-surface lg:flex lg:w-84 lg:flex-none lg:shrink-0 lg:overflow-hidden lg:border-r", current ? "hidden" : "flex", !current && !gone && "flex-1")}>
         <div className="grid gap-3 border-b border-border p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -307,7 +307,7 @@ function Expenditure() {
           <SavedViews list="expenditure" values={f} apply={applyView} />
         </div>
 
-        <div role="list" className="min-h-0 flex-1 overflow-y-auto divide-y divide-border">
+        <div role="list" className="divide-y divide-border lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {list.isLoading && <p className="p-4 text-sm text-muted">Loading…</p>}
           {list.error && <p className="p-4 text-sm text-danger">{list.error.message}</p>}
           {list.data && !rows.length && <p className="p-4 text-sm text-muted">{requests.length ? "No request matches." : "No requests yet."}</p>}
@@ -318,7 +318,12 @@ function Expenditure() {
       </aside>
 
       {/* Right pane: expenditure sheet */}
-      <main className="min-h-0 flex-1 overflow-y-auto bg-bg p-4 md:p-6 lg:p-8">
+      <main className={cn("min-h-0 overflow-y-auto bg-bg p-4 md:p-6 lg:block lg:flex-1 lg:p-8", current ? "flex-1" : gone ? "shrink-0" : "hidden")}>
+        {current && (
+          <Button type="button" size="sm" variant="secondary" className="mb-3 lg:hidden" onClick={() => void guarded(async () => { await saveIfDirty(); setCurrent(null); })}>
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Back to list
+          </Button>
+        )}
         {gone && (
           <div className="mx-auto mb-4 flex max-w-4xl items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm shadow-xs" role="status">
             <span>Deleted the draft{gone.record.payee ? ` for ${gone.record.payee}` : ""}.</span>
@@ -693,7 +698,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
   return (
     <div className="mx-auto grid max-w-4xl gap-5">
       {/* Sticky action toolbar */}
-      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-5 py-3.5 shadow-xs backdrop-blur-sm">
+      <div className="z-10 flex lg:sticky lg:top-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-5 py-3.5 shadow-xs backdrop-blur-sm">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="font-mono text-base text-text">{refOf(record)}</strong>
@@ -704,7 +709,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
           </div>
           {presence && <p className="mt-0.5 text-xs text-warn">{presence}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="cx-actions flex flex-wrap items-center gap-2">
           {editable && canWrite && (
             <Button
               size="sm"
@@ -850,7 +855,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Expenditure details</h3>
-            <div className="flex flex-wrap gap-2">
+            <div className="cx-actions flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" disabled={count >= MAX_ITEMS} onClick={() => change({ items: [...form.items, { description: "", qty: "", unit: "" }] })}>
                 Add a line
               </Button>
@@ -1185,7 +1190,7 @@ function StepPanel({ record, me, unit, data, busy, guarded, onShow, qc }: { reco
         <Input id="x-paper" placeholder="Signed receipt, kept in the finance file" value={paper} onChange={(e) => setPaper(e.target.value)} />
       </Field>
       {signing && <SignatureField key={sigKey} onChange={onSig} />}
-      <div className="flex flex-wrap gap-2">
+      <div className="cx-actions flex flex-wrap gap-2">
         {mine && !needed.length && (
           <Button disabled={busy} onClick={() => take(GO[status]!)}>
             Take this step
@@ -1305,7 +1310,7 @@ function RetireDialog({ record, left, unitId, onClose, onSaved }: { record: Expe
           <Input id="x-ret-note" maxLength={300} placeholder="Fuel and per diem, receipts attached" value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} />
         </Field>
         {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -1497,7 +1502,7 @@ function CopyLinesDialog({ requests, unitId, onClose }: { requests: ExpenseSumma
           </Field>
         )}
         {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={() => onClose(null)}>
             Cancel
           </Button>
@@ -1531,7 +1536,7 @@ function TemplateDialog({ suggested, request, unitId, onClose }: { suggested: st
           <Input id="x-template-name" required maxLength={60} placeholder="e.g. Office rent" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={() => onClose(null)}>
             Cancel
           </Button>

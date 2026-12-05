@@ -254,7 +254,7 @@ function ChangeJob({ record, open, onOpenChange }: { record: EmployeeRecord; ope
           </div>
           <JobFields options={options} register={form.register} watch={form.watch} setValue={form.setValue} errors={e} />
           {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button variant="secondary" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>

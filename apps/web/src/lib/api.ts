@@ -34,7 +34,10 @@ export const rememberUnit = (id: string) => {
   } catch {
     /* private window */
   }
+  // Tell the open screens the unit changed, so the top bar and lists follow it.
+  window.dispatchEvent(new Event(UNIT_EVENT));
 };
+export const UNIT_EVENT = "centra:unit";
 
 async function send(method: string, path: string, body?: unknown, unitId = currentUnitId()): Promise<unknown> {
   let res: Response;

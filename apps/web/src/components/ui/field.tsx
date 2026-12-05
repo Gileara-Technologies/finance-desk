@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 /** A labelled form field with its hint or error underneath. */
 export function Field({ label, htmlFor, error, hint, className, children }: { label: string; htmlFor: string; error?: string; hint?: string; className?: string; children: ReactNode }) {
   return (
-    <div className={className}>
+    <div className={className ? `cx-field ${className}` : "cx-field"}>
       <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium">
         {label}
       </label>

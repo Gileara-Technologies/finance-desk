@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/ui/section-tabs";
 import { describeAccess, type PeopleAccessRole, type PeopleTeams, type PersonEntry, type StandIn, type Unit } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -203,21 +204,12 @@ function PeoplePage() {
         Who can sign in to Centra, their job title, and what they can do on each unit. A role covers the unit and every unit beneath it.
       </p>
 
-      <div role="tablist" aria-label="Admin sections" className="mt-5 inline-flex rounded-md border border-border bg-surface p-0.5">
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={cn("inline-flex items-center gap-2 rounded px-3 py-1.5 text-sm font-medium", tab === id ? "bg-primary text-white" : "text-muted hover:text-text")}
-          >
-            <Icon className="h-4 w-4" aria-hidden />
-            {label}
-          </button>
-        ))}
-      </div>
+      <SectionTabs
+        label="Admin sections"
+        items={tabs.map(({ id, label, icon: Icon }) => ({ id, label: <><Icon className="h-4 w-4" aria-hidden />{label}</> }))}
+        value={tab}
+        onChange={setTab}
+      />
 
       {tab === "people" && (
         <>
@@ -236,8 +228,8 @@ function PeoplePage() {
               <Card className="mt-6">
                 <CardHeader className="flex-wrap gap-3">
                   <h2 className="text-base font-semibold">People</h2>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative">
+                  <div className="cx-actions flex flex-wrap items-center gap-2">
+                    <div className="cx-wide relative">
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
                       <Input
                         type="search"
@@ -599,7 +591,7 @@ function AddPersonDialog({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -927,7 +919,7 @@ function ManagePersonDialog({
           </p>
         )}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Close
           </Button>
@@ -1134,7 +1126,7 @@ function AddUnitDialog({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -1200,7 +1192,7 @@ function EditUnitDialog({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -1394,7 +1386,7 @@ function AddStandInDialog({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

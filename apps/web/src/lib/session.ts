@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, ApiError, currentUnitId } from "./api";
+import { useSyncExternalStore } from "react";
+import { api, ApiError, currentUnitId, UNIT_EVENT } from "./api";
 
 /** The signed-in person and their companies. A 401 means no session: the shell sends them to sign in. */
 export function useMe() {
@@ -11,11 +12,16 @@ export function useMe() {
   });
 }
 
+function subscribeUnit(onChange: () => void) {
+  window.addEventListener(UNIT_EVENT, onChange);
+  return () => window.removeEventListener(UNIT_EVENT, onChange);
+}
+
 /** The unit the person is working in: the one they last chose, else their first. */
 export function useCurrentUnit() {
   const me = useMe().data;
   const units = me?.units ?? [];
-  const saved = currentUnitId();
+  const saved = useSyncExternalStore(subscribeUnit, currentUnitId, () => "");
   return units.find((u) => u.id === saved) ?? units[0] ?? null;
 }
 

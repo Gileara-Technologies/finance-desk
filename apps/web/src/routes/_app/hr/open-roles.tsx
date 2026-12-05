@@ -151,7 +151,7 @@ function Apply({ role, onClose }: { role: OpenRole; onClose: () => void }) {
           <Input id="ap-cv" type="file" accept={ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </Field>
         {(problem || send.error) && <p className="text-sm text-danger">{problem || send.error?.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

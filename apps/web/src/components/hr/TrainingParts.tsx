@@ -97,7 +97,7 @@ function Decide({ what, detail, send, onClose }: { what: string; detail?: string
           <Textarea id="d-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {go.error && <p className="text-sm text-danger">{go.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" disabled={go.isPending || !note.trim()} onClick={() => go.mutate("decline")}>
             Decline
           </Button>
@@ -292,7 +292,7 @@ function Complete({ booking: b, onClose }: { booking: Booking; onClose: () => vo
           <Textarea id="c-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -326,7 +326,7 @@ function AddCertificate({ booking: b, onClose }: { booking: Booking; onClose: ()
           <Input id="cert-exp" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
         </Field>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -620,7 +620,7 @@ export function BookPeople({ sessions, people, need, onClose }: { sessions: Sess
           </fieldset>
         )}
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

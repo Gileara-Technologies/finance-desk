@@ -157,7 +157,7 @@ function Write({ review: r, part, onClose }: { review: Review; part: "self" | "m
           </Field>
         )}
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

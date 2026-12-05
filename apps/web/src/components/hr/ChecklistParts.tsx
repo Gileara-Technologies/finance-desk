@@ -119,7 +119,7 @@ export function NoteDialog({ title, label, busy, error, danger, action, onClose,
           <Input id="note-text" value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
         </Field>
         {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -155,7 +155,7 @@ function HandDialog({ task, onClose }: { task: ChecklistTask; onClose: () => voi
           <Input id="hand-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
         </Field>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

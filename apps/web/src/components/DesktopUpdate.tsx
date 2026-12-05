@@ -1,9 +1,43 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { appVersion } from "@/lib/news";
 import { checkUpdate, desktop, installUpdate, type UpdateInfo } from "@/lib/platform";
+import { toast } from "@/lib/toast";
 
 let asked = false;
+const SHOW_UPDATE = "centra:update-found";
+
+/**
+ * "Check for updates": in the desktop app asks the release feed now and offers a newer version;
+ * on the web the page is always the newest, so it says so and how to load it.
+ */
+export async function checkForUpdates() {
+  const version = appVersion();
+  if (!desktop) {
+    toast(`The web app is always the newest version (${version}). Refresh the page to load it.`);
+    return;
+  }
+  const info = await checkUpdate();
+  if (!info) {
+    toast("Couldn't reach the update server. Check the connection and try again.", "warn");
+    return;
+  }
+  if (info.available) window.dispatchEvent(new CustomEvent<UpdateInfo>(SHOW_UPDATE, { detail: info }));
+  else toast(`You have the newest version of Centra, ${info.current}.`);
+}
+
+/** The version and a link to check, at the foot of the menu. */
+export function VersionLine() {
+  return (
+    <p className="cx-version flex items-center justify-between gap-2 text-xs text-side-muted">
+      <span>Centra {appVersion()}</span>
+      <button type="button" className="cx-version-check underline-offset-2 hover:text-white hover:underline" onClick={() => void checkForUpdates()}>
+        Check for updates
+      </button>
+    </p>
+  );
+}
 
 /** In the desktop app, offers a newer version once each time the app starts, as the old pages do. */
 export function DesktopUpdate() {
@@ -14,6 +48,11 @@ export function DesktopUpdate() {
     if (!desktop || asked) return;
     asked = true;
     void checkUpdate().then((u) => u?.available && setInfo(u));
+  }, []);
+  useEffect(() => {
+    const show = (e: Event) => setInfo((e as CustomEvent<UpdateInfo>).detail);
+    window.addEventListener(SHOW_UPDATE, show);
+    return () => window.removeEventListener(SHOW_UPDATE, show);
   }, []);
   if (!info?.available) return null;
   // The release notes end with a Download section for the website; the app stops before it.
@@ -43,7 +82,7 @@ export function DesktopUpdate() {
         </div>
       )}
       {status && <p className="mb-3 text-sm text-muted">{status}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="cx-actions flex justify-end gap-2">
         <Button variant="secondary" disabled={busy} onClick={() => setInfo(null)}>
           Later
         </Button>

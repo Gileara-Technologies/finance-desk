@@ -32,11 +32,13 @@ function Suppliers() {
           <h1 className="text-2xl font-semibold">Suppliers</h1>
           <p className="mt-1 text-sm text-muted">Each company's register, shared with Finance. A supplier is approved before an order goes to it; tax and SSNIT clearances are tracked to their expiry.</p>
         </div>
-        {data?.canVet && (
-          <Button onClick={() => setAdding(true)}>
-            <Plus className="h-4 w-4" /> Add a supplier
-          </Button>
-        )}
+        <div className="cx-actions">
+          {data?.canVet && (
+            <Button onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" /> Add a supplier
+            </Button>
+          )}
+        </div>
       </div>
       <div className="mt-6 flex flex-wrap gap-3">
         {companies.length > 1 && (

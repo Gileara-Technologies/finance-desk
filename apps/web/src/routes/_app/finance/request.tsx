@@ -360,7 +360,7 @@ function RequestPage() {
             Raise a ticket with what was agreed and attach the supporting documents. Finance drafts and issues the invoice, and the ticket follows it through payment and delivery.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="cx-actions cx-panel flex flex-wrap items-center gap-2">
           <Button type="button" variant="secondary" onClick={() => void handleExport()} disabled={!requests.length}>
             <Download className="h-4 w-4" aria-hidden /> Export
           </Button>
@@ -467,7 +467,7 @@ function RequestPage() {
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap gap-2">
+                      <div className="cx-actions flex flex-wrap gap-2">
                         {(current.status === "draft" || current.status === "returned") && (isMine(current) || isFinance) && (
                           <>
                             <Button
@@ -907,7 +907,7 @@ function NoteActionDialog({
             onChange={(e) => setDecision(e.target.value)}
           />
         </Field>
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -956,7 +956,7 @@ function DeliveredDialog({
             onChange={(e) => setNote(e.target.value)}
           />
         </Field>
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -1274,7 +1274,7 @@ function TicketWizardDialog({
           <Button type="button" variant="ghost" disabled={saving} onClick={() => void handleSaveAsDraft()}>
             Save as a draft
           </Button>
-          <div className="flex gap-2">
+          <div className="cx-actions flex gap-2">
             {step > 0 && (
               <Button type="button" variant="secondary" disabled={saving} onClick={() => setStep(step - 1)}>
                 Back
@@ -1515,7 +1515,7 @@ function FilesPanel({
           title="Remove this file?"
           description={`${dropping.name} leaves this ticket's list. It is kept, with who removed it, in case it is needed later.`}
         >
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setDropping(null)}>
               Cancel
             </Button>

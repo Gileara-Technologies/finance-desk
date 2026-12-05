@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/ui/section-tabs";
 import type { Course, Need, Session } from "@finance-desk/contracts";
 import { createFileRoute } from "@tanstack/react-router";
 import { Pencil, Plus, UserPlus } from "lucide-react";
@@ -39,13 +40,8 @@ function TrainingBoardPage() {
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
       {data && (
         <>
-          <div role="tablist" className="mt-6 flex flex-wrap gap-1 border-b border-border">
-            {tabs.map((t) => (
-              <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)} className={cn("-mb-px border-b-2 px-3 py-2 text-sm", tab === t.key ? "border-accent font-medium text-text" : "border-transparent text-muted hover:text-text")}>
-                {t.label}
-                {t.count ? <span className="ml-1.5 text-xs text-muted">{t.count}</span> : null}
-              </button>
-            ))}
+          <div className="mt-6">
+            <SectionTabs label="Training" items={tabs.map((t) => ({ id: t.key, label: <>{t.label}{t.count ? <span className="ml-1.5 text-xs text-muted">{t.count}</span> : null}</> }))} value={tab} onChange={setTab} />
           </div>
 
           {tab === "needs" && (
@@ -62,7 +58,7 @@ function TrainingBoardPage() {
 
           {tab === "sessions" && (
             <>
-              <div className="mt-6 flex justify-end gap-2">
+              <div className="cx-actions mt-6 flex justify-end gap-2">
                 <Button variant="secondary" disabled={!upcoming} onClick={() => setBooking({ need: null })}>
                   <UserPlus className="h-4 w-4" /> Book people
                 </Button>

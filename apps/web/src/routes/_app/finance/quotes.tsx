@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/ui/section-tabs";
 import type { Quote, QuoteLine, QuoteStatus } from "@finance-desk/contracts";
 import { renderDocPdf } from "@finance-desk/core/docpdf";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -466,7 +467,7 @@ function QuotesPage() {
             What a client would pay, before any invoice. A quote takes its number when it is sent. When the client accepts, make the invoice from it: the same client, lines and discount, and the two stay linked.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="cx-actions cx-panel flex flex-wrap items-center gap-2">
           <Button variant="secondary" size="sm" onClick={() => void handleExport()} disabled={!quotes.length}>
             <Download className="h-4 w-4" aria-hidden /> Export CSV
           </Button>
@@ -489,23 +490,7 @@ function QuotesPage() {
             aria-label="Find a quote"
             className="h-9 max-w-xs"
           />
-          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Filter by state">
-            {STATUS_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                aria-selected={statusFilter === f.id}
-                onClick={() => setStatusFilter(f.id)}
-                className={cn(
-                  "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                  statusFilter === f.id ? "bg-primary text-white" : "text-muted hover:bg-surface-2 hover:text-text",
-                )}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <SectionTabs label="Filter by state" items={STATUS_FILTERS} value={statusFilter} onChange={setStatusFilter} />
         </CardHeader>
         <CardBody className="p-0">
           {quotesQuery.isLoading && <p className="p-5 text-sm text-muted">Loading…</p>}
@@ -571,7 +556,7 @@ function QuotesPage() {
               <h2 className="text-lg font-semibold">{current.number ? `Quote ${current.number}` : "Draft quote"}</h2>
               <p className="text-xs text-muted">{subtitleBits}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="cx-actions flex flex-wrap items-center gap-2">
               {!locked && canEdit && (
                 <Button size="sm" disabled={busy} onClick={() => void save()}>
                   Save
@@ -830,7 +815,7 @@ function QuotesPage() {
               : "A draft has no number, so nothing is lost."
         }
       >
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setConfirmDialog(null)}>
             Cancel
           </Button>
@@ -862,7 +847,7 @@ function QuotesPage() {
               onChange={(e) => setAnswerNote(e.target.value)}
             />
           </Field>
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAnswerDialog(null)}>
               Cancel
             </Button>

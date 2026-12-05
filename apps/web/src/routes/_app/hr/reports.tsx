@@ -40,7 +40,7 @@ function Reports() {
         <Card className="mt-6">
           <CardHeader>
             <CardTitle>{meta.title}</CardTitle>
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*]:col-span-auto">
               {meta.range && (
                 <>
                   <Field label="From" htmlFor="r-from">

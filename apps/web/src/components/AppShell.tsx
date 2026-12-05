@@ -1,65 +1,66 @@
 import * as Drawer from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { auth, serverUrl } from "@/lib/api";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, ArrowRight, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X, RefreshCw } from "lucide-react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { api, auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
-import { DesktopUpdate } from "./DesktopUpdate";
+import { checkForUpdates, DesktopUpdate, VersionLine } from "./DesktopUpdate";
 import { NotificationsBell } from "./NotificationsBell";
 import { UnitPicker } from "./UnitPicker";
-import { Toaster } from "@/lib/toast";
+import { Toaster, toast } from "@/lib/toast";
 import { canSee, type FinancePage } from "@/lib/access";
 
-type NavItem = { label: string; icon: ReactNode; to?: string; href?: string };
+/** A sidebar entry. Entries that share a group sit under one heading. */
+type NavItem = { label: string; icon: ReactNode; to?: string; href?: string; group?: string };
 
 /** Centra's own menu. */
 function centraNav(isAdmin: boolean): NavItem[] {
   return [
-    { label: "Centra home", icon: <Home className="h-4 w-4" />, to: "/" },
-    { label: "Organisation", icon: <Building className="h-4 w-4" />, to: "/org" },
-    ...(isAdmin ? [{ label: "People and access", icon: <Users className="h-4 w-4" />, to: "/people" }] : []),
-    { label: "Your profile", icon: <User className="h-4 w-4" />, to: "/profile" },
-    { label: "What's new", icon: <Sparkles className="h-4 w-4" />, to: "/changes" },
-    { label: "Help", icon: <CircleHelp className="h-4 w-4" />, to: "/help" },
+    { label: "Centra home", icon: <Home className="h-4 w-4" />, to: "/", group: "Group" },
+    { label: "Organisation", icon: <Building className="h-4 w-4" />, to: "/org", group: "Group" },
+    ...(isAdmin ? [{ label: "People and access", icon: <Users className="h-4 w-4" />, to: "/people", group: "Group" }] : []),
+    { label: "Your profile", icon: <User className="h-4 w-4" />, to: "/profile", group: "You" },
+    { label: "What's new", icon: <Sparkles className="h-4 w-4" />, to: "/changes", group: "You" },
+    { label: "Help", icon: <CircleHelp className="h-4 w-4" />, to: "/help", group: "You" },
   ];
 }
 
 /** Centra HR's menu. The People list is for HR officers and admins. */
 function hrNav(keepsRecords: boolean): NavItem[] {
   return [
-    { label: "HR home", icon: <Home className="h-4 w-4" />, to: "/hr" },
-    { label: "My record", icon: <IdCard className="h-4 w-4" />, to: "/hr/me" },
-    { label: "My leave", icon: <TreePalm className="h-4 w-4" />, to: "/hr/leave" },
-    { label: "Leave to approve", icon: <CalendarCheck className="h-4 w-4" />, to: "/hr/leave/approvals" },
-    { label: "Leave calendar", icon: <CalendarDays className="h-4 w-4" />, to: "/hr/leave/calendar" },
-    { label: "My tasks", icon: <ListTodo className="h-4 w-4" />, to: "/hr/tasks" },
-    { label: "My team", icon: <UsersRound className="h-4 w-4" />, to: "/hr/team" },
-    { label: "Contract documents", icon: <FileSignature className="h-4 w-4" />, to: "/hr/documents" },
-    { label: "HR approvals", icon: <Stamp className="h-4 w-4" />, to: "/hr/approvals" },
-    { label: "Reviews and goals", icon: <Target className="h-4 w-4" />, to: "/hr/reviews" },
-    { label: "My training", icon: <GraduationCap className="h-4 w-4" />, to: "/hr/training/me" },
-    { label: "Open roles", icon: <Megaphone className="h-4 w-4" />, to: "/hr/open-roles" },
-    { label: "My interviews", icon: <MessagesSquare className="h-4 w-4" />, to: "/hr/interviews" },
-    { label: "Recruitment", icon: <Briefcase className="h-4 w-4" />, to: "/hr/recruitment" },
-    { label: "Attendance", icon: <Clock3 className="h-4 w-4" />, to: "/hr/attendance" },
-    { label: "Cases", icon: <ShieldAlert className="h-4 w-4" />, to: "/hr/cases" },
+    { label: "HR home", icon: <Home className="h-4 w-4" />, to: "/hr", group: "Me" },
+    { label: "My record", icon: <IdCard className="h-4 w-4" />, to: "/hr/me", group: "Me" },
+    { label: "My leave", icon: <TreePalm className="h-4 w-4" />, to: "/hr/leave", group: "Me" },
+    { label: "My tasks", icon: <ListTodo className="h-4 w-4" />, to: "/hr/tasks", group: "Me" },
+    { label: "My training", icon: <GraduationCap className="h-4 w-4" />, to: "/hr/training/me", group: "Me" },
+    { label: "Leave to approve", icon: <CalendarCheck className="h-4 w-4" />, to: "/hr/leave/approvals", group: "Team" },
+    { label: "Leave calendar", icon: <CalendarDays className="h-4 w-4" />, to: "/hr/leave/calendar", group: "Team" },
+    { label: "My team", icon: <UsersRound className="h-4 w-4" />, to: "/hr/team", group: "Team" },
+    { label: "HR approvals", icon: <Stamp className="h-4 w-4" />, to: "/hr/approvals", group: "Team" },
+    { label: "Reviews and goals", icon: <Target className="h-4 w-4" />, to: "/hr/reviews", group: "Team" },
+    { label: "Attendance", icon: <Clock3 className="h-4 w-4" />, to: "/hr/attendance", group: "Team" },
+    { label: "Cases", icon: <ShieldAlert className="h-4 w-4" />, to: "/hr/cases", group: "Team" },
+    { label: "Contract documents", icon: <FileSignature className="h-4 w-4" />, to: "/hr/documents", group: "Team" },
+    { label: "Open roles", icon: <Megaphone className="h-4 w-4" />, to: "/hr/open-roles", group: "Hiring" },
+    { label: "My interviews", icon: <MessagesSquare className="h-4 w-4" />, to: "/hr/interviews", group: "Hiring" },
+    { label: "Recruitment", icon: <Briefcase className="h-4 w-4" />, to: "/hr/recruitment", group: "Hiring" },
     ...(keepsRecords
       ? [
-          { label: "People", icon: <Contact className="h-4 w-4" />, to: "/hr/people" },
-          { label: "Reporting lines", icon: <Network className="h-4 w-4" />, to: "/hr/lines" },
-          { label: "Due and expiring", icon: <FileClock className="h-4 w-4" />, to: "/hr/contracts" },
-          { label: "Detail changes", icon: <ClipboardCheck className="h-4 w-4" />, to: "/hr/changes" },
-          { label: "Onboarding and exits", icon: <Waypoints className="h-4 w-4" />, to: "/hr/lifecycle" },
-          { label: "Pay", icon: <Banknote className="h-4 w-4" />, to: "/hr/pay" },
-          { label: "Performance", icon: <Gauge className="h-4 w-4" />, to: "/hr/performance" },
-          { label: "Training", icon: <BookOpenCheck className="h-4 w-4" />, to: "/hr/training" },
-          { label: "Reports", icon: <FileBarChart className="h-4 w-4" />, to: "/hr/reports" },
-          { label: "Leave settings", icon: <Settings2 className="h-4 w-4" />, to: "/hr/leave/settings" },
-          { label: "Checklist settings", icon: <ListChecks className="h-4 w-4" />, to: "/hr/checklists" },
+          { label: "People", icon: <Contact className="h-4 w-4" />, to: "/hr/people", group: "Records" },
+          { label: "Reporting lines", icon: <Network className="h-4 w-4" />, to: "/hr/lines", group: "Records" },
+          { label: "Due and expiring", icon: <FileClock className="h-4 w-4" />, to: "/hr/contracts", group: "Records" },
+          { label: "Detail changes", icon: <ClipboardCheck className="h-4 w-4" />, to: "/hr/changes", group: "Records" },
+          { label: "Onboarding and exits", icon: <Waypoints className="h-4 w-4" />, to: "/hr/lifecycle", group: "Records" },
+          { label: "Pay", icon: <Banknote className="h-4 w-4" />, to: "/hr/pay", group: "Pay and performance" },
+          { label: "Performance", icon: <Gauge className="h-4 w-4" />, to: "/hr/performance", group: "Pay and performance" },
+          { label: "Training", icon: <BookOpenCheck className="h-4 w-4" />, to: "/hr/training", group: "Pay and performance" },
+          { label: "Reports", icon: <FileBarChart className="h-4 w-4" />, to: "/hr/reports", group: "Pay and performance" },
+          { label: "Leave settings", icon: <Settings2 className="h-4 w-4" />, to: "/hr/leave/settings", group: "Settings" },
+          { label: "Checklist settings", icon: <ListChecks className="h-4 w-4" />, to: "/hr/checklists", group: "Settings" },
         ]
       : []),
   ];
@@ -71,24 +72,24 @@ function hrNav(keepsRecords: boolean): NavItem[] {
 function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
   const i = (C: typeof Home) => <C className="h-4 w-4" />;
   const items: (NavItem & { page: FinancePage })[] = [
-    { page: "home", label: "Finance home", icon: i(Home), to: "/finance" },
-    { page: "tracker", label: "Tracker", icon: i(TrackerIcon), to: "/finance/tracker" },
-    { page: "insights", label: "Insights", icon: i(LineChart), to: "/finance/insights" },
-    { page: "group", label: "Group", icon: i(GroupIcon), to: "/finance/group" },
-    { page: "request", label: "Invoice tickets", icon: i(Inbox), to: "/finance/request" },
-    { page: "quotes", label: "Quotes", icon: i(FileText), to: "/finance/quotes" },
-    { page: "invoices", label: "Invoices", icon: i(ReceiptText), to: "/finance/invoices" },
-    { page: "expenditure", label: "Expenditure", icon: i(Wallet), to: "/finance/expenditure" },
-    { page: "budget", label: "Budget", icon: i(PiggyBank), to: "/finance/budget" },
-    { page: "statements", label: "Client statements", icon: i(FileSpreadsheet), to: "/finance/statements" },
-    { page: "suppliers", label: "Suppliers", icon: i(Truck), to: "/finance/payables" },
-    { page: "bank", label: "Bank", icon: i(Landmark), to: "/finance/bank" },
-    { page: "online", label: "Online payments", icon: i(CreditCard), to: "/finance/online" },
-    { page: "petty", label: "Petty cash", icon: i(Coins), to: "/finance/petty" },
-    { page: "payroll", label: "Payroll", icon: i(Banknote), to: "/finance/payroll" },
-    { page: "tax", label: "Tax", icon: i(Calculator), to: "/finance/tax" },
-    { page: "books", label: "Books", icon: i(BookOpen), to: "/finance/books" },
-    { page: "settings", label: "Company settings", icon: i(Settings2), to: "/finance/settings" },
+    { page: "home", label: "Finance home", icon: i(Home), to: "/finance", group: "Overview" },
+    { page: "tracker", label: "Tracker", icon: i(TrackerIcon), to: "/finance/tracker", group: "Overview" },
+    { page: "insights", label: "Insights", icon: i(LineChart), to: "/finance/insights", group: "Overview" },
+    { page: "group", label: "Group", icon: i(GroupIcon), to: "/finance/group", group: "Overview" },
+    { page: "request", label: "Invoice tickets", icon: i(Inbox), to: "/finance/request", group: "Sales" },
+    { page: "quotes", label: "Quotes", icon: i(FileText), to: "/finance/quotes", group: "Sales" },
+    { page: "invoices", label: "Invoices", icon: i(ReceiptText), to: "/finance/invoices", group: "Sales" },
+    { page: "statements", label: "Client statements", icon: i(FileSpreadsheet), to: "/finance/statements", group: "Sales" },
+    { page: "online", label: "Online payments", icon: i(CreditCard), to: "/finance/online", group: "Sales" },
+    { page: "expenditure", label: "Expenditure", icon: i(Wallet), to: "/finance/expenditure", group: "Spending" },
+    { page: "budget", label: "Budget", icon: i(PiggyBank), to: "/finance/budget", group: "Spending" },
+    { page: "suppliers", label: "Suppliers", icon: i(Truck), to: "/finance/payables", group: "Spending" },
+    { page: "petty", label: "Petty cash", icon: i(Coins), to: "/finance/petty", group: "Spending" },
+    { page: "payroll", label: "Payroll", icon: i(Banknote), to: "/finance/payroll", group: "Spending" },
+    { page: "bank", label: "Bank", icon: i(Landmark), to: "/finance/bank", group: "Accounts" },
+    { page: "tax", label: "Tax", icon: i(Calculator), to: "/finance/tax", group: "Accounts" },
+    { page: "books", label: "Books", icon: i(BookOpen), to: "/finance/books", group: "Accounts" },
+    { page: "settings", label: "Company settings", icon: i(Settings2), to: "/finance/settings", group: "Settings" },
   ];
   return items.filter((n) => see(n.page));
 }
@@ -96,14 +97,14 @@ function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
 /** Centra Procurement's menu — strictly Procurement pages. */
 function procurementNav(): NavItem[] {
   return [
-    { label: "Procurement home", icon: <Home className="h-4 w-4" />, to: "/procurement" },
-    { label: "Requisitions", icon: <ClipboardList className="h-4 w-4" />, to: "/procurement/requisitions" },
-    { label: "Sourcing", icon: <Gavel className="h-4 w-4" />, to: "/procurement/sourcing" },
-    { label: "Procurement approvals", icon: <Stamp className="h-4 w-4" />, to: "/procurement/approvals" },
-    { label: "Suppliers", icon: <Truck className="h-4 w-4" />, to: "/procurement/suppliers" },
-    { label: "Framework agreements", icon: <Handshake className="h-4 w-4" />, to: "/procurement/frameworks" },
-    { label: "Policy", icon: <Scale className="h-4 w-4" />, to: "/procurement/policy" },
-    { label: "Purchase orders", icon: <Receipt className="h-4 w-4" />, to: "/procurement/orders" },
+    { label: "Procurement home", icon: <Home className="h-4 w-4" />, to: "/procurement", group: "Work" },
+    { label: "Requisitions", icon: <ClipboardList className="h-4 w-4" />, to: "/procurement/requisitions", group: "Work" },
+    { label: "Sourcing", icon: <Gavel className="h-4 w-4" />, to: "/procurement/sourcing", group: "Work" },
+    { label: "Procurement approvals", icon: <Stamp className="h-4 w-4" />, to: "/procurement/approvals", group: "Work" },
+    { label: "Suppliers", icon: <Truck className="h-4 w-4" />, to: "/procurement/suppliers", group: "Suppliers and orders" },
+    { label: "Framework agreements", icon: <Handshake className="h-4 w-4" />, to: "/procurement/frameworks", group: "Suppliers and orders" },
+    { label: "Purchase orders", icon: <Receipt className="h-4 w-4" />, to: "/procurement/orders", group: "Suppliers and orders" },
+    { label: "Policy", icon: <Scale className="h-4 w-4" />, to: "/procurement/policy", group: "Rules" },
   ];
 }
 
@@ -119,12 +120,90 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const router = useRouter();
   const signOut = async () => {
     await auth.signOut().catch(() => undefined);
     qc.clear();
     navigate({ to: "/signin" });
   };
   const isHolding = unit?.kind === "holding";
+  const myEmail = (me?.email ?? "").toLowerCase();
+
+  // Other people's changes arrive every 15 seconds while the app is visible, as the old pages did:
+  // the lists refresh, and screens that listen for "centra:changed" (invoices) update their open record.
+  useEffect(() => {
+    let since = new Date().toISOString();
+    const tick = async () => {
+      if (document.visibilityState !== "visible") return;
+      let d;
+      try {
+        d = await api("GET /api/changes", { query: { since } });
+      } catch {
+        return;
+      }
+      since = d.now || since;
+      const theirs = d.changes.filter((c) => c.actor.toLowerCase() !== myEmail);
+      if (!theirs.length) return;
+      window.dispatchEvent(new CustomEvent("centra:changed", { detail: theirs }));
+      // Keep a dialog the person has open untouched.
+      if (!document.querySelector("[role='dialog']")) void qc.invalidateQueries();
+    };
+    const timer = window.setInterval(tick, 15_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [myEmail, qc]);
+
+  // On a phone every table reads as a list of records (styles.css). Each cell is told its column's
+  // name; the first cell is the record's heading, and a nameless cell of buttons is its action row.
+  useEffect(() => {
+    const mark = (cell: Element, name: string, on: boolean) => {
+      if (cell.hasAttribute(name) !== on) cell.toggleAttribute(name, on);
+    };
+    const stack = () => {
+      document.querySelectorAll("table").forEach((table) => {
+        table.classList.add("stack-table");
+        const heads = [...table.querySelectorAll("thead th")].map((th) => th.textContent?.trim() ?? "");
+        if (!heads.length) return;
+        table.querySelectorAll("tbody tr, tfoot tr").forEach((tr) => {
+          const total = tr.parentElement?.tagName === "TFOOT";
+          let column = 0;
+          [...tr.children].forEach((cell, i) => {
+            const span = (cell as HTMLTableCellElement).colSpan || 1;
+            const head = /^actions?$/i.test(heads[column] ?? "") ? "" : (heads[column] ?? "");
+            column += span;
+            const title = i === 0 && span < heads.length && (total || (cell.textContent?.trim() ?? "") !== "");
+            mark(cell, "data-stack-title", title);
+            const label = title || span >= heads.length ? "" : head;
+            if (cell.getAttribute("data-label") !== label) cell.setAttribute("data-label", label);
+            mark(cell, "data-actions", !title && !head && !!cell.querySelector("button, a"));
+          });
+        });
+      });
+    };
+    stack();
+    const observer = new MutationObserver(stack);
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, []);
+
+  // The refresh button and F5 reload the page, as in the old app.
+  const refresh = () => window.location.reload();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F5") {
+        e.preventDefault();
+        refresh();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const accent = isHolding ? "#d4af37" : mod.accent;
   return (
     <div className="flex h-full w-full overflow-hidden" style={{ ["--cx-module" as string]: accent }}>
@@ -137,6 +216,15 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
           <PhoneMenu module={module} nav={nav} />
           <UnitPicker />
           <div className="flex-1" />
+          <button type="button" title="Back" aria-label="Back" onClick={() => router.history.back()} className="hidden min-[480px]:inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <button type="button" title="Forward" aria-label="Forward" onClick={() => router.history.forward()} className="hidden min-[480px]:inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
+            <ArrowRight className="h-4 w-4" />
+          </button>
+          <button type="button" title="Refresh (F5)" aria-label="Refresh" onClick={refresh} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
+            <RefreshCw className="h-4 w-4" />
+          </button>
           <NotificationsBell />
           <Menu.Root>
             <Menu.Trigger aria-label="Your account" className="inline-flex h-9 items-center gap-2 rounded-md px-2 hover:bg-surface-2">
@@ -174,6 +262,11 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
                   </Menu.Item>
                 ))}
                 <Menu.Separator className="my-1 h-px bg-border" />
+                <Menu.Item onSelect={() => void checkForUpdates()} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2">
+                  <RefreshCw className="h-4 w-4" />
+                  Check for updates
+                </Menu.Item>
+                <Menu.Separator className="my-1 h-px bg-border" />
                 <Menu.Item onSelect={signOut} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-danger outline-none data-[highlighted]:bg-surface-2">
                   <LogOut className="h-4 w-4" />
                   Sign out
@@ -205,20 +298,26 @@ function SideNav({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
             All of Centra
           </Link>
         )}
-        {nav.map((item) =>
-          item.to ? (
-            <Link key={item.label} to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" || item.to === "/finance" || item.to === "/procurement" }}>
-              {item.icon}
-              {item.label}
-            </Link>
-          ) : (
-            <a key={item.label} href={item.href} className={navClass}>
-              {item.icon}
-              {item.label}
-            </a>
-          ),
-        )}
+        {nav.map((item, i) => (
+          <Fragment key={item.label}>
+            {item.group && item.group !== nav[i - 1]?.group && <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-side-muted first:pt-0">{item.group}</p>}
+            {item.to ? (
+              <Link to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" || item.to === "/finance" || item.to === "/procurement" }}>
+                {item.icon}
+                {item.label}
+              </Link>
+            ) : (
+              <a href={item.href} className={navClass}>
+                {item.icon}
+                {item.label}
+              </a>
+            )}
+          </Fragment>
+        ))}
       </nav>
+      <div className="px-5 pb-4">
+        <VersionLine />
+      </div>
     </>
   );
 }

@@ -38,7 +38,7 @@ function People() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">People</h1>
         {data?.canAdd && (
-          <div className="flex flex-wrap gap-2">
+          <div className="cx-actions cx-panel flex flex-wrap gap-2">
             <Button type="button" variant="secondary" onClick={() => setInviteOpen(true)}>
               <Link2 className="h-4 w-4" /> Send intake form
             </Button>
@@ -81,8 +81,8 @@ function People() {
         </Card>
       )}
 
-      <div className="mt-6 flex flex-wrap gap-3">
-        <div className="relative min-w-64 flex-1">
+      <div className="cx-fields mt-6 flex flex-wrap gap-3">
+        <div className="cx-wide relative min-w-64 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <Input aria-label="Search people" placeholder="Search by name, staff ID, job or department" className="pl-9" value={search.q ?? ""} onChange={(e) => set({ q: e.target.value || undefined })} />
         </div>
@@ -253,7 +253,7 @@ function SendIntakeDialog({ options, onClose, onCreated }: { options: NonNullabl
             <input type="checkbox" checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} /> Email the link to them automatically
           </label>
           {create.error && <p className="text-sm text-danger">{create.error.message}</p>}
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={create.isPending}>
               <Send className="h-4 w-4" /> {create.isPending ? "Creating…" : "Create & send link"}

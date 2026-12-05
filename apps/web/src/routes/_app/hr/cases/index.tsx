@@ -31,9 +31,11 @@ function Cases() {
             <Lock className="h-3.5 w-3.5" /> Grievances, harassment complaints, whistleblowing and disciplinary cases. Each is seen only by the person who raised it, the investigator and people with a vault grant.
           </p>
         </div>
-        <Button onClick={() => setRaising(true)}>
-          <Plus className="h-4 w-4" /> Raise a case
-        </Button>
+        <div className="cx-actions">
+          <Button onClick={() => setRaising(true)}>
+            <Plus className="h-4 w-4" /> Raise a case
+          </Button>
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}

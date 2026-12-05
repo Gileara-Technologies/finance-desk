@@ -17,11 +17,13 @@ function ProcurementHome() {
           <h1 className="text-2xl font-semibold">Centra Procurement</h1>
           <p className="mt-1 text-sm text-muted">Buying goods and services for the group: from the request, through quotes, tenders and proposals, to the order, under the group's procurement policy.</p>
         </div>
-        <Link to="/procurement/requisitions/new">
-          <Button>
-            <Plus className="h-4 w-4" /> Raise a requisition
-          </Button>
-        </Link>
+        <div className="cx-actions">
+          <Link to="/procurement/requisitions/new">
+            <Button>
+              <Plus className="h-4 w-4" /> Raise a requisition
+            </Button>
+          </Link>
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}

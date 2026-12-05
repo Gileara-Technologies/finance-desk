@@ -198,11 +198,13 @@ function GroupPage() {
             Issued and paid invoices, and submitted, approved and paid expenditure, for this year. Each unit shows its own figures and the total for itself and the units beneath it. You see only the units your roles cover.
           </p>
         </div>
-        {ordered.length > 0 && (
-          <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
-            <Download className="h-4 w-4" aria-hidden /> Export CSV
-          </Button>
-        )}
+        <div className="cx-actions">
+          {ordered.length > 0 && (
+            <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
+              <Download className="h-4 w-4" aria-hidden /> Export CSV
+            </Button>
+          )}
+        </div>
       </div>
 
       {error && <p className="mt-6 text-sm text-danger">{(error as Error).message}</p>}

@@ -25,11 +25,13 @@ function Frameworks() {
           <h1 className="text-2xl font-semibold">Framework agreements</h1>
           <p className="mt-1 text-sm text-muted">Agreements competed once, with rates, a per-order limit and a ceiling. Orders under them are call-offs, with no new competition.</p>
         </div>
-        {data?.team && (
-          <Button variant="secondary" onClick={() => setAdding(true)}>
-            <Plus className="h-4 w-4" /> Record an existing agreement
-          </Button>
-        )}
+        <div className="cx-actions">
+          {data?.team && (
+            <Button variant="secondary" onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" /> Record an existing agreement
+            </Button>
+          )}
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}

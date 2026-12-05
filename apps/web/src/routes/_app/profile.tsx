@@ -1230,7 +1230,7 @@ function AuthenticatorCard() {
                   onChange={(e) => setSetupCode(e.target.value)}
                 />
               </Field>
-              <div className="flex justify-end gap-2">
+              <div className="cx-actions flex justify-end gap-2">
                 <Button type="button" variant="secondary" onClick={() => setSetupData(null)}>
                   Cancel
                 </Button>
@@ -1256,7 +1256,7 @@ function AuthenticatorCard() {
                 onChange={(e) => setRemoveCode(e.target.value)}
               />
             </Field>
-            <div className="flex justify-end gap-2">
+            <div className="cx-actions flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setRemoveOpen(false)}>
                 Cancel
               </Button>

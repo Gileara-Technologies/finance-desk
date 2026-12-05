@@ -117,7 +117,7 @@ function Editor({ d, onDone }: { d: ContractDoc; onDone: () => void }) {
           <Textarea id="e-body" className="min-h-96 font-mono text-xs" value={body} onChange={(e) => setBody(e.target.value)} />
         </Field>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onDone}>
             Cancel
           </Button>
@@ -207,7 +207,7 @@ function CancelDialog({ d, onClose }: { d: ContractDoc; onClose: () => void }) {
           <Input id="c-why" value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {cancel.error && <p className="text-sm text-danger">{cancel.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Keep it
           </Button>
@@ -247,7 +247,7 @@ function PaperDialog({ d, onClose }: { d: ContractDoc; onClose: () => void }) {
           <Input id="p-why" value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {send.error && <p className="text-sm text-danger">{send.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

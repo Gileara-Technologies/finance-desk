@@ -98,7 +98,7 @@ function CaseBody({ c }: { c: CaseDetail }) {
             {c.investigator && ` · investigator ${c.investigator}`}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="cx-actions cx-panel flex flex-wrap gap-2">
           {c.can.assign && (
             <Button variant="secondary" size="sm" onClick={() => setDialog("assign")}>
               {c.investigator ? "Change the investigator" : "Name an investigator"}
@@ -204,7 +204,7 @@ function Assign({ c, onClose }: { c: CaseDetail; onClose: () => void }) {
           <Input id="i-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -246,7 +246,7 @@ function Decide({ c, onClose }: { c: CaseDetail; onClose: () => void }) {
           <Textarea id="d-text" rows={6} value={outcome} onChange={(e) => setOutcome(e.target.value)} />
         </Field>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

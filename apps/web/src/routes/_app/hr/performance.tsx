@@ -32,11 +32,13 @@ function Performance() {
           <h1 className="text-2xl font-semibold">Performance</h1>
           <p className="mt-1 text-sm text-muted">Review cycles for the companies you keep HR records for. Probation reviews are set up from the person's record.</p>
         </div>
-        {canStart && (
-          <Button onClick={() => setStarting(true)}>
-            <Plus className="h-4 w-4" /> Start a review cycle
-          </Button>
-        )}
+        <div className="cx-actions">
+          {canStart && (
+            <Button onClick={() => setStarting(true)}>
+              <Plus className="h-4 w-4" /> Start a review cycle
+            </Button>
+          )}
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}

@@ -129,7 +129,7 @@ function Decline({ approval, busy, error, onClose, onDecline }: { approval: Proc
           <Input id="pa-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

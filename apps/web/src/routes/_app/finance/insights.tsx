@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/ui/section-tabs";
 import type { Insights } from "@finance-desk/contracts";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
@@ -67,21 +68,8 @@ function InsightsPage() {
         Figures from the register: what was invoiced, received and spent, what is owed and for how long, and where money goes. Nothing here is a GRA filing.
       </p>
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="Which units" className="inline-flex rounded-md border border-border bg-surface p-0.5">
-          {scopes.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={scope === id}
-              onClick={() => setScope(id)}
-              className={cn("rounded px-3 py-1.5 text-sm", scope === id ? "bg-primary text-white" : "text-muted hover:text-text")}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className="cx-actions mt-5 flex flex-wrap items-center gap-3">
+        <SectionTabs label="Which units" items={scopes.map(([id, label]) => ({ id, label }))} value={scope} onChange={setScope} />
         <Select aria-label="Year" value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-9 w-28">
           {Array.from({ length: 5 }, (_, i) => thisYear - i).map((y) => (
             <option key={y} value={y}>
@@ -89,7 +77,7 @@ function InsightsPage() {
             </option>
           ))}
         </Select>
-        <div className="flex-1" />
+        <div className="hidden flex-1 sm:block" />
         {d && <ExportMenu d={d} groupWide={scope !== "unit"} unit={unit} />}
       </div>
 

@@ -32,7 +32,7 @@ function Recruitment() {
           <h1 className="text-2xl font-semibold">Recruitment</h1>
           <p className="mt-1 text-sm text-muted">A role opens once its approval chain agrees. HR publishes the advert inside Centra and on the company's careers page; applications land here, go to an interview panel and an offer, and an accepted offer's contract is signed in Centra.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="cx-actions cx-panel flex flex-wrap items-center gap-3">
           <Link to="/hr/open-roles" className="text-sm text-accent hover:underline">
             Open roles
           </Link>

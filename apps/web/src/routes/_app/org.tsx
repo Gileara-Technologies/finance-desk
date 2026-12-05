@@ -1,3 +1,4 @@
+import { SectionTabs } from "@/components/ui/section-tabs";
 import type {
   ApprovalChain,
   ApprovalChainConditions,
@@ -175,27 +176,9 @@ function OrganisationPage() {
         How the AFH group is organised: its companies, group functions and independent offices, who holds each leadership office, who reports to whom, and the approval chains that follow from it. Approvals name an office or a reporting line, so when someone changes role, only this page changes.
       </p>
 
-      <nav
-        role="tablist"
-        aria-label="Organisation sections"
-        className="mt-5 flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-1"
-      >
-        {tabItems.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === id}
-            onClick={() => switchTab(id)}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              activeTab === id ? "bg-primary text-white" : "text-muted hover:bg-surface-2 hover:text-text",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
+      <div className="mt-5">
+        <SectionTabs label="Organisation sections" items={tabItems.map(([id, label]) => ({ id, label }))} value={activeTab} onChange={switchTab} />
+      </div>
 
       {error && <p className="mt-6 text-sm text-danger">{(error as Error).message}</p>}
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
@@ -536,7 +519,7 @@ function AppointOfficeDialog({
           />
         </Field>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
@@ -585,7 +568,7 @@ function VacateOfficeDialog({
       description="Approvals that name this office will wait until someone is appointed."
     >
       {err && <p className="mb-3 text-sm text-danger">{err}</p>}
-      <div className="flex justify-end gap-2">
+      <div className="cx-actions flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose} disabled={busy}>
           Cancel
         </Button>
@@ -840,7 +823,7 @@ function SetLineDialog({
           />
         </Field>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
@@ -1083,7 +1066,7 @@ function EditUnitDialog({
           <span>In use</span>
         </label>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
@@ -1641,7 +1624,7 @@ function EditChainDialog({
         </div>
 
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
@@ -2007,7 +1990,7 @@ function GiveVaultAccessDialog({
           </Select>
         </Field>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>

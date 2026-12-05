@@ -19,6 +19,8 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { SectionTabs } from "@/components/ui/section-tabs";
+import { Toolbar } from "@/components/ui/toolbar";
 import { atLeast } from "@/lib/access";
 import { api, ApiError, pathFor } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -311,76 +313,14 @@ function BooksPage() {
         Double-entry books posted from Centra&apos;s own records: invoices, payments received, credit notes, paid requests, tax payments, bank lines and journals. Close a month to freeze everything dated in it.
       </p>
 
-      {/* Tabs */}
-      <div role="tablist" aria-label="Books sections" className="mt-5 flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-1">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-              tab === t.id ? "bg-primary text-white" : "text-muted hover:bg-surface-2 hover:text-text",
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="mt-5">
+        <SectionTabs label="Books sections" items={TABS} value={tab} onChange={setTab} />
       </div>
 
       {/* Controls bar */}
-      <div className="mt-4 flex flex-wrap items-end gap-3 print:hidden">
-        {showScope && (
-          <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-            Show
-            <Select value={scope} onChange={(e) => setScope(e.target.value as Scope)} className="h-9 w-48">
-              <option value="company">This company</option>
-              <option value="group">The group, consolidated</option>
-            </Select>
-          </label>
-        )}
-        {showFrom && (
-          <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-            From
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 w-40" />
-          </label>
-        )}
-        {showTo && (
-          <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-            {tab === "bs" || tab === "tb" ? "As at" : "To"}
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 w-40" />
-          </label>
-        )}
-        {tab === "ledger" && (
-          <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-            Account
-            <Select value={accountCode} onChange={(e) => setAccountCode(e.target.value)} className="h-9 w-64">
-              {(accountsQ.data?.accounts ?? []).map((a) => (
-                <option key={a.code} value={a.code}>
-                  {a.code} {a.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
-        {tab === "close" && (
-          <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-            Year
-            <Select value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-9 w-28">
-              {Array.from({ length: 5 }, (_, i) => thisYear - i).map((y) => (
-                <option key={y} value={y}>
-                  {y}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
-
-        <div className="flex-1" />
-
-        {showPrint && (
+      <Toolbar
+        actions={
+          <>        {showPrint && (
           <Button variant="secondary" size="sm" onClick={() => window.print()}>
             <Printer className="h-4 w-4" aria-hidden /> Save as PDF
           </Button>
@@ -420,7 +360,55 @@ function BooksPage() {
             <Plus className="h-4 w-4" aria-hidden /> New accrual or prepayment
           </Button>
         )}
-      </div>
+          </>
+        }
+      >
+        {showScope && (
+          <div className="cx-field">
+            <label htmlFor="books-field-1">Show</label>
+            <Select id="books-field-1" value={scope} onChange={(e) => setScope(e.target.value as Scope)} className="h-9 w-full sm:w-48">
+              <option value="company">This company</option>
+              <option value="group">The group, consolidated</option>
+            </Select>
+          </div>
+        )}
+        {showFrom && (
+          <div className="cx-field">
+            <label htmlFor="books-field-2">From</label>
+            <Input id="books-field-2" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 w-full sm:w-40" />
+          </div>
+        )}
+        {showTo && (
+          <div className="cx-field">
+            <label htmlFor="books-field-3">{tab === "bs" || tab === "tb" ? "As at" : "To"}</label>
+            <Input id="books-field-3" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 w-full sm:w-40" />
+          </div>
+        )}
+        {tab === "ledger" && (
+          <div className="cx-field">
+            <label htmlFor="books-field-4">Account</label>
+            <Select id="books-field-4" value={accountCode} onChange={(e) => setAccountCode(e.target.value)} className="h-9 w-full sm:w-64">
+              {(accountsQ.data?.accounts ?? []).map((a) => (
+                <option key={a.code} value={a.code}>
+                  {a.code} {a.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+        {tab === "close" && (
+          <div className="cx-field">
+            <label htmlFor="books-field-5">Year</label>
+            <Select id="books-field-5" value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-9 w-full sm:w-28">
+              {Array.from({ length: 5 }, (_, i) => thisYear - i).map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </Select>
+          </div>
+        )}
+      </Toolbar>
 
       {/* Main view */}
       <div className="mt-5">
@@ -1372,7 +1360,7 @@ function CashTab({ unitId, scope }: { unitId?: string; scope: Scope }) {
                           aria-label="Client"
                           value={it.client || ""}
                           onChange={(e) => updateItem(idx, { client: e.target.value })}
-                          className="h-9 w-48"
+                          className="h-9 w-full sm:w-48"
                         >
                           <option value="">All clients</option>
                           {data.clients.map((c) => (
@@ -1397,7 +1385,7 @@ function CashTab({ unitId, scope }: { unitId?: string; scope: Scope }) {
                           value={it.label || ""}
                           onChange={(e) => updateItem(idx, { label: e.target.value })}
                           placeholder="Label"
-                          className="h-9 w-40"
+                          className="h-9 w-full sm:w-40"
                         />
                         <Input
                           value={String(it.amount ?? "")}
@@ -1415,7 +1403,7 @@ function CashTab({ unitId, scope }: { unitId?: string; scope: Scope }) {
                         <Select
                           value={it.repeat || "once"}
                           onChange={(e) => updateItem(idx, { repeat: e.target.value as WhatIfItem["repeat"] })}
-                          className="h-9 w-28"
+                          className="h-9 w-full sm:w-28"
                         >
                           <option value="once">Once</option>
                           <option value="weekly">Weekly</option>
@@ -1433,7 +1421,7 @@ function CashTab({ unitId, scope }: { unitId?: string; scope: Scope }) {
                     </button>
                   </div>
                 ))}
-                <div className="flex flex-wrap items-center gap-2 pt-2">
+                <div className="cx-actions flex flex-wrap items-center gap-2 pt-2">
                   <Button size="sm" disabled={runWhatIf.isPending} onClick={() => runWhatIf.mutate(items)}>
                     {runWhatIf.isPending ? "Calculating…" : "Run what-if"}
                   </Button>
@@ -1732,7 +1720,7 @@ function NewJournalDialog({
 
         {err && <p className="text-sm text-danger">{err}</p>}
 
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -1788,7 +1776,7 @@ function ReverseJournalDialog({
           <Input id="rev-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -1901,7 +1889,7 @@ function AddAssetDialog({
           </Field>
         </div>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -1959,7 +1947,7 @@ function DepreciateDialog({
           <Input id="dep-month" type="month" required value={month} onChange={(e) => setMonth(e.target.value)} />
         </Field>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -2021,7 +2009,7 @@ function DisposeAssetDialog({
           <Input id="disp-proc" inputMode="decimal" value={proceeds} onChange={(e) => setProceeds(e.target.value)} />
         </Field>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -2122,7 +2110,7 @@ function NewAdjustmentDialog({
           </Field>
         )}
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
@@ -2171,7 +2159,7 @@ function StopAdjustmentDialog({
     >
       <div className="space-y-4">
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -2253,7 +2241,7 @@ function PeriodDialog({
           />
         </Field>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -2331,7 +2319,7 @@ function ExportAccountingDialog({
           </Field>
         </div>
         {err && <p className="text-sm text-danger">{err}</p>}
-        <div className="flex justify-end gap-2 pt-2">
+        <div className="cx-actions flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

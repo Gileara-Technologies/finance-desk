@@ -72,7 +72,7 @@ function VacancyPage() {
             {v.grade && ` · ${v.grade}`} · {v.filled} of {v.headcount} filled · hiring manager {v.hiringManagerName}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="cx-actions cx-panel flex flex-wrap gap-2">
           {v.can.status && v.status === "open" && (
             <Button variant="secondary" size="sm" onClick={() => status.mutate("on_hold")}>
               Put on hold
@@ -410,7 +410,7 @@ function Respond({ app, onClose }: { app: Application; onClose: () => void }) {
           <Input id="r-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" disabled={save.isPending} onClick={() => save.mutate("rejected")}>
             Turned it down
           </Button>

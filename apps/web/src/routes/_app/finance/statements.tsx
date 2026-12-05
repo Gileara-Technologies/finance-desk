@@ -309,72 +309,74 @@ function StatementsPage() {
             What each client was invoiced, what they paid and what they owe, from this unit's issued invoices. Save a statement as a PDF to send to the client.
           </p>
         </div>
-        <Menu.Root>
-          <Menu.Trigger className="inline-flex h-9 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm hover:bg-surface-2">
-            <Download className="h-4 w-4" aria-hidden /> Export
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
-              <Menu.Item
-                onSelect={() =>
-                  void runCsv(
-                    "Client-balances",
-                    ["Client", "Invoiced (GHS)", "Received (GHS)", "Owed (GHS)", "Overdue (GHS)", "Open invoices", "Oldest due date"],
-                    clients.map((c) => [c.name, Number(c.invoiced), Number(c.received), Number(c.owed), Number(c.overdue), c.openInvoices, c.oldestDue || ""]),
-                  )
-                }
-                className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2"
-              >
-                Client balances
-              </Menu.Item>
-              <Menu.Item
-                onSelect={() =>
-                  void runCsv(
-                    "Credit-notes",
-                    ["Credit note", "Date", "Invoice", "Client", "Reason", "Before tax (GHS)", "NHIL (GHS)", "GETFund (GHS)", "VAT (GHS)", "Amount (GHS)", "Refunded (GHS)", "Refund method", "Refund reference"],
-                    creditNotes.map((c) => [
-                      c.number,
-                      c.issuedOn,
-                      c.invoiceNumber,
-                      c.client,
-                      c.reason,
-                      Number(c.taxable),
-                      Number(c.nhil),
-                      Number(c.getfund),
-                      Number(c.vat),
-                      Number(c.amount),
-                      Number(c.refund),
-                      c.refundMethod || "",
-                      c.refundReference || "",
-                    ]),
-                  )
-                }
-                className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2"
-              >
-                Credit notes this year
-              </Menu.Item>
-              <Menu.Item
-                onSelect={() => {
-                  if (!statement) {
-                    toast("Open a client's statement first.", "warn");
-                    return;
+        <div className="cx-actions">
+          <Menu.Root>
+            <Menu.Trigger className="inline-flex h-9 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm hover:bg-surface-2">
+              <Download className="h-4 w-4" aria-hidden /> Export
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
+                <Menu.Item
+                  onSelect={() =>
+                    void runCsv(
+                      "Client-balances",
+                      ["Client", "Invoiced (GHS)", "Received (GHS)", "Owed (GHS)", "Overdue (GHS)", "Open invoices", "Oldest due date"],
+                      clients.map((c) => [c.name, Number(c.invoiced), Number(c.received), Number(c.owed), Number(c.overdue), c.openInvoices, c.oldestDue || ""]),
+                    )
                   }
-                  void runCsv(
-                    `Statement-${statement.client}`,
-                    ["Date", "Kind", "Invoice", "Details", "Invoiced (GHS)", "Paid (GHS)", "Balance (GHS)"],
-                    [
-                      [statement.from, "Opening balance", "", "", "", "", Number(statement.opening)],
-                      ...statement.lines.map((l) => [l.date, l.kind, l.reference, l.detail, l.debit ? Number(l.debit) : "", l.credit ? Number(l.credit) : "", Number(l.balance)]),
-                    ],
-                  );
-                }}
-                className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2"
-              >
-                This statement
-              </Menu.Item>
-            </Menu.Content>
-          </Menu.Portal>
-        </Menu.Root>
+                  className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2"
+                >
+                  Client balances
+                </Menu.Item>
+                <Menu.Item
+                  onSelect={() =>
+                    void runCsv(
+                      "Credit-notes",
+                      ["Credit note", "Date", "Invoice", "Client", "Reason", "Before tax (GHS)", "NHIL (GHS)", "GETFund (GHS)", "VAT (GHS)", "Amount (GHS)", "Refunded (GHS)", "Refund method", "Refund reference"],
+                      creditNotes.map((c) => [
+                        c.number,
+                        c.issuedOn,
+                        c.invoiceNumber,
+                        c.client,
+                        c.reason,
+                        Number(c.taxable),
+                        Number(c.nhil),
+                        Number(c.getfund),
+                        Number(c.vat),
+                        Number(c.amount),
+                        Number(c.refund),
+                        c.refundMethod || "",
+                        c.refundReference || "",
+                      ]),
+                    )
+                  }
+                  className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2"
+                >
+                  Credit notes this year
+                </Menu.Item>
+                <Menu.Item
+                  onSelect={() => {
+                    if (!statement) {
+                      toast("Open a client's statement first.", "warn");
+                      return;
+                    }
+                    void runCsv(
+                      `Statement-${statement.client}`,
+                      ["Date", "Kind", "Invoice", "Details", "Invoiced (GHS)", "Paid (GHS)", "Balance (GHS)"],
+                      [
+                        [statement.from, "Opening balance", "", "", "", "", Number(statement.opening)],
+                        ...statement.lines.map((l) => [l.date, l.kind, l.reference, l.detail, l.debit ? Number(l.debit) : "", l.credit ? Number(l.credit) : "", Number(l.balance)]),
+                      ],
+                    );
+                  }}
+                  className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2"
+                >
+                  This statement
+                </Menu.Item>
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu.Root>
+        </div>
       </div>
 
       {/* Client balances */}
@@ -633,15 +635,15 @@ function StatementsPage() {
                 <h2 className="text-lg font-semibold">{statement?.client || selectedClient}</h2>
                 <p className="text-xs text-muted">{statement ? `${longDay(statement.from)} to ${longDay(statement.to)}` : "Loading statement…"}</p>
               </div>
-              <div className="flex flex-wrap items-end gap-2 print:hidden">
-                <label className="grid gap-1 text-xs font-medium text-muted">
-                  From
-                  <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 w-36" />
-                </label>
-                <label className="grid gap-1 text-xs font-medium text-muted">
-                  To
-                  <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 w-36" />
-                </label>
+              <div className="cx-actions flex flex-wrap items-end gap-2 print:hidden">
+                <div className="cx-field">
+                  <label htmlFor="statement-from">From</label>
+                  <Input id="statement-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 w-36" />
+                </div>
+                <div className="cx-field">
+                  <label htmlFor="statement-to">To</label>
+                  <Input id="statement-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 w-36" />
+                </div>
                 <Button variant="secondary" size="sm" onClick={() => window.print()}>
                   <Printer className="h-4 w-4" aria-hidden /> Print
                 </Button>
@@ -878,7 +880,7 @@ function ReminderEmailDialog({
             </div>
           )}
           {send.error && <p className="text-sm text-danger">{(send.error as Error).message}</p>}
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button variant="secondary" onClick={onClose}>
               Cancel
             </Button>

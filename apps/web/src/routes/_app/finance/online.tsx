@@ -109,11 +109,13 @@ function OnlinePaymentsPage() {
               : "Clients pay invoices by mobile money, card or bank through Paystack, from the Pay online button in the invoice email or a payment link. Each payment is recorded on its invoice by itself; Paystack's fee goes to the books as a cost."}
           </p>
         </div>
-        {data && (
-          <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
-            <Download className="h-4 w-4" aria-hidden /> Export
-          </Button>
-        )}
+        <div className="cx-actions">
+          {data && (
+            <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
+              <Download className="h-4 w-4" aria-hidden /> Export
+            </Button>
+          )}
+        </div>
       </div>
 
       {paymentsQ.error && <p className="mt-6 text-sm text-danger">{(paymentsQ.error as Error).message}</p>}
@@ -348,7 +350,7 @@ function RefundDialog({
           />
         </Field>
         {refund.error && <p className="text-sm text-danger">{(refund.error as Error).message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

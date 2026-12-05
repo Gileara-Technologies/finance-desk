@@ -131,7 +131,7 @@ export function LineDialog({ person, choices, mode, onClose }: { person: LinePer
           </Field>
         </div>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={close}>
             Cancel
           </Button>
@@ -213,7 +213,7 @@ export function ActingDialog({ open, managerId, choices, onClose }: { open: bool
           </Field>
         </div>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={close}>
             Cancel
           </Button>
@@ -323,7 +323,7 @@ export function RequestList({ rows, empty }: { rows: LineRequest[]; empty: strin
             <Input id="line-decline" required autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
           {decide.error && <p className="text-sm text-danger">{decide.error.message}</p>}
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setDeclining(null)}>
               Cancel
             </Button>

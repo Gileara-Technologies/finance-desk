@@ -1,7 +1,7 @@
 import { endpoints, type Unit } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download } from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { renderDocPdf } from "@finance-desk/core/docpdf";
 import { renderInvoicePdf } from "@finance-desk/core/pdf";
@@ -662,7 +662,7 @@ function InvoicesPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
       {/* Left rail: invoice list, filters, and export */}
-      <aside className="flex max-h-[42vh] min-h-0 shrink-0 flex-col border-b border-border bg-surface lg:max-h-none lg:w-84 lg:border-b-0 lg:border-r">
+      <aside className={cn("min-h-0 flex-col overflow-y-auto border-border bg-surface lg:flex lg:w-84 lg:flex-none lg:shrink-0 lg:overflow-hidden lg:border-r", openId ? "hidden" : "flex flex-1")}>
         <div className="grid gap-3 border-b border-border p-4">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -730,7 +730,7 @@ function InvoicesPage() {
           )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-border">
+        <div className="divide-y divide-border lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {!unit && <p className="p-4 text-sm text-muted">Choose a unit to see its invoices.</p>}
           {list.isLoading && <p className="p-4 text-sm text-muted">Loading invoices…</p>}
           {list.error && <p className="p-4 text-sm text-danger">{(list.error as Error).message}</p>}
@@ -775,7 +775,12 @@ function InvoicesPage() {
       </aside>
 
       {/* Right pane: invoice sheet */}
-      <div className="min-h-0 flex-1 overflow-y-auto bg-bg p-4 md:p-6 lg:p-8">
+      <div className={cn("min-h-0 flex-1 overflow-y-auto bg-bg p-4 md:p-6 lg:block lg:p-8", !openId && "hidden")}>
+        {openId && (
+          <Button type="button" size="sm" variant="secondary" className="mb-3 lg:hidden" onClick={() => { if (guard()) { dirty.current = false; setOpenId(""); } }}>
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Back to list
+          </Button>
+        )}
         {unit && !openId && !wizard && list.data && (
           <div className="mx-auto mt-10 max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xs">
             <h2 className="text-lg font-semibold text-text">No invoice open</h2>
@@ -1084,7 +1089,7 @@ function Editor({
   return (
     <div className="mx-auto grid max-w-4xl gap-5">
       {/* Sticky document action bar */}
-      <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-5 py-3.5 shadow-xs backdrop-blur-sm">
+      <div className="z-10 flex lg:sticky lg:top-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-5 py-3.5 shadow-xs backdrop-blur-sm">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-bold tracking-tight text-text">
@@ -1107,7 +1112,7 @@ function Editor({
           )}
           {presence && <p className="mt-0.5 text-xs text-warn">{presence}</p>}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="cx-actions flex flex-wrap items-center gap-2">
           {!locked && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => { await save(); toast("Draft saved."); })}>Save draft</Button>}
           {!locked && finance && <Button type="button" size="sm" disabled={busy} onClick={() => void run(async () => { await save(); setAsk("issue"); })}>Issue invoice</Button>}
           <Button type="button" size="sm" variant="secondary" disabled={pdfBusy} onClick={() => void downloadPdf()}>{pdfBusy ? "Generating…" : "Save PDF"}</Button>
@@ -1257,7 +1262,7 @@ function Editor({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Line items</h3>
               {!locked && (
-                <div className="flex flex-wrap gap-2">
+                <div className="cx-actions flex flex-wrap gap-2">
                   <Button type="button" variant="secondary" size="sm" onClick={() => setAsk("catalogue")}>Add from catalogue</Button>
                   <Button type="button" variant="secondary" size="sm" onClick={() => patch((old) => ({ ...old, lines: [...old.lines, { key: crypto.randomUUID(), id: crypto.randomUUID(), catalogueId: null, description: "", quantity: "1", unit: "each", unitPrice: "", includes: [], group: "" }] }))}>Add custom line</Button>
                   <Button type="button" variant="secondary" size="sm" onClick={() => setAsk("lines")}>Copy lines</Button>
@@ -1698,7 +1703,7 @@ function Confirm({ text, lead, accept, onClose, onAccept }: { text: string; lead
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()} title={text} description={lead}>
       {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-      <div className="mt-4 flex justify-end gap-2">
+      <div className="cx-actions mt-4 flex justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
         <Button type="button" variant="danger" disabled={busy} onClick={() => { setBusy(true); void onAccept().then(onClose).catch((e: Error) => { setProblem(e.message); setBusy(false); }); }}>{busy ? "Saving…" : accept}</Button>
       </div>
@@ -1715,7 +1720,7 @@ function IssueDialog({ invoice, totals, code, nextNumber, settings, unitId, onCl
     <Dialog open onOpenChange={(next) => !next && onClose()} title="Issue this invoice?">
       <p className="whitespace-pre-line text-sm text-muted">{`${invoice.client.name || ""}\nAmount payable ${money(totals.gross, code)}\n\nThe server assigns the next number now (likely ${nextNumber}; someone else may issue first). It cannot be reused, even if you void the invoice.${warning ? `\n\n${warning}. You can still issue it, but do not send it like this.` : ""}`}</p>
       {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-      <div className="mt-4 flex justify-end gap-2">
+      <div className="cx-actions mt-4 flex justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
         <Button type="button" disabled={busy} onClick={() => {
           setBusy(true);
@@ -1790,7 +1795,7 @@ function PayLinkDialog({ invoice, unitId, onClose }: { invoice: Invoice; unitId:
           <ul className="mt-1 text-sm text-muted">{status.data.attempts.map((a) => <li key={`${a.at}-${a.amount}`}>{`${String(a.at).slice(0, 16).replace("T", " ")} · GHS ${Number(a.amount).toFixed(2)} · ${a.status}${a.channel ? ` (${a.channel.replace("_", " ")})` : ""}${a.note ? ` · ${a.note}` : ""}`}</li>)}</ul>
         </div>
       )}
-      <div className="mt-4 flex flex-wrap justify-end gap-2">
+      <div className="cx-actions mt-4 flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
         {(active || status.data?.active) && !url.startsWith("Withdrawn") && <Button type="button" variant="secondary" onClick={() => void desk("POST /api/invoices/:id/pay-link/revoke", { params: { id: invoice.id }, body: {}, unit: unitId }).then(() => { setUrl("Withdrawn. The link no longer works."); setNote(""); }).catch((e: Error) => setNote(e.message))}>Withdraw link</Button>}
         {!url.startsWith("http") && <Button type="button" disabled={busy} onClick={() => { setBusy(true); void desk<{ url: string }>("POST /api/invoices/:id/pay-link", { params: { id: invoice.id }, body: {}, unit: unitId }).then((made) => { setUrl(made.url); setNote("Link ready. Copy it and send it to the client."); }).catch((e: Error) => setNote(e.message)).finally(() => setBusy(false)); }}>{status.data?.active ? "Make a new link" : "Make link"}</Button>}
@@ -2267,7 +2272,7 @@ function FilesPanel({ recordId, unit, email, finance }: { recordId: string; unit
       <p role="status" className="mt-2 text-sm text-muted">{note || (error ? (error as Error).message : !data ? "" : data.storage ? (data.closed ? "This record is closed, so its files cannot change." : "") : "File storage is not set up on the server yet, so files cannot be added.")}</p>
       {dropping && (
         <Dialog open onOpenChange={(next) => !next && setDropping(null)} title="Remove this file?" description={`${dropping.name} leaves this invoice's list. It is kept, with who removed it, in case it is needed later.`}>
-          <div className="flex justify-end gap-2">
+          <div className="cx-actions flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setDropping(null)}>Cancel</Button>
             <Button type="button" disabled={removing} onClick={() => { setRemoving(true); void desk("POST /api/attachments/:id/remove", { params: { id: dropping.id }, unit: unit.id }).then(() => { setNote(`Removed ${dropping.name}.`); setDropping(null); return refetch(); }).catch((err: Error) => setNote(err.message)).finally(() => setRemoving(false)); }}>{removing ? "Removing…" : "Remove file"}</Button>
           </div>

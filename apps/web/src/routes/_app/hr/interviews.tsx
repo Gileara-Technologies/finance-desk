@@ -145,7 +145,7 @@ function ScoreDialog({ interview, onClose }: { interview: Interview; onClose: ()
           <Textarea id="s-notes" rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
         {(problem || save.error) && <p className="text-sm text-danger">{problem || save.error?.message}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

@@ -23,11 +23,13 @@ function Sourcing() {
           <h1 className="text-2xl font-semibold">Sourcing</h1>
           <p className="mt-1 text-sm text-muted">Quotes, tenders, proposals, direct purchases and call-offs. Most start from an approved requisition.</p>
         </div>
-        {data?.team && (
-          <Button variant="secondary" onClick={() => setStarting(true)}>
-            <Plus className="h-4 w-4" /> Start without a requisition
-          </Button>
-        )}
+        <div className="cx-actions">
+          {data?.team && (
+            <Button variant="secondary" onClick={() => setStarting(true)}>
+              <Plus className="h-4 w-4" /> Start without a requisition
+            </Button>
+          )}
+        </div>
       </div>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}

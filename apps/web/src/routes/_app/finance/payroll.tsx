@@ -149,11 +149,11 @@ function PayrollPage() {
         Import each month's payroll from the payroll system as a CSV. Centra checks it adds up, posts it to the books, and prepares the PAYE return (due the 15th) and the SSNIT contributions (due the 14th). It does not work out pay.
       </p>
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <label className="inline-flex items-center gap-2 text-sm font-medium">
-          <span>Month</span>
-          <Input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-9 w-44" />
-        </label>
+      <div className="cx-actions cx-panel mt-5 flex flex-wrap items-center gap-2">
+        <div className="cx-field cx-wide">
+          <label htmlFor="payroll-month">Month</label>
+          <Input id="payroll-month" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-9 w-44" />
+        </div>
 
         {data && !run && (
           <Button size="sm" onClick={() => setImportOpen(true)}>
@@ -179,7 +179,7 @@ function PayrollPage() {
               <FileText className="h-4 w-4" aria-hidden /> {pdfBusy ? "Building PDF…" : "Save returns as PDF"}
             </Button>
             <Menu.Root>
-              <Menu.Trigger className="inline-flex h-8 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium hover:bg-surface-2">
+              <Menu.Trigger className="inline-flex h-8 max-sm:h-10 max-sm:w-full max-sm:justify-center items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium hover:bg-surface-2">
                 <Download className="h-4 w-4" aria-hidden /> Export CSV
               </Menu.Trigger>
               <Menu.Portal>
@@ -570,7 +570,7 @@ function ImportPayrollDialog({ month, unitId, onClose, onImported }: { month: st
           </p>
         )}
 
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="cx-actions mt-2 flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -654,7 +654,7 @@ function PaymentDialog({
             {formError}
           </p>
         )}
-        <div className="mt-2 flex justify-end gap-2">
+        <div className="cx-actions mt-2 flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
@@ -704,7 +704,7 @@ function ReverseDialog({
             {formError}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="cx-actions flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>

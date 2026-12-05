@@ -217,3 +217,234 @@ img { -webkit-user-drag: none; }
 @media (prefers-reduced-motion: reduce) {
   .fd-boot-ring, .fd-boot-spin img { animation: none; }
 }
+
+/* A grid with no column count gets one column sized to its widest child, which pushed pages wider
+   than a phone. Columns may now shrink; an explicit grid-cols-* class still sets the layout. */
+@layer base {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On a phone every page section fits the screen width. A centred section (mx-auto) otherwise sizes
+   itself to its widest content, which clipped pages such as Tracker. Desktop is unchanged. */
+@media (max-width: 767px) {
+  main > * {
+    max-width: 100% !important;
+    min-width: 0;
+  }
+}
+
+/* Phone: a table reads as a divided list, one record after another (docs/UX-PRINCIPLES.md). */
+@media (max-width: 767px) {
+  .stack-table thead {
+    display: none;
+  }
+  .stack-table,
+  .stack-table tbody,
+  .stack-table tfoot {
+    display: block;
+    width: 100%;
+  }
+  .stack-table tr {
+    display: block;
+    padding: 12px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--cx-border);
+  }
+  .stack-table tbody:last-child tr:last-child,
+  .stack-table tfoot tr:last-child {
+    border-bottom: 0;
+  }
+  /* A table already inside a padded card body needs no second inset. */
+  .px-5.py-4 .stack-table tr {
+    padding-inline: 12px;
+  }
+  .stack-table td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    width: auto;
+    min-width: 0;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+    overflow-wrap: break-word;
+  }
+  .stack-table td:empty {
+    display: none;
+  }
+  .stack-table td::before {
+    flex-shrink: 0;
+    text-align: left;
+    font-size: 0.72rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--cx-muted, #6b7280);
+    content: attr(data-label);
+  }
+  .stack-table td:not([data-label])::before,
+  .stack-table td[data-label=""]::before {
+    display: none;
+  }
+  /* Rich values (a stage bar, a note with details) go under their label. */
+  .stack-table td:has(> p, > div, > details) {
+    display: block;
+    text-align: left;
+  }
+  .stack-table td:has(> p, > div, > details)::before {
+    display: block;
+    margin-bottom: 2px;
+  }
+  /* The record's heading. */
+  .stack-table td[data-stack-title] {
+    display: block;
+    padding: 0 0 6px;
+    text-align: left;
+    font-weight: 600;
+  }
+  /* A message row ("Nothing this month"). */
+  .stack-table td[colspan]:only-child {
+    display: block;
+    text-align: left;
+    font-weight: 400;
+  }
+  .stack-table td[colspan]:only-child::before,
+  .stack-table td[data-stack-title]::before {
+    display: none;
+  }
+  /* The buttons that act on one record. */
+  .stack-table tr td[data-actions] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+  }
+  /* Totals: a shaded summary naming each figure. */
+  .stack-table tfoot tr {
+    margin-top: 4px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--cx-surface-2, rgba(127, 127, 127, 0.08));
+  }
+}
+
+/* Tab rows keep one line and swipe sideways, with no scrollbar in either direction.
+   Not in a layer: the app-wide scrollbar rules above would win otherwise. */
+[role="tablist"] {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+[role="tablist"]::-webkit-scrollbar {
+  display: none;
+}
+[role="tab"] {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* The colour inside a field, so its label can sit in the outline without a patch. */
+[data-theme="dark"] {
+  --cx-field: var(--cx-surface-2);
+}
+
+/* A field's name sits in its outline. Only where the field really is a box. */
+.cx-field:has(> :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea)) {
+  position: relative;
+  padding-top: 0.5rem;
+}
+.cx-field:has(> :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea)) > label {
+  position: absolute;
+  top: 0;
+  left: 9px;
+  z-index: 1;
+  max-width: calc(100% - 18px);
+  margin: 0;
+  padding: 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1rem;
+  color: var(--cx-muted, #6b7280);
+  /* The lower half covers the outline; the upper half lets the page show through. */
+  background: linear-gradient(to bottom, transparent 50%, var(--cx-field, var(--cx-surface)) 50%);
+}
+/* The same for a field typed straight into a table on a phone. */
+@media (max-width: 767px) {
+  .stack-table tr td:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea)) {
+    position: relative;
+    display: block;
+    padding: 0.7rem 0 2px;
+    text-align: left;
+  }
+  .stack-table tr td:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))::before {
+    position: absolute;
+    top: 0.2rem;
+    left: 9px;
+    z-index: 1;
+    padding: 0 4px;
+    font-weight: 600;
+    line-height: 1rem;
+    background: linear-gradient(to bottom, transparent 50%, var(--cx-field, var(--cx-surface)) 50%);
+  }
+}
+
+/* Fields and buttons on a phone: two to a row, and a lone one takes the whole row.
+   `cx-wide` always takes a row. The main button goes last. */
+@media (max-width: 639px) {
+  .cx-fields,
+  .cx-actions {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap;
+    gap: 10px;
+    width: 100%;
+  }
+  .cx-fields {
+    align-items: flex-end;
+  }
+  .cx-actions {
+    align-items: stretch;
+  }
+  .cx-fields > *,
+  .cx-actions > * {
+    flex: 1 1 calc(50% - 5px);
+    min-width: 0;
+    margin: 0;
+  }
+  .cx-fields > .cx-wide,
+  .cx-actions > .cx-wide {
+    flex-basis: 100%;
+  }
+  .cx-actions > .cx-wide :is(input, select),
+  .cx-fields :is(input:not([type="checkbox"]), select) {
+    width: 100% !important;
+  }
+  .cx-actions > :is(button, a),
+  .cx-actions > a > button {
+    width: 100%;
+    height: auto;
+    min-height: 2.6rem;
+    justify-content: center;
+    text-align: center;
+  }
+  .cx-actions > .bg-primary,
+  .cx-actions > a:has(> .bg-primary) {
+    order: 1;
+  }
+  /* A group of buttons that stands on the page gets its own panel. */
+  .cx-actions.cx-panel {
+    padding: 12px;
+    border: 1px solid var(--cx-border);
+    border-radius: 12px;
+    background: var(--cx-surface);
+  }
+}

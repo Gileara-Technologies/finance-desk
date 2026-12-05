@@ -80,10 +80,10 @@ function Help() {
 
       <div className="mt-6 grid gap-6 md:grid-cols-[14rem_1fr]">
         <nav aria-label="Topics" className="md:sticky md:top-20 md:self-start">
-          <ul className="flex flex-wrap gap-1 md:flex-col">
+          <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface md:gap-0.5 md:divide-y-0 md:overflow-visible md:rounded-none md:border-0 md:bg-transparent">
             {shown.map((d) => (
               <li key={d.id}>
-                <button type="button" onClick={() => scrollTo(d.id)} className="w-full rounded-md px-2 py-1 text-left text-sm text-muted hover:bg-surface-2 hover:text-fg">
+                <button type="button" onClick={() => scrollTo(d.id)} className="w-full px-3 py-2.5 text-left text-sm text-muted hover:bg-surface-2 hover:text-fg md:rounded-md md:px-2 md:py-1">
                   {d.title}
                 </button>
               </li>

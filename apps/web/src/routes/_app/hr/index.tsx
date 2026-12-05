@@ -101,7 +101,7 @@ function HrHome() {
           <Card className="lg:col-span-2">
             <CardHeader>
               <CardTitle>Staff register</CardTitle>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <Link to="/hr/people/new" className="inline-flex items-center gap-1 text-sm text-accent hover:underline">
                   <UserPlus className="h-4 w-4" /> Add an employee
                 </Link>

@@ -123,7 +123,7 @@ function TaxPage() {
             The figures for the month&apos;s VAT return on the GRA portal: VAT, NHIL and GETFund on invoices issued that month, less input VAT recorded on supplier payments. Centra prepares the figures; filing happens on the portal.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className="cx-actions cx-panel flex flex-wrap items-center gap-2 print:hidden">
           {exportChoices.length > 0 && (
             <Menu.Root>
               <Menu.Trigger className="inline-flex h-9 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm hover:bg-surface-2">
@@ -153,11 +153,11 @@ function TaxPage() {
             <h2 className="font-semibold">VAT return worksheet</h2>
             {vat && <p className="mt-0.5 text-sm text-muted">{vatLead(vat)}</p>}
           </div>
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <label className="flex items-center gap-2 text-sm">
-              <span className="text-muted">Month</span>
-              <Input type="month" value={vatMonth} onChange={(e) => setVatMonth(e.target.value)} className="h-9 w-40" />
-            </label>
+          <div className="cx-actions flex flex-wrap items-center gap-2 print:hidden">
+            <div className="cx-field cx-wide">
+              <label htmlFor="vat-month">Month</label>
+              <Input id="vat-month" type="month" value={vatMonth} onChange={(e) => setVatMonth(e.target.value)} className="h-9 w-40" />
+            </div>
             {canRecordVat && vat && (
               <Button variant="secondary" size="sm" onClick={() => setVatPayOpen(true)}>
                 Record payment to the GRA
@@ -188,11 +188,11 @@ function TaxPage() {
                 : "Tax withheld from supplier payments in the month, by rate, with the schedule of payees for the GRA portal. Due by the 15th of the next month."}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <label className="flex items-center gap-2 text-sm">
-              <span className="text-muted">Month</span>
-              <Input type="month" value={whtMonth} onChange={(e) => setWhtMonth(e.target.value)} className="h-9 w-40" />
-            </label>
+          <div className="cx-actions flex flex-wrap items-center gap-2 print:hidden">
+            <div className="cx-field cx-wide">
+              <label htmlFor="wht-month">Month</label>
+              <Input id="wht-month" type="month" value={whtMonth} onChange={(e) => setWhtMonth(e.target.value)} className="h-9 w-40" />
+            </div>
             {wht && Number(wht.totals.left) > 0 && (
               <Button variant="secondary" size="sm" onClick={() => setWhtPayOpen(true)}>
                 Record payment to the GRA
@@ -711,7 +711,7 @@ function RecordWhtPaymentDialog({
 
 function DialogActions({ pending, label, onCancel }: { pending: boolean; label: string; onCancel: () => void; extra?: ReactNode }) {
   return (
-    <div className="mt-2 flex justify-end gap-2">
+    <div className="cx-actions mt-2 flex justify-end gap-2">
       <Button variant="secondary" onClick={onCancel} disabled={pending}>
         Cancel
       </Button>
