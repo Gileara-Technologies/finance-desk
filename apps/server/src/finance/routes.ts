@@ -8,9 +8,13 @@ import { valid, validValue, type AppEnv } from "../hono";
 import { insights } from "../insights";
 import { putSignature, signatureOf } from "../people";
 import { tracker } from "../tracker";
+import { expensesApi } from "./expenses";
 import { financeHome } from "./home";
 
 export const financeApi = new Hono<AppEnv>();
+
+// Expenditure requests (page 23).
+financeApi.route("/", expensesApi);
 
 // The Tracker: every request the person can see, across their units, and whose step is next.
 financeApi.get("/tracker", async (c) => {

@@ -60,6 +60,7 @@ import { moduleReach, moduleRoleChange, moduleRolesFor, moduleViewFor, MODULE_RO
 import { assignOffice, endLine, managerOf, orgView, reportsOf, saveOrgUnit, setLine, syncMdSetting, vacateOffice } from "./org";
 import { chainHistory, listChains, resolveChain, saveChain } from "./approvals";
 import { readReceipt, readerReady } from "./reader";
+import { expenseNotices } from "./finance/notices";
 import { listErrors, pruneErrors, reportFromScreen, resolveError } from "./errors";
 import { accessAudit, grantVault, listGrants, myVault, readVault, revokeVault, saveMyVault, updateVault, vaultReach } from "./vault";
 
@@ -69,59 +70,6 @@ const DEFAULT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost", "t
 /** Record what happened. Never undoes or fails the step it describes. */
 async function record(env: Env, input: ActivityInput): Promise<void> {
   await logActivity(env, input);
-}
-
-/** Step names as a notice says them. */
-const EXPENSE_STEP: Record<string, string> = {
-  endorsement: "endorsement",
-  ops: "operational review",
-  verification: "finance verification",
-  authorisation: "authorisation",
-  payment: "payment",
-};
-
-/** Who hears about an expenditure request now, and what they are told. No amounts or names of payees. */
-async function expenseNotices(
-  env: Env,
-  tree: Tree,
-  unitId: string,
-  saved: { id: string; number?: string | null; status: string; requestedBy?: string; lineManagerEmail?: string; mdEmail?: string; signoffsNeeded?: { label: string; approvers: string[] }[] },
-  actor: string,
-) {
-  const ref = saved.number || "An expenditure request";
-  const base = { unitId, kind: "expense", recordId: saved.id, link: "expenditure.html" };
-  const pending = saved.status === "authorisation" ? saved.signoffsNeeded || [] : [];
-  if (pending.length) {
-    // Amount rules: the named signers hear first; finance authorises after them.
-    const signers = pending.flatMap((t) => t.approvers).filter((p) => p.toLowerCase() !== String(saved.requestedBy || "").toLowerCase());
-    await notify(env, signers, { ...base, title: `${ref} is waiting for your sign-off`, body: `Its amount needs sign-off (${pending.map((t) => t.label).join(", ")}) before finance can authorise it.` }, actor);
-    return;
-}
-  const step = EXPENSE_STEP[saved.status];
-  // The named line manager, then the Company MD, hear by name rather than everyone with a role.
-  const named = saved.status === "endorsement" ? saved.lineManagerEmail : saved.status === "ops" ? saved.mdEmail : "";
-  if (step && named) {
-    const what = saved.status === "endorsement" ? "your approval as line manager" : "your operational oversight";
-    await notify(env, [named], { ...base, title: `${ref} is waiting for ${what}`, body: "Open it, check it and sign, or send it back." }, actor);
-    return;
-}
-  if (step) {
-    const roles: Role[] = saved.status === "endorsement" || saved.status === "ops" ? ["approver", "finance", "admin"] : ["finance", "admin"];
-    // The requester is never asked to endorse their own request.
-    const people = (await peopleWithRoles(env, tree, unitId, roles)).filter((p) => p.toLowerCase() !== String(saved.requestedBy || "").toLowerCase());
-    await notify(env, people, { ...base, title: `${ref} is waiting for ${step}`, body: "It needs someone with your role to take the next step." }, actor);
-    return;
-}
-  const toRequester: Record<string, string> = {
-    returned: `${ref} was sent back to you`,
-    rejected: `${ref} was rejected`,
-    paid: `${ref} has been paid`,
-    cancelled: `${ref} was cancelled`,
-  };
-  if (toRequester[saved.status] && saved.requestedBy) {
-    const body = saved.status === "returned" ? "Open it to see what needs correcting, then submit it again. The reference stays the same." : "";
-    await notify(env, [saved.requestedBy], { ...base, title: toRequester[saved.status], body }, actor);
-}
 }
 
 /** Who hears about an invoice request now. */
@@ -1022,11 +970,6 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       await record(env, { unitId, kind: "budget", action: "save", summary: `Changed the ${saved.year} budget`, actor: email });
       return json(saved);
     }
-    if (area === "expenses" && method === "GET") return json(await new Expenses(env, tree, unitId, email, role).list());
-    if (area === "expenses" && method === "POST") {
-      need("staff");
-      return json(await new Expenses(env, tree, unitId, email, role).create(), 201);
-    }
 }
   if (parts.length === 3 && parts[1] === "vat" && parts[2] === "payments" && method === "POST") {
     need("finance");
@@ -1129,49 +1072,6 @@ async function unitRoutes(ctx: Ctx, parts: string[], method: string): Promise<Re
       await record(env, { unitId, kind: "request", recordId: id, action: String(payload.action || ""), summary: `${said[String(payload.action)] || "Answered"} ${saved.number}`, actor: email });
       await requestNotices(env, tree, unitId, saved, email);
       return json(saved);
-    }
-}
-  if (parts.length >= 3 && parts[1] === "expenses") {
-    const id = parts[2];
-    const action = parts[3];
-    const expenses = new Expenses(env, tree, unitId, email, role);
-    if (!action) {
-      if (method === "GET") return json(await expenses.get(id));
-      if (method === "PUT") {
-        need("staff");
-        return json(await expenses.update(id, await body(request)));
-      }
-      if (method === "DELETE") {
-        need("staff");
-        await expenses.delete(id);
-        return json({ deleted: id });
-      }
-    } else if (method === "POST") {
-      if (action === "submit") {
-        need("staff");
-        const saved = await expenses.submit(id, { opsRequired: Boolean((await body(request)).opsRequired) });
-        await record(env, { unitId, kind: "expense", recordId: id, action: "submit", summary: `Submitted ${saved.number}`, actor: email });
-        await expenseNotices(env, tree, unitId, saved, email);
-        return json(saved);
-      }
-      if (action === "duplicate") {
-        need("staff");
-        return json(await expenses.duplicate(id), 201);
-      }
-      if (action === "act") {
-        const payload = await body(request);
-        // A sign-off is checked against the named signers instead of the role on the unit.
-        if (payload.action !== "signOff") need("staff");
-        const saved = await expenses.act(id, payload);
-        const said: Record<string, string> = { submit: "Submitted", endorse: "Endorsed", review: "Reviewed", verify: "Verified", authorise: "Authorised", signOff: `Signed off (${String(payload.tier || "")})`, retire: "Recorded a retirement on", pay: "Paid", reconcile: "Reconciled", sendBack: "Sent back", reject: "Rejected", cancel: "Cancelled", addEvidence: "Added evidence to", fileEvidence: "Filed evidence on", awaitingEvidence: "Asked for evidence on" };
-        await record(env, { unitId, kind: "expense", recordId: id, action: String(payload.action || ""), summary: `${said[String(payload.action)] || "Updated"} ${saved.number || "a draft"}`, actor: email });
-        if (!["addEvidence", "fileEvidence", "retire"].includes(String(payload.action))) await expenseNotices(env, tree, unitId, saved, email);
-        return json(saved);
-      }
-      if (action === "status") {
-        need("staff");
-        return json(await expenses.setStatus(id, String((await body(request)).status || "")));
-      }
     }
 }
   return json({ error: "That address is not part of Centra" }, 404);

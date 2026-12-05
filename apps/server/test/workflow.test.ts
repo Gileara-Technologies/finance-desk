@@ -3,7 +3,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Miniflare } from "miniflare";
-import { ExpenseAfterAct, Tracker } from "@finance-desk/contracts";
+import { ExpenseAfterAct, ExpenseList, ExpenseRequest, Tracker } from "@finance-desk/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -101,6 +101,26 @@ describe("expenditure route", () => {
     const ok = await call("POST", `/api/expenses/${sent.data.id}/act`, { as: manager, unit, body: { action: "endorse", decision: "Ok" } });
     expect(ok.status).toBe(200);
     expect(ok.data.status).toBe("verification");
+  });
+
+  it("answers in the shapes the new Expenditure page reads", async () => {
+    const made = await call("POST", "/api/expenses", { as: staff, unit });
+    expect(made.status).toBe(201);
+    expect(ExpenseRequest.safeParse(made.data).success).toBe(true);
+    const sent = await submitted();
+    expect(ExpenseRequest.safeParse(sent.data).success).toBe(true);
+    const list = await call("GET", "/api/expenses", { as: staff, unit });
+    expect(ExpenseList.safeParse(list.data).success).toBe(true);
+    expect(list.data.requests.some((r: { id: string }) => r.id === sent.data.id)).toBe(true);
+    const one = await call("GET", `/api/expenses/${sent.data.id}`, { as: manager, unit });
+    expect(ExpenseRequest.safeParse(one.data).success).toBe(true);
+    // A step the page does not know is refused in the contract's words, before the book sees it.
+    const odd = await call("POST", `/api/expenses/${sent.data.id}/act`, { as: manager, unit, body: { action: "shred" } });
+    expect(odd.status).toBe(400);
+    // A draft can be duplicated and deleted; a viewer cannot write.
+    const copy = await call("POST", `/api/expenses/${sent.data.id}/duplicate`, { as: staff, unit });
+    expect(copy.status).toBe(201);
+    expect((await call("DELETE", `/api/expenses/${copy.data.id}`, { as: staff, unit })).data.deleted).toBe(copy.data.id);
   });
 
   it("the line manager sends it for oversight, which only the Company MD gives", async () => {

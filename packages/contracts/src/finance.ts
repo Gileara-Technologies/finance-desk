@@ -52,14 +52,132 @@ export type SavedSignature = z.infer<typeof SavedSignature>;
 /** A PNG data URL, or "" to remove the saved one. */
 export const PutSignature = z.object({ signature: z.string().max(400_000) });
 
-// ---- a step on an expenditure request (POST /api/expenses/:id/act, still in legacy.ts) ----
+// ---- expenditure requests (/api/expenses…, for the unit in X-Unit) ----
 
-export const ExpenseAction = z.enum(["endorse", "review", "verify", "authorise", "signOff", "retire", "pay", "reconcile", "sendBack", "reject", "cancel", "addEvidence", "fileEvidence", "awaitingEvidence"]);
+export const ExpenseStatus = z.enum(["draft", "returned", "endorsement", "ops", "verification", "authorisation", "payment", "paid", "reconciled", "rejected", "cancelled", "submitted", "approved"]);
+export type ExpenseStatus = z.infer<typeof ExpenseStatus>;
+
+/** A request in the list: enough to find it. */
+export const ExpenseSummary = z.object({
+  id: z.string(),
+  number: z.string().nullable(),
+  status: z.string(),
+  payee: z.string(),
+  purpose: z.string(),
+  total: z.string(),
+  dateSubmitted: z.string(),
+  requestedBy: z.string(),
+});
+export type ExpenseSummary = z.infer<typeof ExpenseSummary>;
+export const ExpenseList = z.object({ requests: z.array(ExpenseSummary) });
+
+export const ExpenseLine = z.object({ description: z.string(), qty: z.string(), unit: z.string() });
+export type ExpenseLine = z.infer<typeof ExpenseLine>;
+const ApprovalBlock = z.object({ name: z.string(), decision: z.string(), date: z.string() }).partial();
+
+/** Where a request stands against its cost centre's budget (the Company MD sees it when over). */
+export const CostCentreCheck = z.object({ found: z.boolean(), over: z.boolean(), code: z.string(), name: z.string(), budget: z.string(), used: z.string(), amount: z.string(), left: z.string(), message: z.string() });
+/** Where a request stands against its budget line. */
+export const BudgetLineCheck = z.object({ line: z.string(), found: z.boolean(), control: z.string(), over: z.boolean(), message: z.string() }).passthrough();
+export const SignoffNeeded = z.object({ over: z.string(), label: z.string(), approvers: z.array(z.string()), approverNames: z.array(z.string()).optional() });
+export const SignoffGiven = z.object({ tier: z.string(), over: z.string(), by: z.string(), onBehalfOf: z.string(), on: z.string(), decision: z.string() });
+export const ExpenseStep = z.object({ step: z.string(), by: z.string(), on: z.string(), decision: z.string(), signature: z.string().optional(), byName: z.string().optional() }).passthrough();
+export const Retirement = z.object({ spent: z.string(), returned: z.string(), date: z.string(), note: z.string(), by: z.string() });
+export const EvidenceItem = z.object({ id: z.string(), name: z.string(), note: z.string(), addedBy: z.string(), addedAt: z.string() }).passthrough();
+
+/**
+ * One expenditure request as the server keeps it, with what it works out when sending it: the cost
+ * centre and budget checks, the Company MD, who signed each step, pending sign-offs and, for a staff
+ * advance, what is still to be accounted for. A brand-new draft carries only the stored fields.
+ */
+export const ExpenseRequest = z
+  .object({
+    id: z.string(),
+    entityId: z.string(),
+    number: z.string().nullable(),
+    status: ExpenseStatus,
+    types: z.array(z.string()),
+    typeOther: z.string(),
+    department: z.string(),
+    project: z.string(),
+    requester: z.string(),
+    lineManager: z.string(),
+    lineManagerEmail: z.string().optional(),
+    payee: z.string(),
+    reason: z.string(),
+    paymentRoute: z.string(),
+    budgetLine: z.string(),
+    supplierId: z.string().optional(),
+    missingEvidence: z.string(),
+    dateSubmitted: z.string(),
+    dateRequired: z.string(),
+    documents: z.string(),
+    billCurrency: z.string().optional(),
+    billAmount: z.string().optional(),
+    billRate: z.string().optional(),
+    items: z.array(ExpenseLine),
+    approvals: z.record(z.string(), ApprovalBlock),
+    totals: z.object({ items: z.array(z.string()), requested: z.string() }),
+    history: z.array(z.object({ status: z.string(), on: z.string(), by: z.string() }).passthrough()),
+    requestedBy: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    opsRequired: z.boolean().optional(),
+    approvedAmount: z.string().optional(),
+    payment: z.object({ recipient: z.string(), method: z.string(), date: z.string(), voucher: z.string(), amount: z.string() }).passthrough().optional(),
+    evidence: z.array(EvidenceItem).optional(),
+    steps: z.array(ExpenseStep).optional(),
+    signoffs: z.array(SignoffGiven).optional(),
+    retirements: z.array(Retirement).optional(),
+    costCentre: CostCentreCheck.nullable().optional(),
+    budgetCheck: BudgetLineCheck.nullable().optional(),
+    mdEmail: z.string().nullable().optional(),
+    advanceOutstanding: z.string().nullable().optional(),
+    signoffsNeeded: z.array(SignoffNeeded).optional(),
+  })
+  .passthrough();
+export type ExpenseRequest = z.infer<typeof ExpenseRequest>;
+
+/** Saving page 1 of a draft or returned request. expectedUpdatedAt refuses a save over someone else's. */
+export const ExpenseFields = z
+  .object({
+    expectedUpdatedAt: z.string().optional(),
+    types: z.array(z.string()).optional(),
+    items: z.array(ExpenseLine.partial()).optional(),
+    approvals: z.record(z.string(), ApprovalBlock).optional(),
+  })
+  .catchall(z.unknown());
+export type ExpenseFields = z.input<typeof ExpenseFields>;
+
+export const ExpenseAction = z.enum(["submit", "endorse", "review", "verify", "authorise", "signOff", "retire", "pay", "reconcile", "sendBack", "reject", "cancel", "addEvidence", "fileEvidence", "awaitingEvidence"]);
 export type ExpenseAction = z.infer<typeof ExpenseAction>;
-export const ExpenseAct = z.object({ action: ExpenseAction, decision: z.string().optional(), signature: z.string().optional() }).passthrough();
+/** A step on a request: the rules of who may take it are the server's (apps/server/src/expenditure.ts). */
+export const ExpenseAct = z
+  .object({
+    action: ExpenseAction,
+    decision: z.string().optional(),
+    signature: z.string().optional(),
+    opsRequired: z.boolean().optional(),
+    approvedAmount: z.string().optional(),
+    tier: z.string().optional(),
+    payment: z.object({ recipient: z.string(), method: z.string(), date: z.string(), amount: z.string(), voucher: z.string(), whtRate: z.string(), inputVat: z.string() }).partial().optional(),
+    evidence: z.object({ name: z.string(), note: z.string() }).partial().optional(),
+    retirement: z.object({ spent: z.string(), returned: z.string(), date: z.string(), note: z.string() }).partial().optional(),
+  })
+  .passthrough();
 export type ExpenseAct = z.input<typeof ExpenseAct>;
-/** The request as it stands after the step; its full shape is described when Expenditure moves. */
-export const ExpenseAfterAct = z.object({ id: z.string(), status: z.string(), number: z.string().nullable().optional() }).passthrough();
+/** Kept for older imports: a step answers with the whole request. */
+export const ExpenseAfterAct = ExpenseRequest;
+export const ExpenseSubmit = z.object({ opsRequired: z.boolean().optional() });
+
+/** Saved request templates (GET/POST /api/me/templates, DELETE /api/me/templates/:id, still in legacy.ts). */
+export const ExpenseTemplate = z
+  .object({ id: z.string(), name: z.string(), payee: z.string().optional(), types: z.array(z.string()).optional(), items: z.array(ExpenseLine.partial()).optional() })
+  .passthrough();
+export type ExpenseTemplate = z.infer<typeof ExpenseTemplate>;
+export const ExpenseTemplates = z.object({ templates: z.array(ExpenseTemplate) });
+export const SaveExpenseTemplate = z.object({ unitId: z.string(), name: z.string(), request: z.record(z.string(), z.unknown()) });
+export const SavedExpenseTemplate = z.object({ name: z.string(), replaced: z.boolean().optional() }).passthrough();
 
 // ---- Finance home (GET /api/finance/home, for the unit in X-Unit) ----
 

@@ -13,7 +13,7 @@ import { ActingInput, ActingManager, DecideLineRequest, EndLine, LinePerson, Lin
 import { CancelContractDoc, ContractDoc, ContractDocList, ContractTemplate, ContractTemplateInput, ContractTemplates, DraftContractDoc, EditContractDoc, PublicSigning, RecommendRenewal, SignContractDoc } from "./hr-contracts";
 import { BookPeople, CompleteBooking, CourseInput, Course, DecideTraining, MyTraining, NeedInput, Need, Nominate, PersonTraining, SessionInput, Session, TrainingBoard, Booking } from "./hr-training";
 import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcApproval, ProcApprovals, ProcDecide, ProcEvent, ProcEventList, ProcFramework, ProcFrameworkList, ProcHome, ProcOptions, ProcPolicy, ProcPolicyView, ProcScoreInput, ProcSupplier, ProcSupplierList, RecommendInput, Requisition, RequisitionInput, RequisitionList, SupplierStatusInput, VettingInput } from "./procurement";
-import { ExpenseAct, ExpenseAfterAct, FinanceHome, Insights, PutSignature, RecordVatPayment, SavedSignature, Tracker, VatPosition } from "./finance";
+import { ExpenseAct, ExpenseAfterAct, ExpenseFields, ExpenseList, ExpenseRequest, ExpenseSubmit, ExpenseTemplates, FinanceHome, SaveExpenseTemplate, SavedExpenseTemplate, Insights, PutSignature, RecordVatPayment, SavedSignature, Tracker, VatPosition } from "./finance";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
@@ -126,7 +126,17 @@ export const endpoints = {
   "GET /api/finance/home": { response: FinanceHome },
   "GET /api/insights": { response: Insights },
   "POST /api/vat/payments": { body: RecordVatPayment, response: VatPosition },
+  "GET /api/expenses": { response: ExpenseList },
+  "POST /api/expenses": { response: ExpenseRequest },
+  "GET /api/expenses/:id": { response: ExpenseRequest },
+  "PUT /api/expenses/:id": { body: ExpenseFields, response: ExpenseRequest },
+  "DELETE /api/expenses/:id": { response: z.object({ deleted: z.string() }) },
+  "POST /api/expenses/:id/submit": { body: ExpenseSubmit, response: ExpenseRequest },
+  "POST /api/expenses/:id/duplicate": { response: ExpenseRequest },
   "POST /api/expenses/:id/act": { body: ExpenseAct, response: ExpenseAfterAct },
+  "GET /api/me/templates": { response: ExpenseTemplates },
+  "POST /api/me/templates": { body: SaveExpenseTemplate, response: SavedExpenseTemplate },
+  "DELETE /api/me/templates/:id": { response: z.object({ removed: z.string() }) },
   "POST /api/notifications/read": { body: MarkRead, response: Notifications },
   "GET /api/hr/options": { response: HrOptions },
   "GET /api/hr/me": { response: MyRecord },
