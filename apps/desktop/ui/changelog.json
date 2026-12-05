@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.18.2",
+    "date": "2026-12-05",
+    "title": "Layouts that fit phones, and easier navigation",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Back and Forward buttons in the top bar, and Check for updates under the menu."
+      },
+      {
+        "kind": "changed",
+        "text": "Pages fit phones: record tables read as lists, field names sit in the box outline, and buttons line up two to a row."
+      },
+      {
+        "kind": "changed",
+        "text": "The side menu is grouped into sections, and the company picker lists the holding, companies and components separately."
+      },
+      {
+        "kind": "changed",
+        "text": "On phones, Invoices and Expenditure show either the list or the open record, with a button back to the list."
+      },
+      {
+        "kind": "fixed",
+        "text": "Changing company now updates the top bar and lists straight away, and the notices box stays on screen."
+      }
+    ]
+  },
+  {
     "version": "0.18.1",
     "date": "2026-12-05",
     "title": "Desktop viewport lock, redesigned sheets, signatures & staff intake",
