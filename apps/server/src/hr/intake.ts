@@ -18,6 +18,7 @@ import { json, nowIso } from "../http";
 import { appUrl, layout, sendMail } from "../mail";
 import { notify } from "../notify";
 import { resolveAsset, type Tree, type Unit } from "../units";
+import { logRead, reach } from "../vault";
 import { keepersFor } from "./changes";
 import { addEmployee, hrAccess, keeps } from "./people";
 
@@ -43,11 +44,35 @@ type InviteRow = {
 
 const LINK_DAYS = 7;
 
-function rowOut(r: InviteRow, tree: Tree): IntakeInvite {
+const RESTRICTED_VAULT_FIELDS = new Set<string>([
+  "dateOfBirth",
+  "homeAddress",
+  "idType",
+  "idNumber",
+  "ssnit",
+  "tin",
+  "bankName",
+  "bankBranch",
+  "bankAccountName",
+  "bankAccountNumber",
+  "momoNetwork",
+  "momoNumber",
+]);
+
+function stripRestricted(raw: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!RESTRICTED_VAULT_FIELDS.has(k)) out[k] = v;
+  }
+  return out;
+}
+
+function rowOut(r: InviteRow, tree: Tree, includeRestricted = false): IntakeInvite {
   let payload: IntakeInvite["payload"] = null;
   if (r.payload) {
     try {
-      payload = JSON.parse(r.payload);
+      const parsed = JSON.parse(r.payload) as Record<string, unknown>;
+      payload = (includeRestricted ? parsed : stripRestricted(parsed)) as IntakeInvite["payload"];
     } catch {
       payload = null;
     }
@@ -76,13 +101,14 @@ export async function listIntakeInvites(env: Env, tree: Tree, email: string) {
   const access = await hrAccess(env, tree, email);
   const kept = [...access.keys()].filter((id) => keeps(access, id));
   if (!kept.length) return { invites: [] as IntakeInvite[], canAdd: false };
+  const includeRestricted = (await reach(env, tree, email)) === "all";
   const placeholders = kept.map(() => "?").join(", ");
   const rows = await env.DB.prepare(
     `SELECT * FROM staff_intake_invites WHERE entity_id IN (${placeholders}) ORDER BY CASE status WHEN 'submitted' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END, created_at DESC LIMIT 100`,
   )
     .bind(...kept)
     .all<InviteRow>();
-  return { invites: rows.results.map((r) => rowOut(r, tree)), canAdd: true };
+  return { invites: rows.results.map((r) => rowOut(r, tree, includeRestricted)), canAdd: true };
 }
 
 export async function createIntakeInvite(env: Env, tree: Tree, actor: string, input: CreateIntakeInvite) {
@@ -147,8 +173,18 @@ export async function cancelIntakeInvite(env: Env, tree: Tree, actor: string, id
   const access = await hrAccess(env, tree, actor);
   if (!keeps(access, row.entity_id)) throw new InvoiceError("Only HR officers or admins for that company can cancel this invite", 403);
   if (row.status === "approved") throw new InvoiceError("That submission has already been approved", 409);
-  await env.DB.prepare("UPDATE staff_intake_invites SET status = 'cancelled' WHERE id = ?").bind(id).run();
-  return rowOut({ ...row, status: "cancelled" }, tree);
+  let redactedPayload: string | null = null;
+  if (row.payload) {
+    try {
+      redactedPayload = JSON.stringify(stripRestricted(JSON.parse(row.payload) as Record<string, unknown>));
+    } catch {
+      redactedPayload = null;
+    }
+  }
+  await env.DB.prepare("UPDATE staff_intake_invites SET status = 'cancelled', payload = ? WHERE id = ?")
+    .bind(redactedPayload, id)
+    .run();
+  return rowOut({ ...row, status: "cancelled", payload: redactedPayload }, tree, false);
 }
 
 async function inviteByToken(env: Env, token: string): Promise<InviteRow> {
@@ -211,6 +247,10 @@ export async function approveIntakeInvite(env: Env, tree: Tree, actor: string, i
   const row = await env.DB.prepare("SELECT * FROM staff_intake_invites WHERE id = ?").bind(id).first<InviteRow>();
   if (!row) throw new InvoiceError("Intake invite not found", 404);
   const access = await hrAccess(env, tree, actor);
+  if (!keeps(access, row.entity_id)) {
+    throw new InvoiceError("Only HR officers or admins for that company can approve this invite", 403);
+  }
+  if (!tree.byId.has(input.entityId)) throw new InvoiceError("That company or unit does not exist", 404);
   if (!keeps(access, input.entityId)) throw new InvoiceError(`Keeping staff records for ${tree.get(input.entityId).name} needs the HR officer or HR admin role there`, 403);
   if (row.status !== "submitted") throw new InvoiceError("Only submitted forms can be approved", 409);
 
@@ -271,16 +311,18 @@ export async function approveIntakeInvite(env: Env, tree: Tree, actor: string, i
     )
       .bind(row.email_norm, JSON.stringify(merged), now, actor)
       .run();
+    await logRead(env, actor, row.email, "update", Object.keys(vaultData), "Staff self-service intake approval");
   }
 
+  const redactedPayload = row.payload ? JSON.stringify(stripRestricted(submitted as Record<string, unknown>)) : null;
   const reviewedAt = nowIso();
-  await env.DB.prepare("UPDATE staff_intake_invites SET status = 'approved', employee_id = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?")
-    .bind(employee.id, actor, reviewedAt, row.id)
+  await env.DB.prepare("UPDATE staff_intake_invites SET status = 'approved', employee_id = ?, reviewed_by = ?, reviewed_at = ?, payload = ? WHERE id = ?")
+    .bind(employee.id, actor, reviewedAt, redactedPayload, row.id)
     .run();
 
   const updated = await env.DB.prepare("SELECT * FROM staff_intake_invites WHERE id = ?").bind(row.id).first<InviteRow>();
   void checkUpload;
-  return { invite: rowOut(updated!, tree), employee };
+  return { invite: rowOut(updated!, tree, false), employee };
 }
 
 // ---- Reusable company-level onboarding links (parent & subsidiaries only) ----
@@ -342,6 +384,7 @@ function companyLinkOut(
   unit: Unit,
   row: CompanyLinkRow | undefined,
   counts: { total: number; pending: number } | undefined,
+  rawToken?: string,
 ): CompanyIntakeLink {
   return {
     entityId: unit.id,
@@ -350,8 +393,8 @@ function companyLinkOut(
     kind: unit.kind,
     isParent: unit.kind === "holding" || unit.parentId === null,
     active: row ? Boolean(row.active) : false,
-    token: row ? row.token : null,
-    link: row ? companyLinkUrl(env, row.token) : null,
+    token: rawToken ?? null,
+    link: rawToken ? companyLinkUrl(env, rawToken) : null,
     submissionCount: counts?.total ?? 0,
     pendingCount: counts?.pending ?? 0,
     updatedAt: row?.updated_at ?? null,
@@ -404,30 +447,31 @@ export async function ensureOrRotateCompanyIntakeLink(
 
   let row = await env.DB.prepare("SELECT * FROM staff_company_intake_links WHERE entity_id = ?").bind(entityId).first<CompanyLinkRow>();
   const now = nowIso();
+  let rawToken: string | undefined;
 
   if (!row) {
-    const token = randomToken();
-    const tokenHash = await sha256Hex(new TextEncoder().encode(token));
+    rawToken = randomToken();
+    const tokenHash = await sha256Hex(new TextEncoder().encode(rawToken));
     const id = crypto.randomUUID();
     await env.DB.prepare(
       `INSERT INTO staff_company_intake_links (id, entity_id, token, token_hash, active, default_category, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, 1, 'probation', ?, ?, ?)`,
     )
-      .bind(id, entityId, token, tokenHash, actor, now, now)
+      .bind(id, entityId, tokenHash, tokenHash, actor, now, now)
       .run();
     row = await env.DB.prepare("SELECT * FROM staff_company_intake_links WHERE entity_id = ?").bind(entityId).first<CompanyLinkRow>();
   } else if (rotate) {
-    const token = randomToken();
-    const tokenHash = await sha256Hex(new TextEncoder().encode(token));
+    rawToken = randomToken();
+    const tokenHash = await sha256Hex(new TextEncoder().encode(rawToken));
     await env.DB.prepare("UPDATE staff_company_intake_links SET token = ?, token_hash = ?, updated_at = ? WHERE entity_id = ?")
-      .bind(token, tokenHash, now, entityId)
+      .bind(tokenHash, tokenHash, now, entityId)
       .run();
     row = await env.DB.prepare("SELECT * FROM staff_company_intake_links WHERE entity_id = ?").bind(entityId).first<CompanyLinkRow>();
   }
 
   const counts = await companySubmissionCounts(env, [entityId]);
-  const record = companyLinkOut(env, unit, row!, counts.get(entityId));
-  return { link: record.link!, record };
+  const record = companyLinkOut(env, unit, row!, counts.get(entityId), rawToken);
+  return { link: record.link ?? "", record };
 }
 
 export async function toggleCompanyIntakeLink(
@@ -484,7 +528,13 @@ export async function publicCompanyIntakeLogo(env: Env, tree: Tree, token: strin
   const logo = await resolveAsset(env, tree, row.entity_id, "logo");
   if (!logo) return json({ error: "No logo" }, 404);
   const bytes = Uint8Array.from(atob(logo.data), (c) => c.charCodeAt(0));
-  return new Response(bytes, { headers: { "Content-Type": logo.content_type, "Cache-Control": "public, max-age=300" } });
+  return new Response(bytes, {
+    headers: {
+      "Content-Type": logo.content_type,
+      "Cache-Control": "public, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 export async function submitPublicCompanyIntake(

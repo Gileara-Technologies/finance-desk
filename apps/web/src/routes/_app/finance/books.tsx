@@ -1653,7 +1653,7 @@ function NewJournalDialog({
         </div>
 
         <div className="space-y-2">
-          <div className="grid grid-cols-[2fr_1fr_1fr_1.2fr_auto] gap-2 text-xs font-medium text-muted">
+          <div className="hidden gap-2 text-xs font-medium text-muted sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto]">
             <span>Account</span>
             <span>Debit</span>
             <span>Credit</span>
@@ -1661,12 +1661,12 @@ function NewJournalDialog({
             <span />
           </div>
           {lines.map((l, idx) => (
-            <div key={idx} className="grid grid-cols-[2fr_1fr_1fr_1.2fr_auto] items-center gap-2">
+            <div key={idx} className="grid grid-cols-2 gap-2 rounded-md border border-border p-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:items-center sm:border-0 sm:p-0">
               <Select
                 aria-label={`Line ${idx + 1} account`}
                 value={l.code}
                 onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, code: e.target.value } : x)))}
-                className="h-9"
+                className="col-span-2 h-9 sm:col-span-1"
               >
                 {options.map((a) => (
                   <option key={a.code} value={a.code}>
@@ -1677,7 +1677,7 @@ function NewJournalDialog({
               <Input
                 aria-label={`Line ${idx + 1} debit`}
                 inputMode="decimal"
-                placeholder="0.00"
+                placeholder="Debit 0.00"
                 value={l.debit}
                 onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, debit: e.target.value } : x)))}
                 className="h-9"
@@ -1685,13 +1685,14 @@ function NewJournalDialog({
               <Input
                 aria-label={`Line ${idx + 1} credit`}
                 inputMode="decimal"
-                placeholder="0.00"
+                placeholder="Credit 0.00"
                 value={l.credit}
                 onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, credit: e.target.value } : x)))}
                 className="h-9"
               />
               <Input
                 aria-label={`Line ${idx + 1} note`}
+                placeholder="Note"
                 maxLength={120}
                 value={l.note}
                 onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, note: e.target.value } : x)))}
@@ -1702,7 +1703,7 @@ function NewJournalDialog({
                 disabled={lines.length <= 2}
                 aria-label="Remove line"
                 onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
-                className="rounded p-1.5 text-muted hover:bg-surface-2 hover:text-danger disabled:opacity-30"
+                className="justify-self-end rounded p-1.5 text-muted hover:bg-surface-2 hover:text-danger disabled:opacity-30"
               >
                 <X className="h-4 w-4" />
               </button>

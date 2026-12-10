@@ -6,6 +6,7 @@ import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare,
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { api, auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
+import { clearSeen } from "@/lib/news";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { checkForUpdates, VersionLine } from "./DesktopUpdate";
@@ -145,6 +146,7 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   const router = useRouter();
   const signOut = async () => {
     await auth.signOut().catch(() => undefined);
+    clearSeen();
     qc.clear();
     navigate({ to: "/signin" });
   };
@@ -236,16 +238,15 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const accent = isHolding ? "#d4af37" : mod.accent;
   return (
-    <div className="flex h-full w-full overflow-hidden" style={{ ["--cx-module" as string]: accent }}>
+    <div className="flex h-full w-full overflow-hidden" style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}>
       <Toaster />
       <aside className="cx-sidebar hidden w-62 shrink-0 select-none flex-col border-r border-white/5 md:flex">
         <SideNav module={module} nav={nav} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-15 shrink-0 select-none items-center gap-3 border-b border-border bg-surface px-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:px-6">
-          <PhoneMenu module={module} nav={nav} />
+          <PhoneMenu module={module} nav={nav} isHolding={isHolding} />
           <UnitPicker />
           <div className="flex-1" />
           <button type="button" title="Back" aria-label="Back" onClick={() => router.history.back()} className="hidden min-[480px]:inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
@@ -354,7 +355,7 @@ function SideNav({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
 }
 
 /** On a phone the menu opens from a button in the header and closes when a page is chosen. */
-function PhoneMenu({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
+function PhoneMenu({ module, nav, isHolding }: { module: ModuleKey; nav: NavItem[]; isHolding: boolean }) {
   const [open, setOpen] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
   useEffect(() => setOpen(false), [path]);
@@ -365,7 +366,7 @@ function PhoneMenu({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
       </Drawer.Trigger>
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40 md:hidden" />
-        <Drawer.Content className="fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col bg-side shadow-xl md:hidden" style={{ ["--cx-module" as string]: MODULES[module].accent }}>
+        <Drawer.Content className="cx-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col bg-side shadow-xl md:hidden" style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}>
           <Drawer.Title className="sr-only">{MODULES[module].title} menu</Drawer.Title>
           <Drawer.Description className="sr-only">Pages in {MODULES[module].title}</Drawer.Description>
           <Drawer.Close aria-label="Close the menu" className="absolute right-3 top-5 rounded-md p-1 text-side-muted hover:text-white">

@@ -165,7 +165,18 @@ export const SessionInput = z
     endsOn: optionalDate,
     times: text(80),
     place: text(160),
-    link: z.union([z.literal(""), z.string().trim().url("That link does not look right").max(500)]).optional().default(""),
+    link: z
+      .union([
+        z.literal(""),
+        z
+          .string()
+          .trim()
+          .url("That link does not look right")
+          .max(500)
+          .refine((v) => /^https?:\/\//i.test(v), "Link must start with http:// or https://"),
+      ])
+      .optional()
+      .default(""),
     capacity: z.union([z.literal(""), z.coerce.number().int().min(1).max(500)]).optional().nullable().transform((v) => (v === "" || v === undefined ? null : v)),
     facilitator: text(160),
     notes: text(2000),

@@ -1,7 +1,8 @@
+import * as Menu from "@radix-ui/react-dropdown-menu";
 import { endpoints, type Unit } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft, Download, MoreHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { renderDocPdf } from "@finance-desk/core/docpdf";
 import { renderInvoicePdf } from "@finance-desk/core/pdf";
@@ -775,26 +776,30 @@ function InvoicesPage() {
       </aside>
 
       {/* Right pane: invoice sheet */}
-      <div className={cn("min-h-0 flex-1 overflow-y-auto bg-bg p-4 md:p-6 lg:block lg:p-8", !openId && "hidden")}>
-        {openId && (
-          <Button type="button" size="sm" variant="secondary" className="mb-3 lg:hidden" onClick={() => { if (guard()) { dirty.current = false; setOpenId(""); } }}>
-            <ArrowLeft className="h-4 w-4" aria-hidden /> Back to list
-          </Button>
-        )}
+      <div className={cn("min-h-0 flex-1 flex-col overflow-hidden bg-bg lg:flex", openId ? "flex" : "hidden")}>
         {unit && !openId && !wizard && list.data && (
-          <div className="mx-auto mt-10 max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xs">
-            <h2 className="text-lg font-semibold text-text">No invoice open</h2>
-            <p className="mt-1.5 text-sm text-muted">Pick an invoice from the list, or start a new draft. A number is assigned only when you issue.</p>
-            {canWrite && (
-              <Button type="button" className="mt-5" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>
-                New invoice
-              </Button>
-            )}
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+            <div className="mx-auto mt-10 max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xs">
+              <h2 className="text-lg font-semibold text-text">No invoice open</h2>
+              <p className="mt-1.5 text-sm text-muted">Pick an invoice from the list, or start a new draft. A number is assigned only when you issue.</p>
+              {canWrite && (
+                <Button type="button" className="mt-5" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>
+                  New invoice
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
-        {unit && openId && detail.isLoading && !invoice && <p className="mx-auto max-w-4xl text-sm text-muted">Loading the invoice…</p>}
-        {unit && openId && detail.error && <p className="mx-auto max-w-4xl text-sm text-danger">{(detail.error as Error).message}</p>}
+        {unit && openId && !invoice && (
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+            <Button type="button" size="sm" variant="secondary" className="mb-3 lg:hidden" onClick={() => { if (guard()) { dirty.current = false; setOpenId(""); } }}>
+              <ArrowLeft className="h-4 w-4" aria-hidden /> Back to list
+            </Button>
+            {detail.isLoading && <p className="mx-auto max-w-4xl text-sm text-muted">Loading the invoice…</p>}
+            {detail.error && <p className="mx-auto max-w-4xl text-sm text-danger">{(detail.error as Error).message}</p>}
+          </div>
+        )}
         {unit && invoice && boot.data && (
           <Editor
             key={invoice.id}
@@ -1086,49 +1091,121 @@ function Editor({
     group: asGroup(item.group, item.id, catalogue),
   });
 
-  return (
-    <div className="mx-auto grid max-w-4xl gap-5">
-      {/* Sticky document action bar */}
-      <div className="z-10 flex lg:sticky lg:top-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-5 py-3.5 shadow-xs backdrop-blur-sm">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold tracking-tight text-text">
-              {issuer.vatRegistered ? "Tax invoice" : "Invoice"} <span className="font-mono">{invoice.number || "Draft"}</span>
-            </h2>
-            {invoice.number && (
-              <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", invoice.status === "paid" ? "bg-success-bg text-success" : invoice.status === "void" ? "bg-danger-bg text-danger" : "bg-info-bg text-info")}>
-                {cap(invoice.status)}
-              </span>
-            )}
-            {saveState && <span role="status" className="text-xs text-muted">· {saveState}</span>}
-          </div>
-          {invoice.status === "paid" && <p className="mt-0.5 text-xs text-success">Paid on {longDate(invoice.paidOn)}.</p>}
-          {invoice.status === "void" && <p className="mt-0.5 text-xs text-danger">Void. This number is retired and must not be sent.</p>}
-          {invoice.requestId && (
-            <p className="mt-0.5 text-xs text-muted">
-              Drafted from ticket {invoice.requestNumber || ""} ·{" "}
-              <a className="font-medium text-accent hover:underline" href={ticketHref(invoice.requestId)}>Open ticket</a>
-            </p>
-          )}
-          {presence && <p className="mt-0.5 text-xs text-warn">{presence}</p>}
-        </div>
-        <div className="cx-actions flex flex-wrap items-center gap-2">
-          {!locked && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => { await save(); toast("Draft saved."); })}>Save draft</Button>}
-          {!locked && finance && <Button type="button" size="sm" disabled={busy} onClick={() => void run(async () => { await save(); setAsk("issue"); })}>Issue invoice</Button>}
-          <Button type="button" size="sm" variant="secondary" disabled={pdfBusy} onClick={() => void downloadPdf()}>{pdfBusy ? "Generating…" : "Save PDF"}</Button>
-          {(invoice.status === "issued" || invoice.status === "paid") && finance && <Button type="button" size="sm" variant="secondary" onClick={() => setAsk("email")}>Email</Button>}
-          {invoice.status === "issued" && finance && <Button type="button" size="sm" onClick={() => setAsk("settle")}>Mark paid</Button>}
-          {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" size="sm" variant="secondary" onClick={() => setAsk("credit")}>Credit note</Button>}
-          {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" size="sm" variant="secondary" onClick={() => setAsk("repeat")}>Repeat</Button>}
-          {staff && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => { if (dirtyRef.current && !window.confirm("This draft has unsaved changes. Leave it without saving?")) return; void run(async () => { dirtyRef.current = false; onDirty(false); onSaved(await desk<Invoice>("POST /api/invoices/:id/copy", { params: { id: invoice.id }, unit: unit.id })); toast("Copied into a new draft."); }); }}>Copy</Button>}
-          {["issued", "paid"].includes(invoice.status) && finance && <Button type="button" size="sm" variant="danger" onClick={() => setAsk("void")}>Void</Button>}
-          {!locked && <Button type="button" size="sm" variant="danger" onClick={onDelete.bind(null, invoice)}>Delete</Button>}
-          <Button type="button" size="sm" variant="ghost" onClick={() => { if (!dirtyRef.current || window.confirm("This draft has unsaved changes. Leave it without saving?")) onClose(); }}>Close</Button>
-        </div>
-      </div>
+  const canCreditOrRepeat = ["issued", "paid"].includes(invoice.status) && finance;
+  const canVoid = ["issued", "paid"].includes(invoice.status) && finance;
+  const canCopy = staff;
+  const canDelete = !locked;
+  const hasMoreActions = canCreditOrRepeat || canCopy || canVoid || canDelete;
+  const hasSecondaryGroup = canCreditOrRepeat || canCopy;
+  const hasDangerGroup = canVoid || canDelete;
+  const closeSheet = () => {
+    if (!dirtyRef.current || window.confirm("This draft has unsaved changes. Leave it without saving?")) onClose();
+  };
 
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 xl:p-8">
+      <div className="mx-auto grid max-w-4xl gap-5">
+        {/* Document header & action bar (scrolls naturally with the sheet) */}
+        <div className="rounded-xl border border-border bg-surface px-5 py-3.5 shadow-xs">
+          <div className="flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2">
+              <Button type="button" size="sm" variant="ghost" className="-ml-2 shrink-0 lg:hidden" onClick={closeSheet} aria-label="Back to list">
+                <ArrowLeft className="h-4 w-4" aria-hidden />
+              </Button>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-lg font-bold tracking-tight text-text">
+                    {issuer.vatRegistered ? "Tax invoice" : "Invoice"} <span className="font-mono">{invoice.number || "Draft"}</span>
+                  </h2>
+                  {invoice.number && (
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", invoice.status === "paid" ? "bg-success-bg text-success" : invoice.status === "void" ? "bg-danger-bg text-danger" : "bg-info-bg text-info")}>
+                      {cap(invoice.status)}
+                    </span>
+                  )}
+                  {saveState && <span role="status" className="text-xs text-muted">· {saveState}</span>}
+                </div>
+                {invoice.status === "paid" && <p className="mt-0.5 text-xs text-success">Paid on {longDate(invoice.paidOn)}.</p>}
+                {invoice.status === "void" && <p className="mt-0.5 text-xs text-danger">Void. This number is retired and must not be sent.</p>}
+                {invoice.requestId && (
+                  <p className="mt-0.5 text-xs text-muted">
+                    Drafted from ticket {invoice.requestNumber || ""} ·{" "}
+                    <a className="font-medium text-accent hover:underline" href={ticketHref(invoice.requestId)}>Open ticket</a>
+                  </p>
+                )}
+                {presence && <p className="mt-0.5 text-xs text-warn">{presence}</p>}
+              </div>
+            </div>
+            <Button type="button" size="sm" variant="ghost" className="shrink-0 text-muted hover:text-text" onClick={closeSheet}>
+              <X className="h-4 w-4" aria-hidden />
+              <span className="hidden sm:inline">Close</span>
+            </Button>
+          </div>
+          <div className="cx-actions flex flex-wrap items-center gap-2">
+            {!locked && finance && <Button type="button" size="sm" disabled={busy} onClick={() => void run(async () => { await save(); setAsk("issue"); })}>Issue invoice</Button>}
+            {invoice.status === "issued" && finance && <Button type="button" size="sm" onClick={() => setAsk("settle")}>Mark paid</Button>}
+            {!locked && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void run(async () => { await save(); toast("Draft saved."); })}>Save draft</Button>}
+            <Button type="button" size="sm" variant="secondary" disabled={pdfBusy} onClick={() => void downloadPdf()}>{pdfBusy ? "Generating…" : "Save PDF"}</Button>
+            {(invoice.status === "issued" || invoice.status === "paid") && finance && <Button type="button" size="sm" variant="secondary" onClick={() => setAsk("email")}>Email</Button>}
+            {hasMoreActions && (
+              <Menu.Root>
+                <Menu.Trigger asChild>
+                  <Button type="button" size="sm" variant="secondary" disabled={busy}>
+                    <MoreHorizontal className="h-4 w-4" aria-hidden />
+                    <span>More</span>
+                  </Button>
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 min-w-44 rounded-lg border border-border bg-surface p-1 shadow-lg">
+                    {canCreditOrRepeat && (
+                      <Menu.Item onSelect={() => setAsk("credit")} className="flex cursor-pointer items-center rounded-md px-3 py-2 text-sm text-text outline-none data-[highlighted]:bg-surface-2">
+                        Credit note
+                      </Menu.Item>
+                    )}
+                    {canCreditOrRepeat && (
+                      <Menu.Item onSelect={() => setAsk("repeat")} className="flex cursor-pointer items-center rounded-md px-3 py-2 text-sm text-text outline-none data-[highlighted]:bg-surface-2">
+                        Repeat
+                      </Menu.Item>
+                    )}
+                    {canCopy && (
+                      <Menu.Item
+                        onSelect={() => {
+                          if (dirtyRef.current && !window.confirm("This draft has unsaved changes. Leave it without saving?")) return;
+                          void run(async () => {
+                            dirtyRef.current = false;
+                            onDirty(false);
+                            onSaved(await desk<Invoice>("POST /api/invoices/:id/copy", { params: { id: invoice.id }, unit: unit.id }));
+                            toast("Copied into a new draft.");
+                          });
+                        }}
+                        className="flex cursor-pointer items-center rounded-md px-3 py-2 text-sm text-text outline-none data-[highlighted]:bg-surface-2"
+                      >
+                        Copy
+                      </Menu.Item>
+                    )}
+                    {hasSecondaryGroup && hasDangerGroup && <Menu.Separator className="my-1 h-px bg-border" />}
+                    {canVoid && (
+                      <Menu.Item onSelect={() => setAsk("void")} className="flex cursor-pointer items-center rounded-md px-3 py-2 text-sm font-medium text-danger outline-none data-[highlighted]:bg-danger-bg">
+                        Void
+                      </Menu.Item>
+                    )}
+                    {canDelete && (
+                      <Menu.Item onSelect={() => onDelete(invoice)} className="flex cursor-pointer items-center rounded-md px-3 py-2 text-sm font-medium text-danger outline-none data-[highlighted]:bg-danger-bg">
+                        Delete
+                      </Menu.Item>
+                    )}
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu.Root>
+            )}
+          </div>
+          </div>
+        </div>
+
+        {/* Invoice sheet body */}
+        <div className="mx-auto grid max-w-4xl gap-5">
       {/* Main invoice paper sheet */}
-      <div className="rounded-xl border border-border bg-surface p-6 shadow-sm md:p-8">
+      <div className="rounded-xl border border-border bg-surface p-5 shadow-sm md:p-8">
         <div className="grid gap-6">
           <Warnings form={form} settings={issuer} />
 
@@ -1138,8 +1215,8 @@ function Editor({
           </div>
 
           {/* Client & Invoice Details 2-column structured grid */}
-          <div className="grid gap-6 md:grid-cols-2">
-            <div className="grid content-start gap-3 rounded-lg border border-border bg-surface-2/50 p-4">
+          <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid min-w-0 content-start gap-3 rounded-lg border border-border bg-surface-2/50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Bill to</h3>
                 {staff && (
@@ -1177,7 +1254,7 @@ function Editor({
               <Field label="Client name" htmlFor="inv-client">
                 <Input ref={clientRef} id="inv-client" autoComplete="organization" disabled={locked} value={form.clientName} onChange={(e) => patch({ clientName: e.target.value })} />
               </Field>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3 [&>*]:min-w-0">
                 <Field label="TIN" htmlFor="inv-tin">
                   <Input id="inv-tin" autoComplete="off" disabled={locked} value={form.clientTin} onChange={(e) => patch({ clientTin: e.target.value })} />
                 </Field>
@@ -1193,9 +1270,9 @@ function Editor({
               </Field>
             </div>
 
-            <div className="grid content-start gap-3 rounded-lg border border-border bg-surface-2/50 p-4">
+            <div className="grid min-w-0 content-start gap-3 rounded-lg border border-border bg-surface-2/50 p-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Invoice details</h3>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3 [&>*]:min-w-0">
                 <Field label="Supply date" htmlFor="inv-supply">
                   <Input id="inv-supply" type="date" required disabled={locked} value={form.supplyDate} onChange={(e) => {
                     const supplyDate = e.target.value;
@@ -1219,7 +1296,7 @@ function Editor({
                 <Field label="Discount %" htmlFor="inv-discount">
                   <Input id="inv-discount" inputMode="decimal" disabled={locked} value={form.discount} onChange={(e) => patch({ discount: e.target.value })} />
                 </Field>
-                <Field label="Currency" htmlFor="inv-currency">
+                <Field label="Currency" htmlFor="inv-currency" className="col-span-full">
                   <Select id="inv-currency" disabled={locked} value={form.currency} onChange={(e) => patch({ currency: e.target.value, fxRate: e.target.value === "GHS" ? "" : form.fxRate })}>
                     <option value="GHS">GHS, Ghana cedis</option>
                     <option value="USD">USD, US dollars</option>
@@ -1281,8 +1358,8 @@ function Editor({
           <Paying form={form} locked={locked} code={shownCode} quoted={quoted} catalogue={catalogue} onIncludes={(key, includes) => setLine(key, { includes })} />
 
           {/* Footer: Notes & Withholding on left, Totals summary box on right */}
-          <div className="grid gap-6 border-t border-border pt-5 lg:grid-cols-12">
-            <div className="grid content-start gap-4 lg:col-span-7">
+          <div className="grid gap-6 border-t border-border pt-5 xl:grid-cols-12">
+            <div className="grid min-w-0 content-start gap-4 xl:col-span-7">
               <Field label="Notes & payment terms" htmlFor="inv-notes">
                 <Textarea id="inv-notes" rows={3} disabled={locked} value={form.notes} onChange={(e) => patch({ notes: e.target.value })} />
               </Field>
@@ -1297,7 +1374,7 @@ function Editor({
                 </Field>
               )}
             </div>
-            <div className="lg:col-span-5">
+            <div className="min-w-0 xl:col-span-5">
               {totals && (
                 <div className="rounded-lg border border-border bg-surface-2 p-4">
                   <TotalsBox totals={totals} code={shownCode} invoice={invoice} form={form} rates={rates} issuerName={issuerName} />
@@ -1325,6 +1402,8 @@ function Editor({
       )}
       <FilesPanel recordId={invoice.id} unit={unit} email={email} finance={finance} />
       <CommentsPanel recordId={invoice.id} unitId={unit.id} email={email} />
+        </div>
+      </div>
 
       {ask === "issue" && totals && (
         <IssueDialog invoice={invoice} totals={totals} code={shownCode} nextNumber={nextNumber} settings={settings} unitId={unit.id} onClose={() => setAsk(null)} onDone={(issued) => { onSaved(issued); setAsk(null); toast(`Issued ${issued.number}.`); }} />
@@ -1458,7 +1537,7 @@ function Lines({ form, locked, code, quoted, catalogue, onChange, onRemove }: { 
   const amounts = new Map((quoted?.lines ?? []).map((l) => [l.id, l.amount || ""]));
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full min-w-[540px] text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted">
             <th className="py-2 pr-3 font-medium">Description</th>

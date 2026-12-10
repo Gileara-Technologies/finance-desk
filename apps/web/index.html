@@ -5,21 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <link rel="icon" type="image/svg+xml" href="/brand/centra-mark.svg" />
     <title>Centra</title>
-    <script>
-      (function () {
-        var root = document.documentElement;
-        try {
-          var saved = localStorage.getItem("centra.theme");
-          var dark = saved === "dark" || (saved !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-          root.dataset.theme = dark ? "dark" : "light";
-        } catch (e) {
-          root.dataset.theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        }
-        var loc = (location.pathname || "") + " " + (location.hash || "").split("?")[0];
-        var m = /[\/#](finance|hr|procurement|inventory)(?:\/|$|\s)/i.exec(loc);
-        root.dataset.module = m ? m[1].toLowerCase() : "centra";
-      })();
-    </script>
+    <script src="/boot.js"></script>
     <style>
       :root {
         color-scheme: light;
@@ -95,22 +81,6 @@
       </div>
       <p id="fd-boot-text" class="fd-boot-label">Opening Centra…</p>
     </div>
-    <script>
-      (function () {
-        var mod = document.documentElement.dataset.module || "centra";
-        var labels = {
-          centra: "Opening Centra…",
-          finance: "Opening Centra Finance…",
-          hr: "Opening Centra HR…",
-          procurement: "Opening Centra Procurement…",
-          inventory: "Opening Centra Inventory…"
-        };
-        var mark = document.getElementById("fd-boot-mark");
-        var text = document.getElementById("fd-boot-text");
-        if (mark) mark.setAttribute("src", "/brand/" + mod + "-mark.svg");
-        if (text) text.textContent = labels[mod] || labels.centra;
-      })();
-    </script>
     <div id="root"></div>
     <!-- The server address and platform; the desktop app names its server here (apps/desktop/build-ui.mjs). -->
     <script src="/config.js"></script>

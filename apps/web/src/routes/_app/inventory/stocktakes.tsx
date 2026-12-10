@@ -226,7 +226,8 @@ function InventoryStocktakesPage() {
       )}
 
       <Card className="mt-4 overflow-hidden">
-        <table className="stack-table w-full text-left text-sm">
+        <div className="overflow-x-auto">
+          <table className="stack-table w-full text-left text-sm">
           <thead>
             <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
               <th className="px-4 py-3 font-semibold">Session</th>
@@ -295,6 +296,7 @@ function InventoryStocktakesPage() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       {startOpen && options && (
@@ -688,7 +690,8 @@ function StocktakeDetailView({
                 {canCount ? "Enter actual physical quantities counted on the shelf." : "Recorded counts vs system snapshot."}
               </span>
             </CardHeader>
-            <table className="stack-table w-full text-left text-sm">
+            <div className="overflow-x-auto">
+              <table className="stack-table w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
                   <th className="px-4 py-3 font-semibold">Item</th>
@@ -772,6 +775,7 @@ function StocktakeDetailView({
                 )}
               </tbody>
             </table>
+            </div>
           </Card>
 
           {anyError && (

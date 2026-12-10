@@ -21,6 +21,7 @@ import {
 } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { Hono } from "hono";
+import { logActivity } from "../activity";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
 import { ensureDefaultUnits, invScope, isStorekeeperRole, requireStorekeeper } from "./helpers";
@@ -127,6 +128,12 @@ dashboard.get("/options", async (c) => {
       };
     });
 
+  const relevantUnitIds = new Set<string>();
+  for (const id of scope.access.keys()) {
+    for (const u of scope.tree.chain(id)) relevantUnitIds.add(u.id);
+  }
+  const unitList = [...relevantUnitIds];
+
   const [whRes, catRes, uomRes, peopleRes] = await Promise.all([
     scope.env.DB.prepare("SELECT * FROM inv_warehouses WHERE entity_id = ? AND active = 1 ORDER BY name")
       .bind(scope.entityId)
@@ -156,10 +163,20 @@ dashboard.get("/options", async (c) => {
     scope.env.DB.prepare("SELECT * FROM inv_units WHERE entity_id = ? ORDER BY name")
       .bind(scope.entityId)
       .all<{ id: string; entity_id: string; name: string; abbreviation: string; created_at: string }>(),
-    scope.env.DB.prepare("SELECT email, name FROM users WHERE active = 1 ORDER BY lower(name) LIMIT 500").all<{
-      email: string;
-      name: string;
-    }>(),
+    unitList.length
+      ? scope.env.DB.prepare(
+          `SELECT DISTINCT u.email, u.name
+           FROM users u
+           WHERE u.active = 1 AND (
+             EXISTS (SELECT 1 FROM memberships m WHERE m.email_norm = u.email_norm AND m.entity_id IN (${unitList.map(() => "?").join(",")}))
+             OR EXISTS (SELECT 1 FROM module_roles r WHERE r.email_norm = u.email_norm AND r.entity_id IN (${unitList.map(() => "?").join(",")}))
+           )
+           ORDER BY lower(u.name)
+           LIMIT 500`,
+        )
+          .bind(...unitList, ...unitList)
+          .all<{ email: string; name: string }>()
+      : Promise.resolve({ results: [] as Array<{ email: string; name: string }> }),
   ]);
 
   const binsByWh = new Map<string, InvBin[]>();
@@ -544,6 +561,15 @@ dashboard.post("/alerts/:id", async (c) => {
   await scope.env.DB.prepare("UPDATE inv_alerts SET status = ?, acked_by = ?, acked_at = ? WHERE id = ?")
     .bind(input.status, scope.actor, now, id)
     .run();
+
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: `alert.${input.status}`,
+    summary: `Marked inventory alert ${existing.alert_type} as ${input.status}`,
+    actor: scope.actor,
+  });
 
   const updated = (await scope.env.DB.prepare("SELECT * FROM inv_alerts WHERE id = ?").bind(id).first<AlertRow>())!;
   return json(mapAlert(updated));

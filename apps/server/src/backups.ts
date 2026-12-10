@@ -67,9 +67,10 @@ export async function runBackup(env: Env) {
     }
     return { id, at, key, bytes: bytes.length, tables: Object.keys(snap.tables).length, rows: snap.rows };
   } catch (error) {
+    console.error("backup failed", error);
     const message = String((error as Error).message || error).slice(0, 300);
     await env.DB.prepare("INSERT INTO backups (id, at, object_key, bucket, status, error) VALUES (?, ?, ?, ?, 'failed', ?)").bind(id, at, key, target?.name || "", message).run();
-    throw new InvoiceError(`The backup did not complete: ${message}`, 500);
+    throw new InvoiceError("Backup failed. Check server logs.", 500);
   }
 }
 

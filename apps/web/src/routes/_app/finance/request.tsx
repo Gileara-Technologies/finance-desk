@@ -376,7 +376,7 @@ function RequestPage() {
       {list.error && <p className="mt-6 text-sm text-danger">{(list.error as Error).message}</p>}
 
       {unit && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[340px_1fr] lg:items-start">
+        <div className="mt-6 grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
           {/* Left rail: search, filters, saved views, ticket list */}
           <Card>
             <CardBody className="grid gap-3">

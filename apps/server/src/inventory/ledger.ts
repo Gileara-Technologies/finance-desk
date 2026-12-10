@@ -8,9 +8,10 @@ import {
 } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { Hono } from "hono";
+import { logActivity } from "../activity";
 import { valid, type AppEnv } from "../hono";
 import { json } from "../http";
-import { invScope, recordStockMovement, requireInvManager, requireStorekeeper } from "./helpers";
+import { escapeLike, invScope, recordStockMovement, requireInvManager, requireStorekeeper } from "./helpers";
 
 export const ledger = new Hono<AppEnv>();
 
@@ -132,8 +133,8 @@ ledger.get("/levels", async (c) => {
     params.push(itemId);
   }
   if (q) {
-    const like = `%${q}%`;
-    clauses.push("(lower(i.sku) LIKE ? OR lower(i.name) LIKE ? OR lower(w.name) LIKE ?)");
+    const like = `%${escapeLike(q)}%`;
+    clauses.push("(lower(i.sku) LIKE ? ESCAPE '\\' OR lower(i.name) LIKE ? ESCAPE '\\' OR lower(w.name) LIKE ? ESCAPE '\\')");
     params.push(like, like, like);
   }
 
@@ -166,6 +167,7 @@ ledger.get("/levels", async (c) => {
 
 ledger.get("/movements", async (c) => {
   const scope = await invScope(c);
+  requireStorekeeper(scope, "Viewing stock movements");
   const warehouseId = (c.req.query("warehouseId") || "").trim();
   const itemId = (c.req.query("itemId") || "").trim();
   const movementType = (c.req.query("movementType") || "").trim();
@@ -259,6 +261,15 @@ ledger.post("/adjustments", async (c) => {
     approvedByUserId: scope.isInvManager ? scope.actor : null,
     evidenceKey: input.evidenceKey,
     note: input.note,
+  });
+
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: movement.id,
+    action: `stock.${input.movementType}`,
+    summary: `Recorded ${input.movementType} (${input.qtyDelta > 0 ? "+" : ""}${input.qtyDelta}) for ${movement.sku ?? input.itemId} in ${movement.warehouseName ?? input.warehouseId}`,
+    actor: scope.actor,
   });
 
   return json(movement, 201);

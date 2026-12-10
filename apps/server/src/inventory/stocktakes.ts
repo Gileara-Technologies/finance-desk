@@ -10,6 +10,7 @@ import {
 } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { Hono } from "hono";
+import { logActivity } from "../activity";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
@@ -125,6 +126,7 @@ async function loadStocktake(env: Env, id: string): Promise<{ row: StocktakeRow;
 
 stocktakesApi.get("/stocktakes", async (c) => {
   const scope = await invScope(c);
+  requireStorekeeper(scope, "Viewing stocktakes");
   const entityFilter = c.req.query("entityId");
   const statusFilter = c.req.query("status");
 
@@ -242,13 +244,21 @@ stocktakesApi.post("/stocktakes", async (c) => {
   ]);
 
   const created = await loadStocktake(scope.env, id);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "stocktake.open",
+    summary: `Opened stocktake ${countNo}`,
+    actor: scope.actor,
+  });
   return json(mapStocktake(created.row, created.lines), 201);
 });
 
 stocktakesApi.get("/stocktakes/:id", async (c) => {
-  const scope = await invScope(c);
-  const { row, lines } = await loadStocktake(scope.env, c.req.param("id"));
-  requireEntityAccess(scope.access, scope.tree, row.entity_id);
+  const { row, lines } = await loadStocktake(c.get("ctx").env, c.req.param("id"));
+  const scope = await invScope(c, row.entity_id);
+  requireStorekeeper(scope, "Viewing stocktakes");
   return json(mapStocktake(row, lines));
 });
 
@@ -286,6 +296,14 @@ stocktakesApi.post("/stocktakes/:id/count", async (c) => {
   );
 
   await scope.env.DB.batch(stmts);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: row.id,
+    action: "stocktake.count",
+    summary: `Submitted physical count for stocktake ${row.count_no}`,
+    actor: scope.actor,
+  });
   const updated = await loadStocktake(scope.env, row.id);
   return json(mapStocktake(updated.row, updated.lines));
 });
@@ -344,6 +362,15 @@ stocktakesApi.post("/stocktakes/:id/approve", async (c) => {
     .bind(scope.actor, nowIso(), mergedNote.slice(0, 1000), row.id)
     .run();
 
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: row.id,
+    action: "stocktake.approve",
+    summary: `Approved and reconciled stocktake ${row.count_no}`,
+    actor: scope.actor,
+  });
+
   const updated = await loadStocktake(scope.env, row.id);
   return json(mapStocktake(updated.row, updated.lines));
 });
@@ -364,6 +391,15 @@ stocktakesApi.post("/stocktakes/:id/cancel", async (c) => {
   await scope.env.DB.prepare("UPDATE inv_stocktakes SET status = 'cancelled' WHERE id = ?")
     .bind(row.id)
     .run();
+
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: row.id,
+    action: "stocktake.cancel",
+    summary: `Cancelled stocktake ${row.count_no}`,
+    actor: scope.actor,
+  });
 
   const updated = await loadStocktake(scope.env, row.id);
   return json(mapStocktake(updated.row, updated.lines));

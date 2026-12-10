@@ -411,9 +411,21 @@ describe("Step 2: PO receipts, service completion certificates, and SoD", () => 
     expect(list.data.receivedTotalPesewas).toBe(0);
   });
 
+  it("blocks arbitrary staff from recording a receipt (403)", async () => {
+    const r = await call("POST", `/api/procurement/orders/${goodsPoId}/receipts`, {
+      as: p1,
+      body: {
+        kind: "goods",
+        receivedOn: today,
+        lines: [{ poLineIndex: 0, qtyReceived: 1 }],
+      },
+    });
+    expect(r.status).toBe(403);
+  });
+
   it("records a service completion certificate (kind: 'service') with SCC number", async () => {
     const scc = await call("POST", `/api/procurement/orders/${servicePoId}/receipts`, {
-      as: staff,
+      as: buyer2,
       body: {
         kind: "service",
         receivedOn: today,
@@ -511,15 +523,22 @@ describe("Step 2: Three-way match and payment request gate", () => {
 });
 
 describe("Step 2: Supplier ratings", () => {
-  it("refuses rating before any receipt, then records ratings and updates supplier vetting average", async () => {
+  it("refuses rating before any receipt, blocks arbitrary staff, then records ratings and updates supplier vetting average", async () => {
+    // Arbitrary staff (not requester/team/storekeeper/admin) -> 403
+    const unauth = await call("POST", `/api/procurement/orders/${goodsPoId}/ratings`, {
+      as: p1,
+      body: { quality: 5, timeliness: 5, service: 5 },
+    });
+    expect(unauth.status).toBe(403);
+
     // overduePoId has no receipt yet -> 409
     const early = await call("POST", `/api/procurement/orders/${overduePoId}/ratings`, {
-      as: staff,
+      as: buyer2,
       body: { quality: 4, timeliness: 2, service: 4, comment: "Not delivered yet" },
     });
     expect(early.status).toBe(409);
 
-    // Staff rates goodsPoId: (5 + 4 + 3) / 3 = 4.0
+    // Staff (linked requisition requester) rates goodsPoId: (5 + 4 + 3) / 3 = 4.0
     const r1 = await call("POST", `/api/procurement/orders/${goodsPoId}/ratings`, {
       as: staff,
       body: { quality: 5, timeliness: 4, service: 3, comment: "Good hardware, slight delay on monitor replacement" },
@@ -532,9 +551,9 @@ describe("Step 2: Supplier ratings", () => {
       (await call("POST", `/api/procurement/orders/${goodsPoId}/ratings`, { as: staff, body: { quality: 5, timeliness: 5, service: 5 } })).status,
     ).toBe(409);
 
-    // Manager rates goodsPoId: (5 + 5 + 5) / 3 = 5.0 -> overall average = 4.5
+    // Procurement team (buyer2) rates goodsPoId: (5 + 5 + 5) / 3 = 5.0 -> overall average = 4.5
     const r2 = await call("POST", `/api/procurement/orders/${goodsPoId}/ratings`, {
-      as: manager,
+      as: buyer2,
       body: { quality: 5, timeliness: 5, service: 5, comment: "Smooth handover" },
     });
     expect(r2.status).toBe(201);
@@ -582,6 +601,25 @@ describe("Step 3: Quarterly procurement report, CSV export, and idempotent remin
     expect(r.text).toContain("EXPIRING OR HIGH-USAGE FRAMEWORKS");
     expect(r.text).toContain("EXPIRING SUPPLIER CLEARANCES");
     expect(r.text).toContain("OVERDUE PO DELIVERIES");
+  });
+
+  it("rejects plain staff on quarterly reports and reminders, and keeps GET /reminders read-only", async () => {
+    expect((await call("GET", `/api/procurement/reports/quarterly?entityId=${UNIT}`, { as: staff })).status).toBe(403);
+    expect((await call("GET", `/api/procurement/reports/quarterly.csv?entityId=${UNIT}`, { as: staff })).status).toBe(403);
+    expect((await call("GET", `/api/procurement/reminders?entityId=${UNIT}`, { as: staff })).status).toBe(403);
+    expect((await call("POST", `/api/procurement/reminders/run?entityId=${UNIT}`, { as: staff })).status).toBe(403);
+
+    // GET /reminders must be strictly read-only (no proc_reminder_log writes or notifications)
+    const beforeLog = (await db.prepare("SELECT COUNT(*) AS n FROM proc_reminder_log").first<{ n: number }>())!.n;
+    const beforeNotif = (await db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'procurement'").first<{ n: number }>())!.n;
+    const preview = await call("GET", `/api/procurement/reminders?entityId=${UNIT}`, { as: buyer });
+    expect(preview.status).toBe(200);
+    expect(preview.data.sent).toBe(0);
+    expect(preview.data.items.length).toBeGreaterThanOrEqual(4);
+    const afterLog = (await db.prepare("SELECT COUNT(*) AS n FROM proc_reminder_log").first<{ n: number }>())!.n;
+    const afterNotif = (await db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'procurement'").first<{ n: number }>())!.n;
+    expect(afterLog).toBe(beforeLog);
+    expect(afterNotif).toBe(beforeNotif);
   });
 
   it("runs procurement reminders idempotently without duplicating proc_reminder_log or notifications", async () => {
@@ -718,11 +756,14 @@ describe("Step 4: Supplier self-service portal", () => {
     expect(bidRow!.notes).toContain("Kofi Boateng");
 
     const invRow = await db
-      .prepare("SELECT status, bid_id, submitted_at FROM proc_portal_invites WHERE token = ?")
-      .bind(inviteBToken)
-      .first<{ status: string; bid_id: string; submitted_at: string }>();
+      .prepare("SELECT token, status, bid_id, submitted_at FROM proc_portal_invites WHERE event_id = ? AND supplier_id = ?")
+      .bind(portalEventId, suppliers.b)
+      .first<{ token: string; status: string; bid_id: string; submitted_at: string }>();
     expect(invRow).toMatchObject({ status: "submitted", bid_id: bidRow!.id });
     expect(invRow!.submitted_at).toBeTruthy();
+    // Stored token must be SHA-256 hash, never plaintext
+    expect(invRow!.token).not.toBe(inviteBToken);
+    expect(invRow!.token).toMatch(/^[a-f0-9]{64}$/);
 
     // Re-submission on already-submitted token is rejected with 409
     const dup = await call("POST", `/api/supplier-portal/${inviteBToken}`, {
@@ -744,5 +785,15 @@ describe("Step 4: Supplier self-service portal", () => {
       body: { amount: "16000", reference: "CREST-LATE" },
     });
     expect(blocked.status).toBe(410);
+  });
+
+  it("enforces the Procurement module gate when Procurement is switched off for a company", async () => {
+    await db
+      .prepare("INSERT INTO entity_modules (entity_id, module, enabled, updated_by, updated_at) VALUES ('gileara', 'procurement', 0, 'test', 'now') ON CONFLICT (entity_id, module) DO UPDATE SET enabled = 0")
+      .run();
+    const blocked = await call("GET", `/api/procurement/events?entityId=${UNIT}`, { as: buyer });
+    expect(blocked.status).toBe(403);
+    expect(blocked.data.error).toMatch(/switched off/i);
+    await db.prepare("DELETE FROM entity_modules WHERE entity_id = 'gileara' AND module = 'procurement'").run();
   });
 });

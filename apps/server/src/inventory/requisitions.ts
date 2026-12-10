@@ -11,10 +11,12 @@ import {
 } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { Hono } from "hono";
+import { logActivity } from "../activity";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
 import {
+  assertUnitInEntity,
   invScope,
   nextInvNumber,
   recordStockMovement,
@@ -152,9 +154,10 @@ requisitionsApi.get("/requisitions", async (c) => {
     where.push("r.status = ?");
     binds.push(statusFilter);
   }
-  if (mineOnly) {
-    where.push("lower(r.requested_by) = ?");
-    binds.push(scope.actorNorm);
+  const plainStaff = !scope.isStorekeeper && !scope.isInvManager && !scope.isInvAdmin;
+  if (mineOnly || plainStaff) {
+    where.push("lower(r.requested_by) IN (?, ?)");
+    binds.push(scope.actor.toLowerCase(), scope.actorNorm);
   }
 
   const { results } = await scope.env.DB.prepare(
@@ -195,8 +198,8 @@ requisitionsApi.post("/requisitions", async (c) => {
     throw new InvoiceError("That warehouse does not belong to the chosen company", 403);
   }
 
-  if (input.unitId && !scope.tree.byId.has(input.unitId)) {
-    throw new InvoiceError("That requesting department or unit does not exist", 404);
+  if (input.unitId) {
+    assertUnitInEntity(scope, input.unitId, "That requesting department or unit");
   }
 
   const uniqueItemIds = [...new Set(input.lines.map((l) => l.itemId))];
@@ -246,14 +249,25 @@ requisitionsApi.post("/requisitions", async (c) => {
   ];
 
   await scope.env.DB.batch(stmts);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "requisition.create",
+    summary: `Created stock requisition ${reqNo} (${status})`,
+    actor: scope.actor,
+  });
   const created = await loadRequisition(scope.env, id);
   return json(mapRequisition(created.row, created.lines), 201);
 });
 
 requisitionsApi.get("/requisitions/:id", async (c) => {
-  const scope = await invScope(c);
-  const { row, lines } = await loadRequisition(scope.env, c.req.param("id"));
-  requireEntityAccess(scope.access, scope.tree, row.entity_id);
+  const { row, lines } = await loadRequisition(c.get("ctx").env, c.req.param("id"));
+  const scope = await invScope(c, row.entity_id);
+  const plainStaff = !scope.isStorekeeper && !scope.isInvManager && !scope.isInvAdmin;
+  if (plainStaff && !sameUser(row.requested_by, scope.actor)) {
+    throw new InvoiceError("You can only view your own stock requisitions", 403);
+  }
   return json(mapRequisition(row, lines));
 });
 
@@ -269,6 +283,14 @@ requisitionsApi.post("/requisitions/:id/submit", async (c) => {
   await scope.env.DB.prepare("UPDATE inv_requisitions SET status = 'submitted' WHERE id = ?")
     .bind(row.id)
     .run();
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: row.id,
+    action: "requisition.submit",
+    summary: `Submitted stock requisition ${row.req_no}`,
+    actor: scope.actor,
+  });
   const updated = await loadRequisition(scope.env, row.id);
   return json(mapRequisition(updated.row, updated.lines));
 });
@@ -315,6 +337,14 @@ requisitionsApi.post("/requisitions/:id/decide", async (c) => {
   }
 
   await scope.env.DB.batch(stmts);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: row.id,
+    action: `requisition.${input.decision}`,
+    summary: `${input.decision === "approve" ? "Approved" : "Rejected"} stock requisition ${row.req_no}`,
+    actor: scope.actor,
+  });
   const updated = await loadRequisition(scope.env, row.id);
   return json(mapRequisition(updated.row, updated.lines));
 });
@@ -399,6 +429,15 @@ requisitionsApi.post("/requisitions/:id/issue", async (c) => {
     ).bind(scope.actor, now, row.id),
   ]);
 
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: row.id,
+    action: "requisition.issue",
+    summary: `Issued stock requisition ${row.req_no}`,
+    actor: scope.actor,
+  });
+
   const updated = await loadRequisition(scope.env, row.id);
   return json(mapRequisition(updated.row, updated.lines));
 });
@@ -423,6 +462,15 @@ requisitionsApi.post("/requisitions/:id/acknowledge", async (c) => {
     .bind(scope.actor, nowIso(), input.signatureData, row.id)
     .run();
 
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: row.id,
+    action: "requisition.acknowledge",
+    summary: `Acknowledged receipt of stock requisition ${row.req_no}`,
+    actor: scope.actor,
+  });
+
   const updated = await loadRequisition(scope.env, row.id);
   return json(mapRequisition(updated.row, updated.lines));
 });
@@ -441,6 +489,15 @@ requisitionsApi.post("/requisitions/:id/cancel", async (c) => {
   await scope.env.DB.prepare("UPDATE inv_requisitions SET status = 'cancelled' WHERE id = ?")
     .bind(row.id)
     .run();
+
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: row.id,
+    action: "requisition.cancel",
+    summary: `Cancelled stock requisition ${row.req_no}`,
+    actor: scope.actor,
+  });
 
   const updated = await loadRequisition(scope.env, row.id);
   return json(mapRequisition(updated.row, updated.lines));

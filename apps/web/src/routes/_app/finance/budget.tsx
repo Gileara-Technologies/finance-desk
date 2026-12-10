@@ -710,10 +710,10 @@ function ProjectDialog({
           </Field>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Budget (GHS)" htmlFor="pr-budget">
-            <Input id="pr-budget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
-          </Field>
+        <Field label="Budget (GHS)" htmlFor="pr-budget">
+          <Input id="pr-budget" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} />
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Starts" htmlFor="pr-starts">
             <Input id="pr-starts" type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} />
           </Field>

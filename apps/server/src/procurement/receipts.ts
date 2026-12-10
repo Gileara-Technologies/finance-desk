@@ -15,12 +15,13 @@ import type {
 import { InvoiceError, isoToday } from "@finance-desk/core";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { logActivity } from "../activity";
-import { procReceiptLines, procReceipts, procSupplierRatings, procVetting } from "../db/procurement";
+import { procReceiptLines, procReceipts, procRequisitions, procSupplierRatings, procVetting } from "../db/procurement";
 import type { Env } from "../env";
 import { nowIso } from "../http";
+import { moduleAccessFor, moduleAtLeast } from "../modules";
 import { getSupplier } from "../payables";
 import { toPesewas } from "../receipts";
-import type { Tree } from "../units";
+import { accessFor, atLeast, type Tree } from "../units";
 import { cedis, db, ghs, isTeam, nameMap, nameOf, nextNumber, pesewas, policyFor, procAccess, same } from "./common";
 import { vettingOf } from "./suppliers";
 
@@ -70,6 +71,37 @@ async function poForUser(env: Env, tree: Tree, email: string, poId: string) {
   }
   const data = JSON.parse(po.data || "{}") as PoData;
   return { po, data, access, legalId };
+}
+
+async function canReceiveOrRate(
+  env: Env,
+  tree: Tree,
+  email: string,
+  po: PoRow,
+  access: Map<string, string>,
+  legalId: string,
+): Promise<boolean> {
+  if (isTeam(access, po.entity_id) || isTeam(access, legalId)) return true;
+  const invAccess = await moduleAccessFor(env, tree, email, "inventory");
+  if (
+    moduleAtLeast("inventory", invAccess.get(po.entity_id), "storekeeper") ||
+    moduleAtLeast("inventory", invAccess.get(legalId), "storekeeper")
+  ) {
+    return true;
+  }
+  const finAccess = await accessFor(env, tree, email);
+  if (atLeast(finAccess.get(po.entity_id), "admin") || atLeast(finAccess.get(legalId), "admin")) {
+    return true;
+  }
+  if (po.requisition_id) {
+    const [req] = await db(env)
+      .select({ requestedBy: procRequisitions.requestedBy })
+      .from(procRequisitions)
+      .where(eq(procRequisitions.id, po.requisition_id))
+      .limit(1);
+    if (req && same(req.requestedBy, email)) return true;
+  }
+  return false;
 }
 
 async function postedReceivedStats(env: Env, poId: string): Promise<{ receivedTotal: number; receiptCount: number }> {
@@ -194,7 +226,13 @@ export async function createReceipt(
   poId: string,
   input: ProcReceiptInput,
 ): Promise<ProcReceipt> {
-  const { po, data } = await poForUser(env, tree, email, poId);
+  const { po, data, access, legalId } = await poForUser(env, tree, email, poId);
+  if (!(await canReceiveOrRate(env, tree, email, po, access, legalId))) {
+    throw new InvoiceError(
+      "Only the Procurement team, Inventory storekeepers/managers, admins, or the requisition requester can record receipts",
+      403,
+    );
+  }
   if (po.status !== "approved" && po.status !== "received") {
     throw new InvoiceError("Receipts can only be recorded against an approved or received purchase order", 409);
   }
@@ -579,7 +617,13 @@ export async function createOrderRating(
   poId: string,
   input: SupplierRatingInput,
 ): Promise<SupplierRating> {
-  const { po, legalId } = await poForUser(env, tree, email, poId);
+  const { po, access, legalId } = await poForUser(env, tree, email, poId);
+  if (!(await canReceiveOrRate(env, tree, email, po, access, legalId))) {
+    throw new InvoiceError(
+      "Only the Procurement team, Inventory storekeepers/managers, admins, or the requisition requester can rate suppliers",
+      403,
+    );
+  }
   const { receiptCount } = await postedReceivedStats(env, poId);
   if (receiptCount === 0 && po.status !== "received" && po.status !== "closed") {
     throw new InvoiceError("Record a goods receipt or service completion certificate before rating the supplier", 409);

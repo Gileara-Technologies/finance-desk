@@ -43,6 +43,16 @@ export function markSeen(email: string, version = appVersion()) {
     /* private window */
   }
 }
+export function clearSeen() {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("centra.seen:")) localStorage.removeItem(k);
+    }
+  } catch {
+    /* private window */
+  }
+}
 
 /** The releases this copy has shipped, newest first. changelog.json sits beside the old pages. */
 export const useReleases = () =>

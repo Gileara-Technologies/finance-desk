@@ -9,13 +9,16 @@ import {
 } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { Hono } from "hono";
+import { logActivity } from "../activity";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
-import { companyUnits } from "../payables";
+import { modulesOf } from "../modules";
 import {
   createInvAlert,
+  invRoleFor,
   invScope,
+  isStorekeeperRole,
   nextInvNumber,
   recordStockMovement,
   requireEntityAccess,
@@ -197,6 +200,7 @@ async function resolveDestinationItem(
 
 transfersApi.get("/transfers", async (c) => {
   const scope = await invScope(c);
+  requireStorekeeper(scope, "Viewing stock transfers");
   const entityFilter = c.req.query("entityId");
   const statusFilter = c.req.query("status");
 
@@ -244,10 +248,10 @@ transfersApi.post("/transfers", async (c) => {
   const scope = await invScope(c, input.fromEntityId);
   requireStorekeeper(scope, "Creating stock transfers");
 
-  if (!scope.tree.byId.has(input.toEntityId)) {
-    throw new InvoiceError("Destination company does not exist", 404);
+  const toEntityId = requireEntityAccess(scope.access, scope.tree, input.toEntityId);
+  if (!(await modulesOf(scope.env, scope.tree, toEntityId)).inventory) {
+    throw new InvoiceError("Centra Inventory is switched off for the destination company", 403);
   }
-  const toEntityId = companyUnits(scope.tree, input.toEntityId).legalId;
 
   if (input.fromWarehouseId === input.toWarehouseId) {
     throw new InvoiceError("Source and destination warehouses must be different");
@@ -303,16 +307,27 @@ transfersApi.post("/transfers", async (c) => {
   ]);
 
   const created = await loadTransfer(scope.env, id);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "transfer.create",
+    summary: `Created stock transfer ${transferNo}`,
+    actor: scope.actor,
+  });
   return json(mapTransfer(created.row, created.lines), 201);
 });
 
 transfersApi.get("/transfers/:id", async (c) => {
   const scope = await invScope(c);
   const { row, lines } = await loadTransfer(scope.env, c.req.param("id"));
-  const canFrom = scope.legalIds.includes(row.from_entity_id);
-  const canTo = scope.legalIds.includes(row.to_entity_id);
-  if (!canFrom && !canTo) {
+  const fromRole = invRoleFor(scope.access, scope.tree, row.from_entity_id);
+  const toRole = invRoleFor(scope.access, scope.tree, row.to_entity_id);
+  if (!fromRole && !toRole) {
     throw new InvoiceError("You do not have Inventory access to this transfer", 403);
+  }
+  if (!isStorekeeperRole(fromRole) && !isStorekeeperRole(toRole)) {
+    throw new InvoiceError("Viewing stock transfers requires the Storekeeper role or above", 403);
   }
   return json(mapTransfer(row, lines));
 });
@@ -366,6 +381,15 @@ transfersApi.post("/transfers/:id/dispatch", async (c) => {
   )
     .bind(scope.actor, nowIso(), row.id)
     .run();
+
+  await logActivity(scope.env, {
+    unitId: row.from_entity_id,
+    kind: "inventory",
+    recordId: row.id,
+    action: "transfer.dispatch",
+    summary: `Dispatched stock transfer ${row.transfer_no}`,
+    actor: scope.actor,
+  });
 
   const updated = await loadTransfer(scope.env, row.id);
   return json(mapTransfer(updated.row, updated.lines));
@@ -442,6 +466,15 @@ transfersApi.post("/transfers/:id/receive", async (c) => {
     ).bind(scope.actor, nowIso(), row.id),
   ]);
 
+  await logActivity(scope.env, {
+    unitId: row.to_entity_id,
+    kind: "inventory",
+    recordId: row.id,
+    action: "transfer.receive",
+    summary: `Received stock transfer ${row.transfer_no}`,
+    actor: scope.actor,
+  });
+
   const updated = await loadTransfer(scope.env, row.id);
   return json(mapTransfer(updated.row, updated.lines));
 });
@@ -478,6 +511,15 @@ transfersApi.post("/transfers/:id/cancel", async (c) => {
   await scope.env.DB.prepare("UPDATE inv_transfers SET status = 'cancelled' WHERE id = ?")
     .bind(row.id)
     .run();
+
+  await logActivity(scope.env, {
+    unitId: row.from_entity_id,
+    kind: "inventory",
+    recordId: row.id,
+    action: "transfer.cancel",
+    summary: `Cancelled stock transfer ${row.transfer_no}`,
+    actor: scope.actor,
+  });
 
   const updated = await loadTransfer(scope.env, row.id);
   return json(mapTransfer(updated.row, updated.lines));

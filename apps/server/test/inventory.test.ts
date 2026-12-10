@@ -287,8 +287,13 @@ describe("immutable stock ledger, weighted-average cost & non-negative stock inv
       totalValuePesewas: 450_000,
     });
 
-    const movements = await call("GET", `/api/inventory/movements?entityId=${ENTITY}&itemId=${itemPaper}`, {
+    const staffMovements = await call("GET", `/api/inventory/movements?entityId=${ENTITY}&itemId=${itemPaper}`, {
       as: staffUser,
+    });
+    expect(staffMovements.status).toBe(403);
+
+    const movements = await call("GET", `/api/inventory/movements?entityId=${ENTITY}&itemId=${itemPaper}`, {
+      as: storekeeper,
     });
     expect(movements.status).toBe(200);
     expect(movements.data.movements).toHaveLength(3);
@@ -794,5 +799,231 @@ describe("alerts & dashboard: low-stock / out-of-stock trigger and acknowledge/r
     expect(opts.data.canManage).toBe(true);
     expect(opts.data.canOperate).toBe(true);
     expect(opts.data.warehouses.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("security hardening: staff scope, FK ownership, module gate, LIKE escape, audit trail & DB immutability", () => {
+  const OTHER_ENTITY = "fortitier";
+  const outsider = "inv.outsider@gmail.com";
+
+  it("enforces storekeeper+ on operational reads and scopes plain staff to own requisitions, assets & custody", async () => {
+    // Plain staff cannot read operational lists
+    for (const path of [
+      `/api/inventory/grns?entityId=${ENTITY}`,
+      `/api/inventory/stocktakes?entityId=${ENTITY}`,
+      `/api/inventory/transfers?entityId=${ENTITY}`,
+      `/api/inventory/movements?entityId=${ENTITY}`,
+      `/api/inventory/maintenance?entityId=${ENTITY}`,
+    ]) {
+      const res = await call("GET", path, { as: staffUser });
+      expect(res.status, `expected 403 on ${path}`).toBe(403);
+    }
+
+    // Plain staff cannot read individual GRN, stocktake, transfer, or asset maintenance
+    const grns = await call("GET", `/api/inventory/grns?entityId=${ENTITY}`, { as: storekeeper });
+    expect(grns.status).toBe(200);
+    expect(grns.data.grns.length).toBeGreaterThan(0);
+    expect((await call("GET", `/api/inventory/grns/${grns.data.grns[0].id}`, { as: staffUser })).status).toBe(403);
+
+    const stocktakes = await call("GET", `/api/inventory/stocktakes?entityId=${ENTITY}`, { as: storekeeper });
+    expect(stocktakes.status).toBe(200);
+    expect((await call("GET", `/api/inventory/stocktakes/${stocktakes.data.stocktakes[0].id}`, { as: staffUser })).status).toBe(403);
+
+    const transfers = await call("GET", `/api/inventory/transfers?entityId=${ENTITY}`, { as: storekeeper });
+    expect(transfers.status).toBe(200);
+    expect((await call("GET", `/api/inventory/transfers/${transfers.data.transfers[0].id}`, { as: staffUser })).status).toBe(403);
+
+    const assetsAll = await call("GET", `/api/inventory/assets?entityId=${ENTITY}`, { as: storekeeper });
+    expect(assetsAll.status).toBe(200);
+    const storekeeperAsset = assetsAll.data.assets[0];
+    expect(storekeeperAsset.custodianUserId).toBe(storekeeper);
+
+    // Plain staff cannot view another user's asset or its maintenance
+    expect((await call("GET", `/api/inventory/assets/${storekeeperAsset.id}`, { as: staffUser })).status).toBe(403);
+    expect((await call("GET", `/api/inventory/assets/${storekeeperAsset.id}/maintenance`, { as: staffUser })).status).toBe(403);
+
+    // Plain staff GET /assets only returns assets where they are custodian (none currently)
+    const staffAssets = await call("GET", `/api/inventory/assets?entityId=${ENTITY}`, { as: staffUser });
+    expect(staffAssets.status).toBe(200);
+    expect(staffAssets.data.assets).toEqual([]);
+
+    // Plain staff GET /custody only returns custody rows involving them (to_user_id or from_user_id)
+    const staffCustody = await call("GET", `/api/inventory/custody?entityId=${ENTITY}`, { as: staffUser });
+    expect(staffCustody.status).toBe(200);
+    expect(staffCustody.data.custody.length).toBeGreaterThanOrEqual(1);
+    expect(
+      staffCustody.data.custody.every(
+        (r: any) => r.toUserId === staffUser || r.fromUserId === staffUser,
+      ),
+    ).toBe(true);
+
+    // Plain staff GET /requisitions only returns their own requisitions (not invManager1's)
+    const staffReqsBefore = await call("GET", `/api/inventory/requisitions?entityId=${ENTITY}`, { as: staffUser });
+    expect(staffReqsBefore.status).toBe(200);
+    expect(staffReqsBefore.data.requisitions).toEqual([]);
+
+    // Plain staff cannot read invManager1's requisition by ID
+    const allReqs = await call("GET", `/api/inventory/requisitions?entityId=${ENTITY}`, { as: storekeeper });
+    expect(allReqs.data.requisitions.length).toBeGreaterThan(0);
+    expect((await call("GET", `/api/inventory/requisitions/${allReqs.data.requisitions[0].id}`, { as: staffUser })).status).toBe(403);
+
+    // Plain staff cannot acknowledge an unassigned (to_user_id IS NULL) custody record
+    const ret = await call("POST", `/api/inventory/assets/${storekeeperAsset.id}/custody`, {
+      as: storekeeper,
+      body: { action: "return", condition: "good", note: "Returned to store" },
+    });
+    expect(ret.status).toBe(201);
+    expect(ret.data.toUserId).toBeNull();
+    const staffAckNull = await call("POST", `/api/inventory/custody/${ret.data.id}/acknowledge`, {
+      as: staffUser,
+      body: { signatureData: "sig:unauthorized" },
+    });
+    expect(staffAckNull.status).toBe(403);
+  });
+
+  it("validates FK ownership, filters options users, escapes LIKE wildcards, and enforces module gate in invScope", async () => {
+    // Seed an outsider user who only belongs to OTHER_ENTITY
+    await seedUser(outsider, "inventory_manager", OTHER_ENTITY, "staff");
+
+    // GET /options for invManager1 (gileara only) must NOT leak outsider from fortitier
+    const opts = await call("GET", `/api/inventory/options?entityId=${ENTITY}`, { as: invManager1 });
+    expect(opts.status).toBe(200);
+    expect(opts.data.people.some((p: any) => p.email === outsider)).toBe(false);
+    expect(opts.data.people.some((p: any) => p.email === staffUser)).toBe(true);
+
+    // Create a warehouse in OTHER_ENTITY
+    const otherWh = await call("POST", "/api/inventory/warehouses", {
+      as: outsider,
+      body: { entityId: OTHER_ENTITY, code: "WH-OTH", name: "Fortitier Store", location: "Kumasi" },
+    });
+    expect(otherWh.status).toBe(201);
+
+    // Cross-entity unitId on warehouse creation rejected with 403
+    const badWh = await call("POST", "/api/inventory/warehouses", {
+      as: invManager1,
+      body: { entityId: ENTITY, unitId: OTHER_ENTITY, code: "WH-BAD", name: "Bad Unit WH" },
+    });
+    expect(badWh.status).toBe(403);
+
+    // Cross-entity warehouseId / departmentUnitId on asset registration rejected with 403
+    const badAsset = await call("POST", "/api/inventory/assets", {
+      as: invManager1,
+      body: {
+        entityId: ENTITY,
+        name: "Cross-entity Asset",
+        acquiredOn: today,
+        costPesewas: 50_000,
+        warehouseId: otherWh.data.id,
+      },
+    });
+    expect(badAsset.status).toBe(403);
+
+    // Cross-entity transfer without access to toEntityId rejected with 403
+    const badTrf = await call("POST", "/api/inventory/transfers", {
+      as: storekeeper,
+      body: {
+        fromEntityId: ENTITY,
+        fromWarehouseId: whMain,
+        toEntityId: OTHER_ENTITY,
+        toWarehouseId: otherWh.data.id,
+        lines: [{ itemId: itemPaper, qtySent: 1 }],
+      },
+    });
+    expect(badTrf.status).toBe(403);
+
+    // LIKE wildcard escaping in GET /levels?q=% should NOT match items without literal '%'
+    const wildcardLevels = await call("GET", `/api/inventory/levels?entityId=${ENTITY}&q=%25`, { as: invManager1 });
+    expect(wildcardLevels.status).toBe(200);
+    expect(wildcardLevels.data.levels).toEqual([]);
+
+    // Module gate inside invScope: disable inventory on OTHER_ENTITY, give invManager1 access to OTHER_ENTITY too,
+    // and ensure POST with entityId=OTHER_ENTITY is blocked with 403
+    await db
+      .prepare("INSERT INTO module_roles (email_norm, entity_id, module, role, granted_by, granted_at) VALUES (?, ?, 'inventory', 'inventory_manager', 'test', 'now') ON CONFLICT DO NOTHING")
+      .bind(norm(invManager1), OTHER_ENTITY)
+      .run();
+    await db
+      .prepare("INSERT INTO entity_modules (entity_id, module, enabled, updated_by, updated_at) VALUES (?, 'inventory', 0, 'test', 'now') ON CONFLICT(entity_id, module) DO UPDATE SET enabled = 0")
+      .bind(OTHER_ENTITY)
+      .run();
+
+    const bypassed = await call("POST", "/api/inventory/categories", {
+      as: invManager1,
+      body: { entityId: OTHER_ENTITY, name: "Should Be Blocked", code: "BLK" },
+    });
+    expect(bypassed.status).toBe(403);
+    expect(bypassed.data.error).toContain("switched off");
+  });
+
+  it("writes inventory mutations to central activity log and enforces DB immutability triggers", async () => {
+    // Central activity log has 'inventory' entries
+    const actCount = await db
+      .prepare("SELECT COUNT(*) AS n FROM activity WHERE kind = 'inventory' AND entity_id = ?")
+      .bind(ENTITY)
+      .first<{ n: number }>();
+    expect(actCount?.n ?? 0).toBeGreaterThanOrEqual(5);
+
+    // 1. inv_stock_movements: no UPDATE, no DELETE
+    const mv = await db.prepare("SELECT id FROM inv_stock_movements LIMIT 1").first<{ id: string }>();
+    expect(mv).toBeTruthy();
+    await expect(
+      db.prepare("UPDATE inv_stock_movements SET note = 'tampered' WHERE id = ?").bind(mv!.id).run(),
+    ).rejects.toThrow(/immutable/i);
+    await expect(
+      db.prepare("DELETE FROM inv_stock_movements WHERE id = ?").bind(mv!.id).run(),
+    ).rejects.toThrow(/immutable/i);
+
+    // 2. activity: no UPDATE, no DELETE
+    const act = await db.prepare("SELECT id FROM activity LIMIT 1").first<{ id: string }>();
+    expect(act).toBeTruthy();
+    await expect(
+      db.prepare("UPDATE activity SET summary = 'tampered' WHERE id = ?").bind(act!.id).run(),
+    ).rejects.toThrow(/immutable/i);
+    await expect(
+      db.prepare("DELETE FROM activity WHERE id = ?").bind(act!.id).run(),
+    ).rejects.toThrow(/immutable/i);
+
+    // 3. restricted_reads: no UPDATE, no DELETE
+    const rrId = crypto.randomUUID();
+    await db
+      .prepare("INSERT INTO restricted_reads (id, reader, subject, action, fields, reason, at) VALUES (?, 'tester@example.com', 'subject@example.com', 'read', 'salary', 'audit', '2026-12-10T00:00:00Z')")
+      .bind(rrId)
+      .run();
+    await expect(
+      db.prepare("UPDATE restricted_reads SET reason = 'tampered' WHERE id = ?").bind(rrId).run(),
+    ).rejects.toThrow(/immutable/i);
+    await expect(
+      db.prepare("DELETE FROM restricted_reads WHERE id = ?").bind(rrId).run(),
+    ).rejects.toThrow(/immutable/i);
+
+    // 4. journals: no DELETE; UPDATE allowed only once to set reversed_by while other columns unchanged
+    const jId = crypto.randomUUID();
+    await db
+      .prepare("INSERT INTO journals (id, entity_id, number, on_date, memo, lines, reverses, reversed_by, created_by, created_at) VALUES (?, ?, 'JNL-IMMUT-1', '2026-12-10', 'Original', '[]', NULL, NULL, 'tester@example.com', '2026-12-10T00:00:00Z')")
+      .bind(jId, ENTITY)
+      .run();
+
+    // Editing memo must fail
+    await expect(
+      db.prepare("UPDATE journals SET memo = 'Tampered' WHERE id = ?").bind(jId).run(),
+    ).rejects.toThrow(/immutable/i);
+
+    // Editing memo while also setting reversed_by must fail
+    await expect(
+      db.prepare("UPDATE journals SET memo = 'Tampered', reversed_by = 'rev-1' WHERE id = ?").bind(jId).run(),
+    ).rejects.toThrow(/immutable/i);
+
+    // Deleting must fail
+    await expect(
+      db.prepare("DELETE FROM journals WHERE id = ?").bind(jId).run(),
+    ).rejects.toThrow(/immutable/i);
+
+    // Setting reversed_by once from NULL -> non-NULL must succeed
+    await db.prepare("UPDATE journals SET reversed_by = 'rev-1' WHERE id = ?").bind(jId).run();
+
+    // Changing reversed_by a second time must fail
+    await expect(
+      db.prepare("UPDATE journals SET reversed_by = 'rev-2' WHERE id = ?").bind(jId).run(),
+    ).rejects.toThrow(/immutable/i);
   });
 });

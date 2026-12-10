@@ -20,12 +20,17 @@ import {
 import { InvoiceError } from "@finance-desk/core";
 import { Hono } from "hono";
 import { z } from "zod";
+import { logActivity } from "../activity";
 import { addAsset } from "../assets";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
 import { fromPesewas } from "../receipts";
 import {
+  assertGrnInEntity,
+  assertPoInEntity,
+  assertUnitInEntity,
+  assertWarehouseInEntity,
   createInvAlert,
   invScope,
   nextInvNumber,
@@ -288,9 +293,10 @@ assetsApi.get("/assets", async (c) => {
     where.push("status = ?");
     binds.push(statusFilter);
   }
-  if (mineOnly) {
-    where.push("lower(COALESCE(custodian_user_id, '')) = ?");
-    binds.push(scope.actorNorm);
+  const plainStaff = !scope.isStorekeeper && !scope.isInvManager && !scope.isInvAdmin;
+  if (mineOnly || plainStaff) {
+    where.push("lower(COALESCE(custodian_user_id, '')) IN (?, ?)");
+    binds.push(scope.actor.toLowerCase(), scope.actorNorm);
   } else if (custodianFilter) {
     where.push("lower(COALESCE(custodian_user_id, '')) = ?");
     binds.push(custodianFilter.toLowerCase());
@@ -314,6 +320,18 @@ assetsApi.post("/assets", async (c) => {
 
   if (input.residualPesewas >= input.costPesewas) {
     throw new InvoiceError("Residual value must be less than the asset cost");
+  }
+  if (input.departmentUnitId) {
+    assertUnitInEntity(scope, input.departmentUnitId, "That department unit");
+  }
+  if (input.warehouseId) {
+    await assertWarehouseInEntity(scope.env, scope.entityId, input.warehouseId);
+  }
+  if (input.purchaseOrderId) {
+    await assertPoInEntity(scope.env, scope.tree, scope.entityId, input.purchaseOrderId);
+  }
+  if (input.grnId) {
+    await assertGrnInEntity(scope.env, scope.entityId, input.grnId);
   }
 
   const assetTag = input.assetTag?.trim() || (await nextInvNumber(scope.env, scope.entityId, "AST"));
@@ -400,13 +418,24 @@ assetsApi.post("/assets", async (c) => {
 
   const row = await loadAssetRow(scope.env, assetId);
   await evaluateWarrantyAlert(scope.env, row);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: assetId,
+    action: "asset.create",
+    summary: `Registered fixed asset ${input.name} (${assetTag})`,
+    actor: scope.actor,
+  });
   return json(mapAsset(row), 201);
 });
 
 assetsApi.get("/assets/:id", async (c) => {
-  const scope = await invScope(c);
-  const row = await loadAssetRow(scope.env, c.req.param("id"));
-  requireEntityAccess(scope.access, scope.tree, row.entity_id);
+  const row = await loadAssetRow(c.get("ctx").env, c.req.param("id"));
+  const scope = await invScope(c, row.entity_id);
+  const plainStaff = !scope.isStorekeeper && !scope.isInvManager && !scope.isInvAdmin;
+  if (plainStaff && !sameUser(row.custodian_user_id, scope.actor)) {
+    throw new InvoiceError("You can only view fixed assets assigned to you", 403);
+  }
 
   const [custodyRes, maintenanceRes] = await Promise.all([
     scope.env.DB.prepare(
@@ -418,20 +447,28 @@ assetsApi.get("/assets/:id", async (c) => {
     )
       .bind(row.id)
       .all<CustodyRow>(),
-    scope.env.DB.prepare(
-      `SELECT m.*, a.name AS asset_name, a.asset_tag
-       FROM inv_asset_maintenance m
-       JOIN fixed_assets a ON a.id = m.asset_id
-       WHERE m.asset_id = ?
-       ORDER BY m.scheduled_on DESC, m.created_at DESC`,
-    )
-      .bind(row.id)
-      .all<MaintenanceRow>(),
+    plainStaff
+      ? Promise.resolve({ results: [] as MaintenanceRow[] })
+      : scope.env.DB.prepare(
+          `SELECT m.*, a.name AS asset_name, a.asset_tag
+           FROM inv_asset_maintenance m
+           JOIN fixed_assets a ON a.id = m.asset_id
+           WHERE m.asset_id = ?
+           ORDER BY m.scheduled_on DESC, m.created_at DESC`,
+        )
+          .bind(row.id)
+          .all<MaintenanceRow>(),
   ]);
+
+  const custodyRows = plainStaff
+    ? custodyRes.results.filter(
+        (r) => sameUser(r.to_user_id, scope.actor) || sameUser(r.from_user_id, scope.actor),
+      )
+    : custodyRes.results;
 
   return json({
     asset: mapAsset(row),
-    custody: custodyRes.results.map(mapCustody),
+    custody: custodyRows.map(mapCustody),
     maintenance: maintenanceRes.results.map(mapMaintenance),
   });
 });
@@ -441,6 +478,13 @@ assetsApi.put("/assets/:id", async (c) => {
   const row = await loadAssetRow(c.get("ctx").env, c.req.param("id"));
   const scope = await invScope(c, row.entity_id);
   requireInvManager(scope, "Updating fixed asset operational details");
+
+  if (input.departmentUnitId) {
+    assertUnitInEntity(scope, input.departmentUnitId, "That department unit");
+  }
+  if (input.warehouseId) {
+    await assertWarehouseInEntity(scope.env, scope.entityId, input.warehouseId);
+  }
 
   const nextTag = input.assetTag !== undefined ? (input.assetTag?.trim() || null) : row.asset_tag;
   const nextStatus = input.status ?? (row.status as InvAsset["status"]);
@@ -465,6 +509,14 @@ assetsApi.put("/assets/:id", async (c) => {
 
   const updated = await loadAssetRow(scope.env, row.id);
   await evaluateWarrantyAlert(scope.env, updated);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: row.id,
+    action: "asset.update",
+    summary: `Updated fixed asset ${row.name}${nextTag ? ` (${nextTag})` : ""}`,
+    actor: scope.actor,
+  });
   return json(mapAsset(updated));
 });
 
@@ -476,15 +528,25 @@ assetsApi.get("/custody", async (c) => {
     : scope.legalIds;
   if (!entityIds.length) return json({ custody: [] });
 
+  const where: string[] = [`c.entity_id IN (${entityIds.map(() => "?").join(",")})`];
+  const binds: unknown[] = [...entityIds];
+  const plainStaff = !scope.isStorekeeper && !scope.isInvManager && !scope.isInvAdmin;
+  if (plainStaff) {
+    where.push(
+      "(lower(COALESCE(c.to_user_id, '')) IN (?, ?) OR lower(COALESCE(c.from_user_id, '')) IN (?, ?))",
+    );
+    binds.push(scope.actor.toLowerCase(), scope.actorNorm, scope.actor.toLowerCase(), scope.actorNorm);
+  }
+
   const { results } = await scope.env.DB.prepare(
     `SELECT c.*, a.name AS asset_name, a.asset_tag
      FROM inv_asset_custody c
      JOIN fixed_assets a ON a.id = c.asset_id
-     WHERE c.entity_id IN (${entityIds.map(() => "?").join(",")})
+     WHERE ${where.join(" AND ")}
      ORDER BY c.created_at DESC
      LIMIT 200`,
   )
-    .bind(...entityIds)
+    .bind(...binds)
     .all<CustodyRow>();
 
   return json({ custody: results.map(mapCustody) });
@@ -507,6 +569,12 @@ assetsApi.post("/assets/:id/custody", async (c) => {
 
   if ((input.action === "assign" || input.action === "transfer") && !input.toUserId && !input.departmentUnitId) {
     throw new InvoiceError("Choose the custodian or department receiving this asset");
+  }
+  if (input.departmentUnitId) {
+    assertUnitInEntity(scope, input.departmentUnitId, "That department unit");
+  }
+  if (input.warehouseId) {
+    await assertWarehouseInEntity(scope.env, scope.entityId, input.warehouseId);
   }
 
   const now = nowIso();
@@ -573,6 +641,15 @@ assetsApi.post("/assets/:id/custody", async (c) => {
     .bind(custodyId)
     .first<CustodyRow>();
 
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: custodyId,
+    action: `custody.${input.action}`,
+    summary: `Recorded custody ${input.action} for asset ${row.name}${row.asset_tag ? ` (${row.asset_tag})` : ""}`,
+    actor: scope.actor,
+  });
+
   return json(mapCustody(created!), 201);
 });
 
@@ -587,8 +664,12 @@ assetsApi.post("/custody/:id/acknowledge", async (c) => {
   if (existing.acknowledged_at) {
     throw new InvoiceError("This custody handover has already been acknowledged", 409);
   }
-  if (existing.to_user_id && !sameUser(existing.to_user_id, scope.actor) && !scope.isInvManager) {
-    throw new InvoiceError("Only the receiving custodian or an Inventory manager can acknowledge this handover", 403);
+  if (existing.to_user_id) {
+    if (!sameUser(existing.to_user_id, scope.actor) && !scope.isInvManager) {
+      throw new InvoiceError("Only the receiving custodian or an Inventory manager can acknowledge this handover", 403);
+    }
+  } else {
+    requireStorekeeper(scope, "Acknowledging an unassigned custody handover");
   }
 
   const mergedNote = input.note
@@ -614,11 +695,21 @@ assetsApi.post("/custody/:id/acknowledge", async (c) => {
     .bind(existing.id)
     .first<CustodyRow>();
 
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: existing.id,
+    action: "custody.acknowledge",
+    summary: `Acknowledged custody handover for asset ${updated?.asset_name ?? existing.asset_id}`,
+    actor: scope.actor,
+  });
+
   return json(mapCustody(updated!));
 });
 
 assetsApi.get("/maintenance", async (c) => {
   const scope = await invScope(c);
+  requireStorekeeper(scope, "Viewing asset maintenance");
   const entityFilter = c.req.query("entityId");
   const statusFilter = c.req.query("status");
   const entityIds = entityFilter
@@ -648,9 +739,9 @@ assetsApi.get("/maintenance", async (c) => {
 });
 
 assetsApi.get("/assets/:id/maintenance", async (c) => {
-  const scope = await invScope(c);
-  const row = await loadAssetRow(scope.env, c.req.param("id"));
-  requireEntityAccess(scope.access, scope.tree, row.entity_id);
+  const row = await loadAssetRow(c.get("ctx").env, c.req.param("id"));
+  const scope = await invScope(c, row.entity_id);
+  requireStorekeeper(scope, "Viewing asset maintenance");
 
   const { results } = await scope.env.DB.prepare(
     `SELECT m.*, a.name AS asset_name, a.asset_tag
@@ -714,6 +805,14 @@ assetsApi.post("/assets/:id/maintenance", async (c) => {
     .first<MaintenanceRow>();
 
   await evaluateMaintenanceAlert(scope.env, row, created!);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "maintenance.create",
+    summary: `Logged ${input.maintenanceType} maintenance for asset ${row.name}`,
+    actor: scope.actor,
+  });
   return json(mapMaintenance(created!), 201);
 });
 
@@ -769,5 +868,13 @@ assetsApi.put("/maintenance/:id", async (c) => {
     .first<MaintenanceRow>();
 
   await evaluateMaintenanceAlert(scope.env, asset, updated!);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: existing.id,
+    action: "maintenance.update",
+    summary: `Updated maintenance (${nextStatus}) for asset ${asset.name}`,
+    actor: scope.actor,
+  });
   return json(mapMaintenance(updated!));
 });

@@ -212,7 +212,7 @@ export function BookingList({ bookings, showPerson, empty }: { bookings: Booking
             sub={[when(b), b.place, b.outcome && TRAINING_OUTCOME_LABEL[b.outcome], b.outcomeNote && `"${b.outcomeNote}"`, b.certificateDocumentId && "Certificate on file"].filter(Boolean).join(" · ")}
             badge={<Badge tone={BOOKING_TONE[b.status]}>{BOOKING_STATUS_LABEL[b.status]}</Badge>}
           >
-            {b.link && b.status === "booked" && (
+            {b.link && /^https?:\/\//i.test(b.link) && b.status === "booked" && (
               <a className="text-sm text-accent hover:underline" href={b.link} target="_blank" rel="noreferrer">
                 Join link
               </a>

@@ -4,17 +4,18 @@ import { AskDetailChange, CONTRACT_TYPE_LABEL, ConfirmProbation, ContractEdit, D
 import { ASSET_STATUS_LABEL, AssignTask, CloseChecklist, IssueAsset, SettleAsset, StartExit, StartOnboarding, TASK_STATUS_LABEL, TaskUpdate, TemplateInput } from "@finance-desk/contracts";
 import { BandInput, PAY_KIND_LABEL, PreparePayroll, ProposePay, RecordPay } from "@finance-desk/contracts";
 import { AssignInvestigator, AttendanceSettingsInput, CASE_KIND_LABEL, CaseNote, Clock, CorrectAttendance, DecideCase, ImportAttendance, NewCase, OUTCOME_LABEL, ReportKey } from "@finance-desk/contracts";
-import { AcknowledgeReview, AdvertDown, AdvertInput, InternalApply, PanelInput, ScoreInput, GoalInput, Hire, ManagerReview, MoveApplication, NewApplication, NewCycle, NewOffer, NewVacancy, OfferResponse, REVIEW_KIND_LABEL, SelfReview, STAGE_LABEL, StartProbationReviews, VacancyStatusChange } from "@finance-desk/contracts";
+import { AcknowledgeReview, AdvertDown, AdvertInput, CV_MAX_BYTES, InternalApply, PanelInput, ScoreInput, GoalInput, Hire, ManagerReview, MoveApplication, NewApplication, NewCycle, NewOffer, NewVacancy, OfferResponse, REVIEW_KIND_LABEL, SelfReview, STAGE_LABEL, StartProbationReviews, VacancyStatusChange } from "@finance-desk/contracts";
 import { CONTRACT_DOC_KIND_LABEL, CancelContractDoc, ContractTemplateInput, DraftContractDoc, EditContractDoc, RecommendRenewal, SignContractDoc } from "@finance-desk/contracts";
 import { BookPeople, CompleteBooking, CourseInput, DecideTraining, NeedInput, Nominate, SessionInput } from "@finance-desk/contracts";
 import { ActingInput, ApproveIntake, CreateIntakeInvite, CreateOrRotateCompanyLinkInput, DecideLineRequest, EndLine, MoveTeam, PositionInput, SetLine, ToggleCompanyLinkInput } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { MAX_FILE_BYTES } from "../attachments";
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { logActivity } from "../activity";
 import { json } from "../http";
 import type { AppEnv } from "../hono";
 import { valid, validValue } from "../hono";
+import { moduleAccessFor, modulesOf } from "../modules";
 import { addTemplate as addContractTemplate, cancelDoc, contractDoc, draftDoc, editDoc, editTemplate as editContractTemplate, listDocs, listTemplates, paperDoc, recommendRenewal, resendLink, signDoc, submitDoc } from "./contractdocs";
 import { askChange, decideChange, listForHr, myChanges, withdrawChange } from "./changes";
 import { addContract, confirmProbation, decideRenewal, dueForHr, editContract, openDocument, personnelFile, removeDocument, uploadDocument, verifyDocument } from "./files";
@@ -33,7 +34,47 @@ import { askLine, decideLine, endActing, endLine, linesView, moveTeam, myTeam, s
 import { addEmployee, changeEmployment, employeeRecord, hrOptions, listEmployees, myRecord, updateEmployee } from "./people";
 import { approveIntakeInvite, cancelIntakeInvite, createIntakeInvite, ensureOrRotateCompanyIntakeLink, listCompanyIntakeLinks, listIntakeInvites, toggleCompanyIntakeLink } from "./intake";
 
+function requireHrModule(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const { env, tree, email, request, access: financeAccess } = c.get("ctx");
+    const explicitUnit =
+      c.req.query("entityId") ||
+      c.req.query("unitId") ||
+      c.req.query("entity") ||
+      c.req.query("unit") ||
+      request.headers.get("X-Unit") ||
+      "";
+    if (explicitUnit && tree.byId.has(explicitUnit)) {
+      const mods = await modulesOf(env, tree, explicitUnit);
+      if (!mods.hr) {
+        throw new InvoiceError("Centra HR is switched off for this company", 403);
+      }
+      await next();
+      return;
+    }
+    const modAccess = await moduleAccessFor(env, tree, email, "hr");
+    const unitIds = modAccess.size ? [...modAccess.keys()] : [...financeAccess.keys()];
+    if (unitIds.length > 0) {
+      const legalIds = [...new Set(unitIds.filter((id) => tree.byId.has(id)).map((id) => tree.legalUnit(id).id))];
+      let anyEnabled = false;
+      for (const id of legalIds) {
+        const mods = await modulesOf(env, tree, id);
+        if (mods.hr) {
+          anyEnabled = true;
+          break;
+        }
+      }
+      if (!anyEnabled) {
+        throw new InvoiceError("Centra HR is switched off for your companies", 403);
+      }
+    }
+    await next();
+  };
+}
+
 export const hr = new Hono<AppEnv>();
+
+hr.use("*", requireHrModule());
 
 hr.get("/options", async (c) => {
   const { env, tree, email } = c.get("ctx");
@@ -833,6 +874,9 @@ hr.post("/open-roles/:id/apply", async (c) => {
 // The CV is the body; its file name comes in the query string.
 hr.post("/my-applications/:id/cv", async (c) => {
   const { env, tree, email, request } = c.get("ctx");
+  if (Number(request.headers.get("Content-Length") || "0") > CV_MAX_BYTES) {
+    throw new InvoiceError("CVs can be up to 5 MB", 413);
+  }
   await myCv(env, email, c.req.param("id"), c.req.query("name") || "", new Uint8Array(await request.arrayBuffer()));
   return json(await openRoles(env, tree, email));
 });

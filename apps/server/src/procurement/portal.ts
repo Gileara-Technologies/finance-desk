@@ -14,9 +14,10 @@ import {
   type PublicPortalView,
 } from "@finance-desk/contracts";
 import { InvoiceError, isoToday } from "@finance-desk/core";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import { Hono } from "hono";
 import { logActivity } from "../activity";
+import { sha256Hex } from "../attachments";
 import { procBids, procEvents, procPortalInvites } from "../db/procurement";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
@@ -78,9 +79,18 @@ async function eventRowOf(env: Env, id: string): Promise<EventRow> {
   return row;
 }
 
+async function hashPortalToken(raw: string): Promise<string> {
+  return sha256Hex(new TextEncoder().encode(raw));
+}
+
 async function inviteByToken(env: Env, token: string): Promise<InviteRow> {
   if (!TOKEN_RE.test(token)) throw new InvoiceError("This supplier portal link is not valid", 404);
-  const [row] = await db(env).select().from(procPortalInvites).where(eq(procPortalInvites.token, token)).limit(1);
+  const tokenHash = await hashPortalToken(token);
+  const [row] = await db(env)
+    .select()
+    .from(procPortalInvites)
+    .where(or(eq(procPortalInvites.token, tokenHash), eq(procPortalInvites.token, token)))
+    .limit(1);
   if (!row) throw new InvoiceError("This supplier portal link is not valid", 404);
   return row;
 }
@@ -90,6 +100,7 @@ function inviteOut(
   row: InviteRow,
   event: EventRow | null,
   supplier: { name: string; email: string } | null,
+  rawToken?: string,
 ): PortalInvite {
   return {
     id: row.id,
@@ -98,8 +109,8 @@ function inviteOut(
     supplierId: row.supplierId,
     supplierName: supplier?.name ?? "(not in the register)",
     supplierEmail: supplier?.email ?? "",
-    token: row.token,
-    portalUrl: portalUrlFor(env, row.token),
+    token: rawToken ?? "",
+    portalUrl: rawToken ? portalUrlFor(env, rawToken) : "",
     status: effectiveStatus(row, event),
     expiresAt: row.expiresAt,
     submittedAt: row.submittedAt,
@@ -183,7 +194,8 @@ export async function createPortalInvite(
     ? `${event.closesOn}T23:59:59.000Z`
     : new Date(Date.now() + days * 86_400_000).toISOString();
 
-  const token = generateToken();
+  const rawToken = generateToken();
+  const tokenHash = await hashPortalToken(rawToken);
   const now = nowIso();
 
   let row: InviteRow;
@@ -193,7 +205,7 @@ export async function createPortalInvite(
     await db(env)
       .update(procPortalInvites)
       .set({
-        token,
+        token: tokenHash,
         status: "pending",
         expiresAt,
         submittedAt: null,
@@ -204,7 +216,7 @@ export async function createPortalInvite(
       .where(eq(procPortalInvites.id, target.id));
     row = {
       ...target,
-      token,
+      token: tokenHash,
       status: "pending",
       expiresAt,
       submittedAt: null,
@@ -219,7 +231,7 @@ export async function createPortalInvite(
       entityId: event.entityId,
       eventId: event.id,
       supplierId: input.supplierId,
-      token,
+      token: tokenHash,
       status: "pending",
       expiresAt,
       submittedAt: null,
@@ -230,7 +242,7 @@ export async function createPortalInvite(
     await db(env).insert(procPortalInvites).values(row);
   }
 
-  const portalUrl = portalUrlFor(env, token);
+  const portalUrl = portalUrlFor(env, rawToken);
   if (input.sendEmail !== false && supplier.email) {
     const company = companyDisplayName(tree, event.entityId);
     const app = appUrl(env);
@@ -267,7 +279,7 @@ export async function createPortalInvite(
     actor: email,
   });
 
-  return inviteOut(env, row, event, { name: supplier.name, email: supplier.email });
+  return inviteOut(env, row, event, { name: supplier.name, email: supplier.email }, rawToken);
 }
 
 export async function revokePortalInvite(env: Env, tree: Tree, email: string, inviteId: string): Promise<PortalInvite> {

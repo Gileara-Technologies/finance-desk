@@ -799,7 +799,7 @@ function ImportDialog({
         {preview.sample.length > 0 && (
           <div className="rounded-lg border border-border bg-surface-2/50 p-3">
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">First lines detected</p>
-            <div className="max-h-36 overflow-y-auto">
+            <div className="max-h-36 overflow-auto">
               <table className="w-full text-xs">
                 <tbody>
                   {preview.sample.map((s, i) => (

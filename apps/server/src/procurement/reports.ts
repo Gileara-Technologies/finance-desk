@@ -35,6 +35,7 @@ import {
 } from "../db/procurement";
 import type { Env } from "../env";
 import { nowIso } from "../http";
+import { moduleAtLeast } from "../modules";
 import { notify } from "../notify";
 import { Tree } from "../units";
 import { cedis, db, policyFor, procAccess, teamFor } from "./common";
@@ -143,25 +144,30 @@ export async function quarterlyReport(
   params: { entityId?: string; quarter?: string; from?: string; to?: string },
 ): Promise<ProcQuarterlyReport> {
   const access = await procAccess(env, tree, email);
-  if (!access.size) throw new InvoiceError("You have no role in Centra Procurement", 403);
+  const privileged = new Map(
+    [...access.entries()].filter(([, role]) => moduleAtLeast("procurement", role, "buyer")),
+  );
+  if (!privileged.size) {
+    throw new InvoiceError("Procurement reports are for the Procurement team, approvers, and admins", 403);
+  }
 
   const requestedEntity = (params.entityId ?? "").trim();
   let scopeUnitId: string;
   if (requestedEntity) {
-    if (!tree.byId.has(requestedEntity) || !access.has(requestedEntity)) {
-      throw new InvoiceError("You have no role on that company or unit", 403);
+    if (!tree.byId.has(requestedEntity) || !privileged.has(requestedEntity)) {
+      throw new InvoiceError("Procurement reports for that company or unit require Procurement team, approver, or admin access", 403);
     }
     scopeUnitId = requestedEntity;
   } else {
     // Prefer the root/holding unit if accessible, else the first accessible unit.
-    const rootUnit = [...tree.byId.values()].find((u) => !u.parentId && access.has(u.id));
-    scopeUnitId = rootUnit ? rootUnit.id : [...access.keys()][0];
+    const rootUnit = [...tree.byId.values()].find((u) => !u.parentId && privileged.has(u.id));
+    scopeUnitId = rootUnit ? rootUnit.id : [...privileged.keys()][0];
   }
 
   const subtreeIds = tree
     .subtree(scopeUnitId)
     .map((u) => u.id)
-    .filter((id) => access.has(id));
+    .filter((id) => privileged.has(id));
   const legalIds = [...new Set(subtreeIds.map((id) => tree.legalUnit(id).id))];
   const { quarter, from, to } = resolvePeriod(params.quarter, params.from, params.to);
   const today = isoToday();
@@ -600,11 +606,34 @@ async function claimReminder(
   return rows.length > 0;
 }
 
+async function hasReminderBeenSent(
+  env: Env,
+  entityId: string,
+  kind: ProcReminderKind,
+  targetId: string,
+  periodKey: string,
+): Promise<boolean> {
+  const rows = await db(env)
+    .select({ id: procReminderLog.id })
+    .from(procReminderLog)
+    .where(
+      and(
+        eq(procReminderLog.entityId, entityId),
+        eq(procReminderLog.kind, kind),
+        eq(procReminderLog.targetId, targetId),
+        eq(procReminderLog.periodKey, periodKey),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
 export async function runProcurementReminders(
   env: Env,
-  opts: { today?: string; entityIds?: string[] } = {},
+  opts: { today?: string; entityIds?: string[]; dryRun?: boolean } = {},
 ): Promise<ProcReminderSummary> {
   const today = opts.today ?? isoToday();
+  const dryRun = Boolean(opts.dryRun);
   const tree = await Tree.load(env);
   const allowedSet = opts.entityIds ? new Set(opts.entityIds) : null;
   const allowedLegalSet = opts.entityIds
@@ -639,6 +668,16 @@ export async function runProcurementReminders(
     link: string,
     extraRecipients: string[] = [],
   ) => {
+    if (dryRun) {
+      const alreadySent = await hasReminderBeenSent(env, entityId, kind, targetId, periodKey);
+      if (alreadySent) {
+        skipped += 1;
+      } else {
+        byKind[kind] = (byKind[kind] ?? 0) + 1;
+      }
+      items.push({ kind, entityId, targetId, periodKey, title, sent: false });
+      return;
+    }
     const claimed = await claimReminder(env, entityId, kind, targetId, periodKey);
     if (claimed) {
       sent += 1;
@@ -818,20 +857,26 @@ export async function getProcurementReminders(
   tree: Tree,
   email: string,
   entityId?: string,
+  opts: { dryRun?: boolean } = {},
 ): Promise<ProcReminderSummary> {
   const access = await procAccess(env, tree, email);
-  if (!access.size) throw new InvoiceError("You have no role in Centra Procurement", 403);
+  const privileged = new Map(
+    [...access.entries()].filter(([, role]) => moduleAtLeast("procurement", role, "buyer")),
+  );
+  if (!privileged.size) {
+    throw new InvoiceError("Procurement reminders are for the Procurement team, approvers, and admins", 403);
+  }
   let entityIds: string[];
   if (entityId && entityId.trim()) {
-    if (!tree.byId.has(entityId) || !access.has(entityId)) {
-      throw new InvoiceError("You have no role on that company or unit", 403);
+    if (!tree.byId.has(entityId) || !privileged.has(entityId)) {
+      throw new InvoiceError("Procurement reminders for that company or unit require Procurement team, approver, or admin access", 403);
     }
     entityIds = tree
       .subtree(entityId)
       .map((u) => u.id)
-      .filter((id) => access.has(id));
+      .filter((id) => privileged.has(id));
   } else {
-    entityIds = [...access.keys()];
+    entityIds = [...privileged.keys()];
   }
-  return runProcurementReminders(env, { entityIds });
+  return runProcurementReminders(env, { entityIds, dryRun: Boolean(opts.dryRun) });
 }

@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.19.2",
+    "date": "2026-12-10",
+    "title": "Security & compliance hardening and sheet/layout UI fixes",
+    "items": [
+      {
+        "kind": "fixed",
+        "text": "Fixed Invoice and Expenditure sheets so the entire sheet scrolls smoothly as one page without cards sliding under sticky headers, fixed clipped date and currency inputs, cleaned up the Invoice action bar, and un-truncated Expenditure approval stages."
+      },
+      {
+        "kind": "fixed",
+        "text": "Fixed dark-mode module accents in AppShell, cramped dialog grids in Books, Budget, Statements and Suppliers, and added horizontal scroll containment across 14 tables."
+      },
+      {
+        "kind": "changed",
+        "text": "Completed v1.0 security and compliance hardening: closed cross-subsidiary HR intake IDOR and Vault PII bypass, tightened Procurement and Inventory role gates, hashed public portal and company intake tokens, pinned WebAuthn RP/Origin, added Worker security headers and /auth rate limits."
+      },
+      {
+        "kind": "added",
+        "text": "Added database-layer immutability triggers on stock movements, activity logs, restricted reads and journals, central activity audit logging for Inventory, and external /boot.js for strict CSP compliance."
+      }
+    ]
+  },
+  {
     "version": "0.19.1",
     "date": "2026-12-10",
     "title": "Module-themed loading screen, modular Resend emails, 6-box OTP & startup update check",

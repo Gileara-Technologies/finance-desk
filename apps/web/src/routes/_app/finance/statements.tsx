@@ -638,11 +638,11 @@ function StatementsPage() {
               <div className="cx-actions flex flex-wrap items-end gap-2 print:hidden">
                 <div className="cx-field">
                   <label htmlFor="statement-from">From</label>
-                  <Input id="statement-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 w-36" />
+                  <Input id="statement-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 w-full sm:w-40" />
                 </div>
                 <div className="cx-field">
                   <label htmlFor="statement-to">To</label>
-                  <Input id="statement-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 w-36" />
+                  <Input id="statement-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 w-full sm:w-40" />
                 </div>
                 <Button variant="secondary" size="sm" onClick={() => window.print()}>
                   <Printer className="h-4 w-4" aria-hidden /> Print

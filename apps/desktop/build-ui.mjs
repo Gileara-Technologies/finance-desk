@@ -81,9 +81,14 @@ if (web) {
       `  Content-Security-Policy: ${csp}`,
       "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
       "  X-Content-Type-Options: nosniff",
+      "  X-Frame-Options: DENY",
       "  Referrer-Policy: same-origin",
       "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()",
       "  Cross-Origin-Opener-Policy: same-origin",
+      "/boot.js",
+      "  Cache-Control: no-cache",
+      "/next/boot.js",
+      "  Cache-Control: no-cache",
       "/changelog.json",
       "  Cache-Control: no-cache",
       "/config.js",
@@ -104,6 +109,8 @@ const next = resolve(here, "../web/dist");
 rmSync(resolve(out, "next"), { recursive: true, force: true });
 if (existsSync(resolve(next, "index.html"))) {
   cpSync(next, resolve(out, "next"), { recursive: true });
+  const boot = existsSync(resolve(next, "boot.js")) ? resolve(next, "boot.js") : resolve(here, "../web/public/boot.js");
+  if (existsSync(boot)) copyFileSync(boot, resolve(out, "boot.js"));
   console.log("new app copied to", resolve(out, "next"));
 } else if (web) {
   console.warn("apps/web/dist is missing: run pnpm --filter @finance-desk/web build first; /next/ will not be served");

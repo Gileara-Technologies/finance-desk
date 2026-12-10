@@ -305,7 +305,8 @@ function InventoryRequisitionsPage() {
       )}
 
       <Card className="mt-4 overflow-hidden">
-        <table className="stack-table w-full text-left text-sm">
+        <div className="overflow-x-auto">
+          <table className="stack-table w-full text-left text-sm">
           <thead>
             <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
               <th className="px-4 py-3 font-semibold">Requisition</th>
@@ -380,6 +381,7 @@ function InventoryRequisitionsPage() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       {createOpen && options && (
@@ -852,7 +854,7 @@ function RequisitionDetailDialog({
           </dl>
 
           {/* Line items */}
-          <div className="overflow-hidden rounded-md border border-border">
+          <div className="overflow-x-auto rounded-md border border-border">
             <table className="stack-table w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">

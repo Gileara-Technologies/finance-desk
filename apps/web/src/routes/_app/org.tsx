@@ -1287,14 +1287,14 @@ function ChainTryBox({
     <details className="rounded-lg border border-border bg-surface-2/40 p-4">
       <summary className="cursor-pointer text-sm font-medium">Who would approve? Try a case</summary>
       <form onSubmit={run} className="mt-3 flex flex-wrap items-center gap-2">
-        <Select aria-label="Decision" value={area} onChange={(e) => setArea(e.target.value)} className="h-9 w-56">
+        <Select aria-label="Decision" value={area} onChange={(e) => setArea(e.target.value)} className="h-9 w-full sm:w-56">
           {Object.entries(chains.areas).map(([k, a]) => (
             <option key={k} value={k}>
               {a.title}
             </option>
           ))}
         </Select>
-        <Select aria-label="For whom" value={subject} onChange={(e) => setSubject(e.target.value)} className="h-9 w-48">
+        <Select aria-label="For whom" value={subject} onChange={(e) => setSubject(e.target.value)} className="h-9 w-full sm:w-48">
           <option value="">For me</option>
           {people.map((p) => (
             <option key={p.email} value={p.email}>
@@ -1308,7 +1308,7 @@ function ChainTryBox({
           aria-label="Amount"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          className="h-9 w-36"
+          className="h-9 w-full sm:w-36"
         />
         <Input
           type="number"
@@ -1810,7 +1810,7 @@ function VaultOpenSection({
         </p>
       </div>
       <form onSubmit={openRecord} className="flex flex-wrap items-center gap-2">
-        <Select aria-label="Person" value={email} onChange={(e) => setEmail(e.target.value)} className="h-9 w-60">
+        <Select aria-label="Person" value={email} onChange={(e) => setEmail(e.target.value)} className="h-9 w-full sm:w-60">
           <option value="">Choose a person…</option>
           {people.map((p) => (
             <option key={p.email} value={p.email}>

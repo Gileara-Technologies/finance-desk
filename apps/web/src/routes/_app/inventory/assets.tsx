@@ -404,7 +404,8 @@ function InventoryAssetsPage() {
           </Toolbar>
 
           <Card className="mt-4 overflow-hidden">
-            <table className="stack-table w-full text-left text-sm">
+            <div className="overflow-x-auto">
+              <table className="stack-table w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
                   <th className="px-4 py-3 font-semibold">Asset</th>
@@ -498,6 +499,7 @@ function InventoryAssetsPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </Card>
         </>
       )}
@@ -555,7 +557,8 @@ function InventoryAssetsPage() {
                   </div>
                 )}
               </CardHeader>
-              <table className="stack-table w-full text-left text-sm">
+              <div className="overflow-x-auto">
+                <table className="stack-table w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
                     <th className="px-4 py-3 font-semibold">Event</th>
@@ -632,6 +635,7 @@ function InventoryAssetsPage() {
                   )}
                 </tbody>
               </table>
+              </div>
             </Card>
           )}
         </>
@@ -666,7 +670,8 @@ function InventoryAssetsPage() {
                   Maintenance log{detail ? ` — ${detail.asset.name}` : ""}
                 </CardTitle>
               </CardHeader>
-              <table className="stack-table w-full text-left text-sm">
+              <div className="overflow-x-auto">
+                <table className="stack-table w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
                     <th className="px-4 py-3 font-semibold">Type &amp; Vendor</th>
@@ -726,6 +731,7 @@ function InventoryAssetsPage() {
                   )}
                 </tbody>
               </table>
+              </div>
             </Card>
           )}
 
@@ -735,7 +741,8 @@ function InventoryAssetsPage() {
               <CardTitle>Warranty watchlist</CardTitle>
               <span className="text-xs text-muted">Assets with recorded warranty expiry dates</span>
             </CardHeader>
-            <table className="stack-table w-full text-left text-sm">
+            <div className="overflow-x-auto">
+              <table className="stack-table w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
                   <th className="px-4 py-3 font-semibold">Asset</th>
@@ -781,6 +788,7 @@ function InventoryAssetsPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </Card>
         </>
       )}
@@ -814,7 +822,8 @@ function InventoryAssetsPage() {
               <CardTitle>Physical verification roster</CardTitle>
               <span className="text-xs text-muted">Confirm physical presence and condition of active assets</span>
             </CardHeader>
-            <table className="stack-table w-full text-left text-sm">
+            <div className="overflow-x-auto">
+              <table className="stack-table w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
                   <th className="px-4 py-3 font-semibold">Asset</th>
@@ -877,6 +886,7 @@ function InventoryAssetsPage() {
                 )}
               </tbody>
             </table>
+            </div>
           </Card>
 
           {detail && (
@@ -884,7 +894,8 @@ function InventoryAssetsPage() {
               <CardHeader>
                 <CardTitle>Verification history — {detail.asset.name}</CardTitle>
               </CardHeader>
-              <table className="stack-table w-full text-left text-sm">
+              <div className="overflow-x-auto">
+                <table className="stack-table w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
                     <th className="px-4 py-3 font-semibold">Verified on</th>
@@ -924,6 +935,7 @@ function InventoryAssetsPage() {
                   )}
                 </tbody>
               </table>
+              </div>
             </Card>
           )}
         </>

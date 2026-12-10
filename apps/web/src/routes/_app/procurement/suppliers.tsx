@@ -185,7 +185,7 @@ function Vetting({ supplier: s, onClose }: { supplier: ProcSupplier; onClose: ()
           }}
         >
           {CheckKey.options.map((k) => (
-            <div key={k} className="grid gap-2 sm:grid-cols-[1fr_9rem_9rem] sm:items-end">
+            <div key={k} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_10.5rem_minmax(0,7rem)] sm:items-end">
               <Field label={CHECK_LABEL[k]} htmlFor={`vt-${k}`}>
                 <Input id={`vt-${k}`} placeholder="Number or reference" value={checks[k].ref} onChange={(e) => setChecks({ ...checks, [k]: { ...checks[k], ref: e.target.value } })} />
               </Field>
@@ -196,12 +196,12 @@ function Vetting({ supplier: s, onClose }: { supplier: ProcSupplier; onClose: ()
               ) : (
                 <span />
               )}
-              <span className="pb-2 text-xs text-muted">{s.checks[k]?.recordedBy ? `by ${s.checks[k]?.recordedBy}` : ""}</span>
+              <span className="truncate pb-2 text-xs text-muted">{s.checks[k]?.recordedBy ? `by ${s.checks[k]?.recordedBy}` : ""}</span>
             </div>
           ))}
           <fieldset>
             <legend className="mb-1.5 text-sm font-medium">Supplies</legend>
-            <div className="flex gap-4 text-sm">
+            <div className="flex flex-wrap gap-4 text-sm">
               {ProcCategory.options.map((c) => (
                 <label key={c} className="flex items-center gap-2">
                   <input type="checkbox" checked={categories.includes(c)} onChange={() => setCategories(categories.includes(c) ? categories.filter((x) => x !== c) : [...categories, c])} /> {PROC_CATEGORY_LABEL[c]}

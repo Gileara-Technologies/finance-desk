@@ -367,14 +367,18 @@ function ApproveIntakeDialog({ invite, options, onClose, onApproved }: { invite:
 function CompanyIntakeLinksPanel({ companies, onChanged }: { companies: CompanyIntakeLink[]; onChanged: () => void }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [revealedLinks, setRevealedLinks] = useState<Record<string, string>>({});
 
   const createOrRotate = useMutation({
     mutationFn: ({ entityId, rotate }: { entityId: string; rotate: boolean }) =>
       api("POST /api/hr/intake/companies", { body: { entityId, rotate } }),
     onMutate: ({ entityId }) => setBusyId(entityId),
     onSuccess: (res, vars) => {
+      if (res.link) {
+        setRevealedLinks((prev) => ({ ...prev, [vars.entityId]: res.link }));
+      }
       onChanged();
-      toast(vars.rotate ? `Regenerated onboarding link for ${res.record.entityName}.` : `Created onboarding link for ${res.record.entityName}.`);
+      toast(vars.rotate ? `Regenerated onboarding link for ${res.record.entityName}. Copy it now — it is only shown once.` : `Created onboarding link for ${res.record.entityName}. Copy it now — it is only shown once.`);
     },
     onError: (err) => toast(err.message),
     onSettled: () => setBusyId(null),
@@ -392,12 +396,12 @@ function CompanyIntakeLinksPanel({ companies, onChanged }: { companies: CompanyI
     onSettled: () => setBusyId(null),
   });
 
-  const copyLink = (c: CompanyIntakeLink) => {
-    if (!c.link) return;
-    void navigator.clipboard.writeText(c.link);
-    setCopiedId(c.entityId);
-    toast(`Copied ${c.entityName} onboarding link.`);
-    setTimeout(() => setCopiedId((cur) => (cur === c.entityId ? null : cur)), 2000);
+  const copyLink = (entityId: string, entityName: string, link: string) => {
+    if (!link) return;
+    void navigator.clipboard.writeText(link);
+    setCopiedId(entityId);
+    toast(`Copied ${entityName} onboarding link.`);
+    setTimeout(() => setCopiedId((cur) => (cur === entityId ? null : cur)), 2000);
   };
 
   return (
@@ -412,8 +416,10 @@ function CompanyIntakeLinksPanel({ companies, onChanged }: { companies: CompanyI
       <div className="mt-3 divide-y divide-border">
         {companies.map((c) => {
           const busy = busyId === c.entityId;
-          const statusLabel = !c.link ? "Not created" : c.active ? "Active" : "Paused";
-          const statusTone = !c.link ? "neutral" : c.active ? "ok" : "warn";
+          const availableLink = revealedLinks[c.entityId] || c.link;
+          const hasLink = Boolean(c.updatedAt || availableLink);
+          const statusLabel = !hasLink ? "Not created" : c.active ? "Active" : "Paused";
+          const statusTone = !hasLink ? "neutral" : c.active ? "ok" : "warn";
           return (
             <div key={c.entityId} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
               <div className="min-w-0">
@@ -431,7 +437,7 @@ function CompanyIntakeLinksPanel({ companies, onChanged }: { companies: CompanyI
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                {!c.link ? (
+                {!hasLink ? (
                   <Button
                     type="button"
                     size="sm"
@@ -442,10 +448,12 @@ function CompanyIntakeLinksPanel({ companies, onChanged }: { companies: CompanyI
                   </Button>
                 ) : (
                   <>
-                    <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => copyLink(c)}>
-                      {copiedId === c.entityId ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                      {copiedId === c.entityId ? "Copied" : "Copy Link"}
-                    </Button>
+                    {availableLink && (
+                      <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => copyLink(c.entityId, c.entityName, availableLink)}>
+                        {copiedId === c.entityId ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedId === c.entityId ? "Copied" : "Copy Link"}
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"

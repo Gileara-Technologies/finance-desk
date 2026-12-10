@@ -1,12 +1,13 @@
 // Centra Procurement's routes, on Hono (docs/PROCUREMENT-0.18-PLAN.md). Each request body is
 // checked against @finance-desk/contracts.
 import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcDecide, ProcPolicy, ProcReceiptInput, ProcScoreInput, RecommendInput, RequisitionInput, SupplierRatingInput, SupplierStatusInput, VettingInput, type ProcHome } from "@finance-desk/contracts";
-import { isoToday } from "@finance-desk/core";
-import { Hono } from "hono";
+import { InvoiceError, isoToday } from "@finance-desk/core";
+import { Hono, type MiddlewareHandler } from "hono";
 import type { Env } from "../env";
 import { json } from "../http";
 import type { AppEnv } from "../hono";
 import { valid } from "../hono";
+import { moduleAccessFor, modulesOf } from "../modules";
 import type { Tree } from "../units";
 import { anyTeam, cedis, policyView, procAccess, procOptions, savePolicy } from "./common";
 import { addBid, cancelEvent, closeEvent, createEvent, declare, editEvent, getEvent, listEvents, openEvent, recommend, score } from "./events";
@@ -18,7 +19,47 @@ import { getProcurementReminders, quarterlyReport, quarterlyReportCsv } from "./
 import { addRequisition, cancelRequisition, editRequisition, getRequisition, listRequisitions, submitRequisition } from "./requisitions";
 import { addProcSupplier, confirmBank, listProcSuppliers, saveVetting, setSupplierStatus } from "./suppliers";
 
+function requireProcurementModule(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const { env, tree, email, request, access: financeAccess } = c.get("ctx");
+    const explicitUnit =
+      c.req.query("entityId") ||
+      c.req.query("unitId") ||
+      c.req.query("entity") ||
+      c.req.query("unit") ||
+      request.headers.get("X-Unit") ||
+      "";
+    if (explicitUnit && tree.byId.has(explicitUnit)) {
+      const mods = await modulesOf(env, tree, explicitUnit);
+      if (!mods.procurement) {
+        throw new InvoiceError("Centra Procurement is switched off for this company", 403);
+      }
+      await next();
+      return;
+    }
+    const modAccess = await moduleAccessFor(env, tree, email, "procurement");
+    const unitIds = modAccess.size ? [...modAccess.keys()] : [...financeAccess.keys()];
+    if (unitIds.length > 0) {
+      const legalIds = [...new Set(unitIds.filter((id) => tree.byId.has(id)).map((id) => tree.legalUnit(id).id))];
+      let anyEnabled = false;
+      for (const id of legalIds) {
+        const mods = await modulesOf(env, tree, id);
+        if (mods.procurement) {
+          anyEnabled = true;
+          break;
+        }
+      }
+      if (!anyEnabled) {
+        throw new InvoiceError("Centra Procurement is switched off for your companies", 403);
+      }
+    }
+    await next();
+  };
+}
+
 export const procurement = new Hono<AppEnv>();
+
+procurement.use("*", requireProcurementModule());
 
 async function home(env: Env, tree: Tree, email: string): Promise<ProcHome> {
   const access = await procAccess(env, tree, email);
@@ -265,11 +306,11 @@ procurement.get("/reports/quarterly.csv", async (c) => {
 });
 procurement.get("/reminders", async (c) => {
   const { env, tree, email } = c.get("ctx");
-  return json(await getProcurementReminders(env, tree, email, c.req.query("entityId") || undefined));
+  return json(await getProcurementReminders(env, tree, email, c.req.query("entityId") || undefined, { dryRun: true }));
 });
 procurement.post("/reminders/run", async (c) => {
   const { env, tree, email } = c.get("ctx");
-  return json(await getProcurementReminders(env, tree, email, c.req.query("entityId") || undefined));
+  return json(await getProcurementReminders(env, tree, email, c.req.query("entityId") || undefined, { dryRun: false }));
 });
 
 // ---- Step 4: supplier portal admin routes ----

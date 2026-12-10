@@ -16,17 +16,29 @@ import { allow } from "./ratelimit";
 
 const CHALLENGE_MINUTES = 5;
 
-/** The website a passkey belongs to, and the origin the browser reports, from the request. */
-function relyingParty(request: Request): { rpID: string; origin: string } {
-  const url = new URL(request.url);
-  const origin = request.headers.get("Origin") || url.origin;
-  let host = url.hostname;
+const DEFAULT_APP_URL = "https://centra.gileara.org";
+
+function isDevLocalOrigin(raw: string): URL | null {
   try {
-    host = new URL(origin).hostname;
+    const u = new URL(raw);
+    if (u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1") && u.origin === raw) {
+      return u;
+    }
   } catch {
-    /* the request's own host */
+    /* ignore malformed Origin */
   }
-  return { rpID: host, origin };
+  return null;
+}
+
+/** The website a passkey belongs to, pinned to APP_URL (with localhost allowed only in DEV_AUTH). */
+function relyingParty(env: Env, request: Request): { rpID: string; origin: string } {
+  const appUrl = new URL(env.APP_URL || DEFAULT_APP_URL);
+  if (env.DEV_AUTH === "1") {
+    const reqOrigin = request.headers.get("Origin");
+    const local = reqOrigin ? isDevLocalOrigin(reqOrigin) : null;
+    if (local) return { rpID: local.hostname, origin: local.origin };
+  }
+  return { rpID: appUrl.hostname, origin: appUrl.origin };
 }
 
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -56,7 +68,7 @@ export async function listPasskeys(env: Env, email: string) {
 /** Step 1 of adding a passkey: what the browser needs to make one. */
 export async function registrationOptions(env: Env, request: Request, email: string) {
   const norm = normaliseEmail(email);
-  const { rpID } = relyingParty(request);
+  const { rpID } = relyingParty(env, request);
   const existing = await env.DB.prepare("SELECT id, transports FROM passkeys WHERE email_norm = ?").bind(norm).all<{ id: string; transports: string }>();
   if (existing.results.length >= 10) throw new InvoiceError("You have 10 passkeys already. Remove one you no longer use first.", 409);
   const name = await env.DB.prepare("SELECT name FROM users WHERE email_norm = ?").bind(norm).first<{ name: string }>();
@@ -79,7 +91,7 @@ export async function registerPasskey(env: Env, request: Request, email: string,
   const norm = normaliseEmail(email);
   const saved = await takeChallenge(env, String(body.challengeId || ""), "register");
   if (!saved || saved.email_norm !== norm) throw new InvoiceError("That took too long. Try adding the passkey again.", 400);
-  const { rpID, origin } = relyingParty(request);
+  const { rpID, origin } = relyingParty(env, request);
   let verified;
   try {
     verified = await verifyRegistrationResponse({
@@ -90,7 +102,8 @@ export async function registerPasskey(env: Env, request: Request, email: string,
       requireUserVerification: true,
     });
   } catch (e) {
-    throw new InvoiceError(`The passkey could not be checked: ${e instanceof Error ? e.message : "unknown reason"}`, 400);
+    console.error("passkey registration verification failed", e);
+    throw new InvoiceError("Passkey registration failed. Please try again.", 400);
   }
   if (!verified.verified || !verified.registrationInfo) throw new InvoiceError("The passkey could not be checked. Try again.", 400);
   const cred = verified.registrationInfo.credential;
@@ -114,7 +127,7 @@ function ipOf(request: Request) {
 /** Sign-in, step 1: a challenge for any passkey on this device (the device offers its own). */
 export async function loginOptions(env: Env, request: Request) {
   if (!allow(`pk:${ipOf(request)}`, 30, 600_000)) throw new InvoiceError("Too many tries. Wait a few minutes.", 429);
-  const { rpID } = relyingParty(request);
+  const { rpID } = relyingParty(env, request);
   const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: [] });
   const challengeId = await keepChallenge(env, "login", options.challenge, null);
   return { options, challengeId };
@@ -132,7 +145,7 @@ export async function verifyLogin(env: Env, request: Request, body: Record<strin
   const credId = String((response as { id?: string } | undefined)?.id || "");
   const row = await env.DB.prepare("SELECT p.id, p.email_norm, p.public_key, p.counter, p.transports, u.email FROM passkeys p JOIN users u ON u.email_norm = p.email_norm WHERE p.id = ?").bind(credId).first<{ id: string; email_norm: string; public_key: string; counter: number; transports: string; email: string }>();
   if (!row) throw new InvoiceError("Centra does not know this passkey. Sign in with the emailed code, then add it again under Profile.", 401);
-  const { rpID, origin } = relyingParty(request);
+  const { rpID, origin } = relyingParty(env, request);
   let verified;
   try {
     verified = await verifyAuthenticationResponse({
@@ -144,7 +157,8 @@ export async function verifyLogin(env: Env, request: Request, body: Record<strin
       credential: { id: row.id, publicKey: fromB64url(row.public_key), counter: row.counter, transports: (row.transports ? row.transports.split(",") : undefined) as AuthenticatorTransportFuture[] | undefined },
     });
   } catch (e) {
-    throw new InvoiceError(`The passkey could not be checked: ${e instanceof Error ? e.message : "unknown reason"}`, 401);
+    console.error("passkey authentication verification failed", e);
+    throw new InvoiceError("Passkey sign-in failed. Please try again.", 401);
   }
   if (!verified.verified) throw new InvoiceError("The passkey could not be checked. Try again or use the emailed code.", 401);
   await env.DB.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").bind(verified.authenticationInfo.newCounter, nowIso(), row.id).run();

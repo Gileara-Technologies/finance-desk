@@ -37,7 +37,7 @@ function Lines() {
           <p className="mt-1 text-sm text-muted">Who each person reports to, from staff records. Changes keep their history; the person and both managers are told.</p>
         </div>
         {data && data.companies.length > 1 && (
-          <Select aria-label="Company" className="w-auto min-w-64" value={data.entityId} onChange={(e) => setEntity(e.target.value)}>
+          <Select aria-label="Company" className="w-full sm:w-auto sm:min-w-64" value={data.entityId} onChange={(e) => setEntity(e.target.value)}>
             {data.companies.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}

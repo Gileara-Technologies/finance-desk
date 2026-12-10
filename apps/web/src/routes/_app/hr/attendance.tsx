@@ -83,29 +83,31 @@ function Mine() {
         </div>
         {act.error && <p className="mt-3 text-sm text-danger">{act.error.message}</p>}
         {data.recent.length > 0 && (
-          <table className="mt-5 w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-muted">
-                <th className="py-1.5 font-normal">Day</th>
-                <th className="py-1.5 font-normal">In</th>
-                <th className="py-1.5 font-normal">Out</th>
-                <th className="py-1.5 text-right font-normal">Hours</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.recent.map((r) => (
-                <tr key={r.id} className="border-t border-border">
-                  <td className="py-1.5">{day(r.day)}</td>
-                  <td className="py-1.5 font-mono">
-                    {r.clockIn ?? "–"}
-                    {r.late && <span className="ml-2 text-xs text-warn">late</span>}
-                  </td>
-                  <td className="py-1.5 font-mono">{r.clockOut ?? "–"}</td>
-                  <td className="py-1.5 text-right">{r.hours ?? ""}</td>
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-muted">
+                  <th className="py-1.5 font-normal">Day</th>
+                  <th className="py-1.5 font-normal">In</th>
+                  <th className="py-1.5 font-normal">Out</th>
+                  <th className="py-1.5 text-right font-normal">Hours</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.recent.map((r) => (
+                  <tr key={r.id} className="border-t border-border">
+                    <td className="py-1.5">{day(r.day)}</td>
+                    <td className="py-1.5 font-mono">
+                      {r.clockIn ?? "–"}
+                      {r.late && <span className="ml-2 text-xs text-warn">late</span>}
+                    </td>
+                    <td className="py-1.5 font-mono">{r.clockOut ?? "–"}</td>
+                    <td className="py-1.5 text-right">{r.hours ?? ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </CardBody>
     </Card>
@@ -126,7 +128,7 @@ function Board() {
     <Card className="mt-6">
       <CardHeader>
         <CardTitle>Everyone, by day</CardTitle>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button variant="ghost" size="icon" aria-label="Day before" onClick={() => setD(shift(d, -1))}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
@@ -171,42 +173,44 @@ function Board() {
             ))}
             <span className="text-muted">of {data.totals.people}</span>
           </div>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-y border-border text-left text-xs text-muted">
-                <th className="px-5 py-2 font-normal">Person</th>
-                <th className="px-2 py-2 font-normal">In</th>
-                <th className="px-2 py-2 font-normal">Out</th>
-                <th className="px-2 py-2 font-normal">Note</th>
-                <th className="px-5 py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {data.rows.map((r) => (
-                <tr key={r.employeeId} className="border-b border-border last:border-0">
-                  <td className="px-5 py-2">
-                    <Link to="/hr/people/$id" params={{ id: r.employeeId }} className="font-medium hover:underline">
-                      {r.name}
-                    </Link>
-                    <span className="block text-xs text-muted">{r.entityName}</span>
-                  </td>
-                  <td className="px-2 py-2 font-mono">
-                    {r.entry?.clockIn ?? (r.onLeave ? <span className="font-sans text-muted">{r.onLeave}</span> : "–")}
-                    {r.entry?.late && <span className="ml-2 font-sans text-xs text-warn">late</span>}
-                  </td>
-                  <td className="px-2 py-2 font-mono">{r.entry?.clockOut ?? "–"}</td>
-                  <td className="px-2 py-2 text-xs text-muted">
-                    {r.entry?.corrected ? `Corrected by ${r.entry.corrected.by}: ${r.entry.note}` : r.entry?.source === "import" ? "From the time clock" : r.entry?.note}
-                  </td>
-                  <td className="px-5 py-2 text-right">
-                    <Button variant="ghost" size="icon" aria-label={`Correct ${r.name}`} onClick={() => setFixing(r)}>
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-y border-border text-left text-xs text-muted">
+                  <th className="px-5 py-2 font-normal">Person</th>
+                  <th className="px-2 py-2 font-normal">In</th>
+                  <th className="px-2 py-2 font-normal">Out</th>
+                  <th className="px-2 py-2 font-normal">Note</th>
+                  <th className="px-5 py-2" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.rows.map((r) => (
+                  <tr key={r.employeeId} className="border-b border-border last:border-0">
+                    <td className="px-5 py-2">
+                      <Link to="/hr/people/$id" params={{ id: r.employeeId }} className="font-medium hover:underline">
+                        {r.name}
+                      </Link>
+                      <span className="block text-xs text-muted">{r.entityName}</span>
+                    </td>
+                    <td className="px-2 py-2 font-mono">
+                      {r.entry?.clockIn ?? (r.onLeave ? <span className="font-sans text-muted">{r.onLeave}</span> : "–")}
+                      {r.entry?.late && <span className="ml-2 font-sans text-xs text-warn">late</span>}
+                    </td>
+                    <td className="px-2 py-2 font-mono">{r.entry?.clockOut ?? "–"}</td>
+                    <td className="px-2 py-2 text-xs text-muted">
+                      {r.entry?.corrected ? `Corrected by ${r.entry.corrected.by}: ${r.entry.note}` : r.entry?.source === "import" ? "From the time clock" : r.entry?.note}
+                    </td>
+                    <td className="px-5 py-2 text-right">
+                      <Button variant="ghost" size="icon" aria-label={`Correct ${r.name}`} onClick={() => setFixing(r)}>
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {data.rows.length === 0 && <p className="px-5 py-4 text-sm text-muted">Nobody to show for this day.</p>}
           <p className="px-5 py-3 text-xs text-muted">Working hours: {data.settings.map((s) => `${s.entityName} ${s.workStart}–${s.workEnd}, ${s.graceMinutes} min grace`).join(" · ")}</p>
         </>

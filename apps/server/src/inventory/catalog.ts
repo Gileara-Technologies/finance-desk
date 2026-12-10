@@ -13,10 +13,11 @@ import {
 } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { Hono } from "hono";
+import { logActivity } from "../activity";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
-import { ensureDefaultUnits, invScope, requireInvManager } from "./helpers";
+import { assertUnitInEntity, ensureDefaultUnits, escapeLike, invScope, requireInvManager } from "./helpers";
 
 export const catalog = new Hono<AppEnv>();
 
@@ -192,6 +193,15 @@ catalog.post("/categories", async (c) => {
     .bind(id, scope.entityId, input.name, input.parentId ?? null, input.code, input.active ? 1 : 0, now)
     .run();
 
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "category.create",
+    summary: `Created inventory category ${input.name}`,
+    actor: scope.actor,
+  });
+
   const row = (await scope.env.DB.prepare("SELECT * FROM inv_categories WHERE id = ?").bind(id).first<CategoryRow>())!;
   return json(mapCategory(row), 201);
 });
@@ -220,6 +230,15 @@ catalog.put("/categories/:id", async (c) => {
   )
     .bind(input.name, input.parentId ?? null, input.code, input.active ? 1 : 0, id)
     .run();
+
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "category.update",
+    summary: `Updated inventory category ${input.name}`,
+    actor: scope.actor,
+  });
 
   const row = (await scope.env.DB.prepare("SELECT * FROM inv_categories WHERE id = ?").bind(id).first<CategoryRow>())!;
   return json(mapCategory(row));
@@ -256,6 +275,15 @@ catalog.post("/units", async (c) => {
     .bind(id, scope.entityId, input.name, input.abbreviation, now)
     .run();
 
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "unit.create",
+    summary: `Added unit of measure ${input.name} (${input.abbreviation})`,
+    actor: scope.actor,
+  });
+
   const row = (await scope.env.DB.prepare("SELECT * FROM inv_units WHERE id = ?").bind(id).first<UnitRow>())!;
   return json(mapUnit(row), 201);
 });
@@ -281,8 +309,8 @@ catalog.get("/items", async (c) => {
     params.push(itemType);
   }
   if (q) {
-    const like = `%${q}%`;
-    clauses.push("(lower(i.sku) LIKE ? OR lower(i.name) LIKE ? OR lower(i.barcode) LIKE ?)");
+    const like = `%${escapeLike(q)}%`;
+    clauses.push("(lower(i.sku) LIKE ? ESCAPE '\\' OR lower(i.name) LIKE ? ESCAPE '\\' OR lower(i.barcode) LIKE ? ESCAPE '\\')");
     params.push(like, like, like);
   }
 
@@ -350,6 +378,15 @@ catalog.post("/items", async (c) => {
     )
     .run();
 
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "item.create",
+    summary: `Created inventory item ${input.sku} (${input.name})`,
+    actor: scope.actor,
+  });
+
   return json(await fetchItem(scope.env, id), 201);
 });
 
@@ -408,6 +445,15 @@ catalog.put("/items/:id", async (c) => {
     )
     .run();
 
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "item.update",
+    summary: `Updated inventory item ${input.sku} (${input.name})`,
+    actor: scope.actor,
+  });
+
   return json(await fetchItem(scope.env, id));
 });
 
@@ -459,8 +505,8 @@ catalog.post("/warehouses", async (c) => {
     .first();
   if (dup) throw new InvoiceError(`A warehouse with code "${input.code}" already exists`, 409);
 
-  if (input.unitId && !scope.tree.byId.has(input.unitId)) {
-    throw new InvoiceError("That branch or department unit does not exist", 404);
+  if (input.unitId) {
+    assertUnitInEntity(scope, input.unitId, "That branch or department unit");
   }
 
   const id = crypto.randomUUID();
@@ -483,6 +529,15 @@ catalog.post("/warehouses", async (c) => {
       now,
     )
     .run();
+
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "warehouse.create",
+    summary: `Created warehouse ${input.code} (${input.name})`,
+    actor: scope.actor,
+  });
 
   const row = (await scope.env.DB.prepare("SELECT * FROM inv_warehouses WHERE id = ?")
     .bind(id)
@@ -510,8 +565,8 @@ catalog.put("/warehouses/:id", async (c) => {
     if (dup) throw new InvoiceError(`A warehouse with code "${input.code}" already exists`, 409);
   }
 
-  if (input.unitId && !scope.tree.byId.has(input.unitId)) {
-    throw new InvoiceError("That branch or department unit does not exist", 404);
+  if (input.unitId) {
+    assertUnitInEntity(scope, input.unitId, "That branch or department unit");
   }
 
   await scope.env.DB.prepare(
@@ -530,6 +585,15 @@ catalog.put("/warehouses/:id", async (c) => {
       id,
     )
     .run();
+
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "warehouse.update",
+    summary: `Updated warehouse ${input.code} (${input.name})`,
+    actor: scope.actor,
+  });
 
   const row = (await scope.env.DB.prepare("SELECT * FROM inv_warehouses WHERE id = ?")
     .bind(id)
@@ -590,6 +654,15 @@ catalog.post("/warehouses/:id/bins", async (c) => {
   )
     .bind(id, warehouseId, input.code, input.name, input.active ? 1 : 0, now)
     .run();
+
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "bin.create",
+    summary: `Created warehouse bin ${input.code} (${input.name})`,
+    actor: scope.actor,
+  });
 
   const row = (await scope.env.DB.prepare("SELECT * FROM inv_bins WHERE id = ?").bind(id).first<BinRow>())!;
   return json(mapBin(row), 201);

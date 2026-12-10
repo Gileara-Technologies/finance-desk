@@ -55,41 +55,43 @@ function Bands({ data }: { data: PaySettings }) {
           <p className="text-sm text-muted">No bands yet. A pay change outside its grade's band is marked for the people approving it.</p>
         </CardBody>
       ) : (
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-y border-border text-left text-xs text-muted">
-              <th className="px-5 py-2 font-normal">Grade</th>
-              <th className="px-2 py-2 font-normal">For</th>
-              <th className="px-2 py-2 text-right font-normal">Minimum</th>
-              <th className="px-2 py-2 text-right font-normal">Midpoint</th>
-              <th className="px-2 py-2 text-right font-normal">Maximum</th>
-              <th className="px-5 py-2" />
-            </tr>
-          </thead>
-          <tbody>
-            {data.bands.map((b) => (
-              <tr key={b.id} className="border-b border-border last:border-0">
-                <td className="px-5 py-2 font-medium">{b.grade}</td>
-                <td className="px-2 py-2 text-muted">{b.entityName}</td>
-                <td className="px-2 py-2 text-right font-mono">{cedis(b.min)}</td>
-                <td className="px-2 py-2 text-right font-mono">{cedis(b.mid)}</td>
-                <td className="px-2 py-2 text-right font-mono">{cedis(b.max)}</td>
-                <td className="px-5 py-2 text-right">
-                  {b.can.edit && (
-                    <>
-                      <Button variant="ghost" size="icon" aria-label={`Change band ${b.grade}`} onClick={() => setEditing(b)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" aria-label={`Remove band ${b.grade}`} onClick={() => confirm(`Remove the ${b.grade} band?`) && remove.mutate(b.id)}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </>
-                  )}
-                </td>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-y border-border text-left text-xs text-muted">
+                <th className="px-5 py-2 font-normal">Grade</th>
+                <th className="px-2 py-2 font-normal">For</th>
+                <th className="px-2 py-2 text-right font-normal">Minimum</th>
+                <th className="px-2 py-2 text-right font-normal">Midpoint</th>
+                <th className="px-2 py-2 text-right font-normal">Maximum</th>
+                <th className="px-5 py-2" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.bands.map((b) => (
+                <tr key={b.id} className="border-b border-border last:border-0">
+                  <td className="px-5 py-2 font-medium">{b.grade}</td>
+                  <td className="px-2 py-2 text-muted">{b.entityName}</td>
+                  <td className="px-2 py-2 text-right font-mono">{cedis(b.min)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{cedis(b.mid)}</td>
+                  <td className="px-2 py-2 text-right font-mono">{cedis(b.max)}</td>
+                  <td className="px-5 py-2 text-right">
+                    {b.can.edit && (
+                      <>
+                        <Button variant="ghost" size="icon" aria-label={`Change band ${b.grade}`} onClick={() => setEditing(b)}>
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" aria-label={`Remove band ${b.grade}`} onClick={() => confirm(`Remove the ${b.grade} band?`) && remove.mutate(b.id)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {editing && <BandDialog band={editing === "new" ? null : editing} data={data} onClose={() => setEditing(null)} />}
     </Card>

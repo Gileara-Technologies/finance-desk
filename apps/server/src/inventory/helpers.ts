@@ -13,7 +13,7 @@ import type { Context } from "hono";
 import type { Env } from "../env";
 import type { AppEnv } from "../hono";
 import { nowIso } from "../http";
-import { moduleAccessFor, moduleAtLeast } from "../modules";
+import { moduleAccessFor, moduleAtLeast, modulesOf } from "../modules";
 import { companyUnits } from "../payables";
 import type { Tree } from "../units";
 
@@ -54,6 +54,60 @@ export const isInvAdminRole = (role: string | undefined): boolean =>
 
 export const sameUser = (a: string | null | undefined, b: string | null | undefined): boolean =>
   Boolean(a && b && normaliseEmail(a) === normaliseEmail(b));
+
+/** Escape SQLite LIKE wildcards (`\`, `%`, `_`) for use with `ESCAPE '\'`. */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
+/** Verify a branch/department unit exists and belongs to `scope.entityId`. */
+export function assertUnitInEntity(
+  scope: Pick<InvScope, "tree" | "unitIds">,
+  unitId: string,
+  label = "That branch or department unit",
+): void {
+  if (!scope.tree.byId.has(unitId)) throw new InvoiceError(`${label} does not exist`, 404);
+  if (!scope.unitIds.includes(unitId)) {
+    throw new InvoiceError(`${label} does not belong to this company`, 403);
+  }
+}
+
+/** Verify a warehouse exists and belongs to `scope.entityId`. */
+export async function assertWarehouseInEntity(env: Env, entityId: string, warehouseId: string): Promise<void> {
+  const row = await env.DB.prepare("SELECT id, entity_id FROM inv_warehouses WHERE id = ?")
+    .bind(warehouseId)
+    .first<{ id: string; entity_id: string }>();
+  if (!row) throw new InvoiceError("That warehouse does not exist", 404);
+  if (row.entity_id !== entityId) throw new InvoiceError("That warehouse does not belong to this company", 403);
+}
+
+/** Verify a purchase order exists and belongs to `scope.entityId`. */
+export async function assertPoInEntity(
+  env: Env,
+  tree: Tree,
+  entityId: string,
+  purchaseOrderId: string,
+): Promise<void> {
+  const row = await env.DB.prepare("SELECT id, entity_id FROM purchase_orders WHERE id = ?")
+    .bind(purchaseOrderId)
+    .first<{ id: string; entity_id: string }>();
+  if (!row) throw new InvoiceError("That purchase order does not exist", 404);
+  const poLegalId = tree.byId.has(row.entity_id) ? companyUnits(tree, row.entity_id).legalId : row.entity_id;
+  if (poLegalId !== entityId) {
+    throw new InvoiceError("That purchase order does not belong to this company", 403);
+  }
+}
+
+/** Verify a GRN exists and belongs to `scope.entityId`. */
+export async function assertGrnInEntity(env: Env, entityId: string, grnId: string): Promise<void> {
+  const row = await env.DB.prepare("SELECT id, entity_id FROM inv_grns WHERE id = ?")
+    .bind(grnId)
+    .first<{ id: string; entity_id: string }>();
+  if (!row) throw new InvoiceError("That goods receipt note does not exist", 404);
+  if (row.entity_id !== entityId) {
+    throw new InvoiceError("That goods receipt note does not belong to this company", 403);
+  }
+}
 
 /** Highest Inventory role held on `unitId`, its legal entity, or any unit under that legal entity. */
 export function invRoleFor(access: Map<string, string>, tree: Tree, unitId: string): InvRole | undefined {
@@ -109,10 +163,20 @@ export async function invScope(c: Context<AppEnv>, requestedUnitId?: string): Pr
     if (!role) throw new InvoiceError("You have no Inventory role on that company or unit", 403);
     unitId = rawTarget;
   } else {
-    unitId = legalIds[0] ?? [...access.keys()][0];
+    let picked = legalIds[0] ?? [...access.keys()][0];
+    for (const id of legalIds) {
+      if ((await modulesOf(env, tree, id)).inventory) {
+        picked = id;
+        break;
+      }
+    }
+    unitId = picked;
   }
 
   const { legalId, unitIds } = companyUnits(tree, unitId);
+  if (!(await modulesOf(env, tree, legalId)).inventory) {
+    throw new InvoiceError("Centra Inventory is switched off for this company", 403);
+  }
   const role = invRoleFor(access, tree, unitId) ?? "staff";
 
   return {

@@ -100,8 +100,23 @@ export async function approvedAddress(env: Env, email: string): Promise<string |
 }
 
 async function logSignIn(env: Env, email: string, result: "allowed" | "refused", appVersion: unknown): Promise<void> {
+  const cleanEmail = email.slice(0, 254);
+  const now = new Date();
+  const at = now.toISOString().replace(/\.\d{3}Z$/, "Z");
+  const ver = String(appVersion ?? "").slice(0, 32) || null;
+  if (result === "refused") {
+    const cutoff = new Date(now.getTime() - 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    await env.DB.prepare(
+      `INSERT INTO sign_ins (email, at, result, app_version)
+       SELECT ?, ?, 'refused', ?
+       WHERE NOT EXISTS (SELECT 1 FROM sign_ins WHERE email = ? AND result = 'refused' AND at > ?)`,
+    )
+      .bind(cleanEmail, at, ver, cleanEmail, cutoff)
+      .run();
+    return;
+  }
   await env.DB.prepare("INSERT INTO sign_ins (email, at, result, app_version) VALUES (?, ?, ?, ?)")
-    .bind(email.slice(0, 254), nowIso(), result, String(appVersion ?? "").slice(0, 32) || null)
+    .bind(cleanEmail, at, result, ver)
     .run();
 }
 

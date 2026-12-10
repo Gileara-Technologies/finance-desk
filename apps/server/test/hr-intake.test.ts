@@ -187,7 +187,7 @@ describe("company onboarding links (parent & subsidiaries only)", () => {
     });
     expect(dup.status).toBe(409);
 
-    // Appears in HR's existing intake approval queue scoped to Gileara.
+    // Appears in HR's existing intake approval queue scoped to Gileara, with restricted vault fields stripped.
     const queue = await call("GET", "/api/hr/intake", { as: subOfficer });
     expect(queue.status).toBe(200);
     const inv = queue.data.invites.find((i: any) => i.email === "kojo.mensah@example.com");
@@ -195,15 +195,39 @@ describe("company onboarding links (parent & subsidiaries only)", () => {
     expect(inv.status).toBe("submitted");
     expect(inv.entityId).toBe("gileara");
     expect(inv.jobTitle).toBe("Operations Lead");
+    // Restricted vault fields must not be exposed in list responses without a vault grant.
+    expect(inv.payload?.idNumber).toBeUndefined();
+    expect(inv.payload?.bankName).toBeUndefined();
+    expect(inv.payload?.bankAccountNumber).toBeUndefined();
+    expect(inv.payload?.workPhone).toBe("+000-555-0101");
     gilearaInviteId = inv.id;
 
-    // Company link counts reflect 1 submission, 1 pending review.
+    // Cross-subsidiary IDOR check: an HR officer for Fortitier cannot approve Gileara's invite into Fortitier.
+    const fortitierOfficer = "fortitier.hr@gmail.com";
+    await person(fortitierOfficer, { unit: "fortitier", role: "officer" });
+    const idorAttempt = await call("POST", `/api/hr/intake/${gilearaInviteId}/approve`, {
+      as: fortitierOfficer,
+      body: {
+        entityId: "fortitier",
+        jobTitle: "Operations Lead",
+        category: "probation",
+        joinedOn: "2026-12-10",
+      },
+    });
+    expect(idorAttempt.status).toBe(403);
+
+    // Company link counts reflect 1 submission, 1 pending review, and list does not leak raw token.
     const listAfter = await call("GET", "/api/hr/intake/companies", { as: subOfficer });
     expect(listAfter.data.companies[0]).toMatchObject({
       entityId: "gileara",
+      token: null,
+      link: null,
       submissionCount: 1,
       pendingCount: 1,
     });
+    const storedLink = await db.prepare("SELECT token, token_hash FROM staff_company_intake_links WHERE entity_id = 'gileara'").first<{ token: string; token_hash: string }>();
+    expect(storedLink?.token).toBe(storedLink?.token_hash);
+    expect(storedLink?.token).not.toBe(gilearaToken);
 
     // HR approves the submission into hr_employees.
     const approved = await call("POST", `/api/hr/intake/${gilearaInviteId}/approve`, {
@@ -219,12 +243,24 @@ describe("company onboarding links (parent & subsidiaries only)", () => {
     expect(approved.data.invite.status).toBe("approved");
     expect(approved.data.employee.email).toBe("kojo.mensah@example.com");
 
-    // Verify employee exists in employees table and vault record saved, and pendingCount dropped to 0.
+    // Verify employee exists in employees table, vault record saved & audited, and restricted fields redacted from intake payload.
     const emp = await db.prepare("SELECT id, email_norm FROM employees WHERE id = ?").bind(approved.data.employee.id).first();
     expect(emp).toBeTruthy();
     const vault = await db.prepare("SELECT data FROM restricted_records WHERE email_norm = ?").bind("kojo.mensah@example.com").first<{ data: string }>();
     expect(vault).toBeTruthy();
     expect(JSON.parse(vault!.data)).toMatchObject({ idNumber: "GHA-123456789-0", bankName: "GCB Bank" });
+    const auditLog = await db
+      .prepare("SELECT reader, subject, action, fields FROM restricted_reads WHERE subject = 'kojo.mensah@example.com' AND action = 'update'")
+      .first<{ reader: string; subject: string; action: string; fields: string }>();
+    expect(auditLog).toBeTruthy();
+    expect(auditLog!.reader).toBe(subOfficer);
+    expect(auditLog!.fields).toContain("idNumber");
+
+    const inviteRowAfter = await db.prepare("SELECT payload FROM staff_intake_invites WHERE id = ?").bind(gilearaInviteId).first<{ payload: string }>();
+    const parsedAfter = JSON.parse(inviteRowAfter!.payload);
+    expect(parsedAfter.idNumber).toBeUndefined();
+    expect(parsedAfter.bankAccountNumber).toBeUndefined();
+    expect(parsedAfter.bankName).toBeUndefined();
 
     const listApproved = await call("GET", "/api/hr/intake/companies", { as: subOfficer });
     expect(listApproved.data.companies[0]).toMatchObject({
@@ -283,5 +319,15 @@ describe("company onboarding links (parent & subsidiaries only)", () => {
     const newGet = await call("GET", `/api/intake/company/${newToken}`);
     expect(newGet.status).toBe(200);
     expect(newGet.data.entityId).toBe("gileara");
+  });
+
+  it("enforces the HR module gate when HR is switched off for a company", async () => {
+    await db
+      .prepare("INSERT INTO entity_modules (entity_id, module, enabled, updated_by, updated_at) VALUES ('gileara', 'hr', 0, 'test', 'now') ON CONFLICT (entity_id, module) DO UPDATE SET enabled = 0")
+      .run();
+    const blocked = await call("GET", "/api/hr/intake", { as: subOfficer });
+    expect(blocked.status).toBe(403);
+    expect(blocked.data.error).toMatch(/switched off/i);
+    await db.prepare("DELETE FROM entity_modules WHERE entity_id = 'gileara' AND module = 'hr'").run();
   });
 });

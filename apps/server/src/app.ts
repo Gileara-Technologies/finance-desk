@@ -95,7 +95,29 @@ const LEGACY_DOORS: Record<string, string> = {
   "/help.html": "/next/help",
 };
 
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "same-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+};
+
 export const app = new Hono<App>();
+
+// Security headers on every Worker-generated response.
+app.use("*", async (c, next) => {
+  await next();
+  // Some answers (redirects, static files) have immutable headers, so copy before adding.
+  c.res = new Response(c.res.body, c.res);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    if (!c.res.headers.has(k)) c.res.headers.set(k, v);
+  }
+  const path = c.req.path;
+  if ((path.startsWith("/api/") || path.startsWith("/auth/")) && !c.res.headers.has("Content-Security-Policy")) {
+    c.res.headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  }
+});
 
 // CORS for the desktop app's origins, on every answer.
 app.use("*", async (c, next) => {
@@ -147,6 +169,21 @@ app.get("/pay/:token", (c) => {
 });
 
 // Signing in and out.
+app.use("/auth/code", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`auth-code:${ip}`, 30, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  await next();
+});
+app.use("/auth/verify", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`auth-verify:${ip}`, 30, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  await next();
+});
+app.use("/auth/passkey/*", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`auth-passkey:${ip}`, 30, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  await next();
+});
 app.post("/auth/code", (c) => requestCode(c.req.raw, c.env));
 app.post("/auth/verify", (c) => verifyCode(c.req.raw, c.env));
 app.post("/auth/dev", (c) => devSignIn(c.req.raw, c.env));

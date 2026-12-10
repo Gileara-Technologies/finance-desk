@@ -3,6 +3,7 @@
 import { InvGrnInput, type InvGrn, type InvGrnLine, type InvGrnStatus } from "@finance-desk/contracts";
 import { InvoiceError, isoToday } from "@finance-desk/core";
 import { Hono } from "hono";
+import { logActivity } from "../activity";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
@@ -119,7 +120,8 @@ async function checkPoLink(scope: InvScope, purchaseOrderId: string): Promise<{ 
     .bind(purchaseOrderId)
     .first<PoRow>();
   if (!po) throw new InvoiceError("Linked purchase order not found", 404);
-  if (scope.tree.byId.has(po.entity_id) && companyUnits(scope.tree, po.entity_id).legalId !== scope.entityId) {
+  const poLegalId = scope.tree.byId.has(po.entity_id) ? companyUnits(scope.tree, po.entity_id).legalId : po.entity_id;
+  if (poLegalId !== scope.entityId) {
     throw new InvoiceError("The linked purchase order belongs to a different company", 403);
   }
   if (po.status === "cancelled") {
@@ -253,6 +255,15 @@ async function postGrn(scope: InvScope, id: string): Promise<InvGrn> {
       .run();
   }
 
+  await logActivity(scope.env, {
+    unitId: header.entity_id,
+    kind: "inventory",
+    recordId: header.id,
+    action: "grn.post",
+    summary: `Posted goods receipt note ${header.grn_no}`,
+    actor: scope.actor,
+  });
+
   const updated = await fetchGrn(scope.env, header.id);
   return mapGrn(updated.header, updated.lines.map(mapGrnLine));
 }
@@ -261,6 +272,7 @@ async function postGrn(scope: InvScope, id: string): Promise<InvGrn> {
 
 grn.get("/grns", async (c) => {
   const scope = await invScope(c);
+  requireStorekeeper(scope, "Viewing goods receipt notes");
   const status = (c.req.query("status") || "").trim();
   const warehouseId = (c.req.query("warehouseId") || "").trim();
 
@@ -313,7 +325,8 @@ grn.get("/grns", async (c) => {
 grn.get("/grns/:id", async (c) => {
   const id = c.req.param("id");
   const { header, lines } = await fetchGrn(c.get("ctx").env, id);
-  await invScope(c, header.entity_id);
+  const scope = await invScope(c, header.entity_id);
+  requireStorekeeper(scope, "Viewing goods receipt notes");
   return json(mapGrn(header, lines.map(mapGrnLine)));
 });
 
@@ -402,6 +415,15 @@ grn.post("/grns", async (c) => {
   if (input.postNow) {
     return json(await postGrn(scope, grnId), 201);
   }
+
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: grnId,
+    action: "grn.create",
+    summary: `Created draft goods receipt note ${grnNo}`,
+    actor: scope.actor,
+  });
 
   const created = await fetchGrn(scope.env, grnId);
   return json(mapGrn(created.header, created.lines.map(mapGrnLine)), 201);

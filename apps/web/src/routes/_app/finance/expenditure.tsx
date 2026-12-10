@@ -318,18 +318,15 @@ function Expenditure() {
       </aside>
 
       {/* Right pane: expenditure sheet */}
-      <main className={cn("min-h-0 overflow-y-auto bg-bg p-4 md:p-6 lg:block lg:flex-1 lg:p-8", current ? "flex-1" : gone ? "shrink-0" : "hidden")}>
-        {current && (
-          <Button type="button" size="sm" variant="secondary" className="mb-3 lg:hidden" onClick={() => void guarded(async () => { await saveIfDirty(); setCurrent(null); })}>
-            <ArrowLeft className="h-4 w-4" aria-hidden /> Back to list
-          </Button>
-        )}
+      <main className={cn("min-h-0 flex-col overflow-hidden bg-bg lg:flex lg:flex-1", current ? "flex flex-1" : gone ? "flex shrink-0" : "hidden")}>
         {gone && (
-          <div className="mx-auto mb-4 flex max-w-4xl items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm shadow-xs" role="status">
-            <span>Deleted the draft{gone.record.payee ? ` for ${gone.record.payee}` : ""}.</span>
-            <Button size="sm" variant="secondary" onClick={undoDelete}>
-              Undo
-            </Button>
+          <div className="shrink-0 px-4 pt-4 md:px-6 lg:px-8">
+            <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm shadow-xs" role="status">
+              <span>Deleted the draft{gone.record.payee ? ` for ${gone.record.payee}` : ""}.</span>
+              <Button size="sm" variant="secondary" onClick={undoDelete}>
+                Undo
+              </Button>
+            </div>
           </div>
         )}
         {current ? (
@@ -355,17 +352,25 @@ function Expenditure() {
               refreshList();
             }}
             onDelete={deleteDraft}
+            onBack={() =>
+              void guarded(async () => {
+                await saveIfDirty();
+                setCurrent(null);
+              })
+            }
           />
         ) : (
-          <div className="mx-auto mt-10 max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xs">
-            <h2 className="text-lg font-semibold text-text">No request open</h2>
-            <p className="mx-auto mt-2 text-sm text-muted">
-              Pick a request from the list or start a new one. Centra prints it on the official expenditure form with this unit's brand.
-            </p>
-            {banner && <BannerLine banner={banner} />}
-            <Button className="mt-5" onClick={newRequest} disabled={!canWrite || busy}>
-              New request
-            </Button>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
+            <div className="mx-auto mt-10 max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xs">
+              <h2 className="text-lg font-semibold text-text">No request open</h2>
+              <p className="mx-auto mt-2 text-sm text-muted">
+                Pick a request from the list or start a new one. Centra prints it on the official expenditure form with this unit's brand.
+              </p>
+              {banner && <BannerLine banner={banner} />}
+              <Button className="mt-5" onClick={newRequest} disabled={!canWrite || busy}>
+                New request
+              </Button>
+            </div>
           </div>
         )}
       </main>
@@ -507,9 +512,10 @@ type ViewProps = {
   onSaved: (r: ExpenseRequest) => void;
   onShow: (r: ExpenseRequest) => void;
   onDelete: (r: ExpenseRequest) => void;
+  onBack: () => void;
 };
 
-function RequestView({ record, me, unit, data, requests, banner, say, clearBanner, busy, guarded, saver, onSaved, onShow, onDelete }: ViewProps) {
+function RequestView({ record, me, unit, data, requests, banner, say, clearBanner, busy, guarded, saver, onSaved, onShow, onDelete, onBack }: ViewProps) {
   const qc = useQueryClient();
   const unitId = unit.id;
   const canWrite = atLeast(unit, "staff");
@@ -696,62 +702,72 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
   const stageIdx = stages.findIndex(([k]) => k === record.status);
 
   return (
-    <div className="mx-auto grid max-w-4xl gap-5">
-      {/* Sticky action toolbar */}
-      <div className="z-10 flex lg:sticky lg:top-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface/95 px-5 py-3.5 shadow-xs backdrop-blur-sm">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <strong className="font-mono text-base text-text">{refOf(record)}</strong>
-            <StatusBadge status={record.status} />
-            <span aria-live="polite" className={cn("text-xs", dirty ? "text-warn" : "text-muted")}>
-              {saveState ? `· ${saveState}` : ""}
-            </span>
+    <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 xl:p-8">
+      <div className="mx-auto grid max-w-4xl gap-5">
+        {/* Action toolbar (scrolls naturally with the sheet) */}
+        <div className="rounded-xl border border-border bg-surface px-5 py-3.5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Button type="button" size="sm" variant="ghost" className="-ml-2 shrink-0 lg:hidden" onClick={onBack} aria-label="Back to list">
+              <ArrowLeft className="h-4 w-4" aria-hidden />
+            </Button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="font-mono text-base text-text">{refOf(record)}</strong>
+                <StatusBadge status={record.status} />
+                <span aria-live="polite" className={cn("text-xs", dirty ? "text-warn" : "text-muted")}>
+                  {saveState ? `· ${saveState}` : ""}
+                </span>
+              </div>
+              {presence && <p className="mt-0.5 text-xs text-warn">{presence}</p>}
+            </div>
           </div>
-          {presence && <p className="mt-0.5 text-xs text-warn">{presence}</p>}
+          <div className="cx-actions flex flex-wrap items-center gap-2">
+            {editable && canWrite && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() =>
+                  guarded(async () => {
+                    clearBanner();
+                    await save();
+                  })
+                }
+              >
+                Save
+              </Button>
+            )}
+            {editable && canWrite && (
+              <Button size="sm" onClick={submit} disabled={busy}>
+                {record.status === "returned" ? "Submit again" : "Submit request"}
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" onClick={pdf} disabled={busy}>
+              Save PDF
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => setDialog("template")} disabled={busy}>
+              Template
+            </Button>
+            <Button size="sm" variant="secondary" onClick={duplicate} disabled={busy || !canWrite}>
+              Duplicate
+            </Button>
+            {record.status === "draft" && canWrite && (
+              <Button size="sm" variant="danger" onClick={() => onDelete(record)} disabled={busy}>
+                Delete
+              </Button>
+            )}
+          </div>
+          </div>
         </div>
-        <div className="cx-actions flex flex-wrap items-center gap-2">
-          {editable && canWrite && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
-                guarded(async () => {
-                  clearBanner();
-                  await save();
-                })
-              }
-            >
-              Save
-            </Button>
-          )}
-          {editable && canWrite && (
-            <Button size="sm" onClick={submit} disabled={busy}>
-              {record.status === "returned" ? "Submit again" : "Submit request"}
-            </Button>
-          )}
-          <Button size="sm" variant="secondary" onClick={pdf} disabled={busy}>
-            Save PDF
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => setDialog("template")} disabled={busy}>
-            Template
-          </Button>
-          <Button size="sm" variant="secondary" onClick={duplicate} disabled={busy || !canWrite}>
-            Duplicate
-          </Button>
-          {record.status === "draft" && canWrite && (
-            <Button size="sm" variant="danger" onClick={() => onDelete(record)} disabled={busy}>
-              Delete
-            </Button>
-          )}
-        </div>
-      </div>
 
+        {/* Expenditure sheet body */}
+        <div className="mx-auto grid max-w-4xl gap-5">
       {banner && <BannerLine banner={banner} />}
 
       {/* Horizontal approval progress */}
       {!["rejected", "cancelled"].includes(record.status) && (
-        <ol className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-surface px-4 py-3 sm:grid-cols-6" aria-label="Approval stages">
+        <ol className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border bg-surface px-4 py-3" aria-label="Approval stages">
           {stages.map(([key, label], idx) => {
             const done = record.status === "reconciled" || (stageIdx >= 0 && idx < stageIdx) || (record.status === "paid" && key === "paid");
             const active = record.status === key;
@@ -765,7 +781,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
                 >
                   {done ? "✓" : idx + 1}
                 </span>
-                <span className={cn("truncate", active ? "font-semibold text-text" : "text-muted")}>{label}</span>
+                <span className={cn("whitespace-nowrap", active ? "font-semibold text-text" : "text-muted")}>{label}</span>
               </li>
             );
           })}
@@ -773,7 +789,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
       )}
 
       {/* Main Expenditure Document Card */}
-      <Card className="p-6 shadow-sm md:p-8">
+      <Card className="p-5 shadow-sm md:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted">{data.settings?.serviceOf ? `${unit.name}, a service of ${data.settings.serviceOf}` : data.settings?.legalName || unit.name}</p>
@@ -794,10 +810,10 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
                 {value === "other" ? "Other:" : title}
               </label>
             ))}
-            <Input aria-label="Other transaction type" maxLength={60} value={form.typeOther} onChange={(e) => change({ typeOther: e.target.value })} className={cn("h-8 w-48", ring("typeOther"))} />
+            <Input aria-label="Other transaction type" maxLength={60} value={form.typeOther} onChange={(e) => change({ typeOther: e.target.value })} className={cn("h-8 w-full sm:w-48", ring("typeOther"))} />
           </div>
 
-          <div className="grid gap-4 rounded-lg border border-border bg-surface-2/40 p-4 md:grid-cols-2">
+          <div className="grid gap-4 rounded-lg border border-border bg-surface-2/40 p-4 xl:grid-cols-2 [&>*]:min-w-0">
             <Field label="Request reference" htmlFor="x-ref">
               <Input id="x-ref" readOnly tabIndex={-1} value={refOf(record)} />
             </Field>
@@ -865,7 +881,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
             </div>
           </div>
           <div className={cn("overflow-x-auto rounded-lg border border-border", ring("items"))}>
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[520px] text-sm">
               <thead className="bg-surface-2 text-left text-xs uppercase tracking-wider text-muted">
                 <tr className="border-b border-border">
                   <th className="px-3 py-2.5 font-semibold">Description / purpose</th>
@@ -907,7 +923,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
                   <th colSpan={3} className="px-3 py-2.5 text-left font-semibold">
                     Total requested
                   </th>
-                  <td className="px-3 py-2.5 text-right text-base font-bold tabular-nums">GHS {grand.bad ? "check the numbers" : grand.any ? money(grand.sum) : "0.00"}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-right text-base font-bold tabular-nums">GHS {grand.bad ? "check the numbers" : grand.any ? money(grand.sum) : "0.00"}</td>
                 </tr>
               </tfoot>
             </table>
@@ -922,7 +938,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
           <Field label="Reason for request, how it supports approved work and any urgency *" htmlFor="x-reason">
             <textarea id="x-reason" rows={3} value={form.reason} onChange={(e) => change({ reason: e.target.value })} className={cn(AREA, ring("reason"))} />
           </Field>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
             <Field label="Payment route / account details" htmlFor="x-route">
               <textarea id="x-route" rows={2} placeholder="e.g. MoMo number (name), or bank and account" value={form.paymentRoute} onChange={(e) => change({ paymentRoute: e.target.value })} className={AREA} />
             </Field>
@@ -969,7 +985,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
           <span className="font-medium">Steps already taken</span>
           <small className="ml-2 text-muted">Endorsement, review, finance and payment are recorded above. This block is the printout of those steps.</small>
         </summary>
-        <fieldset disabled={locked} className="mt-4 grid gap-4 md:grid-cols-2">
+        <fieldset disabled={locked} className="mt-4 grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
           {APPROVALS.map(([key, title, role]) => (
             <div key={key} className="grid gap-2">
               <h4 className="font-medium" title={role}>
@@ -992,6 +1008,8 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
         <Signatures record={record} />
       </details>
       {history && <p className="text-xs text-muted">History: {history}</p>}
+        </div>
+      </div>
 
       {dialog === "copy" && (
         <CopyLinesDialog
@@ -1152,7 +1170,7 @@ function StepPanel({ record, me, unit, data, busy, guarded, onShow, qc }: { reco
         </Field>
       )}
       {mine && status === "payment" && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 xl:grid-cols-2 [&>*]:min-w-0">
           <Field label="Recipient" htmlFor="x-pay-recipient">
             <Input id="x-pay-recipient" value={pay.recipient} onChange={(e) => setPay({ ...pay, recipient: e.target.value })} />
           </Field>

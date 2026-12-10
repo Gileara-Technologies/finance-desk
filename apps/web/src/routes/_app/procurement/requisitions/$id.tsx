@@ -92,26 +92,28 @@ function RequisitionPage() {
             </div>
           )}
         </dl>
-        <table className="w-full border-t border-border text-sm">
-          <thead className="text-left text-muted">
-            <tr>
-              <th className="px-5 py-2 font-normal">Item</th>
-              <th className="px-3 py-2 text-right font-normal">Qty</th>
-              <th className="px-3 py-2 text-right font-normal">Unit price</th>
-              <th className="px-5 py-2 text-right font-normal">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.lines.map((l, i) => (
-              <tr key={i} className="border-t border-border">
-                <td className="px-5 py-2">{l.description}</td>
-                <td className="px-3 py-2 text-right">{l.qty}</td>
-                <td className="px-3 py-2 text-right">{cedis(l.unitPrice)}</td>
-                <td className="px-5 py-2 text-right">{cedis(l.total)}</td>
+        <div className="overflow-x-auto">
+          <table className="w-full border-t border-border text-sm">
+            <thead className="text-left text-muted">
+              <tr>
+                <th className="px-5 py-2 font-normal">Item</th>
+                <th className="px-3 py-2 text-right font-normal">Qty</th>
+                <th className="px-3 py-2 text-right font-normal">Unit price</th>
+                <th className="px-5 py-2 text-right font-normal">Total</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {r.lines.map((l, i) => (
+                <tr key={i} className="border-t border-border">
+                  <td className="px-5 py-2">{l.description}</td>
+                  <td className="px-3 py-2 text-right">{l.qty}</td>
+                  <td className="px-3 py-2 text-right">{cedis(l.unitPrice)}</td>
+                  <td className="px-5 py-2 text-right">{cedis(l.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Card>
       {r.flow && (
         <Card className="mt-6">
