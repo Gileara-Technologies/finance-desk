@@ -11,7 +11,7 @@ import type { Env } from "./env";
 import { cashView } from "./cash";
 import { nowIso } from "./http";
 import { balanceSheet, entriesFor, profitAndLoss } from "./ledger";
-import { appUrl, layout, sendMail } from "./mail";
+import { appUrl, layout, resolveSender, sendMail } from "./mail";
 import { companyUnits } from "./payables";
 import { clientBalances } from "./statements";
 import { Tree, accessFor, atLeast, effectiveSettings, resolveAsset, type Role } from "./units";
@@ -152,13 +152,14 @@ function reportEmail(env: Env, r: { title: string; period: string; company: stri
   const heading = `${r.title}: ${r.period}`;
   const html = layout({
     app,
+    module: "finance",
     preheader: `${r.company} · ${r.lines[0]?.join(" ") || heading}`,
     heading,
     body: `<tr><td style="padding:0 0 10px">${esc(r.company)}. The full report is attached as a PDF.</td></tr><tr><td><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">${rows}</table></td></tr>`,
-    cta: { label: "Open the books", href: `${app}/books.html` },
+    cta: { label: "Open the books", href: `${app}/next/finance/books` },
     footnote: "You asked for this report. Turn it off under Profile in Centra.",
   });
-  const text = [heading, r.company, "", ...r.lines.map(([k, v]) => `${k}: ${v}`), "", "The full report is attached as a PDF.", `Open the books: ${app}/books.html`].join("\n");
+  const text = [heading, r.company, "", ...r.lines.map(([k, v]) => `${k}: ${v}`), "", "The full report is attached as a PDF.", `Open the books: ${app}/next/finance/books`].join("\n");
   return { subject: `${r.company}: ${heading}`, text, html };
 }
 
@@ -168,7 +169,7 @@ export async function sendReportTo(env: Env, tree: Tree, legalId: string, email:
   if (!atLeast(access.get(legalId), "finance")) return false;
   const r = await buildReport(env, tree, access, legalId, report, today);
   const file = `${r.title.replace(/\s+/g, "-")}-${r.period.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`;
-  return sendMail(env, email, { ...reportEmail(env, r), attachments: [{ filename: file, content: b64(r.pdf) }] });
+  return sendMail(env, email, { ...reportEmail(env, r), attachments: [{ filename: file, content: b64(r.pdf) }] }, "finance");
 }
 
 /** The morning job: Monday's cash, and the 1st's monthly reports. */
@@ -203,7 +204,7 @@ export async function sendReportNow(env: Env, tree: Tree, access: Map<string, Ro
   if (!(kind in REPORTS)) throw new InvoiceError("Choose a report");
   const legalId = tree.legalUnit(unitId).id;
   if (!atLeast(access.get(legalId), "finance")) throw new InvoiceError("Reports by email need the finance role on the company", 403);
-  if (!env.RESEND_API_KEY || !env.MAIL_FROM) throw new InvoiceError("Email is not set up on the server yet", 503);
+  if (!env.RESEND_API_KEY || !resolveSender(env, "finance")) throw new InvoiceError("Email is not set up on the server yet", 503);
   const ok = await sendReportTo(env, tree, legalId, email, kind);
   if (!ok) throw new InvoiceError("The email service did not take the message. Try again in a minute.", 502);
   return { sent: true, to: email, report: kind };

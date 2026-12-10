@@ -138,11 +138,11 @@ export async function actOnOrder(env: Env, tree: Tree, access: Map<string, Role>
        WHERE id = ?6 AND status = 'draft'`,
     ).bind(by, now, prefix, year, unitId, id, signature).run();
     if (!u.meta.changes) throw new InvoiceError("Someone else changed this order. Reload it.", 409);
-    await notify(env, [r.created_by], { unitId, kind: "purchase", recordId: id, title: `Your purchase order was approved`, body: "Place the order with the supplier. When it arrives, mark it received and raise the payment request from it.", link: "orders.html" }, by);
+    await notify(env, [r.created_by], { unitId, kind: "purchase", recordId: id, title: `Your purchase order was approved`, body: "Place the order with the supplier. When it arrives, mark it received and raise the payment request from it.", link: "/next/procurement/orders" }, by);
   } else if (action === "submit") {
     if (r.status !== "draft") throw new InvoiceError("Only a draft order is sent for approval", 409);
     const approvers = (await peopleWithRoles(env, tree, unitId, ["approver", "finance", "admin"])).filter((p) => normaliseEmail(p) !== normaliseEmail(r.created_by));
-    await notify(env, approvers, { unitId, kind: "purchase", recordId: id, title: "A purchase order is waiting for approval", body: "Open Purchase orders to approve it.", link: "orders.html" }, by);
+    await notify(env, approvers, { unitId, kind: "purchase", recordId: id, title: "A purchase order is waiting for approval", body: "Open Purchase orders to approve it.", link: "/next/procurement/orders" }, by);
   } else if (action === "receive") {
     if (r.status !== "approved") throw new InvoiceError("Only an approved order is received", 409);
     const next = { ...d, receivedOn: body.date ? parseDate(body.date, "Date received") : isoToday(), receivedNote: String(body.note ?? "").trim().slice(0, 300) };

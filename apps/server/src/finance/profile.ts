@@ -126,7 +126,7 @@ profileApi.get("/me/push", async (c) => {
 profileApi.post("/me/push/test", async (c) => {
   const { env, email } = c.get("ctx");
   // The point of this button is the push itself, so wait for it rather than deferring it.
-  await notify(env, [email], { unitId: null, kind: "people", title: "Lock-screen notices are on", body: "This is how notices from Centra arrive on this device.", link: "profile.html" }, "", { awaitDelivery: true });
+  await notify(env, [email], { unitId: null, kind: "people", title: "Lock-screen notices are on", body: "This is how notices from Centra arrive on this device.", link: "/next/profile" }, "", { awaitDelivery: true });
   return json({ sent: true });
 });
 

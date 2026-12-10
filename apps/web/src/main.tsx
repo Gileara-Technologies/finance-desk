@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { BootScreen } from "./components/BootScreen";
 import { desktop, ready } from "./lib/platform";
 import { applyTheme } from "./lib/theme";
 import { routeTree } from "./routeTree.gen";
@@ -10,11 +11,19 @@ import "./styles.css";
 applyTheme();
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: true } } });
+const routerDefaults = {
+  routeTree,
+  context: { queryClient },
+  defaultPreload: "intent" as const,
+  defaultPendingMs: 0,
+  defaultPendingMinMs: 250,
+  defaultPendingComponent: () => <BootScreen />,
+};
 // On the web the app lives under /next/. In the desktop app it is a bundled file
 // (next/index.html), so its pages are told apart by the part after the #.
 const router = desktop
-  ? createRouter({ routeTree, history: createHashHistory(), context: { queryClient }, defaultPreload: "intent" })
-  : createRouter({ routeTree, basepath: "/next", context: { queryClient }, defaultPreload: "intent" });
+  ? createRouter({ ...routerDefaults, history: createHashHistory() })
+  : createRouter({ ...routerDefaults, basepath: "/next" });
 
 declare module "@tanstack/react-router" {
   interface Register {
@@ -24,7 +33,6 @@ declare module "@tanstack/react-router" {
 
 // The desktop's saved sign-in is read first, so the first request already carries it.
 void ready().then(() => {
-  document.getElementById("fd-boot")?.remove();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
@@ -32,4 +40,11 @@ void ready().then(() => {
       </QueryClientProvider>
     </StrictMode>,
   );
+  const boot = document.getElementById("fd-boot");
+  if (boot) {
+    requestAnimationFrame(() => {
+      boot.classList.add("fd-boot-out");
+      window.setTimeout(() => boot.remove(), 240);
+    });
+  }
 });

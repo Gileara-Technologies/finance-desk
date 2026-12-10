@@ -114,19 +114,28 @@ export async function createIntakeInvite(env: Env, tree: Tree, actor: string, in
   let emailed = false;
   if (input.sendEmail !== false) {
     const app = appUrl(env);
+    const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
     const html = layout({
       preheader: `${company} invited you to fill in your onboarding details.`,
       heading: "Complete your staff details",
-      body: `<p>Hi ${input.firstName},</p><p>${company} has invited you to fill in your onboarding details in Centra. Use the link below within ${LINK_DAYS} days:</p>`,
+      body:
+        `<tr><td style="padding:0 0 14px">Hi ${esc(input.firstName)},</td></tr>` +
+        `<tr><td style="padding:0 0 14px">${esc(company)} has invited you to fill in your onboarding details in Centra. Use the link below within ${LINK_DAYS} days:</td></tr>`,
       cta: { label: "Fill in my details", href: link },
       footnote: "This link works once and expires automatically.",
       app,
+      module: "hr",
     });
-    emailed = await sendMail(env, email, {
-      subject: `Complete your staff details for ${company}`,
-      text: `Hi ${input.firstName},\n\n${company} has invited you to fill in your onboarding details in Centra. Open this link within ${LINK_DAYS} days:\n\n${link}\n`,
-      html,
-    });
+    emailed = await sendMail(
+      env,
+      email,
+      {
+        subject: `Complete your staff details for ${company}`,
+        text: `Hi ${input.firstName},\n\n${company} has invited you to fill in your onboarding details in Centra. Open this link within ${LINK_DAYS} days:\n\n${link}\n`,
+        html,
+      },
+      "hr",
+    );
   }
 
   return { invite: rowOut(row!, tree), link, emailed };

@@ -10,7 +10,7 @@ import { Dec, InvoiceError, dumps, isoToday, normaliseEmail, type ApprovalTier }
 import type { Env } from "./env";
 import { categoryOf, cleanNoticePrefs } from "./notify";
 import { nowIso } from "./http";
-import { appUrl, layout, sendMail } from "./mail";
+import { appUrl, layout, normaliseMailLink, sendMail } from "./mail";
 import { namesFor } from "./people";
 import { atLeast, requireRole, roleUnitsOf, type Role, type Tree } from "./units";
 
@@ -256,7 +256,7 @@ export async function sendDigests(env: Env, now = new Date()): Promise<{ sent: n
     results.splice(0, results.length, ...wanted.slice(0, DIGEST_MAX + 1));
     await env.DB.prepare("UPDATE users SET digest_sent_at = ? WHERE email_norm = ?").bind(now.toISOString(), p.email_norm).run();
     if (!results.length) continue;
-    const ok = await sendMail(env, p.email, digestEmail(env, p.name, results.slice(0, DIGEST_MAX), results.length > DIGEST_MAX));
+    const ok = await sendMail(env, p.email, digestEmail(env, p.name, results.slice(0, DIGEST_MAX), results.length > DIGEST_MAX), "centra");
     if (ok) sent += 1;
   }
   return { sent };
@@ -267,17 +267,18 @@ export function digestEmail(env: Env, name: string, items: { title: string; link
   const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
   const heading = items.length === 1 ? "1 thing in Centra since yesterday" : `${items.length}${more ? "+" : ""} things in Centra since yesterday`;
   const rows = items
-    .map((i) => `<tr><td style="padding:8px 0;border-bottom:1px solid #e3e8ef"><a href="${esc(`${app}/${(i.link || "dashboard.html").replace(/^\//, "")}`)}" style="color:#0f1b2d;text-decoration:none">${esc(i.title)}</a></td></tr>`)
+    .map((i) => `<tr><td style="padding:8px 0;border-bottom:1px solid #e3e8ef"><a href="${esc(`${app}${normaliseMailLink(i.link)}`)}" style="color:#0f1b2d;text-decoration:none">${esc(i.title)}</a></td></tr>`)
     .join("");
   const html = layout({
     app,
+    module: "centra",
     preheader: items[0]?.title || heading,
     heading,
     body: `<tr><td style="padding:0 0 10px">${esc(name ? `Good morning, ${name.split(" ")[0]}.` : "Good morning.")} Here is what came in for you.</td></tr><tr><td><table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">${rows}</table></td></tr>${more ? `<tr><td style="padding:10px 0 0;color:#6b7a90">There are more in Centra.</td></tr>` : ""}`,
-    cta: { label: "Open Centra", href: `${app}/tracker.html` },
+    cta: { label: "Open Centra", href: `${app}/next/` },
     footnote: "You chose one email a day. Change it under your name in Centra.",
   });
-  const text = [heading, "", ...items.map((i) => `- ${i.title}`), more ? "- and more in Centra" : "", "", `Open Centra: ${app}/tracker.html`].join("\n");
+  const text = [heading, "", ...items.map((i) => `- ${i.title}`), more ? "- and more in Centra" : "", "", `Open Centra: ${app}/next/`].join("\n");
   return { subject: heading, text, html };
 }
 

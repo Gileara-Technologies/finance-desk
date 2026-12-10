@@ -5,7 +5,7 @@ import type { Env } from "./env";
 import { pushTo } from "./push";
 import { nowIso } from "./http";
 import { standInsFor } from "./controls";
-import { sendNotice } from "./mail";
+import { sendNotice, type MailModule } from "./mail";
 import type { Role, Tree } from "./units";
 
 export interface Notice {
@@ -15,8 +15,10 @@ export interface Notice {
   /** A short line, e.g. "EXP-GMK-2026-004 is waiting for your endorsement". No amounts or account numbers. */
   title: string;
   body?: string;
-  /** A page in the app, e.g. "expenditure.html". */
+  /** A page in the app, e.g. "/next/finance/expenditure". */
   link?: string;
+  /** Optional Centra module identity for the email notice; inferred from `link` when omitted. */
+  module?: MailModule;
 }
 
 const MAX_RECIPIENTS = 12;
@@ -122,7 +124,7 @@ export async function notify(env: Env, recipients: string[], notice: Notice, exc
     // nightly jobs have no answer to hold up, so there it is awaited; and a caller whose whole
     // purpose is the delivery (the "send a test notice" button) asks to wait for it too.
     const fanOut = Promise.allSettled([
-      ...chosen.filter((p) => !noEmail.has(p.norm)).map((p) => sendNotice(env, p.email, notice)),
+      ...chosen.filter((p) => !noEmail.has(p.norm)).map((p) => sendNotice(env, p.email, notice, notice.module)),
       // Lock-screen notices on the devices that turned them on.
       pushTo(env, chosen.map((p) => p.norm)),
     ]);

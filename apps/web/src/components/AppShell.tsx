@@ -8,7 +8,7 @@ import { api, auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
-import { checkForUpdates, DesktopUpdate, VersionLine } from "./DesktopUpdate";
+import { checkForUpdates, VersionLine } from "./DesktopUpdate";
 import { NotificationsBell } from "./NotificationsBell";
 import { UnitPicker } from "./UnitPicker";
 import { Toaster, toast } from "@/lib/toast";
@@ -308,7 +308,6 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
           </Menu.Root>
         </header>
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain">{children}</main>
-        <DesktopUpdate />
       </div>
     </div>
   );

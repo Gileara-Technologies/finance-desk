@@ -11,7 +11,7 @@ import type { Tree } from "./units";
 
 export const COMMENT_KINDS = { expense: "expenditures", invoice: "invoices", request: "invoice_requests" } as const;
 export type CommentKind = keyof typeof COMMENT_KINDS;
-const LINK: Record<CommentKind, string> = { expense: "expenditure.html", invoice: "index.html", request: "request.html" };
+const LINK: Record<CommentKind, string> = { expense: "/next/finance/expenditure", invoice: "/next/finance/invoices", request: "/next/finance/request" };
 const ALL_ROLES = ["viewer", "staff", "approver", "finance", "admin"] as const;
 
 export function parseCommentKind(v: unknown): CommentKind {

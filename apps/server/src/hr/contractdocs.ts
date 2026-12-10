@@ -787,6 +787,7 @@ async function emailLink(env: Env, tree: Tree, d: DocRow, person: Person, by: st
   const heading = `${company} has a document for you to sign`;
   const html = layout({
     app,
+    module: "hr",
     preheader: `${d.title} · ${d.reference}`,
     heading,
     body: `<tr><td style="padding:0 0 14px">${company} has sent you "${d.title.replace(/[<>&"]/g, "")}" (${d.reference}) to read and sign. The link works once and for ${LINK_DAYS} days.</td></tr>`,
@@ -794,7 +795,7 @@ async function emailLink(env: Env, tree: Tree, d: DocRow, person: Person, by: st
     footnote: "If you were not expecting this, ignore it or tell the company's HR team.",
   });
   const text = [heading, "", `${d.title} (${d.reference})`, `Read and sign: ${href}`, "", `The link works once and for ${LINK_DAYS} days.`].join("\n");
-  return sendMail(env, person.workEmail, { subject: heading.slice(0, 120), text, html });
+  return sendMail(env, person.workEmail, { subject: heading.slice(0, 120), text, html }, "hr");
 }
 
 /** Approved, or needing no approval: name the signatory and ask the employee to sign. */

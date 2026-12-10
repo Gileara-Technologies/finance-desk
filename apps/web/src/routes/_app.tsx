@@ -1,7 +1,12 @@
 import { Outlet, createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
 import { AppShell } from "@/components/AppShell";
-import { BootScreen } from "@/components/BootScreen";
+import { BootScreen, detectModuleFromLocation } from "@/components/BootScreen";
 import { api, ApiError } from "@/lib/api";
+
+function PendingBoot() {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  return <BootScreen module={detectModuleFromLocation(path)} />;
+}
 
 // Every page inside needs a session: without one, the person goes to sign in and comes back.
 export const Route = createFileRoute("/_app")({
@@ -13,7 +18,7 @@ export const Route = createFileRoute("/_app")({
       throw error;
     }
   },
-  pendingComponent: () => <BootScreen text="Opening your desk…" />,
+  pendingComponent: PendingBoot,
   component: Layout,
   errorComponent: ({ error }) => (
     <div className="mx-auto max-w-md p-10 text-center">

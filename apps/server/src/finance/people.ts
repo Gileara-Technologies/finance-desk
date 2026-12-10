@@ -26,7 +26,7 @@ function image(row: { content_type: string; data: string } | null): Response {
 async function granted(env: Env, tree: Tree, email: string, done: Awaited<ReturnType<typeof giveAccess>>) {
   const where = tree.get(done.granted.unitId).name;
   await logActivity(env, { unitId: done.granted.unitId, kind: "people", action: "grant", summary: `Gave ${done.granted.name || done.granted.email} ${done.granted.label} on ${where}`, actor: email });
-  await notify(env, [done.granted.email], { unitId: done.granted.unitId, kind: "people", title: `You are now ${done.granted.label} on ${where}`, link: "hub.html" }, email);
+  await notify(env, [done.granted.email], { unitId: done.granted.unitId, kind: "people", title: `You are now ${done.granted.label} on ${where}`, link: "/next/" }, email);
   return json(done);
 }
 
@@ -69,7 +69,7 @@ peopleApi.post("/people/second-factor/remove", async (c) => {
         kind: "people",
         title: "Your authenticator app was removed from Centra",
         body: "An admin removed it, for example after a lost phone. Sign in with the emailed code, then set it up again under Profile.",
-        link: "profile.html",
+        link: "/next/profile",
       },
       email,
     );
@@ -216,7 +216,7 @@ peopleApi.post("/stand-ins", async (c) => {
       kind: "people",
       title: `You are standing in for ${saved.personName || saved.person} from ${saved.startsOn} to ${saved.endsOn}`,
       body: "You will receive their notices and can act with their roles on those days.",
-      link: "tracker.html",
+      link: "/next/finance/tracker",
     },
     email,
   );

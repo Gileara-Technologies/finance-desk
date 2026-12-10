@@ -5,6 +5,84 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <link rel="icon" type="image/svg+xml" href="/brand/centra-mark.svg" />
     <title>Centra</title>
+    <script>
+      (function () {
+        var root = document.documentElement;
+        try {
+          var saved = localStorage.getItem("centra.theme");
+          var dark = saved === "dark" || (saved !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          root.dataset.theme = dark ? "dark" : "light";
+        } catch (e) {
+          root.dataset.theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        var loc = (location.pathname || "") + " " + (location.hash || "").split("?")[0];
+        var m = /[\/#](finance|hr|procurement|inventory)(?:\/|$|\s)/i.exec(loc);
+        root.dataset.module = m ? m[1].toLowerCase() : "centra";
+      })();
+    </script>
+    <style>
+      :root {
+        color-scheme: light;
+        --cx-bg: #f4f6f9;
+        --cx-surface: #ffffff;
+        --cx-text: #0f1b2d;
+        --cx-muted: #6b7a90;
+        --cx-accent: #2198b0;
+        --cx-module: var(--cx-accent);
+      }
+      [data-theme="dark"] {
+        color-scheme: dark;
+        --cx-bg: #0b1320;
+        --cx-surface: #121c2b;
+        --cx-text: #e6edf6;
+        --cx-muted: #8b9bb2;
+        --cx-accent: #2db4cf;
+        --cx-module: var(--cx-accent);
+      }
+      [data-module="finance"] { --cx-bg: #f3f8f5; --cx-accent: #1f9d68; --cx-module: #1f9d68; }
+      [data-theme="dark"][data-module="finance"] { --cx-bg: #08130e; --cx-surface: #0f1f17; --cx-text: #e6f4ec; --cx-muted: #84a895; --cx-accent: #34d399; --cx-module: #34d399; }
+      [data-module="hr"] { --cx-bg: #faf6f4; --cx-accent: #d9693e; --cx-module: #d9693e; }
+      [data-theme="dark"][data-module="hr"] { --cx-bg: #140c09; --cx-surface: #1e130f; --cx-text: #f5ebe6; --cx-muted: #ab8e82; --cx-accent: #f28b63; --cx-module: #f28b63; }
+      [data-module="procurement"] { --cx-bg: #f6f5fc; --cx-accent: #6d5ce8; --cx-module: #6d5ce8; }
+      [data-theme="dark"][data-module="procurement"] { --cx-bg: #0d0a1a; --cx-surface: #151026; --cx-text: #eeecfa; --cx-muted: #9790bd; --cx-accent: #a594ff; --cx-module: #a594ff; }
+      [data-module="inventory"] { --cx-bg: #fbf8f3; --cx-accent: #d9822b; --cx-module: #d9822b; }
+      [data-theme="dark"][data-module="inventory"] { --cx-bg: #140f08; --cx-surface: #1e160d; --cx-text: #f5efe6; --cx-muted: #ad9a80; --cx-accent: #f5a54b; --cx-module: #f5a54b; }
+      html, body {
+        margin: 0;
+        height: 100%;
+        width: 100%;
+        background: var(--cx-bg);
+        color: var(--cx-text);
+        font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      @keyframes fd-turn { to { transform: rotate(360deg); } }
+      @keyframes fd-breathe { 0%, 100% { transform: scale(1); opacity: 0.92; } 50% { transform: scale(1.06); opacity: 1; } }
+      .fd-boot {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: radial-gradient(1200px 600px at 50% 35%, color-mix(in srgb, var(--cx-accent) 10%, var(--cx-surface)) 0%, var(--cx-bg) 70%);
+        color: var(--cx-text);
+        transition: opacity 0.22s ease;
+      }
+      [data-theme="dark"] .fd-boot {
+        background: radial-gradient(1200px 600px at 50% 35%, color-mix(in srgb, var(--cx-accent) 14%, var(--cx-bg)) 0%, var(--cx-bg) 70%);
+      }
+      .fd-boot-out { opacity: 0; pointer-events: none; }
+      .fd-boot-spin { position: relative; width: 112px; height: 112px; }
+      .fd-boot-spin img { position: absolute; inset: 26px; width: 60px; height: 60px; object-fit: contain; animation: fd-breathe 1.8s ease-in-out infinite; }
+      .fd-boot-ring { position: absolute; inset: 0; width: 100%; height: 100%; animation: fd-turn 1s linear infinite; }
+      .fd-boot-ring circle { fill: none; stroke-width: 3.5; stroke-linecap: round; }
+      .fd-boot-track { stroke: color-mix(in srgb, var(--cx-module, var(--cx-accent)) 20%, transparent); }
+      .fd-boot-arc { stroke: var(--cx-module, var(--cx-accent)); stroke-dasharray: 92 220; }
+      .fd-boot-label { margin: 0; font-size: 13px; font-weight: 500; color: var(--cx-muted); }
+      @media (prefers-reduced-motion: reduce) { .fd-boot-ring, .fd-boot-spin img { animation: none; } }
+    </style>
   </head>
   <body>
     <div id="fd-boot" class="fd-boot" role="status" aria-live="polite">
@@ -13,10 +91,26 @@
           <circle class="fd-boot-track" cx="50" cy="50" r="46" />
           <circle class="fd-boot-arc" cx="50" cy="50" r="46" />
         </svg>
-        <img src="/brand/centra-mark.svg" alt="" />
+        <img id="fd-boot-mark" src="/brand/centra-mark.svg" alt="" />
       </div>
-      <p style="font-size:13px;font-weight:500;opacity:0.7">Opening Centra…</p>
+      <p id="fd-boot-text" class="fd-boot-label">Opening Centra…</p>
     </div>
+    <script>
+      (function () {
+        var mod = document.documentElement.dataset.module || "centra";
+        var labels = {
+          centra: "Opening Centra…",
+          finance: "Opening Centra Finance…",
+          hr: "Opening Centra HR…",
+          procurement: "Opening Centra Procurement…",
+          inventory: "Opening Centra Inventory…"
+        };
+        var mark = document.getElementById("fd-boot-mark");
+        var text = document.getElementById("fd-boot-text");
+        if (mark) mark.setAttribute("src", "/brand/" + mod + "-mark.svg");
+        if (text) text.textContent = labels[mod] || labels.centra;
+      })();
+    </script>
     <div id="root"></div>
     <!-- The server address and platform; the desktop app names its server here (apps/desktop/build-ui.mjs). -->
     <script src="/config.js"></script>

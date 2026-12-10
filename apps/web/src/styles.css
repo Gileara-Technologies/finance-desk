@@ -314,7 +314,7 @@ img { -webkit-user-drag: none; }
   background-color: rgba(255, 255, 255, 0.3);
 }
 
-/* Legacy #fd-boot loading screen */
+/* Module-aware #fd-boot loading screen */
 @keyframes fd-turn {
   to { transform: rotate(360deg); }
 }
@@ -331,12 +331,16 @@ img { -webkit-user-drag: none; }
   align-items: center;
   justify-content: center;
   gap: 18px;
-  background: radial-gradient(1200px 600px at 50% 35%, #ffffff 0%, var(--cx-bg) 70%);
+  background: radial-gradient(1200px 600px at 50% 35%, color-mix(in srgb, var(--cx-accent) 10%, var(--cx-surface, #ffffff)) 0%, var(--cx-bg) 70%);
   color: var(--cx-text);
   transition: opacity 0.22s ease;
 }
 [data-theme="dark"] .fd-boot {
-  background: radial-gradient(1200px 600px at 50% 35%, #142235 0%, var(--cx-bg) 70%);
+  background: radial-gradient(1200px 600px at 50% 35%, color-mix(in srgb, var(--cx-accent) 14%, var(--cx-bg)) 0%, var(--cx-bg) 70%);
+}
+.fd-boot-out {
+  opacity: 0;
+  pointer-events: none;
 }
 .fd-boot-spin {
   position: relative;
@@ -364,11 +368,17 @@ img { -webkit-user-drag: none; }
   stroke-linecap: round;
 }
 .fd-boot-track {
-  stroke: rgba(33, 152, 176, 0.18);
+  stroke: color-mix(in srgb, var(--cx-module, var(--cx-accent)) 20%, transparent);
 }
 .fd-boot-arc {
-  stroke: var(--cx-accent);
+  stroke: var(--cx-module, var(--cx-accent));
   stroke-dasharray: 92 220;
+}
+.fd-boot-label {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cx-muted);
 }
 @media (prefers-reduced-motion: reduce) {
   .fd-boot-ring, .fd-boot-spin img { animation: none; }

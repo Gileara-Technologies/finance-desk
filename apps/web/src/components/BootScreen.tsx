@@ -1,15 +1,40 @@
-/** Legacy #fd-boot loading overlay: breathing Centra mark inside a spinning teal ring. */
-export function BootScreen({ text = "Opening Centra…" }: { text?: string }) {
+import { useEffect } from "react";
+import { MODULES, type ModuleKey } from "@/lib/modules";
+
+const MODULE_PATTERN = /[\/#](finance|hr|procurement|inventory)(?:\/|$|\s)/i;
+
+/** Detects the active Centra module from a route path or the current browser location. */
+export function detectModuleFromLocation(path?: string): ModuleKey {
+  const loc =
+    path && path.length > 0
+      ? path.split("?")[0]
+      : typeof window !== "undefined"
+        ? `${window.location.pathname || ""} ${(window.location.hash || "").split("?")[0]}`
+        : "";
+  const match = MODULE_PATTERN.exec(loc);
+  return match ? (match[1].toLowerCase() as ModuleKey) : "centra";
+}
+
+/** Module-aware loading overlay: breathing module mark inside a spinning accent ring. */
+export function BootScreen({ module, text }: { module?: ModuleKey; text?: string }) {
+  const modKey = module ?? detectModuleFromLocation();
+  const mod = MODULES[modKey];
+  const label = text ?? `Opening ${mod.title}…`;
+
+  useEffect(() => {
+    document.documentElement.dataset.module = modKey;
+  }, [modKey]);
+
   return (
-    <div className="fd-boot" role="status" aria-live="polite">
+    <div className="fd-boot" data-module={modKey} role="status" aria-live="polite">
       <div className="fd-boot-spin" aria-hidden="true">
         <svg className="fd-boot-ring" viewBox="0 0 100 100">
           <circle className="fd-boot-track" cx="50" cy="50" r="46" />
           <circle className="fd-boot-arc" cx="50" cy="50" r="46" />
         </svg>
-        <img src="/brand/centra-mark.svg" alt="" />
+        <img src={mod.mark} alt={mod.title} />
       </div>
-      <p className="text-sm font-medium text-muted">{text}</p>
+      <p className="fd-boot-label">{label}</p>
     </div>
   );
 }

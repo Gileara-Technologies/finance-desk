@@ -166,7 +166,7 @@ async function runSchedule(env: Env, tree: Tree, row: Row, today: string, force 
     const title = numbers.length
       ? `Recurring invoice${numbers.length === 1 ? "" : "s"} ${numbers.join(", ")} issued`
       : `${made === 1 ? "A recurring invoice is" : `${made} recurring invoices are`} ready as draft${made === 1 ? "" : "s"}`;
-    await notify(env, finance, { unitId: row.entity_id, kind: "invoice", recordId: lastId || undefined, title, body: note || (numbers.length ? "Email it to the client from the invoice." : "Check it and issue it."), link: "index.html" }, "");
+    await notify(env, finance, { unitId: row.entity_id, kind: "invoice", recordId: lastId || undefined, title, body: note || (numbers.length ? "Email it to the client from the invoice." : "Check it and issue it."), link: "/next/finance/invoices" }, "");
   }
   return { made, numbers, note };
 }

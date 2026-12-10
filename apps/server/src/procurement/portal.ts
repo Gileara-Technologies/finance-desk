@@ -244,12 +244,18 @@ export async function createPortalInvite(
       cta: { label: "View invitation & submit quote", href: portalUrl },
       footnote: "This link is unique to your organisation and expires automatically.",
       app,
+      module: "procurement",
     });
-    await sendMail(env, supplier.email, {
-      subject: `Invitation to quote (${event.number}): ${event.title}`.slice(0, 120),
-      text: `Hello ${supplier.name},\n\n${company} has invited you to submit a quotation for ${event.title} (${event.number}).${closingNote}\n\nOpen your supplier portal link:\n${portalUrl}\n`,
-      html,
-    });
+    await sendMail(
+      env,
+      supplier.email,
+      {
+        subject: `Invitation to quote (${event.number}): ${event.title}`.slice(0, 120),
+        text: `Hello ${supplier.name},\n\n${company} has invited you to submit a quotation for ${event.title} (${event.number}).${closingNote}\n\nOpen your supplier portal link:\n${portalUrl}\n`,
+        html,
+      },
+      "procurement",
+    );
   }
 
   await logActivity(env, {

@@ -46,7 +46,7 @@ orgApi.put("/org/offices/:id/holder", async (c) => {
       kind: "org",
       title: `You hold the office of ${done.office.title} (${tree.get(done.office.unitId).name}) from ${done.startsOn}`,
       body: "Approvals that name this office now come to you.",
-      link: "org.html",
+      link: "/next/org",
     },
     email,
   );
@@ -85,7 +85,7 @@ orgApi.put("/org/lines", async (c) => {
       unitId: null,
       kind: "org",
       title: `Your ${done.line === "operational" ? "line manager" : "functional supervisor"} is ${done.manager.name || done.manager.email} from ${done.startsOn}`,
-      link: "org.html",
+      link: "/next/org",
     },
     email,
   );
@@ -168,7 +168,7 @@ orgApi.post("/vault/grants", async (c) => {
       kind: "people",
       title: "You can now open restricted records",
       body: "Each time you open one you give a reason, and it is logged for the access audit.",
-      link: "org.html#vault",
+      link: "/next/org#vault",
     },
     email,
   );

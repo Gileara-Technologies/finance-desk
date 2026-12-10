@@ -2,8 +2,13 @@ export interface Env {
   DB: D1Database;
   /** Resend API key (Worker secret). */
   RESEND_API_KEY?: string;
-  /** Sender, e.g. "Finance Desk <no-reply@gileara.org>". Must be on a domain verified in Resend. */
+  /** Default Resend sender, e.g. "Centra <no-reply@gileara.org>". Must be on a domain verified in Resend. */
   MAIL_FROM?: string;
+  /** Optional per-module Resend sender overrides (fall back to "<Module Name> <<address from MAIL_FROM>>"). */
+  MAIL_FROM_FINANCE?: string;
+  MAIL_FROM_HR?: string;
+  MAIL_FROM_PROCUREMENT?: string;
+  MAIL_FROM_INVENTORY?: string;
   /** Comma-separated origins allowed to call the API from a webview. */
   ALLOWED_ORIGINS?: string;
   /** "1" only in local .dev.vars. Never set in production. */

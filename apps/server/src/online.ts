@@ -220,7 +220,7 @@ export async function settle(env: Env, tree: Tree, charge: Charge): Promise<{ st
     const r = await env.DB.prepare("UPDATE payment_attempts SET status = 'refused', channel = ?, note = ?, settled_at = ? WHERE reference = ? AND status = 'pending'").bind(channel, why, nowIso(), attempt.reference).run();
     if (r.meta.changes) {
       const finance = await peopleWithRoles(env, tree, attempt.entity_id, ["finance", "admin"]);
-      await notify(env, finance, { unitId: attempt.entity_id, kind: "invoice", recordId: attempt.invoice_id, title: `An online payment on ${row?.number || "an invoice"} could not be recorded`, body: `${why} Refund it in Paystack (reference ${attempt.reference}).`, link: "index.html" });
+      await notify(env, finance, { unitId: attempt.entity_id, kind: "invoice", recordId: attempt.invoice_id, title: `An online payment on ${row?.number || "an invoice"} could not be recorded`, body: `${why} Refund it in Paystack (reference ${attempt.reference}).`, link: "/next/finance/invoices" });
     }
     return { status: "refused" };
   };
@@ -237,7 +237,7 @@ export async function settle(env: Env, tree: Tree, charge: Charge): Promise<{ st
   await logActivity(env, { unitId: row.entity_id, kind: "invoice", recordId: row.id, action: "payment", summary: `Received a payment online on ${row.number} (${method === "momo" ? "mobile money" : method})`, actor: "Paystack" });
   const finance = await peopleWithRoles(env, tree, row.entity_id, ["finance", "admin"]);
   const full = (await received(env, row.id)) >= gross;
-  await notify(env, finance, { unitId: row.entity_id, kind: "invoice", recordId: row.id, title: `${row.number} was paid online${full ? " in full" : ""}`, body: "The payment is recorded on the invoice.", link: "index.html" });
+  await notify(env, finance, { unitId: row.entity_id, kind: "invoice", recordId: row.id, title: `${row.number} was paid online${full ? " in full" : ""}`, body: "The payment is recorded on the invoice.", link: "/next/finance/invoices" });
   return { status: "paid" };
 }
 

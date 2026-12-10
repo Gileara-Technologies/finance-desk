@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.19.1",
+    "date": "2026-12-10",
+    "title": "Module-themed loading screen, modular Resend emails, 6-box OTP & startup update check",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Per-module Resend email identities and redesigned templates for Centra, Centra Finance, Centra HR, Centra Procurement and Centra Inventory, each with its own logo and theme palette."
+      },
+      {
+        "kind": "added",
+        "text": "6-box OTP code entry with auto-advance, paste distribution and circular spinner states on the subsidiary-friendly sign-in page."
+      },
+      {
+        "kind": "changed",
+        "text": "Desktop app now checks for updates immediately on startup before sign-in."
+      },
+      {
+        "kind": "fixed",
+        "text": "Fixed the boot loading screen so it renders reliably on startup and adapts pre-paint to the active module's logo and light or dark theme."
+      }
+    ]
+  },
+  {
     "version": "0.19.0",
     "date": "2026-12-10",
     "title": "Centra Inventory, complete Procurement, executive PDFs & module themes",

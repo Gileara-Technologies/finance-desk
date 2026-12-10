@@ -67,6 +67,12 @@ ALLOWED_ORIGINS = "http://tauri.localhost,https://tauri.localhost,tauri://localh
 APP_URL = "https://centra.gileara.org"
 # Must be an address on a domain verified in Resend.
 MAIL_FROM = "Centra <no-reply@gileara.org>"
+# Optional per-module Resend sender overrides. When unset, each module derives
+# "<Module Name> <<address>>" from MAIL_FROM automatically.
+# MAIL_FROM_FINANCE = "Centra Finance <finance@gileara.org>"
+# MAIL_FROM_HR = "Centra HR <hr@gileara.org>"
+# MAIL_FROM_PROCUREMENT = "Centra Procurement <procurement@gileara.org>"
+# MAIL_FROM_INVENTORY = "Centra Inventory <inventory@gileara.org>"
 VAPID_PUBLIC_KEY = "BALQhHj8sxZsyJGWMC07nN0AVuTZlLAHRL9Y3sUbLmfAzNrCdczvRQeU9blRhmP8tfS8-H5bD60hLCpT-oedscs"           
 VAPID_SUBJECT = "mailto:no-reply@gileara.org"
 

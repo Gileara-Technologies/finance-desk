@@ -5,7 +5,7 @@ import { appVersion } from "@/lib/news";
 import { checkUpdate, desktop, installUpdate, type UpdateInfo } from "@/lib/platform";
 import { toast } from "@/lib/toast";
 
-let asked = false;
+let startupCheck: Promise<UpdateInfo | null> | null = null;
 const SHOW_UPDATE = "centra:update-found";
 
 /**
@@ -45,9 +45,15 @@ export function DesktopUpdate() {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!desktop || asked) return;
-    asked = true;
-    void checkUpdate().then((u) => u?.available && setInfo(u));
+    if (!desktop) return;
+    let active = true;
+    if (!startupCheck) startupCheck = checkUpdate();
+    void startupCheck.then((u) => {
+      if (active && u?.available) setInfo(u);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => {
     const show = (e: Event) => setInfo((e as CustomEvent<UpdateInfo>).detail);

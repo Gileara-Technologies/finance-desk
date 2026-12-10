@@ -59,7 +59,7 @@ export async function sendStaleReminders(env: Env, today = isoToday()) {
     const waited = workingDaysBetween(since, today);
     const step = `${r.status}#${history.length}`;
     const ref = r.number || "An expenditure request";
-    const base = { unitId: r.entity_id, kind: "expense", recordId: r.id, link: "expenditure.html" };
+    const base = { unitId: r.entity_id, kind: "expense", recordId: r.id, link: "/next/finance/expenditure" };
     if (r.status === "returned") {
       if (waited >= 5 && (await once(env, "expense", r.id, step, 1))) {
         sent += await notify(env, [r.requested_by], { ...base, title: `${ref} is still waiting for your corrections`, body: `It was sent back ${waited} working days ago. Correct it and submit it again, or cancel it.` });
@@ -92,7 +92,7 @@ export async function sendStaleReminders(env: Env, today = isoToday()) {
     const waited = workingDaysBetween(r.updated_at.slice(0, 10), today);
     const step = `waiting#${r.updated_at}`;
     const ref = r.number || "An invoice request";
-    const base = { unitId: r.entity_id, kind: "request", recordId: r.id, link: "request.html" };
+    const base = { unitId: r.entity_id, kind: "request", recordId: r.id, link: "/next/finance/request" };
     if (waited >= 2 && (await once(env, "request", r.id, step, 1))) {
       sent += await notify(env, await peopleWithRoles(env, tree, r.entity_id, ["finance", "admin"]), { ...base, title: `Reminder: ${ref} is waiting for finance`, body: `It has waited ${waited} working days. Accept it and draft the invoice, or send it back.` });
     }

@@ -41,7 +41,7 @@ export async function requestNotices(
   actor: string,
 ) {
   const ref = saved.number || "An invoice request";
-  const base = { unitId, kind: "request", recordId: saved.id, link: "request.html" };
+  const base = { unitId, kind: "request", recordId: saved.id, link: "/next/finance/request" };
   if (saved.status === "waiting") {
     await notify(env, await peopleWithRoles(env, tree, unitId, ["finance", "admin"]), { ...base, title: `${ref} is waiting for finance`, body: "Accept it and draft the invoice, or send it back." }, actor);
     return;

@@ -8,7 +8,7 @@
 import { InvoiceError, isoToday } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
-import { appUrl, layout } from "./mail";
+import { appUrl, layout, resolveSender } from "./mail";
 import { createLink, secretFor } from "./online";
 import { fromPesewas, settledPesewas, toPesewas } from "./receipts";
 import { effectiveSettings, type Tree } from "./units";
@@ -82,6 +82,7 @@ export async function composeEmail(env: Env, tree: Tree, unitId: string, invoice
   const para = (h: string) => `<tr><td style="padding:0 0 12px">${h}</td></tr>`;
   const html = layout({
     app,
+    module: "finance",
     preheader: lines[0],
     heading: kind === "invoice" ? `Invoice ${row.number}` : `A reminder about invoice ${row.number}`,
     body:
@@ -99,7 +100,8 @@ export async function composeEmail(env: Env, tree: Tree, unitId: string, invoice
 
 /** Send it. Finance chooses the address, may add a note, and for an invoice attaches the PDF. */
 export async function sendInvoiceEmail(env: Env, tree: Tree, unitId: string, invoiceId: string, body: Record<string, unknown>, by: string) {
-  if (!env.RESEND_API_KEY || !env.MAIL_FROM) throw new InvoiceError("Email is not set up on the server yet", 503);
+  const from = resolveSender(env, "finance");
+  if (!env.RESEND_API_KEY || !from) throw new InvoiceError("Email is not set up on the server yet", 503);
   const kind = body.kind === "reminder" ? "reminder" : "invoice";
   const to = String(body.to || "").trim();
   if (!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(to) || to.length > 160) throw new InvoiceError("Enter one email address for the client");
@@ -129,7 +131,7 @@ export async function sendInvoiceEmail(env: Env, tree: Tree, unitId: string, inv
     method: "POST",
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: env.MAIL_FROM,
+      from,
       to: [to],
       ...(copied.length ? { cc: copied } : {}),
       ...(mail.replyTo ? { reply_to: mail.replyTo } : {}),

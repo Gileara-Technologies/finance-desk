@@ -408,11 +408,12 @@ async function acknowledge(env: Env, company: string, vac: VacancyRow, to: strin
   const heading = `Your application to ${company}`;
   const html = layout({
     app,
+    module: "hr",
     preheader: `${vac.jobTitle}: we have your application`,
     heading,
     body: `<tr><td style="padding:0 0 14px">Dear ${clean(firstName)}, thank you for applying for the role of ${clean(vac.jobTitle)} at ${clean(company)}. We have your application and CV, and the team will be in touch${vac.closesOn ? ` after applications close on ${vac.closesOn}` : ""}.</td></tr>`,
     footnote: "If you did not apply, ignore this email; nothing more will be sent.",
   });
   const text = [heading, "", `Dear ${firstName},`, "", `Thank you for applying for the role of ${vac.jobTitle} at ${company}. We have your application and CV, and the team will be in touch.`].join("\n");
-  await sendMail(env, to, { subject: heading.slice(0, 120), text, html }).catch(() => false);
+  await sendMail(env, to, { subject: heading.slice(0, 120), text, html }, "hr").catch(() => false);
 }
