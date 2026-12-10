@@ -1,19 +1,20 @@
-// The suite's modules (Finance, HR, Procurement), which ones each company uses, and the role a
-// person holds in each module per unit. Finance roles stay in memberships, as before; HR and
-// Procurement roles are kept here. A role covers the unit and everything beneath it.
+// The suite's modules (Finance, HR, Procurement, Inventory), which ones each company uses, and
+// the role a person holds in each module per unit. Finance roles stay in memberships, as before;
+// HR, Procurement and Inventory roles are kept here. A role covers the unit and everything beneath it.
 import { InvoiceError, normaliseEmail } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { atLeast, type Role, type Tree } from "./units";
 
-export type Module = "finance" | "hr" | "procurement";
-export const MODULES: Module[] = ["finance", "hr", "procurement"];
-export type ModuleWithRoles = "hr" | "procurement";
+export type Module = "finance" | "hr" | "procurement" | "inventory";
+export const MODULES: Module[] = ["finance", "hr", "procurement", "inventory"];
+export type ModuleWithRoles = "hr" | "procurement" | "inventory";
 
 /** Roles per module, lowest first. */
 export const MODULE_ROLES: Record<ModuleWithRoles, string[]> = {
   hr: ["employee", "manager", "officer", "admin"],
   procurement: ["requester", "buyer", "approver", "admin"],
+  inventory: ["staff", "storekeeper", "inventory_manager", "admin"],
 };
 
 export const MODULE_ROLE_LABEL: Record<string, string> = {
@@ -25,6 +26,10 @@ export const MODULE_ROLE_LABEL: Record<string, string> = {
   "procurement:buyer": "Buyer",
   "procurement:approver": "Approver",
   "procurement:admin": "Procurement admin",
+  "inventory:staff": "Staff",
+  "inventory:storekeeper": "Storekeeper",
+  "inventory:inventory_manager": "Inventory manager",
+  "inventory:admin": "Inventory admin",
 };
 
 export const MODULE_ROLE_GUIDE = [
@@ -36,10 +41,14 @@ export const MODULE_ROLE_GUIDE = [
   { module: "procurement", role: "buyer", label: "Buyer", does: "Gets quotes and raises purchase orders." },
   { module: "procurement", role: "approver", label: "Approver", does: "Approves requisitions and orders." },
   { module: "procurement", role: "admin", label: "Procurement admin", does: "Procurement roles, suppliers and the procurement approval chains." },
+  { module: "inventory", role: "staff", label: "Staff", does: "Browses catalogue, raises stock requisitions, acknowledges receipts and views own custody items." },
+  { module: "inventory", role: "storekeeper", label: "Storekeeper", does: "Receives goods (GRNs), issues approved requisitions, runs transfers, stocktakes and asset maintenance." },
+  { module: "inventory", role: "inventory_manager", label: "Inventory manager", does: "Manages catalogue and warehouses, approves requisitions and stocktake variances, assigns and retires assets." },
+  { module: "inventory", role: "admin", label: "Inventory admin", does: "Full Inventory and Fixed Asset configuration, cross-entity oversight and audit controls." },
 ];
 
 export function isModuleWithRoles(m: unknown): m is ModuleWithRoles {
-  return m === "hr" || m === "procurement";
+  return m === "hr" || m === "procurement" || m === "inventory";
 }
 
 function rank(module: ModuleWithRoles, role: string | undefined): number {
@@ -62,6 +71,21 @@ export async function moduleAccessFor(env: Env, tree: Tree, email: string, modul
     if (!tree.byId.has(m.entity_id)) continue;
     for (const u of tree.subtree(m.entity_id)) {
       if (rank(module, m.role) > rank(module, out.get(u.id))) out.set(u.id, m.role);
+    }
+  }
+  if (module === "inventory") {
+    const today = nowIso().slice(0, 10);
+    const { results: heads } = await env.DB.prepare(
+      `SELECT o.entity_id FROM office_holders h JOIN offices o ON o.id = h.office_id
+       WHERE h.email_norm = ? AND o.kind = 'head_inventory' AND h.starts_on <= ? AND (h.ends_on IS NULL OR h.ends_on > ?)`,
+    )
+      .bind(normaliseEmail(email), today, today)
+      .all<{ entity_id: string }>();
+    for (const h of heads) {
+      if (!tree.byId.has(h.entity_id)) continue;
+      for (const u of tree.subtree(h.entity_id)) {
+        if (rank("inventory", "inventory_manager") > rank("inventory", out.get(u.id))) out.set(u.id, "inventory_manager");
+      }
     }
   }
   return out;
@@ -90,24 +114,28 @@ export async function moduleRolesFor(env: Env, emails: string[]) {
 }
 
 /**
- * An older app's HR or Procurement role, as a change in the one role model: a manager role raises
- * the person to Manager; an HR officer or admin, a buyer or Procurement admin, puts them on the
- * team; an employee or requester takes them off it.
+ * An older app's HR, Procurement or Inventory role, as a change in the one role model: a manager role
+ * raises the person to Manager; a module team role puts them on the team; a base role takes them off it.
  */
-export function moduleRoleChange(body: Record<string, unknown>): { atLeast?: "manager"; teams: Partial<Record<"hr" | "procurement", boolean>> } {
+export function moduleRoleChange(body: Record<string, unknown>): { atLeast?: "manager"; teams: Partial<Record<ModuleWithRoles, boolean>> } {
   const module = body.module;
   const role = String(body.role || "");
-  if (!isModuleWithRoles(module)) throw new InvoiceError("Choose the HR or Procurement module");
+  if (!isModuleWithRoles(module)) throw new InvoiceError("Choose the HR, Procurement or Inventory module");
   if (!MODULE_ROLES[module].includes(role)) throw new InvoiceError(`Choose a role: ${MODULE_ROLES[module].map((r) => MODULE_ROLE_LABEL[`${module}:${r}`]).join(", ")}`);
-  const team = module === "hr" ? ["officer", "admin"].includes(role) : ["buyer", "admin"].includes(role);
-  const manager = module === "hr" ? role === "manager" : role === "approver";
+  const team =
+    module === "hr"
+      ? ["officer", "admin"].includes(role)
+      : module === "procurement"
+        ? ["buyer", "admin"].includes(role)
+        : ["storekeeper", "inventory_manager", "admin"].includes(role);
+  const manager = module === "hr" ? role === "manager" : module === "procurement" ? role === "approver" : role === "inventory_manager";
   return { ...(manager ? { atLeast: "manager" as const } : {}), teams: { [module]: team } };
 }
 
 /** Which modules a unit uses: the nearest setting on the unit or above it; on by default. */
 export async function modulesOf(env: Env, tree: Tree, unitId: string): Promise<Record<Module, boolean>> {
   const chain = tree.chain(unitId).map((u) => u.id);
-  const out: Record<Module, boolean> = { finance: true, hr: true, procurement: true };
+  const out: Record<Module, boolean> = { finance: true, hr: true, procurement: true, inventory: true };
   if (!chain.length) return out;
   const { results } = await env.DB.prepare(`SELECT entity_id, module, enabled FROM entity_modules WHERE entity_id IN (${chain.map(() => "?").join(",")})`).bind(...chain).all<{ entity_id: string; module: Module; enabled: number }>();
   for (const m of MODULES) {
@@ -126,7 +154,7 @@ export async function modulesOf(env: Env, tree: Tree, unitId: string): Promise<R
 export async function setModule(env: Env, finance: Map<string, Role>, caller: string, unitId: string, body: Record<string, unknown>) {
   if (!atLeast(finance.get(unitId), "admin")) throw new InvoiceError("Switching modules needs the admin role on this unit", 403);
   const module = body.module as Module;
-  if (!MODULES.includes(module)) throw new InvoiceError("Choose Finance, HR or Procurement");
+  if (!MODULES.includes(module)) throw new InvoiceError("Choose Finance, HR, Procurement or Inventory");
   if (module === "finance" && !body.enabled) throw new InvoiceError("Finance cannot be switched off: the books depend on it", 409);
   await env.DB.prepare(
     `INSERT INTO entity_modules (entity_id, module, enabled, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
@@ -137,17 +165,31 @@ export async function setModule(env: Env, finance: Map<string, Role>, caller: st
   return { unitId, module, enabled: Boolean(body.enabled) };
 }
 
-/** Units a person reaches through an HR or Procurement role (a role covers the subtree). */
+/** Units a person reaches through an HR, Procurement or Inventory role (a role covers the subtree). */
 export async function moduleReach(env: Env, tree: Tree, email: string): Promise<Set<string>> {
-  const [hr, procurement] = await Promise.all([moduleAccessFor(env, tree, email, "hr"), moduleAccessFor(env, tree, email, "procurement")]);
-  return new Set([...hr.keys(), ...procurement.keys()]);
+  const [hr, procurement, inventory] = await Promise.all([
+    moduleAccessFor(env, tree, email, "hr"),
+    moduleAccessFor(env, tree, email, "procurement"),
+    moduleAccessFor(env, tree, email, "inventory"),
+  ]);
+  return new Set([...hr.keys(), ...procurement.keys(), ...inventory.keys()]);
 }
 
-/** For /api/me: each visible unit's modules and this person's HR and Procurement roles there. */
+/** For /api/me: each visible unit's modules and this person's HR, Procurement and Inventory roles there. */
 export async function moduleViewFor(env: Env, tree: Tree, email: string, unitIds: string[]) {
-  const hr = await moduleAccessFor(env, tree, email, "hr");
-  const procurement = await moduleAccessFor(env, tree, email, "procurement");
-  const out: Record<string, { modules: Record<Module, boolean>; hr: string | null; procurement: string | null }> = {};
-  for (const id of unitIds) out[id] = { modules: await modulesOf(env, tree, id), hr: hr.get(id) ?? null, procurement: procurement.get(id) ?? null };
+  const [hr, procurement, inventory] = await Promise.all([
+    moduleAccessFor(env, tree, email, "hr"),
+    moduleAccessFor(env, tree, email, "procurement"),
+    moduleAccessFor(env, tree, email, "inventory"),
+  ]);
+  const out: Record<string, { modules: Record<Module, boolean>; hr: string | null; procurement: string | null; inventory: string | null }> = {};
+  for (const id of unitIds) {
+    out[id] = {
+      modules: await modulesOf(env, tree, id),
+      hr: hr.get(id) ?? null,
+      procurement: procurement.get(id) ?? null,
+      inventory: inventory.get(id) ?? null,
+    };
+  }
   return out;
 }

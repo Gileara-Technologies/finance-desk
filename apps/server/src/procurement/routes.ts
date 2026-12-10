@@ -1,6 +1,6 @@
 // Centra Procurement's routes, on Hono (docs/PROCUREMENT-0.18-PLAN.md). Each request body is
 // checked against @finance-desk/contracts.
-import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcDecide, ProcPolicy, ProcScoreInput, RecommendInput, RequisitionInput, SupplierStatusInput, VettingInput, type ProcHome } from "@finance-desk/contracts";
+import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcDecide, ProcPolicy, ProcReceiptInput, ProcScoreInput, RecommendInput, RequisitionInput, SupplierRatingInput, SupplierStatusInput, VettingInput, type ProcHome } from "@finance-desk/contracts";
 import { isoToday } from "@finance-desk/core";
 import { Hono } from "hono";
 import type { Env } from "../env";
@@ -12,6 +12,9 @@ import { anyTeam, cedis, policyView, procAccess, procOptions, savePolicy } from 
 import { addBid, cancelEvent, closeEvent, createEvent, declare, editEvent, getEvent, listEvents, openEvent, recommend, score } from "./events";
 import { decideProcFlow, procApprovals, withdrawProcFlow } from "./flow";
 import { addFramework, listFrameworks } from "./frameworks";
+import { portalAdminRoutes } from "./portal";
+import { createOrderRating, createReceipt, getThreeWayMatch, listOrderRatings, listReceipts, listSupplierRatings, voidReceipt } from "./receipts";
+import { getProcurementReminders, quarterlyReport, quarterlyReportCsv } from "./reports";
 import { addRequisition, cancelRequisition, editRequisition, getRequisition, listRequisitions, submitRequisition } from "./requisitions";
 import { addProcSupplier, confirmBank, listProcSuppliers, saveVetting, setSupplierStatus } from "./suppliers";
 
@@ -198,3 +201,76 @@ procurement.post("/frameworks", async (c) => {
   const { env, tree, email, request } = c.get("ctx");
   return json(await addFramework(env, tree, email, await valid(request, FrameworkInput)), 201);
 });
+
+// ---- Step 2: PO receipts, service completion certificates, three-way match, supplier ratings ----
+procurement.get("/orders/:id/receipts", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await listReceipts(env, tree, email, c.req.param("id")));
+});
+procurement.post("/orders/:id/receipts", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await createReceipt(env, tree, email, c.req.param("id"), await valid(request, ProcReceiptInput)), 201);
+});
+procurement.post("/receipts/:id/void", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await voidReceipt(env, tree, email, c.req.param("id")));
+});
+procurement.get("/orders/:id/three-way-match", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await getThreeWayMatch(env, tree, email, c.req.param("id"), c.req.query("invoiceAmount") || undefined));
+});
+procurement.get("/orders/:id/ratings", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await listOrderRatings(env, tree, email, c.req.param("id")));
+});
+procurement.post("/orders/:id/ratings", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  return json(await createOrderRating(env, tree, email, c.req.param("id"), await valid(request, SupplierRatingInput)), 201);
+});
+procurement.get("/suppliers/:id/ratings", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await listSupplierRatings(env, tree, email, c.req.param("id")));
+});
+
+// ---- Step 3: quarterly report, CSV export, reminders ----
+procurement.get("/reports/quarterly", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(
+    await quarterlyReport(env, tree, email, {
+      entityId: c.req.query("entityId") || undefined,
+      quarter: c.req.query("quarter") || undefined,
+      from: c.req.query("from") || undefined,
+      to: c.req.query("to") || undefined,
+    }),
+  );
+});
+procurement.get("/reports/quarterly.csv", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  const report = await quarterlyReport(env, tree, email, {
+    entityId: c.req.query("entityId") || undefined,
+    quarter: c.req.query("quarter") || undefined,
+    from: c.req.query("from") || undefined,
+    to: c.req.query("to") || undefined,
+  });
+  const csv = quarterlyReportCsv(report);
+  const safeName = report.quarter.replace(/[^A-Za-z0-9._-]/g, "_");
+  return new Response(csv, {
+    status: 200,
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="procurement-report-${safeName}.csv"`,
+      "Cache-Control": "no-store",
+    },
+  });
+});
+procurement.get("/reminders", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await getProcurementReminders(env, tree, email, c.req.query("entityId") || undefined));
+});
+procurement.post("/reminders/run", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await getProcurementReminders(env, tree, email, c.req.query("entityId") || undefined));
+});
+
+// ---- Step 4: supplier portal admin routes ----
+procurement.route("/", portalAdminRoutes);

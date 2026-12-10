@@ -400,3 +400,352 @@ export const ProcHome = z.object({
   alerts: z.array(z.object({ text: z.string(), link: z.string() })),
 });
 export type ProcHome = z.infer<typeof ProcHome>;
+
+// ---- Step 2: PO receipts, service completion certificates, three-way match, supplier ratings ----
+
+export const ProcReceiptKind = z.enum(["goods", "service"]);
+export type ProcReceiptKind = z.infer<typeof ProcReceiptKind>;
+export const PROC_RECEIPT_KIND_LABEL: Record<ProcReceiptKind, string> = {
+  goods: "Goods receipt",
+  service: "Service completion certificate",
+};
+
+export const ProcReceiptStatus = z.enum(["posted", "void"]);
+export type ProcReceiptStatus = z.infer<typeof ProcReceiptStatus>;
+export const PROC_RECEIPT_STATUS_LABEL: Record<ProcReceiptStatus, string> = {
+  posted: "Posted",
+  void: "Void",
+};
+
+export const ProcReceiptLineInput = z.object({
+  poLineIndex: z.number().int().min(0),
+  description: text(240).optional().default(""),
+  qtyOrdered: z.number().min(0).optional(),
+  qtyReceived: z.number().min(0),
+  qtyRejected: z.number().min(0).optional().default(0),
+  unitPricePesewas: z.number().int().min(0).optional(),
+  rejectReason: text(500).optional().default(""),
+});
+export type ProcReceiptLineInput = z.input<typeof ProcReceiptLineInput>;
+
+export const ProcReceiptInput = z.object({
+  kind: ProcReceiptKind.optional().default("goods"),
+  receivedOn: optionalDate,
+  deliveryNoteNo: text(120).optional().default(""),
+  notes: text(2000).optional().default(""),
+  evidenceKey: text(240).optional().default(""),
+  invGrnId: z.string().nullable().optional().default(null),
+  lines: z.array(ProcReceiptLineInput).min(1, "Include at least one order line").max(50),
+});
+export type ProcReceiptInput = z.input<typeof ProcReceiptInput>;
+
+export const ProcReceiptLine = z.object({
+  id: z.string(),
+  receiptId: z.string(),
+  poLineIndex: z.number().int(),
+  description: z.string(),
+  qtyOrdered: z.number(),
+  qtyReceived: z.number(),
+  qtyRejected: z.number(),
+  unitPricePesewas: z.number().int(),
+  amountPesewas: z.number().int(),
+  rejectReason: z.string(),
+});
+export type ProcReceiptLine = z.infer<typeof ProcReceiptLine>;
+
+export const ProcReceipt = z.object({
+  id: z.string(),
+  entityId: z.string(),
+  poId: z.string(),
+  poNumber: z.string().nullable().optional(),
+  receiptNo: z.string(),
+  kind: ProcReceiptKind,
+  receivedBy: z.string(),
+  receivedByName: z.string().optional(),
+  receivedOn: z.string(),
+  deliveryNoteNo: z.string(),
+  notes: z.string(),
+  evidenceKey: z.string(),
+  invGrnId: z.string().nullable(),
+  status: ProcReceiptStatus,
+  totalPesewas: z.number().int(),
+  total: z.string(),
+  lines: z.array(ProcReceiptLine),
+  createdAt: z.string(),
+});
+export type ProcReceipt = z.infer<typeof ProcReceipt>;
+
+export const ProcReceiptList = z.object({
+  poId: z.string(),
+  poNumber: z.string().nullable(),
+  poTotalPesewas: z.number().int(),
+  receivedTotalPesewas: z.number().int(),
+  receipts: z.array(ProcReceipt),
+});
+export type ProcReceiptList = z.infer<typeof ProcReceiptList>;
+
+export const ThreeWayMatchResult = z.object({
+  matched: z.boolean(),
+  tolerancePesewas: z.number().int(),
+  poTotal: z.number().int(),
+  receivedTotal: z.number().int(),
+  invoiceTotal: z.number().int(),
+  variancePesewas: z.number().int(),
+  reason: z.string(),
+  poId: z.string().optional(),
+  poNumber: z.string().nullable().optional(),
+  receiptCount: z.number().int().optional(),
+});
+export type ThreeWayMatchResult = z.infer<typeof ThreeWayMatchResult>;
+
+export const SupplierRatingInput = z.object({
+  receiptId: z.string().nullable().optional().default(null),
+  quality: z.number().int().min(1, "Rate quality from 1 to 5").max(5),
+  timeliness: z.number().int().min(1, "Rate timeliness from 1 to 5").max(5),
+  service: z.number().int().min(1, "Rate service from 1 to 5").max(5),
+  comment: text(1000).optional().default(""),
+});
+export type SupplierRatingInput = z.input<typeof SupplierRatingInput>;
+
+export const SupplierRating = z.object({
+  id: z.string(),
+  entityId: z.string(),
+  supplierId: z.string(),
+  supplierName: z.string().optional(),
+  poId: z.string(),
+  poNumber: z.string().nullable().optional(),
+  receiptId: z.string().nullable(),
+  quality: z.number().int().min(1).max(5),
+  timeliness: z.number().int().min(1).max(5),
+  service: z.number().int().min(1).max(5),
+  average: z.number(),
+  comment: z.string(),
+  ratedBy: z.string(),
+  ratedByName: z.string().optional(),
+  createdAt: z.string(),
+});
+export type SupplierRating = z.infer<typeof SupplierRating>;
+
+export const SupplierRatingList = z.object({
+  supplierId: z.string(),
+  supplierName: z.string().optional(),
+  average: z.number().nullable(),
+  count: z.number().int(),
+  ratings: z.array(SupplierRating),
+});
+export type SupplierRatingList = z.infer<typeof SupplierRatingList>;
+
+// ---- Step 3: Quarterly procurement report & reminders ----
+
+export const ProcReportSpendByMethod = z.object({
+  method: EventMethod,
+  label: z.string(),
+  count: z.number().int(),
+  totalPesewas: z.number().int(),
+  total: z.string(),
+  sharePercent: z.number(),
+});
+export type ProcReportSpendByMethod = z.infer<typeof ProcReportSpendByMethod>;
+
+export const ProcReportDirectPurchase = z.object({
+  eventId: z.string(),
+  number: z.string(),
+  title: z.string(),
+  supplierId: z.string().nullable(),
+  supplierName: z.string(),
+  ground: DirectGround.nullable(),
+  groundLabel: z.string(),
+  evidence: z.string(),
+  amountPesewas: z.number().int(),
+  amount: z.string(),
+  awardedAt: z.string(),
+});
+export type ProcReportDirectPurchase = z.infer<typeof ProcReportDirectPurchase>;
+
+export const ProcReportSupplierPerf = z.object({
+  supplierId: z.string(),
+  supplierName: z.string(),
+  ordersCount: z.number().int(),
+  totalSpendPesewas: z.number().int(),
+  totalSpend: z.string(),
+  avgQuality: z.number().nullable(),
+  avgTimeliness: z.number().nullable(),
+  avgService: z.number().nullable(),
+  avgOverall: z.number().nullable(),
+  ratingCount: z.number().int(),
+});
+export type ProcReportSupplierPerf = z.infer<typeof ProcReportSupplierPerf>;
+
+export const ProcReportExpiringFramework = z.object({
+  id: z.string(),
+  number: z.string(),
+  title: z.string(),
+  supplierName: z.string(),
+  endsOn: z.string(),
+  daysRemaining: z.number().int(),
+  ceilingPesewas: z.number().int(),
+  usedPesewas: z.number().int(),
+  usedPercent: z.number(),
+});
+export type ProcReportExpiringFramework = z.infer<typeof ProcReportExpiringFramework>;
+
+export const ProcReportExpiringClearance = z.object({
+  supplierId: z.string(),
+  supplierName: z.string(),
+  check: CheckKey,
+  checkLabel: z.string(),
+  expiresOn: z.string(),
+  lapsed: z.boolean(),
+  daysRemaining: z.number().int(),
+});
+export type ProcReportExpiringClearance = z.infer<typeof ProcReportExpiringClearance>;
+
+export const ProcReportOverdueDelivery = z.object({
+  poId: z.string(),
+  poNumber: z.string().nullable(),
+  supplierName: z.string(),
+  neededBy: z.string(),
+  daysOverdue: z.number().int(),
+  totalPesewas: z.number().int(),
+  total: z.string(),
+  receivedPesewas: z.number().int(),
+  received: z.string(),
+  status: z.string(),
+});
+export type ProcReportOverdueDelivery = z.infer<typeof ProcReportOverdueDelivery>;
+
+export const ProcQuarterlyReport = z.object({
+  entityId: z.string(),
+  entityName: z.string(),
+  quarter: z.string(),
+  from: z.string(),
+  to: z.string(),
+  generatedAt: z.string(),
+  totals: z.object({
+    awardedCount: z.number().int(),
+    awardedPesewas: z.number().int(),
+    awarded: z.string(),
+    directCount: z.number().int(),
+    directPesewas: z.number().int(),
+    direct: z.string(),
+    directSharePercent: z.number(),
+    estimatePesewas: z.number().int(),
+    estimate: z.string(),
+    savingsPesewas: z.number().int(),
+    savings: z.string(),
+    savingsPercent: z.number(),
+  }),
+  spendByMethod: z.array(ProcReportSpendByMethod),
+  directPurchases: z.array(ProcReportDirectPurchase),
+  supplierPerformance: z.array(ProcReportSupplierPerf),
+  expiringFrameworks: z.array(ProcReportExpiringFramework),
+  expiringClearances: z.array(ProcReportExpiringClearance),
+  overdueDeliveries: z.array(ProcReportOverdueDelivery),
+});
+export type ProcQuarterlyReport = z.infer<typeof ProcQuarterlyReport>;
+
+export const ProcReminderKind = z.enum([
+  "clearance_expiring",
+  "clearance_expired",
+  "framework_expiring",
+  "framework_ceiling",
+  "overdue_delivery",
+  "emergency_ratification",
+]);
+export type ProcReminderKind = z.infer<typeof ProcReminderKind>;
+
+export const ProcReminderSummary = z.object({
+  ranAt: z.string(),
+  sent: z.number().int(),
+  skipped: z.number().int(),
+  byKind: z.record(z.string(), z.number().int()),
+  items: z.array(
+    z.object({
+      kind: ProcReminderKind,
+      entityId: z.string(),
+      targetId: z.string(),
+      periodKey: z.string(),
+      title: z.string(),
+      sent: z.boolean(),
+    }),
+  ),
+});
+export type ProcReminderSummary = z.infer<typeof ProcReminderSummary>;
+
+// ---- Step 4: Supplier self-service portal ----
+
+export const PortalInviteStatus = z.enum(["pending", "submitted", "expired", "revoked"]);
+export type PortalInviteStatus = z.infer<typeof PortalInviteStatus>;
+export const PORTAL_INVITE_STATUS_LABEL: Record<PortalInviteStatus, string> = {
+  pending: "Pending",
+  submitted: "Quote submitted",
+  expired: "Expired",
+  revoked: "Revoked",
+};
+
+export const CreatePortalInviteInput = z.object({
+  supplierId: z.string().min(1, "Choose the supplier"),
+  expiresInDays: z.number().int().min(1).max(90).optional().default(14),
+  sendEmail: z.boolean().optional().default(true),
+});
+export type CreatePortalInviteInput = z.input<typeof CreatePortalInviteInput>;
+
+export const PortalInvite = z.object({
+  id: z.string(),
+  entityId: z.string(),
+  eventId: z.string(),
+  supplierId: z.string(),
+  supplierName: z.string(),
+  supplierEmail: z.string(),
+  token: z.string(),
+  portalUrl: z.string(),
+  status: PortalInviteStatus,
+  expiresAt: z.string(),
+  submittedAt: z.string().nullable(),
+  bidId: z.string().nullable(),
+  createdBy: z.string(),
+  createdAt: z.string(),
+});
+export type PortalInvite = z.infer<typeof PortalInvite>;
+
+export const PortalInviteList = z.object({
+  eventId: z.string(),
+  invites: z.array(PortalInvite),
+});
+export type PortalInviteList = z.infer<typeof PortalInviteList>;
+
+export const PublicPortalView = z.object({
+  status: PortalInviteStatus,
+  expired: z.boolean(),
+  submitted: z.boolean(),
+  revoked: z.boolean(),
+  companyName: z.string(),
+  supplierName: z.string(),
+  eventNumber: z.string(),
+  method: EventMethod,
+  methodLabel: z.string(),
+  category: ProcCategory,
+  title: z.string(),
+  scope: z.string(),
+  closesOn: z.string().nullable(),
+  expiresAt: z.string(),
+  submittedAt: z.string().nullable(),
+  submittedQuote: z
+    .object({
+      amount: z.string(),
+      reference: z.string(),
+      notes: z.string(),
+      receivedOn: z.string(),
+    })
+    .nullable(),
+});
+export type PublicPortalView = z.infer<typeof PublicPortalView>;
+
+export const PublicPortalSubmitInput = z.object({
+  amount,
+  reference: text(120).optional().default(""),
+  notes: text(2000).optional().default(""),
+  contactName: text(120).optional().default(""),
+  contactEmail: text(120).optional().default(""),
+});
+export type PublicPortalSubmitInput = z.input<typeof PublicPortalSubmitInput>;

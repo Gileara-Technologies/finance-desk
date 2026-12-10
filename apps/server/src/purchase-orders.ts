@@ -13,6 +13,7 @@ import { nowIso } from "./http";
 import { notify, peopleWithRoles } from "./notify";
 import { getSupplier } from "./payables";
 import { cleanSignature, signatureOf } from "./people";
+import { checkThreeWayMatch } from "./procurement/receipts";
 import { fromPesewas, toPesewas } from "./receipts";
 import { atLeast, type Role, type Tree } from "./units";
 
@@ -164,6 +165,8 @@ export async function actOnOrder(env: Env, tree: Tree, access: Map<string, Role>
 export async function requestFromOrder(env: Env, tree: Tree, unitId: string, id: string, by: string, role: Role) {
   const r = await rowOf(env, unitId, id);
   if (r.status !== "approved" && r.status !== "received") throw new InvoiceError("Raise the payment request once the order is approved", 409);
+  const match = await checkThreeWayMatch(env, tree, id, r.total_pesewas, { allowLegacyReceivedStatus: true });
+  if (!match.matched) throw new InvoiceError(`Three-way match failed: ${match.reason}`, 409);
   const d = JSON.parse(r.data) as PoData;
   const supplier = await getSupplier(env, tree, unitId, r.supplier_id);
   // Every order line goes on the request (its form prints a schedule past four); a very long

@@ -8,6 +8,7 @@ import { pruneErrors } from "./errors";
 import { latestRates } from "./fx";
 import { sendHrAlerts } from "./hr/alerts";
 import { clearPresence } from "./presence";
+import { runProcurementReminders } from "./procurement/reports";
 import { runDueRecurring } from "./recurring";
 import { sendScheduledReports } from "./reports";
 import { sendStaleReminders } from "./stale";
@@ -21,6 +22,7 @@ export async function scheduled(event: ScheduledController, env: Env): Promise<v
     await Promise.allSettled([
       sendStaleReminders(env).catch((e) => console.error("stale reminders failed", e)),
       sendHrAlerts(env).catch((e) => console.error("HR alerts failed", e)),
+      runProcurementReminders(env).catch((e) => console.error("procurement reminders failed", e)),
     ]);
     await sendScheduledReports(env).catch((e) => console.error("scheduled reports failed", e));
     await sendDigests(env);

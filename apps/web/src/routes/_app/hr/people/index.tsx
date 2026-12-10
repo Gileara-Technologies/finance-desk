@@ -1,7 +1,7 @@
-import { CATEGORY_LABEL, EmploymentCategory, type IntakeInvite } from "@finance-desk/contracts";
+import { CATEGORY_LABEL, EmploymentCategory, type CompanyIntakeLink, type IntakeInvite } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Check, Copy, Link2, Search, Send, UserPlus, X } from "lucide-react";
+import { Building2, Check, Copy, Link2, Pause, Play, RefreshCw, Search, Send, UserPlus, X } from "lucide-react";
 import { useDeferredValue, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +28,7 @@ function People() {
   const options = useHrOptions().data;
   const { data, isLoading, error } = usePeople({ q: q || undefined, unit: search.unit, status: search.status });
   const intake = useQuery({ queryKey: ["hr", "intake"], queryFn: () => api("GET /api/hr/intake") });
+  const companyLinks = useQuery({ queryKey: ["hr", "intake", "companies"], queryFn: () => api("GET /api/hr/intake/companies") });
   const [inviteOpen, setInviteOpen] = useState(false);
   const [reviewing, setReviewing] = useState<IntakeInvite | null>(null);
   const set = (patch: Partial<typeof search>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
@@ -48,6 +49,13 @@ function People() {
           </div>
         )}
       </div>
+
+      {companyLinks.data?.canManage && companyLinks.data.companies.length > 0 && (
+        <CompanyIntakeLinksPanel
+          companies={companyLinks.data.companies}
+          onChanged={() => void qc.invalidateQueries({ queryKey: ["hr", "intake", "companies"] })}
+        />
+      )}
 
       {pendingInvites.length > 0 && (
         <Card className="mt-5 p-4">
@@ -160,6 +168,7 @@ function People() {
           onApproved={(empId) => {
             setReviewing(null);
             void qc.invalidateQueries({ queryKey: ["hr", "intake"] });
+            void qc.invalidateQueries({ queryKey: ["hr", "intake", "companies"] });
             void qc.invalidateQueries({ queryKey: ["hr", "people"] });
             navigate({ to: "/hr/people/$id", params: { id: empId } });
           }}
@@ -352,5 +361,117 @@ function ApproveIntakeDialog({ invite, options, onClose, onApproved }: { invite:
         </form>
       </div>
     </Dialog>
+  );
+}
+
+function CompanyIntakeLinksPanel({ companies, onChanged }: { companies: CompanyIntakeLink[]; onChanged: () => void }) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const createOrRotate = useMutation({
+    mutationFn: ({ entityId, rotate }: { entityId: string; rotate: boolean }) =>
+      api("POST /api/hr/intake/companies", { body: { entityId, rotate } }),
+    onMutate: ({ entityId }) => setBusyId(entityId),
+    onSuccess: (res, vars) => {
+      onChanged();
+      toast(vars.rotate ? `Regenerated onboarding link for ${res.record.entityName}.` : `Created onboarding link for ${res.record.entityName}.`);
+    },
+    onError: (err) => toast(err.message),
+    onSettled: () => setBusyId(null),
+  });
+
+  const toggle = useMutation({
+    mutationFn: ({ entityId, active }: { entityId: string; active: boolean }) =>
+      api("POST /api/hr/intake/companies/toggle", { body: { entityId, active } }),
+    onMutate: ({ entityId }) => setBusyId(entityId),
+    onSuccess: (rec) => {
+      onChanged();
+      toast(rec.active ? `Enabled onboarding link for ${rec.entityName}.` : `Paused onboarding link for ${rec.entityName}.`);
+    },
+    onError: (err) => toast(err.message),
+    onSettled: () => setBusyId(null),
+  });
+
+  const copyLink = (c: CompanyIntakeLink) => {
+    if (!c.link) return;
+    void navigator.clipboard.writeText(c.link);
+    setCopiedId(c.entityId);
+    toast(`Copied ${c.entityName} onboarding link.`);
+    setTimeout(() => setCopiedId((cur) => (cur === c.entityId ? null : cur)), 2000);
+  };
+
+  return (
+    <Card className="mt-5 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Building2 className="h-4 w-4 text-accent" />
+          <h2 className="text-sm font-semibold">Company Onboarding Links (Parent &amp; Subsidiaries)</h2>
+        </div>
+        <p className="text-xs text-muted">Share one reusable onboarding link per legal company; submissions land in HR&apos;s approval queue.</p>
+      </div>
+      <div className="mt-3 divide-y divide-border">
+        {companies.map((c) => {
+          const busy = busyId === c.entityId;
+          const statusLabel = !c.link ? "Not created" : c.active ? "Active" : "Paused";
+          const statusTone = !c.link ? "neutral" : c.active ? "ok" : "warn";
+          return (
+            <div key={c.entityId} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{c.entityName}</span>
+                  <Badge tone="neutral">{c.isParent ? "Parent" : "Subsidiary"}</Badge>
+                  <Badge tone={statusTone}>{statusLabel}</Badge>
+                  {c.pendingCount > 0 && (
+                    <Badge tone="ok">{c.pendingCount} pending review</Badge>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs text-muted">
+                  {c.legalName}
+                  {c.submissionCount > 0 ? ` · ${c.submissionCount} ${c.submissionCount === 1 ? "submission" : "submissions"} total` : ""}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {!c.link ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => createOrRotate.mutate({ entityId: c.entityId, rotate: false })}
+                  >
+                    <Link2 className="h-3.5 w-3.5" /> Create Link
+                  </Button>
+                ) : (
+                  <>
+                    <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => copyLink(c)}>
+                      {copiedId === c.entityId ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedId === c.entityId ? "Copied" : "Copy Link"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => toggle.mutate({ entityId: c.entityId, active: !c.active })}
+                    >
+                      {c.active ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                      {c.active ? "Pause" : "Enable"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => createOrRotate.mutate({ entityId: c.entityId, rotate: true })}
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" /> Regenerate
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
   );
 }

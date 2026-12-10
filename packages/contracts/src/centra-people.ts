@@ -10,6 +10,7 @@ export const PeopleTeams = z.object({
   finance: z.boolean(),
   hr: z.boolean(),
   procurement: z.boolean(),
+  inventory: z.boolean().optional().default(false),
 });
 export type PeopleTeams = z.infer<typeof PeopleTeams>;
 
@@ -101,6 +102,7 @@ export const GrantAccessInput = z.object({
       finance: z.boolean().optional(),
       hr: z.boolean().optional(),
       procurement: z.boolean().optional(),
+      inventory: z.boolean().optional(),
     })
     .optional(),
 });
@@ -313,7 +315,7 @@ export const UpdateUnitResponse = z
 export type UpdateUnitResponse = z.infer<typeof UpdateUnitResponse>;
 
 export const SetUnitModuleInput = z.object({
-  module: z.enum(["finance", "hr", "procurement"]),
+  module: z.enum(["finance", "hr", "procurement", "inventory"]),
   enabled: z.boolean(),
 });
 export type SetUnitModuleInput = z.infer<typeof SetUnitModuleInput>;
@@ -321,7 +323,7 @@ export type SetUnitModuleInput = z.infer<typeof SetUnitModuleInput>;
 export const SetUnitModuleResponse = z
   .object({
     unitId: z.string(),
-    module: z.enum(["finance", "hr", "procurement"]),
+    module: z.enum(["finance", "hr", "procurement", "inventory"]),
     enabled: z.boolean(),
   })
   .passthrough();

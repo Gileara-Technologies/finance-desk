@@ -1,12 +1,24 @@
 // Self-service staff data intake: HR sends a 7-day link, the person fills in their own
 // personal and vault details, and HR approves the submission into the employee register.
-import { InvoiceError, normaliseEmail } from "@finance-desk/core";
-import type { ApproveIntake, CreateIntakeInvite, IntakeInvite, PublicIntakeView, SubmitIntake } from "@finance-desk/contracts";
+import { InvoiceError, isoToday, normaliseEmail } from "@finance-desk/core";
+import type {
+  ApproveIntake,
+  CompanyIntakeLink,
+  CompanyIntakeLinksResponse,
+  CreateIntakeInvite,
+  IntakeInvite,
+  PublicCompanyIntakeView,
+  PublicIntakeView,
+  SubmitCompanyIntake,
+  SubmitIntake,
+} from "@finance-desk/contracts";
 import { checkUpload, sha256Hex } from "../attachments";
 import type { Env } from "../env";
-import { nowIso } from "../http";
+import { json, nowIso } from "../http";
 import { appUrl, layout, sendMail } from "../mail";
-import type { Tree } from "../units";
+import { notify } from "../notify";
+import { resolveAsset, type Tree, type Unit } from "../units";
+import { keepersFor } from "./changes";
 import { addEmployee, hrAccess, keeps } from "./people";
 
 type InviteRow = {
@@ -194,6 +206,15 @@ export async function approveIntakeInvite(env: Env, tree: Tree, actor: string, i
   if (row.status !== "submitted") throw new InvoiceError("Only submitted forms can be approved", 409);
 
   const submitted = (row.payload ? JSON.parse(row.payload) : {}) as Partial<SubmitIntake>;
+  const fullName = `${submitted.firstName || row.first_name} ${submitted.lastName || row.last_name}`.trim();
+  const now = nowIso();
+  await env.DB.prepare(
+    `INSERT INTO users (email_norm, email, name, active, created_at) VALUES (?, ?, ?, 1, ?)
+     ON CONFLICT (email_norm) DO NOTHING`,
+  )
+    .bind(row.email_norm, row.email, fullName, now)
+    .run();
+
   const employee = await addEmployee(env, tree, actor, {
     firstName: submitted.firstName || row.first_name,
     lastName: submitted.lastName || row.last_name,
@@ -239,7 +260,7 @@ export async function approveIntakeInvite(env: Env, tree: Tree, actor: string, i
       `INSERT INTO restricted_records (email_norm, data, updated_at, updated_by) VALUES (?, ?, ?, ?)
        ON CONFLICT (email_norm) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
     )
-      .bind(row.email_norm, JSON.stringify(merged), nowIso(), actor)
+      .bind(row.email_norm, JSON.stringify(merged), now, actor)
       .run();
   }
 
@@ -251,4 +272,285 @@ export async function approveIntakeInvite(env: Env, tree: Tree, actor: string, i
   const updated = await env.DB.prepare("SELECT * FROM staff_intake_invites WHERE id = ?").bind(row.id).first<InviteRow>();
   void checkUpload;
   return { invite: rowOut(updated!, tree), employee };
+}
+
+// ---- Reusable company-level onboarding links (parent & subsidiaries only) ----
+
+type CompanyLinkRow = {
+  id: string;
+  entity_id: string;
+  token: string;
+  token_hash: string;
+  active: number;
+  default_category: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
+type CompanyCountsRow = {
+  entity_id: string;
+  total: number;
+  pending: number;
+};
+
+function randomToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function isLegalCompany(tree: Tree, u: Unit): boolean {
+  if (!u.active) return false;
+  return (u.kind === "holding" || u.kind === "subsidiary") && tree.legalUnit(u.id).id === u.id;
+}
+
+function companyLinkUrl(env: Env, token: string): string {
+  return `${appUrl(env)}/next/intake/company/${token}`;
+}
+
+async function companySubmissionCounts(env: Env, entityIds: string[]): Promise<Map<string, { total: number; pending: number }>> {
+  const out = new Map<string, { total: number; pending: number }>();
+  if (!entityIds.length) return out;
+  const placeholders = entityIds.map(() => "?").join(", ");
+  const { results } = await env.DB.prepare(
+    `SELECT entity_id,
+            COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN status = 'submitted' THEN 1 ELSE 0 END), 0) AS pending
+       FROM staff_intake_invites
+      WHERE company_link_id IS NOT NULL AND entity_id IN (${placeholders})
+      GROUP BY entity_id`,
+  )
+    .bind(...entityIds)
+    .all<CompanyCountsRow>();
+  for (const r of results) {
+    out.set(r.entity_id, { total: Number(r.total) || 0, pending: Number(r.pending) || 0 });
+  }
+  return out;
+}
+
+function companyLinkOut(
+  env: Env,
+  unit: Unit,
+  row: CompanyLinkRow | undefined,
+  counts: { total: number; pending: number } | undefined,
+): CompanyIntakeLink {
+  return {
+    entityId: unit.id,
+    entityName: unit.name,
+    legalName: unit.legalName || unit.name,
+    kind: unit.kind,
+    isParent: unit.kind === "holding" || unit.parentId === null,
+    active: row ? Boolean(row.active) : false,
+    token: row ? row.token : null,
+    link: row ? companyLinkUrl(env, row.token) : null,
+    submissionCount: counts?.total ?? 0,
+    pendingCount: counts?.pending ?? 0,
+    updatedAt: row?.updated_at ?? null,
+  };
+}
+
+function requireLegalCompany(tree: Tree, entityId: string): Unit {
+  const unit = tree.byId.get(entityId);
+  if (!unit) throw new InvoiceError("That company does not exist", 404);
+  if (!isLegalCompany(tree, unit)) {
+    throw new InvoiceError("Onboarding links can only be created for legal companies (parent and subsidiaries), not departments or teams", 400);
+  }
+  return unit;
+}
+
+export async function listCompanyIntakeLinks(env: Env, tree: Tree, email: string): Promise<CompanyIntakeLinksResponse> {
+  const access = await hrAccess(env, tree, email);
+  const companies = [...tree.byId.values()]
+    .filter((u) => isLegalCompany(tree, u) && keeps(access, u.id))
+    .sort((a, b) => Number(b.kind === "holding" || b.parentId === null) - Number(a.kind === "holding" || a.parentId === null) || a.sort - b.sort || a.name.localeCompare(b.name));
+
+  if (!companies.length) return { companies: [], canManage: false };
+
+  const ids = companies.map((u) => u.id);
+  const placeholders = ids.map(() => "?").join(", ");
+  const [linkRows, counts] = await Promise.all([
+    env.DB.prepare(`SELECT * FROM staff_company_intake_links WHERE entity_id IN (${placeholders})`).bind(...ids).all<CompanyLinkRow>(),
+    companySubmissionCounts(env, ids),
+  ]);
+  const byEntity = new Map(linkRows.results.map((r) => [r.entity_id, r]));
+
+  return {
+    companies: companies.map((u) => companyLinkOut(env, u, byEntity.get(u.id), counts.get(u.id))),
+    canManage: true,
+  };
+}
+
+export async function ensureOrRotateCompanyIntakeLink(
+  env: Env,
+  tree: Tree,
+  actor: string,
+  entityId: string,
+  rotate = false,
+): Promise<{ link: string; record: CompanyIntakeLink }> {
+  const unit = requireLegalCompany(tree, entityId);
+  const access = await hrAccess(env, tree, actor);
+  if (!keeps(access, entityId)) {
+    throw new InvoiceError(`Managing onboarding links for ${unit.name} needs the HR officer or HR admin role there`, 403);
+  }
+
+  let row = await env.DB.prepare("SELECT * FROM staff_company_intake_links WHERE entity_id = ?").bind(entityId).first<CompanyLinkRow>();
+  const now = nowIso();
+
+  if (!row) {
+    const token = randomToken();
+    const tokenHash = await sha256Hex(new TextEncoder().encode(token));
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO staff_company_intake_links (id, entity_id, token, token_hash, active, default_category, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 1, 'probation', ?, ?, ?)`,
+    )
+      .bind(id, entityId, token, tokenHash, actor, now, now)
+      .run();
+    row = await env.DB.prepare("SELECT * FROM staff_company_intake_links WHERE entity_id = ?").bind(entityId).first<CompanyLinkRow>();
+  } else if (rotate) {
+    const token = randomToken();
+    const tokenHash = await sha256Hex(new TextEncoder().encode(token));
+    await env.DB.prepare("UPDATE staff_company_intake_links SET token = ?, token_hash = ?, updated_at = ? WHERE entity_id = ?")
+      .bind(token, tokenHash, now, entityId)
+      .run();
+    row = await env.DB.prepare("SELECT * FROM staff_company_intake_links WHERE entity_id = ?").bind(entityId).first<CompanyLinkRow>();
+  }
+
+  const counts = await companySubmissionCounts(env, [entityId]);
+  const record = companyLinkOut(env, unit, row!, counts.get(entityId));
+  return { link: record.link!, record };
+}
+
+export async function toggleCompanyIntakeLink(
+  env: Env,
+  tree: Tree,
+  actor: string,
+  entityId: string,
+  active: boolean,
+): Promise<CompanyIntakeLink> {
+  const unit = requireLegalCompany(tree, entityId);
+  const access = await hrAccess(env, tree, actor);
+  if (!keeps(access, entityId)) {
+    throw new InvoiceError(`Managing onboarding links for ${unit.name} needs the HR officer or HR admin role there`, 403);
+  }
+
+  const existing = await env.DB.prepare("SELECT * FROM staff_company_intake_links WHERE entity_id = ?").bind(entityId).first<CompanyLinkRow>();
+  if (!existing) throw new InvoiceError("Create an onboarding link for this company first", 404);
+
+  const now = nowIso();
+  await env.DB.prepare("UPDATE staff_company_intake_links SET active = ?, updated_at = ? WHERE entity_id = ?")
+    .bind(active ? 1 : 0, now, entityId)
+    .run();
+
+  const updated = await env.DB.prepare("SELECT * FROM staff_company_intake_links WHERE entity_id = ?").bind(entityId).first<CompanyLinkRow>();
+  const counts = await companySubmissionCounts(env, [entityId]);
+  return companyLinkOut(env, unit, updated!, counts.get(entityId));
+}
+
+async function companyLinkByToken(env: Env, token: string): Promise<CompanyLinkRow> {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) throw new InvoiceError("This company onboarding link is not valid", 404);
+  const hash = await sha256Hex(new TextEncoder().encode(token));
+  const row = await env.DB.prepare("SELECT * FROM staff_company_intake_links WHERE token_hash = ?").bind(hash).first<CompanyLinkRow>();
+  if (!row) throw new InvoiceError("This company onboarding link is not valid", 404);
+  if (!row.active) throw new InvoiceError("This company onboarding link is currently paused. Ask HR for an active link.", 410);
+  return row;
+}
+
+export async function publicCompanyIntakeView(env: Env, tree: Tree, token: string): Promise<PublicCompanyIntakeView> {
+  const row = await companyLinkByToken(env, token);
+  const unit = tree.byId.get(row.entity_id);
+  if (!unit || !isLegalCompany(tree, unit)) throw new InvoiceError("This company onboarding link is not valid", 404);
+  const logo = await resolveAsset(env, tree, unit.id, "logo");
+  return {
+    entityId: unit.id,
+    companyName: unit.name,
+    legalName: unit.legalName || unit.name,
+    logoUrl: logo ? `/api/intake/company/${encodeURIComponent(token)}/logo` : null,
+    active: true,
+  };
+}
+
+export async function publicCompanyIntakeLogo(env: Env, tree: Tree, token: string): Promise<Response> {
+  const row = await companyLinkByToken(env, token);
+  const logo = await resolveAsset(env, tree, row.entity_id, "logo");
+  if (!logo) return json({ error: "No logo" }, 404);
+  const bytes = Uint8Array.from(atob(logo.data), (c) => c.charCodeAt(0));
+  return new Response(bytes, { headers: { "Content-Type": logo.content_type, "Cache-Control": "public, max-age=300" } });
+}
+
+export async function submitPublicCompanyIntake(
+  env: Env,
+  tree: Tree,
+  token: string,
+  input: SubmitCompanyIntake,
+): Promise<PublicCompanyIntakeView> {
+  const linkRow = await companyLinkByToken(env, token);
+  const unit = tree.byId.get(linkRow.entity_id);
+  if (!unit || !isLegalCompany(tree, unit)) throw new InvoiceError("This company onboarding link is not valid", 404);
+
+  const email = input.email.trim();
+  const norm = normaliseEmail(email);
+
+  const duplicate = await env.DB.prepare(
+    `SELECT id FROM staff_intake_invites
+      WHERE entity_id = ? AND email_norm = ? AND status IN ('pending', 'submitted')
+      LIMIT 1`,
+  )
+    .bind(linkRow.entity_id, norm)
+    .first<{ id: string }>();
+  if (duplicate) {
+    throw new InvoiceError("An onboarding submission for this email is already pending HR review for this company", 409);
+  }
+
+  const id = crypto.randomUUID();
+  const now = nowIso();
+  const joinedOn = isoToday();
+  const uniqueTokenHash = await sha256Hex(new TextEncoder().encode(`company-intake:${linkRow.id}:${id}`));
+
+  await env.DB.prepare(
+    `INSERT INTO staff_intake_invites (
+       id, token_hash, entity_id, email, email_norm, first_name, last_name, job_title,
+       category, joined_on, status, expires_at, submitted_at, payload, created_by, created_at, company_link_id
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?, ?, ?, 'self-service', ?, ?)`,
+  )
+    .bind(
+      id,
+      uniqueTokenHash,
+      linkRow.entity_id,
+      email,
+      norm,
+      input.firstName,
+      input.lastName,
+      input.jobTitle || "",
+      linkRow.default_category || "probation",
+      joinedOn,
+      now,
+      now,
+      JSON.stringify(input),
+      now,
+      linkRow.id,
+    )
+    .run();
+
+  const recipients = await keepersFor(env, tree, unit.id);
+  if (recipients.length) {
+    await notify(env, recipients, {
+      unitId: unit.id,
+      kind: "hr",
+      recordId: id,
+      title: `New staff onboarding submission for ${unit.name}`,
+      body: `${input.firstName} ${input.lastName} (${email}) submitted their onboarding details for HR review.`,
+      link: "next/hr/people",
+    });
+  }
+
+  const logo = await resolveAsset(env, tree, unit.id, "logo");
+  return {
+    entityId: unit.id,
+    companyName: unit.name,
+    legalName: unit.legalName || unit.name,
+    logoUrl: logo ? `/api/intake/company/${encodeURIComponent(token)}/logo` : null,
+    active: true,
+    done: "Thank you. Your details have been submitted to HR for review.",
+  };
 }

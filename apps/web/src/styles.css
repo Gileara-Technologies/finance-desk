@@ -60,6 +60,162 @@
   --cx-series-1: #338ced; --cx-series-2: #e76624; --cx-series-3: #00a888;
 }
 
+/* Module-adaptive themes: Centra Home keeps the default dark-blue palette above.
+   Each module pairs crisp white + module hue in light mode with a deep tinted
+   hue-matched dark surface + vibrant module accent in dark mode. */
+
+/* Finance — Emerald */
+[data-module="finance"] {
+  --cx-bg: #f3f8f5;
+  --cx-surface-2: #f6fbf8;
+  --cx-border: #dce9e2;
+  --cx-border-strong: #c2d9cd;
+  --cx-primary: #146c47;
+  --cx-primary-hover: #198758;
+  --cx-accent: #1f9d68;
+  --cx-module: #1f9d68;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
+  --cx-side-bg: #082419;
+  --cx-side-bg-2: #0d3324;
+  --cx-side-text: #bdd8cb;
+  --cx-side-muted: #76a18d;
+}
+[data-theme="dark"][data-module="finance"] {
+  --cx-bg: #08130e;
+  --cx-surface: #0f1f17;
+  --cx-surface-2: #152a20;
+  --cx-border: #1f3b2e;
+  --cx-border-strong: #2d5240;
+  --cx-text: #e6f4ec;
+  --cx-text-2: #b0cebe;
+  --cx-muted: #84a895;
+  --cx-primary: #1f9d68;
+  --cx-primary-hover: #25b377;
+  --cx-accent: #34d399;
+  --cx-module: #34d399;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
+  --cx-side-bg: #050d0a;
+  --cx-side-bg-2: #091812;
+  --cx-side-text: #bdd8cb;
+  --cx-side-muted: #76a18d;
+  --cx-scroll-thumb: rgba(189, 216, 203, 0.22);
+  --cx-scroll-thumb-hover: rgba(189, 216, 203, 0.4);
+}
+
+/* HR — Terracotta / Coral */
+[data-module="hr"] {
+  --cx-bg: #faf6f4;
+  --cx-surface-2: #fdf9f7;
+  --cx-border: #ecdfd9;
+  --cx-border-strong: #dcc6bc;
+  --cx-primary: #b24a23;
+  --cx-primary-hover: #c9582e;
+  --cx-accent: #d9693e;
+  --cx-module: #d9693e;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
+  --cx-side-bg: #28130c;
+  --cx-side-bg-2: #381b11;
+  --cx-side-text: #dec4b9;
+  --cx-side-muted: #a68274;
+}
+[data-theme="dark"][data-module="hr"] {
+  --cx-bg: #140c09;
+  --cx-surface: #1e130f;
+  --cx-surface-2: #291a14;
+  --cx-border: #3e281f;
+  --cx-border-strong: #54382c;
+  --cx-text: #f5ebe6;
+  --cx-text-2: #d3bcb2;
+  --cx-muted: #ab8e82;
+  --cx-primary: #c9582e;
+  --cx-primary-hover: #dc6a3f;
+  --cx-accent: #f28b63;
+  --cx-module: #f28b63;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
+  --cx-side-bg: #0d0806;
+  --cx-side-bg-2: #180f0b;
+  --cx-side-text: #dec4b9;
+  --cx-side-muted: #a68274;
+  --cx-scroll-thumb: rgba(222, 196, 185, 0.22);
+  --cx-scroll-thumb-hover: rgba(222, 196, 185, 0.4);
+}
+
+/* Procurement — Royal Purple */
+[data-module="procurement"] {
+  --cx-bg: #f6f5fc;
+  --cx-surface-2: #f9f8fe;
+  --cx-border: #e3e0f3;
+  --cx-border-strong: #ccc6e8;
+  --cx-primary: #5643d6;
+  --cx-primary-hover: #6754e8;
+  --cx-accent: #6d5ce8;
+  --cx-module: #6d5ce8;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
+  --cx-side-bg: #181136;
+  --cx-side-bg-2: #23194d;
+  --cx-side-text: #cbc5e6;
+  --cx-side-muted: #8b82b5;
+}
+[data-theme="dark"][data-module="procurement"] {
+  --cx-bg: #0d0a1a;
+  --cx-surface: #151026;
+  --cx-surface-2: #1d1734;
+  --cx-border: #2f2652;
+  --cx-border-strong: #423770;
+  --cx-text: #eeecfa;
+  --cx-text-2: #c2bce0;
+  --cx-muted: #9790bd;
+  --cx-primary: #6d5ce8;
+  --cx-primary-hover: #7f6ff4;
+  --cx-accent: #a594ff;
+  --cx-module: #a594ff;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
+  --cx-side-bg: #080612;
+  --cx-side-bg-2: #110c24;
+  --cx-side-text: #cbc5e6;
+  --cx-side-muted: #8b82b5;
+  --cx-scroll-thumb: rgba(203, 197, 230, 0.22);
+  --cx-scroll-thumb-hover: rgba(203, 197, 230, 0.4);
+}
+
+/* Inventory — Warm Amber / Gold */
+[data-module="inventory"] {
+  --cx-bg: #fbf8f3;
+  --cx-surface-2: #fdfbf7;
+  --cx-border: #ece2d4;
+  --cx-border-strong: #dccab3;
+  --cx-primary: #9c5612;
+  --cx-primary-hover: #b86819;
+  --cx-accent: #d9822b;
+  --cx-module: #d9822b;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
+  --cx-side-bg: #261808;
+  --cx-side-bg-2: #36220c;
+  --cx-side-text: #dfd0bc;
+  --cx-side-muted: #a89072;
+}
+[data-theme="dark"][data-module="inventory"] {
+  --cx-bg: #140f08;
+  --cx-surface: #1e160d;
+  --cx-surface-2: #281e12;
+  --cx-border: #3e2f1d;
+  --cx-border-strong: #544028;
+  --cx-text: #f5efe6;
+  --cx-text-2: #d4c5b0;
+  --cx-muted: #ad9a80;
+  --cx-primary: #c4711f;
+  --cx-primary-hover: #d9822b;
+  --cx-accent: #f5a54b;
+  --cx-module: #f5a54b;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
+  --cx-side-bg: #0d0905;
+  --cx-side-bg-2: #181109;
+  --cx-side-text: #dfd0bc;
+  --cx-side-muted: #a89072;
+  --cx-scroll-thumb: rgba(223, 208, 188, 0.22);
+  --cx-scroll-thumb-hover: rgba(223, 208, 188, 0.4);
+}
+
 @theme inline {
   --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   --font-mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;

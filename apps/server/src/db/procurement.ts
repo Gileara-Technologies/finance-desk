@@ -1,6 +1,6 @@
-// Drizzle's view of the procurement tables (migrations/0041_procurement.sql). The SQL migration is
-// the source of truth; this gives typed queries over the same tables.
-import { integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+// Drizzle's view of the procurement tables (migrations/0041_procurement.sql and 0045_procurement_complete.sql).
+// The SQL migrations are the source of truth; this gives typed queries over the same tables.
+import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const procPolicy = sqliteTable("proc_policy", {
   entityId: text("entity_id").primaryKey(),
@@ -153,4 +153,70 @@ export const procFlows = sqliteTable("proc_flows", {
   createdAt: text("created_at").notNull(),
   decidedAt: text("decided_at"),
   decisionNote: text("decision_note").notNull(),
+});
+
+export const procReceipts = sqliteTable("proc_receipts", {
+  id: text("id").primaryKey(),
+  entityId: text("entity_id").notNull(),
+  poId: text("po_id").notNull(),
+  receiptNo: text("receipt_no").notNull(),
+  kind: text("kind", { enum: ["goods", "service"] }).notNull(),
+  receivedBy: text("received_by").notNull(),
+  receivedOn: text("received_on").notNull(),
+  deliveryNoteNo: text("delivery_note_no").notNull().default(""),
+  notes: text("notes").notNull().default(""),
+  evidenceKey: text("evidence_key").notNull().default(""),
+  invGrnId: text("inv_grn_id"),
+  status: text("status", { enum: ["posted", "void"] }).notNull().default("posted"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const procReceiptLines = sqliteTable("proc_receipt_lines", {
+  id: text("id").primaryKey(),
+  receiptId: text("receipt_id").notNull(),
+  poLineIndex: integer("po_line_index").notNull(),
+  description: text("description").notNull(),
+  qtyOrdered: real("qty_ordered").notNull().default(0),
+  qtyReceived: real("qty_received").notNull().default(0),
+  qtyRejected: real("qty_rejected").notNull().default(0),
+  unitPricePesewas: integer("unit_price_pesewas").notNull().default(0),
+  amountPesewas: integer("amount_pesewas").notNull().default(0),
+  rejectReason: text("reject_reason").notNull().default(""),
+});
+
+export const procSupplierRatings = sqliteTable("proc_supplier_ratings", {
+  id: text("id").primaryKey(),
+  entityId: text("entity_id").notNull(),
+  supplierId: text("supplier_id").notNull(),
+  poId: text("po_id").notNull(),
+  receiptId: text("receipt_id"),
+  quality: integer("quality").notNull(),
+  timeliness: integer("timeliness").notNull(),
+  service: integer("service").notNull(),
+  comment: text("comment").notNull().default(""),
+  ratedBy: text("rated_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const procPortalInvites = sqliteTable("proc_portal_invites", {
+  id: text("id").primaryKey(),
+  entityId: text("entity_id").notNull(),
+  eventId: text("event_id").notNull(),
+  supplierId: text("supplier_id").notNull(),
+  token: text("token").notNull(),
+  status: text("status", { enum: ["pending", "submitted", "expired", "revoked"] }).notNull().default("pending"),
+  expiresAt: text("expires_at").notNull(),
+  submittedAt: text("submitted_at"),
+  bidId: text("bid_id"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const procReminderLog = sqliteTable("proc_reminder_log", {
+  id: text("id").primaryKey(),
+  entityId: text("entity_id").notNull(),
+  kind: text("kind").notNull(),
+  targetId: text("target_id").notNull(),
+  periodKey: text("period_key").notNull(),
+  sentAt: text("sent_at").notNull(),
 });

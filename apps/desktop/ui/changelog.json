@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.19.0",
+    "date": "2026-12-10",
+    "title": "Centra Inventory, complete Procurement, executive PDFs & module themes",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Centra Inventory module: item catalogue, warehouses and bins, immutable stock ledger with weighted-average cost, PO-linked GRNs, internal requisitions, transfers, physical stocktakes, shared Fixed Asset custody and maintenance, and alerts."
+      },
+      {
+        "kind": "added",
+        "text": "Completed Procurement Steps 2 to 4: per-line PO goods receipts and service completion certificates, three-way match payment gate, supplier performance ratings, quarterly Procurement reports with CSV export, scheduled reminders, and a public Supplier Portal for direct bid submission."
+      },
+      {
+        "kind": "added",
+        "text": "Company-specific reusable Staff Onboarding Links for parent and subsidiary legal entities, with company-branded public intake forms feeding straight into each company's HR approval queue."
+      },
+      {
+        "kind": "added",
+        "text": "Centra Inventory brand logo suite and module-adaptive light and dark themes (emerald Finance, terracotta HR, royal purple Procurement, warm amber Inventory, and default dark blue Centra Home)."
+      },
+      {
+        "kind": "changed",
+        "text": "Redesigned Invoice, Quote, Receipt and Expenditure Request PDFs with executive layouts, clean tables, framed payment and QR blocks, and properly boxed approval signatures."
+      }
+    ]
+  },
+  {
     "version": "0.18.2",
     "date": "2026-12-05",
     "title": "Layouts that fit phones, and easier navigation",

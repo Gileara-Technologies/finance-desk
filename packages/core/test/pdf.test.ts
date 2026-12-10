@@ -140,4 +140,26 @@ describe("invoice PDF", () => {
     expect(pages.join(" ")).toContain("Line 40 with");
     expect(pages[1]).toContain("Description");
   });
+
+  it("supports quotation/receipt titles, reference metadata, paid banner, and framed QR code", async () => {
+    const paidInv = invoice({ status: "paid", paidOn: "2026-11-30" });
+    const withoutQr = await renderInvoicePdf(paidInv, {
+      documentTitle: "RECEIPT",
+      reference: "PO-2026-441",
+      primary: "0F2942",
+      accent: "00A896",
+    });
+    const withQr = await renderInvoicePdf(paidInv, {
+      documentTitle: "RECEIPT",
+      reference: "PO-2026-441",
+      primary: "0F2942",
+      accent: "00A896",
+      qrText: "https://centra.example/verify/GIL-2026-007",
+    });
+    const pages = await textOf(withQr);
+    expect(pages[0]).toContain("RECEIPT");
+    expect(pages[0]).toContain("PO-2026-441");
+    expect(pages[0]).toContain("Paid on 30 November 2026.");
+    expect(withQr.length).toBeGreaterThan(withoutQr.length + 200);
+  });
 });

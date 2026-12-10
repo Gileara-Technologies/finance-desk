@@ -86,7 +86,7 @@ describe("roles per module", () => {
     const me = (await call("GET", "/api/me", { as: hrOfficer })).data;
     expect(me.units.find((u: any) => u.id === unit)).toMatchObject({ hr: "admin", access: { role: "manager", teams: { hr: true } }, modules: { finance: true, hr: true, procurement: true } });
     const people = (await call("GET", "/api/people", { as: gilAdmin })).data;
-    expect(people.people.find((p: any) => p.email === hrOfficer).access).toEqual([{ unitId: "gileara", role: "manager", teams: { finance: false, hr: true, procurement: false } }]);
+    expect(people.people.find((p: any) => p.email === hrOfficer).access).toEqual([{ unitId: "gileara", role: "manager", teams: { finance: false, hr: true, procurement: false, inventory: false } }]);
   });
 
   it("refuses unknown roles, people outside Centra, and callers without the right", async () => {

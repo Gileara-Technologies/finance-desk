@@ -107,11 +107,73 @@ export const IntakeApproved = z.object({
 });
 export type IntakeApproved = z.infer<typeof IntakeApproved>;
 
+export const CompanyIntakeLink = z.object({
+  entityId: z.string(),
+  entityName: z.string(),
+  legalName: z.string(),
+  kind: z.enum(["holding", "subsidiary", "component"]),
+  isParent: z.boolean(),
+  active: z.boolean(),
+  token: z.string().nullable(),
+  link: z.string().nullable(),
+  submissionCount: z.number().int().nonnegative(),
+  pendingCount: z.number().int().nonnegative(),
+  updatedAt: z.string().nullable(),
+});
+export type CompanyIntakeLink = z.infer<typeof CompanyIntakeLink>;
+
+export const CompanyIntakeLinksResponse = z.object({
+  companies: z.array(CompanyIntakeLink),
+  canManage: z.boolean(),
+});
+export type CompanyIntakeLinksResponse = z.infer<typeof CompanyIntakeLinksResponse>;
+
+export const CreateOrRotateCompanyLinkInput = z.object({
+  entityId: z.string().min(1),
+  rotate: z.boolean().optional().default(false),
+});
+export type CreateOrRotateCompanyLinkInput = z.input<typeof CreateOrRotateCompanyLinkInput>;
+
+export const CompanyIntakeLinkMutated = z.object({
+  link: z.string(),
+  record: CompanyIntakeLink,
+});
+export type CompanyIntakeLinkMutated = z.infer<typeof CompanyIntakeLinkMutated>;
+
+export const ToggleCompanyLinkInput = z.object({
+  entityId: z.string().min(1),
+  active: z.boolean(),
+});
+export type ToggleCompanyLinkInput = z.input<typeof ToggleCompanyLinkInput>;
+
+export const PublicCompanyIntakeView = z
+  .object({
+    entityId: z.string(),
+    companyName: z.string(),
+    legalName: z.string(),
+    logoUrl: z.string().nullable(),
+    active: z.boolean(),
+    done: z.string().optional(),
+  })
+  .passthrough();
+export type PublicCompanyIntakeView = z.infer<typeof PublicCompanyIntakeView>;
+
+export const SubmitCompanyIntake = SubmitIntake.extend({
+  email: z.string().trim().email("Enter a valid email address"),
+  jobTitle: z.string().trim().max(120).optional().default(""),
+});
+export type SubmitCompanyIntake = z.input<typeof SubmitCompanyIntake>;
+
 export const hrIntakeEndpoints = {
   "GET /api/hr/intake": { response: IntakeInviteList },
   "POST /api/hr/intake": { body: CreateIntakeInvite, response: IntakeInviteCreated },
   "POST /api/hr/intake/:id/cancel": { response: IntakeInvite },
   "POST /api/hr/intake/:id/approve": { body: ApproveIntake, response: IntakeApproved },
+  "GET /api/hr/intake/companies": { response: CompanyIntakeLinksResponse },
+  "POST /api/hr/intake/companies": { body: CreateOrRotateCompanyLinkInput, response: CompanyIntakeLinkMutated },
+  "POST /api/hr/intake/companies/toggle": { body: ToggleCompanyLinkInput, response: CompanyIntakeLink },
   "GET /intake/api/:token": { response: PublicIntakeView },
   "POST /intake/api/:token": { body: SubmitIntake, response: PublicIntakeView },
+  "GET /api/intake/company/:token": { response: PublicCompanyIntakeView },
+  "POST /api/intake/company/:token": { body: SubmitCompanyIntake, response: PublicCompanyIntakeView },
 } as const;

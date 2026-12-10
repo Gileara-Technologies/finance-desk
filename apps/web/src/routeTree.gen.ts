@@ -19,6 +19,7 @@ import { Route as AppPeopleRouteImport } from './routes/_app/people'
 import { Route as AppProfileRouteImport } from './routes/_app/profile'
 import { Route as IntakeTokenRouteImport } from './routes/intake.$token'
 import { Route as PayTokenRouteImport } from './routes/pay.$token'
+import { Route as PortalTokenRouteImport } from './routes/portal.$token'
 import { Route as SignTokenRouteImport } from './routes/sign.$token'
 import { Route as AppFinanceIndexRouteImport } from './routes/_app/finance/index'
 import { Route as AppFinanceBankRouteImport } from './routes/_app/finance/bank'
@@ -56,14 +57,22 @@ import { Route as AppHrReportsRouteImport } from './routes/_app/hr/reports'
 import { Route as AppHrReviewsRouteImport } from './routes/_app/hr/reviews'
 import { Route as AppHrTasksRouteImport } from './routes/_app/hr/tasks'
 import { Route as AppHrTeamRouteImport } from './routes/_app/hr/team'
+import { Route as AppInventoryIndexRouteImport } from './routes/_app/inventory/index'
+import { Route as AppInventoryAssetsRouteImport } from './routes/_app/inventory/assets'
+import { Route as AppInventoryMovementsRouteImport } from './routes/_app/inventory/movements'
+import { Route as AppInventoryRequisitionsRouteImport } from './routes/_app/inventory/requisitions'
+import { Route as AppInventoryStockRouteImport } from './routes/_app/inventory/stock'
+import { Route as AppInventoryStocktakesRouteImport } from './routes/_app/inventory/stocktakes'
 import { Route as AppProcurementIndexRouteImport } from './routes/_app/procurement/index'
 import { Route as AppProcurementApprovalsRouteImport } from './routes/_app/procurement/approvals'
 import { Route as AppProcurementFrameworksRouteImport } from './routes/_app/procurement/frameworks'
 import { Route as AppProcurementOrdersRouteImport } from './routes/_app/procurement/orders'
 import { Route as AppProcurementPolicyRouteImport } from './routes/_app/procurement/policy'
+import { Route as AppProcurementReportsRouteImport } from './routes/_app/procurement/reports'
 import { Route as AppProcurementSuppliersRouteImport } from './routes/_app/procurement/suppliers'
 import { Route as CareersCompanyIndexRouteImport } from './routes/careers.$company.index'
 import { Route as CareersCompanyIdRouteImport } from './routes/careers.$company.$id'
+import { Route as IntakeCompanyTokenRouteImport } from './routes/intake.company.$token'
 import { Route as AppHrCasesIndexRouteImport } from './routes/_app/hr/cases/index'
 import { Route as AppHrCasesIdRouteImport } from './routes/_app/hr/cases/$id'
 import { Route as AppHrDocumentsIndexRouteImport } from './routes/_app/hr/documents/index'
@@ -132,6 +141,11 @@ const IntakeTokenRoute = IntakeTokenRouteImport.update({
 const PayTokenRoute = PayTokenRouteImport.update({
   id: '/pay/$token',
   path: '/pay/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalTokenRoute = PortalTokenRouteImport.update({
+  id: '/portal/$token',
+  path: '/portal/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignTokenRoute = SignTokenRouteImport.update({
@@ -319,6 +333,37 @@ const AppHrTeamRoute = AppHrTeamRouteImport.update({
   path: '/hr/team',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInventoryIndexRoute = AppInventoryIndexRouteImport.update({
+  id: '/inventory/',
+  path: '/inventory/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInventoryAssetsRoute = AppInventoryAssetsRouteImport.update({
+  id: '/inventory/assets',
+  path: '/inventory/assets',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInventoryMovementsRoute = AppInventoryMovementsRouteImport.update({
+  id: '/inventory/movements',
+  path: '/inventory/movements',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInventoryRequisitionsRoute =
+  AppInventoryRequisitionsRouteImport.update({
+    id: '/inventory/requisitions',
+    path: '/inventory/requisitions',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppInventoryStockRoute = AppInventoryStockRouteImport.update({
+  id: '/inventory/stock',
+  path: '/inventory/stock',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInventoryStocktakesRoute = AppInventoryStocktakesRouteImport.update({
+  id: '/inventory/stocktakes',
+  path: '/inventory/stocktakes',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProcurementIndexRoute = AppProcurementIndexRouteImport.update({
   id: '/procurement/',
   path: '/procurement/',
@@ -345,6 +390,11 @@ const AppProcurementPolicyRoute = AppProcurementPolicyRouteImport.update({
   path: '/procurement/policy',
   getParentRoute: () => AppRoute,
 } as any)
+const AppProcurementReportsRoute = AppProcurementReportsRouteImport.update({
+  id: '/procurement/reports',
+  path: '/procurement/reports',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppProcurementSuppliersRoute = AppProcurementSuppliersRouteImport.update({
   id: '/procurement/suppliers',
   path: '/procurement/suppliers',
@@ -358,6 +408,11 @@ const CareersCompanyIndexRoute = CareersCompanyIndexRouteImport.update({
 const CareersCompanyIdRoute = CareersCompanyIdRouteImport.update({
   id: '/careers/$company/$id',
   path: '/careers/$company/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IntakeCompanyTokenRoute = IntakeCompanyTokenRouteImport.update({
+  id: '/intake/company/$token',
+  path: '/intake/company/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppHrCasesIndexRoute = AppHrCasesIndexRouteImport.update({
@@ -476,6 +531,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AppProfileRoute
   '/intake/$token': typeof IntakeTokenRoute
   '/pay/$token': typeof PayTokenRoute
+  '/portal/$token': typeof PortalTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/finance/bank': typeof AppFinanceBankRoute
   '/finance/books': typeof AppFinanceBooksRoute
@@ -511,14 +567,22 @@ export interface FileRoutesByFullPath {
   '/hr/reviews': typeof AppHrReviewsRoute
   '/hr/tasks': typeof AppHrTasksRoute
   '/hr/team': typeof AppHrTeamRoute
+  '/inventory/assets': typeof AppInventoryAssetsRoute
+  '/inventory/movements': typeof AppInventoryMovementsRoute
+  '/inventory/requisitions': typeof AppInventoryRequisitionsRoute
+  '/inventory/stock': typeof AppInventoryStockRoute
+  '/inventory/stocktakes': typeof AppInventoryStocktakesRoute
   '/procurement/approvals': typeof AppProcurementApprovalsRoute
   '/procurement/frameworks': typeof AppProcurementFrameworksRoute
   '/procurement/orders': typeof AppProcurementOrdersRoute
   '/procurement/policy': typeof AppProcurementPolicyRoute
+  '/procurement/reports': typeof AppProcurementReportsRoute
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/careers/$company/$id': typeof CareersCompanyIdRoute
+  '/intake/company/$token': typeof IntakeCompanyTokenRoute
   '/finance/': typeof AppFinanceIndexRoute
   '/hr/': typeof AppHrIndexRoute
+  '/inventory/': typeof AppInventoryIndexRoute
   '/procurement/': typeof AppProcurementIndexRoute
   '/careers/$company/': typeof CareersCompanyIndexRoute
   '/hr/cases/$id': typeof AppHrCasesIdRoute
@@ -551,6 +615,7 @@ export interface FileRoutesByTo {
   '/profile': typeof AppProfileRoute
   '/intake/$token': typeof IntakeTokenRoute
   '/pay/$token': typeof PayTokenRoute
+  '/portal/$token': typeof PortalTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/': typeof AppIndexRoute
   '/finance/bank': typeof AppFinanceBankRoute
@@ -587,14 +652,22 @@ export interface FileRoutesByTo {
   '/hr/reviews': typeof AppHrReviewsRoute
   '/hr/tasks': typeof AppHrTasksRoute
   '/hr/team': typeof AppHrTeamRoute
+  '/inventory/assets': typeof AppInventoryAssetsRoute
+  '/inventory/movements': typeof AppInventoryMovementsRoute
+  '/inventory/requisitions': typeof AppInventoryRequisitionsRoute
+  '/inventory/stock': typeof AppInventoryStockRoute
+  '/inventory/stocktakes': typeof AppInventoryStocktakesRoute
   '/procurement/approvals': typeof AppProcurementApprovalsRoute
   '/procurement/frameworks': typeof AppProcurementFrameworksRoute
   '/procurement/orders': typeof AppProcurementOrdersRoute
   '/procurement/policy': typeof AppProcurementPolicyRoute
+  '/procurement/reports': typeof AppProcurementReportsRoute
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/careers/$company/$id': typeof CareersCompanyIdRoute
+  '/intake/company/$token': typeof IntakeCompanyTokenRoute
   '/finance': typeof AppFinanceIndexRoute
   '/hr': typeof AppHrIndexRoute
+  '/inventory': typeof AppInventoryIndexRoute
   '/procurement': typeof AppProcurementIndexRoute
   '/careers/$company': typeof CareersCompanyIndexRoute
   '/hr/cases/$id': typeof AppHrCasesIdRoute
@@ -629,6 +702,7 @@ export interface FileRoutesById {
   '/_app/profile': typeof AppProfileRoute
   '/intake/$token': typeof IntakeTokenRoute
   '/pay/$token': typeof PayTokenRoute
+  '/portal/$token': typeof PortalTokenRoute
   '/sign/$token': typeof SignTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/finance/bank': typeof AppFinanceBankRoute
@@ -665,14 +739,22 @@ export interface FileRoutesById {
   '/_app/hr/reviews': typeof AppHrReviewsRoute
   '/_app/hr/tasks': typeof AppHrTasksRoute
   '/_app/hr/team': typeof AppHrTeamRoute
+  '/_app/inventory/assets': typeof AppInventoryAssetsRoute
+  '/_app/inventory/movements': typeof AppInventoryMovementsRoute
+  '/_app/inventory/requisitions': typeof AppInventoryRequisitionsRoute
+  '/_app/inventory/stock': typeof AppInventoryStockRoute
+  '/_app/inventory/stocktakes': typeof AppInventoryStocktakesRoute
   '/_app/procurement/approvals': typeof AppProcurementApprovalsRoute
   '/_app/procurement/frameworks': typeof AppProcurementFrameworksRoute
   '/_app/procurement/orders': typeof AppProcurementOrdersRoute
   '/_app/procurement/policy': typeof AppProcurementPolicyRoute
+  '/_app/procurement/reports': typeof AppProcurementReportsRoute
   '/_app/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/careers/$company/$id': typeof CareersCompanyIdRoute
+  '/intake/company/$token': typeof IntakeCompanyTokenRoute
   '/_app/finance/': typeof AppFinanceIndexRoute
   '/_app/hr/': typeof AppHrIndexRoute
+  '/_app/inventory/': typeof AppInventoryIndexRoute
   '/_app/procurement/': typeof AppProcurementIndexRoute
   '/careers/$company/': typeof CareersCompanyIndexRoute
   '/_app/hr/cases/$id': typeof AppHrCasesIdRoute
@@ -708,6 +790,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/intake/$token'
     | '/pay/$token'
+    | '/portal/$token'
     | '/sign/$token'
     | '/finance/bank'
     | '/finance/books'
@@ -743,14 +826,22 @@ export interface FileRouteTypes {
     | '/hr/reviews'
     | '/hr/tasks'
     | '/hr/team'
+    | '/inventory/assets'
+    | '/inventory/movements'
+    | '/inventory/requisitions'
+    | '/inventory/stock'
+    | '/inventory/stocktakes'
     | '/procurement/approvals'
     | '/procurement/frameworks'
     | '/procurement/orders'
     | '/procurement/policy'
+    | '/procurement/reports'
     | '/procurement/suppliers'
     | '/careers/$company/$id'
+    | '/intake/company/$token'
     | '/finance/'
     | '/hr/'
+    | '/inventory/'
     | '/procurement/'
     | '/careers/$company/'
     | '/hr/cases/$id'
@@ -783,6 +874,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/intake/$token'
     | '/pay/$token'
+    | '/portal/$token'
     | '/sign/$token'
     | '/'
     | '/finance/bank'
@@ -819,14 +911,22 @@ export interface FileRouteTypes {
     | '/hr/reviews'
     | '/hr/tasks'
     | '/hr/team'
+    | '/inventory/assets'
+    | '/inventory/movements'
+    | '/inventory/requisitions'
+    | '/inventory/stock'
+    | '/inventory/stocktakes'
     | '/procurement/approvals'
     | '/procurement/frameworks'
     | '/procurement/orders'
     | '/procurement/policy'
+    | '/procurement/reports'
     | '/procurement/suppliers'
     | '/careers/$company/$id'
+    | '/intake/company/$token'
     | '/finance'
     | '/hr'
+    | '/inventory'
     | '/procurement'
     | '/careers/$company'
     | '/hr/cases/$id'
@@ -860,6 +960,7 @@ export interface FileRouteTypes {
     | '/_app/profile'
     | '/intake/$token'
     | '/pay/$token'
+    | '/portal/$token'
     | '/sign/$token'
     | '/_app/'
     | '/_app/finance/bank'
@@ -896,14 +997,22 @@ export interface FileRouteTypes {
     | '/_app/hr/reviews'
     | '/_app/hr/tasks'
     | '/_app/hr/team'
+    | '/_app/inventory/assets'
+    | '/_app/inventory/movements'
+    | '/_app/inventory/requisitions'
+    | '/_app/inventory/stock'
+    | '/_app/inventory/stocktakes'
     | '/_app/procurement/approvals'
     | '/_app/procurement/frameworks'
     | '/_app/procurement/orders'
     | '/_app/procurement/policy'
+    | '/_app/procurement/reports'
     | '/_app/procurement/suppliers'
     | '/careers/$company/$id'
+    | '/intake/company/$token'
     | '/_app/finance/'
     | '/_app/hr/'
+    | '/_app/inventory/'
     | '/_app/procurement/'
     | '/careers/$company/'
     | '/_app/hr/cases/$id'
@@ -933,8 +1042,10 @@ export interface RootRouteChildren {
   SigninRoute: typeof SigninRoute
   IntakeTokenRoute: typeof IntakeTokenRoute
   PayTokenRoute: typeof PayTokenRoute
+  PortalTokenRoute: typeof PortalTokenRoute
   SignTokenRoute: typeof SignTokenRoute
   CareersCompanyIdRoute: typeof CareersCompanyIdRoute
+  IntakeCompanyTokenRoute: typeof IntakeCompanyTokenRoute
   CareersCompanyIndexRoute: typeof CareersCompanyIndexRoute
 }
 
@@ -1008,6 +1119,13 @@ declare module '@tanstack/react-router' {
       path: '/pay/$token'
       fullPath: '/pay/$token'
       preLoaderRoute: typeof PayTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal/$token': {
+      id: '/portal/$token'
+      path: '/portal/$token'
+      fullPath: '/portal/$token'
+      preLoaderRoute: typeof PortalTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign/$token': {
@@ -1269,6 +1387,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHrTeamRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/inventory/': {
+      id: '/_app/inventory/'
+      path: '/inventory'
+      fullPath: '/inventory/'
+      preLoaderRoute: typeof AppInventoryIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inventory/assets': {
+      id: '/_app/inventory/assets'
+      path: '/inventory/assets'
+      fullPath: '/inventory/assets'
+      preLoaderRoute: typeof AppInventoryAssetsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inventory/movements': {
+      id: '/_app/inventory/movements'
+      path: '/inventory/movements'
+      fullPath: '/inventory/movements'
+      preLoaderRoute: typeof AppInventoryMovementsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inventory/requisitions': {
+      id: '/_app/inventory/requisitions'
+      path: '/inventory/requisitions'
+      fullPath: '/inventory/requisitions'
+      preLoaderRoute: typeof AppInventoryRequisitionsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inventory/stock': {
+      id: '/_app/inventory/stock'
+      path: '/inventory/stock'
+      fullPath: '/inventory/stock'
+      preLoaderRoute: typeof AppInventoryStockRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inventory/stocktakes': {
+      id: '/_app/inventory/stocktakes'
+      path: '/inventory/stocktakes'
+      fullPath: '/inventory/stocktakes'
+      preLoaderRoute: typeof AppInventoryStocktakesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/procurement/': {
       id: '/_app/procurement/'
       path: '/procurement'
@@ -1304,6 +1464,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProcurementPolicyRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/procurement/reports': {
+      id: '/_app/procurement/reports'
+      path: '/procurement/reports'
+      fullPath: '/procurement/reports'
+      preLoaderRoute: typeof AppProcurementReportsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/procurement/suppliers': {
       id: '/_app/procurement/suppliers'
       path: '/procurement/suppliers'
@@ -1323,6 +1490,13 @@ declare module '@tanstack/react-router' {
       path: '/careers/$company/$id'
       fullPath: '/careers/$company/$id'
       preLoaderRoute: typeof CareersCompanyIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/intake/company/$token': {
+      id: '/intake/company/$token'
+      path: '/intake/company/$token'
+      fullPath: '/intake/company/$token'
+      preLoaderRoute: typeof IntakeCompanyTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/hr/cases/': {
@@ -1509,13 +1683,20 @@ interface AppRouteChildren {
   AppHrReviewsRoute: typeof AppHrReviewsRoute
   AppHrTasksRoute: typeof AppHrTasksRoute
   AppHrTeamRoute: typeof AppHrTeamRoute
+  AppInventoryAssetsRoute: typeof AppInventoryAssetsRoute
+  AppInventoryMovementsRoute: typeof AppInventoryMovementsRoute
+  AppInventoryRequisitionsRoute: typeof AppInventoryRequisitionsRoute
+  AppInventoryStockRoute: typeof AppInventoryStockRoute
+  AppInventoryStocktakesRoute: typeof AppInventoryStocktakesRoute
   AppProcurementApprovalsRoute: typeof AppProcurementApprovalsRoute
   AppProcurementFrameworksRoute: typeof AppProcurementFrameworksRoute
   AppProcurementOrdersRoute: typeof AppProcurementOrdersRoute
   AppProcurementPolicyRoute: typeof AppProcurementPolicyRoute
+  AppProcurementReportsRoute: typeof AppProcurementReportsRoute
   AppProcurementSuppliersRoute: typeof AppProcurementSuppliersRoute
   AppFinanceIndexRoute: typeof AppFinanceIndexRoute
   AppHrIndexRoute: typeof AppHrIndexRoute
+  AppInventoryIndexRoute: typeof AppInventoryIndexRoute
   AppProcurementIndexRoute: typeof AppProcurementIndexRoute
   AppHrCasesIdRoute: typeof AppHrCasesIdRoute
   AppHrDocumentsIdRoute: typeof AppHrDocumentsIdRoute
@@ -1580,13 +1761,20 @@ const AppRouteChildren: AppRouteChildren = {
   AppHrReviewsRoute: AppHrReviewsRoute,
   AppHrTasksRoute: AppHrTasksRoute,
   AppHrTeamRoute: AppHrTeamRoute,
+  AppInventoryAssetsRoute: AppInventoryAssetsRoute,
+  AppInventoryMovementsRoute: AppInventoryMovementsRoute,
+  AppInventoryRequisitionsRoute: AppInventoryRequisitionsRoute,
+  AppInventoryStockRoute: AppInventoryStockRoute,
+  AppInventoryStocktakesRoute: AppInventoryStocktakesRoute,
   AppProcurementApprovalsRoute: AppProcurementApprovalsRoute,
   AppProcurementFrameworksRoute: AppProcurementFrameworksRoute,
   AppProcurementOrdersRoute: AppProcurementOrdersRoute,
   AppProcurementPolicyRoute: AppProcurementPolicyRoute,
+  AppProcurementReportsRoute: AppProcurementReportsRoute,
   AppProcurementSuppliersRoute: AppProcurementSuppliersRoute,
   AppFinanceIndexRoute: AppFinanceIndexRoute,
   AppHrIndexRoute: AppHrIndexRoute,
+  AppInventoryIndexRoute: AppInventoryIndexRoute,
   AppProcurementIndexRoute: AppProcurementIndexRoute,
   AppHrCasesIdRoute: AppHrCasesIdRoute,
   AppHrDocumentsIdRoute: AppHrDocumentsIdRoute,
@@ -1617,8 +1805,10 @@ const rootRouteChildren: RootRouteChildren = {
   SigninRoute: SigninRoute,
   IntakeTokenRoute: IntakeTokenRoute,
   PayTokenRoute: PayTokenRoute,
+  PortalTokenRoute: PortalTokenRoute,
   SignTokenRoute: SignTokenRoute,
   CareersCompanyIdRoute: CareersCompanyIdRoute,
+  IntakeCompanyTokenRoute: IntakeCompanyTokenRoute,
   CareersCompanyIndexRoute: CareersCompanyIndexRoute,
 }
 export const routeTree = rootRouteImport

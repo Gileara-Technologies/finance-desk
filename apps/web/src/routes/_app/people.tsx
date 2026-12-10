@@ -31,9 +31,10 @@ const TEAM_OPTIONS: [keyof PeopleTeams, string][] = [
   ["finance", "Finance"],
   ["hr", "HR"],
   ["procurement", "Procurement"],
+  ["inventory", "Inventory"],
 ];
 
-const EMPTY_TEAMS: PeopleTeams = { finance: false, hr: false, procurement: false };
+const EMPTY_TEAMS: PeopleTeams = { finance: false, hr: false, procurement: false, inventory: false };
 
 function initials(p: { name?: string; email: string }): string {
   const source = p.name || p.email.split("@")[0] || "";
@@ -949,7 +950,7 @@ function UnitsPanel({
   error: Error | null;
   onAdd: () => void;
   onEdit: (u: { id: string; name: string; active: boolean; isHolding: boolean }) => void;
-  onToggleModule: (unitId: string, mod: "finance" | "hr" | "procurement", enabled: boolean) => Promise<void>;
+  onToggleModule: (unitId: string, mod: "finance" | "hr" | "procurement" | "inventory", enabled: boolean) => Promise<void>;
 }) {
   const ordered = useMemo(() => orderUnits(units), [units]);
   const modulesById = useMemo(() => new Map(meUnits.map((u) => [u.id, u.modules])), [meUnits]);
@@ -959,7 +960,7 @@ function UnitsPanel({
       <CardHeader className="flex-wrap gap-3">
         <div>
           <h2 className="text-base font-semibold">Companies and units</h2>
-          <p className="text-xs text-muted">Manage units and which modules (Finance, HR, Procurement) are switched on for each unit.</p>
+          <p className="text-xs text-muted">Manage units and which modules (Finance, HR, Procurement, Inventory) are switched on for each unit.</p>
         </div>
         <Button size="sm" onClick={onAdd}>
           <Plus className="h-4 w-4" aria-hidden /> Add a unit
@@ -984,7 +985,7 @@ function UnitsPanel({
               <tbody>
                 {ordered.map(({ unit, depth }) => {
                   const canEdit = managedUnitIds.has(unit.id);
-                  const mods = modulesById.get(unit.id) ?? { finance: true, hr: true, procurement: true };
+                  const mods = modulesById.get(unit.id) ?? { finance: true, hr: true, procurement: true, inventory: true };
                   const isActive = unit.active === undefined ? true : Boolean(unit.active);
                   return (
                     <tr key={unit.id} className={cn("border-b border-border last:border-0", !isActive && "opacity-65")}>
@@ -1000,16 +1001,16 @@ function UnitsPanel({
                             <input type="checkbox" checked disabled className="h-3.5 w-3.5 rounded accent-primary" />
                             Finance
                           </label>
-                          {(["hr", "procurement"] as const).map((m) => (
+                          {(["hr", "procurement", "inventory"] as const).map((m) => (
                             <label key={m} className="inline-flex items-center gap-1.5 text-xs">
                               <input
                                 type="checkbox"
-                                checked={Boolean(mods[m])}
+                                checked={mods[m] !== false}
                                 disabled={!canEdit}
                                 onChange={(e) => void onToggleModule(unit.id, m, e.target.checked)}
                                 className="h-3.5 w-3.5 rounded border-border-strong accent-primary"
                               />
-                              {m === "hr" ? "HR" : "Procurement"}
+                              {m === "hr" ? "HR" : m === "procurement" ? "Procurement" : "Inventory"}
                             </label>
                           ))}
                         </div>

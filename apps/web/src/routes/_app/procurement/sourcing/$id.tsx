@@ -1,7 +1,7 @@
-import { DIRECT_GROUND_LABEL, EVENT_STATUS_LABEL, PROC_CATEGORY_LABEL, PROC_METHOD_LABEL, VETTING_STATUS_LABEL, type ProcBid, type ProcEvent } from "@finance-desk/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { DIRECT_GROUND_LABEL, EVENT_STATUS_LABEL, PORTAL_INVITE_STATUS_LABEL, PROC_CATEGORY_LABEL, PROC_METHOD_LABEL, VETTING_STATUS_LABEL, type PortalInvite, type PortalInviteList, type PortalInviteStatus, type ProcBid, type ProcEvent } from "@finance-desk/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, Award, CircleSlash, Lock, Pencil, Play, Plus, ShieldCheck, Square } from "lucide-react";
+import { AlertTriangle, Award, Ban, Check, CircleSlash, Copy, Link2, Lock, Pencil, Play, Plus, ShieldCheck, Square } from "lucide-react";
 import { useState } from "react";
 import { ChainSteps } from "@/components/hr/LeaveParts";
 import { SourcingForm } from "@/components/procurement/SourcingForm";
@@ -12,7 +12,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { call } from "@/lib/expenses";
 import { STATUS_TONE, cedis, day, today, useEvent, useSuppliers } from "@/lib/procurement";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/_app/procurement/sourcing/$id")({ component: EventPage });
 
@@ -150,6 +152,8 @@ function EventPage() {
           </div>
         </Card>
       </div>
+
+      {team && e.method !== "call_off" && <PortalInvitesCard e={e} />}
 
       <Card className="mt-6">
         <CardHeader>
@@ -446,5 +450,192 @@ function RecommendDialog({ e, bid, onClose }: { e: ProcEvent; bid: ProcBid; onCl
         </div>
       </form>
     </Dialog>
+  );
+}
+
+const PORTAL_STATUS_TONE: Record<PortalInviteStatus, "ok" | "warn" | "danger" | "neutral"> = {
+  pending: "warn",
+  submitted: "ok",
+  expired: "neutral",
+  revoked: "danger",
+};
+
+function PortalInvitesCard({ e }: { e: ProcEvent }) {
+  const qc = useQueryClient();
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [busySupplier, setBusySupplier] = useState<string | null>(null);
+  const [busyInvite, setBusyInvite] = useState<string | null>(null);
+
+  const invitesQuery = useQuery({
+    queryKey: ["proc", "event-portal-invites", e.id],
+    queryFn: () => call<PortalInviteList>("GET", `/api/procurement/events/${encodeURIComponent(e.id)}/portal-invites`),
+  });
+
+  const invites = invitesQuery.data?.invites ?? [];
+  const inviteBySupplier = new Map<string, PortalInvite>();
+  for (const inv of invites) {
+    const existing = inviteBySupplier.get(inv.supplierId);
+    if (!existing || inv.createdAt > existing.createdAt) {
+      inviteBySupplier.set(inv.supplierId, inv);
+    }
+  }
+
+  const canManage = e.status === "draft" || e.status === "open";
+
+  const createInvite = async (supplierId: string) => {
+    setBusySupplier(supplierId);
+    try {
+      await call<PortalInvite>("POST", `/api/procurement/events/${encodeURIComponent(e.id)}/portal-invites`, { supplierId });
+      await qc.invalidateQueries({ queryKey: ["proc", "event-portal-invites", e.id] });
+      toast("Supplier portal link created.");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "warn");
+    } finally {
+      setBusySupplier(null);
+    }
+  };
+
+  const revokeInvite = async (invite: PortalInvite) => {
+    if (!window.confirm(`Revoke the portal link for ${invite.supplierName}? They will no longer be able to submit a quote using it.`)) return;
+    setBusyInvite(invite.id);
+    try {
+      await call<PortalInvite>("POST", `/api/procurement/portal-invites/${encodeURIComponent(invite.id)}/revoke`, {});
+      await qc.invalidateQueries({ queryKey: ["proc", "event-portal-invites", e.id] });
+      toast("Portal link revoked.");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "warn");
+    } finally {
+      setBusyInvite(null);
+    }
+  };
+
+  const copyLink = async (invite: PortalInvite) => {
+    const url = `${window.location.origin}/next/portal/${invite.token}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(invite.id);
+      toast("Portal link copied.");
+      window.setTimeout(() => setCopiedId((prev) => (prev === invite.id ? null : prev)), 2000);
+    } catch {
+      toast("Could not copy link automatically. Select and copy it from the field.", "warn");
+    }
+  };
+
+  return (
+    <Card className="mt-6">
+      <CardHeader>
+        <div>
+          <CardTitle>Supplier portal invites</CardTitle>
+          <p className="mt-0.5 text-xs text-muted">
+            Share a private link with each invited supplier so they can submit their quote directly without signing in.
+          </p>
+        </div>
+      </CardHeader>
+      {invitesQuery.isLoading && <p className="px-5 pb-4 text-sm text-muted">Loading portal invites…</p>}
+      {invitesQuery.error && (
+        <p className="px-5 pb-4 text-sm text-danger">
+          {invitesQuery.error instanceof Error ? invitesQuery.error.message : String(invitesQuery.error)}
+        </p>
+      )}
+      {!invitesQuery.isLoading && !invitesQuery.error && e.invited.length === 0 && (
+        <p className="px-5 pb-4 text-sm text-muted">Invite suppliers to this event first to generate portal links.</p>
+      )}
+      {!invitesQuery.isLoading && !invitesQuery.error && e.invited.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-muted">
+              <tr className="border-b border-border">
+                <th className="px-5 py-2 font-medium">Supplier</th>
+                <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-3 py-2 font-medium">Portal link</th>
+                <th className="px-3 py-2 font-medium">Expires / submitted</th>
+                <th className="px-5 py-2 text-right font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {e.invited.map((s) => {
+                const inv = inviteBySupplier.get(s.id);
+                const link = inv ? `${window.location.origin}/next/portal/${inv.token}` : "";
+                const canCreate = canManage && (!inv || inv.status === "revoked" || inv.status === "expired");
+                const canRevoke = canManage && inv?.status === "pending";
+                return (
+                  <tr key={s.id} className="border-b border-border last:border-0">
+                    <td className="px-5 py-2.5">
+                      <span className="font-medium">{s.name}</span>
+                      {s.status && s.status !== "approved" && (
+                        <Badge tone={STATUS_TONE[s.status]} className="ml-2">
+                          {VETTING_STATUS_LABEL[s.status]}
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      {inv ? (
+                        <Badge tone={PORTAL_STATUS_TONE[inv.status]}>{PORTAL_INVITE_STATUS_LABEL[inv.status]}</Badge>
+                      ) : (
+                        <span className="text-xs text-muted">Not created</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {inv && inv.status !== "revoked" ? (
+                        <div className="flex items-center gap-2">
+                          <code className="max-w-[16rem] truncate rounded bg-surface-2 px-2 py-1 font-mono text-xs text-muted">
+                            {link}
+                          </code>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            aria-label={`Copy portal link for ${s.name}`}
+                            onClick={() => void copyLink(inv)}
+                          >
+                            {copiedId === inv.id ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
+                            {copiedId === inv.id ? "Copied" : "Copy"}
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">
+                      {inv?.submittedAt
+                        ? `Submitted ${day(inv.submittedAt)}`
+                        : inv?.expiresAt
+                          ? `Expires ${day(inv.expiresAt)}`
+                          : "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-2.5 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        {canCreate && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={busySupplier === s.id}
+                            onClick={() => void createInvite(s.id)}
+                          >
+                            <Link2 className="h-3.5 w-3.5" aria-hidden />
+                            {busySupplier === s.id ? "Creating…" : "Create portal link"}
+                          </Button>
+                        )}
+                        {canRevoke && inv && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busyInvite === inv.id}
+                            onClick={() => void revokeInvite(inv)}
+                          >
+                            <Ban className="h-3.5 w-3.5" aria-hidden />
+                            {busyInvite === inv.id ? "Revoking…" : "Revoke"}
+                          </Button>
+                        )}
+                        {!canCreate && !canRevoke && <span className="text-muted">—</span>}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }

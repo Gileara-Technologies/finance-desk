@@ -189,6 +189,14 @@ describe("signatures on the form", () => {
     expect(doc.getPageCount()).toBe(2);
     // Two signature images on page 2 make the signed file larger than the unsigned one.
     expect(signed.length).toBeGreaterThan(plain.length + 200);
+    const pages = await pagesText(signed);
+    expect(pages[0]).toContain("EXPENDITURE REQUEST");
+    expect(pages[0]).toContain("Page 1 of 2");
+    expect(pages[0]).toContain("Amount in words:");
+    expect(pages[1]).toContain("APPROVAL & SIGN-OFF CHAIN");
+    expect(pages[1]).toContain("SIGNED");
+    expect(pages[1]).toContain("PENDING");
+    expect(pages[1]).toContain("Page 2 of 2");
   });
 
   it("drops signatures given before the request was sent back", () => {

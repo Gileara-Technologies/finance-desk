@@ -2,7 +2,7 @@ import * as Drawer from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, ArrowRight, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X, RefreshCw } from "lucide-react";
+import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, ArrowRight, ArrowLeftRight, Boxes, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, Laptop, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { api, auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
@@ -104,7 +104,20 @@ function procurementNav(): NavItem[] {
     { label: "Suppliers", icon: <Truck className="h-4 w-4" />, to: "/procurement/suppliers", group: "Suppliers and orders" },
     { label: "Framework agreements", icon: <Handshake className="h-4 w-4" />, to: "/procurement/frameworks", group: "Suppliers and orders" },
     { label: "Purchase orders", icon: <Receipt className="h-4 w-4" />, to: "/procurement/orders", group: "Suppliers and orders" },
+    { label: "Reports", icon: <FileBarChart className="h-4 w-4" />, to: "/procurement/reports", group: "Rules" },
     { label: "Policy", icon: <Scale className="h-4 w-4" />, to: "/procurement/policy", group: "Rules" },
+  ];
+}
+
+/** Centra Inventory's menu — strictly Inventory & Assets pages. */
+function inventoryNav(): NavItem[] {
+  return [
+    { label: "Overview", icon: <Home className="h-4 w-4" />, to: "/inventory", group: "Overview" },
+    { label: "Stock & Catalogue", icon: <Boxes className="h-4 w-4" />, to: "/inventory/stock", group: "Stock" },
+    { label: "Movements & GRNs", icon: <ArrowLeftRight className="h-4 w-4" />, to: "/inventory/movements", group: "Stock" },
+    { label: "Requisitions", icon: <ClipboardList className="h-4 w-4" />, to: "/inventory/requisitions", group: "Operations" },
+    { label: "Stocktakes", icon: <ClipboardCheck className="h-4 w-4" />, to: "/inventory/stocktakes", group: "Operations" },
+    { label: "Fixed Assets", icon: <Laptop className="h-4 w-4" />, to: "/inventory/assets", group: "Assets" },
   ];
 }
 
@@ -116,7 +129,16 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   const mod = MODULES[module];
   const isAdmin = (me?.units ?? []).some((u) => u.role === "admin");
   const keepsRecords = (me?.units ?? []).some((u) => u.hr === "officer" || u.hr === "admin");
-  const nav = module === "hr" ? hrNav(keepsRecords) : module === "procurement" ? procurementNav() : module === "finance" ? financeNav((page) => canSee(page, me, unit)) : centraNav(isAdmin);
+  const nav =
+    module === "hr"
+      ? hrNav(keepsRecords)
+      : module === "procurement"
+        ? procurementNav()
+        : module === "finance"
+          ? financeNav((page) => canSee(page, me, unit))
+          : module === "inventory"
+            ? inventoryNav()
+            : centraNav(isAdmin);
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -128,6 +150,16 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   };
   const isHolding = unit?.kind === "holding";
   const myEmail = (me?.email ?? "").toLowerCase();
+
+  // Apply the active module theme hue (centra, finance, hr, procurement, inventory) on <html>
+  // so light and dark tokens adapt cleanly to each module while Centra Home stays default dark blue.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.module = module;
+    return () => {
+      root.dataset.module = "centra";
+    };
+  }, [module]);
 
   // Other people's changes arrive every 15 seconds while the app is visible, as the old pages did:
   // the lists refresh, and screens that listen for "centra:changed" (invoices) update their open record.
@@ -302,7 +334,7 @@ function SideNav({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
           <Fragment key={item.label}>
             {item.group && item.group !== nav[i - 1]?.group && <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-side-muted first:pt-0">{item.group}</p>}
             {item.to ? (
-              <Link to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" || item.to === "/finance" || item.to === "/procurement" }}>
+              <Link to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" || item.to === "/finance" || item.to === "/procurement" || item.to === "/inventory" }}>
                 {item.icon}
                 {item.label}
               </Link>

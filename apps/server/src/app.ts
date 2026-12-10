@@ -19,12 +19,14 @@ import { signedIn } from "./gate";
 import { valid, type AppEnv } from "./hono";
 import { hr } from "./hr/routes";
 import { procurement } from "./procurement/routes";
+import { portalPublicRoutes } from "./procurement/portal";
+import { inventoryApi } from "./inventory";
 import { financeApi } from "./finance/routes";
 import { linkView, signByLink } from "./hr/contractdocs";
-import { publicIntakeView, submitPublicIntake } from "./hr/intake";
+import { publicCompanyIntakeLogo, publicCompanyIntakeView, publicIntakeView, submitPublicCompanyIntake, submitPublicIntake } from "./hr/intake";
 import { careersApply, careersPage, careersRole } from "./hr/hiring";
 import { CAREERS_EMBED } from "./hr/careers-embed";
-import { SignContractDoc, SubmitIntake } from "@finance-desk/contracts";
+import { SignContractDoc, SubmitCompanyIntake, SubmitIntake } from "@finance-desk/contracts";
 
 type App = AppEnv;
 
@@ -60,7 +62,7 @@ function cors(request: Request, env: Env): Record<string, string> {
 }
 
 // The new React app (apps/web) serves every module and page (docs/UPGRADE-PLAN.md).
-const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/next/finance", "/hr": "/next/hr", "/procurement": "/next/procurement" };
+const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/next/finance", "/hr": "/next/hr", "/procurement": "/next/procurement", "/inventory": "/next/inventory" };
 
 // Legacy .html addresses redirect to the React app so bookmarks and emailed links keep working.
 const LEGACY_DOORS: Record<string, string> = {
@@ -192,6 +194,28 @@ app.get("/intake/api/:token", async (c) => json(await publicIntakeView(c.env, aw
 app.post("/intake/api/:token", async (c) => json(await submitPublicIntake(c.env, await Tree.load(c.env), c.req.param("token"), await valid(c.req.raw, SubmitIntake))));
 app.all("/intake/api/*", () => json({ error: "Not found" }, 404));
 
+// Public: reusable company-level staff onboarding links (parent & subsidiaries).
+app.use("/api/intake/company/*", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`company-intake:${ip}`, limitsFrom(c.env).publicPerIp, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  await next();
+});
+app.get("/api/intake/company/:token", async (c) => json(await publicCompanyIntakeView(c.env, await Tree.load(c.env), c.req.param("token"))));
+app.get("/api/intake/company/:token/logo", async (c) => publicCompanyIntakeLogo(c.env, await Tree.load(c.env), c.req.param("token")));
+app.post("/api/intake/company/:token", async (c) => json(await submitPublicCompanyIntake(c.env, await Tree.load(c.env), c.req.param("token"), await valid(c.req.raw, SubmitCompanyIntake)), 201));
+app.all("/api/intake/company/*", () => json({ error: "Not found" }, 404));
+app.get("/intake/company/:token", (c) => Response.redirect(new URL(`/next/intake/company/${encodeURIComponent(c.req.param("token"))}`, c.req.url).toString(), 302));
+
+// Public: invited suppliers viewing a sourcing event and submitting a quote via their portal link.
+app.use("/api/supplier-portal/*", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`portal:${ip}`, limitsFrom(c.env).publicPerIp, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  await next();
+});
+app.route("/api/supplier-portal", portalPublicRoutes);
+app.all("/api/supplier-portal/*", () => json({ error: "Not found" }, 404));
+app.get("/portal/:token", (c) => Response.redirect(new URL(`/next/portal/${encodeURIComponent(c.req.param("token"))}`, c.req.url).toString(), 302));
+
 // Public: each company's careers page and its application form (docs/HR-0.17-PLAN.md, section C).
 // Reading is limited like the other public routes; applying is held to a few a quarter-hour per
 // address, and the form's hidden field catches most robots.
@@ -250,6 +274,9 @@ app.route("/api/hr", hr);
 
 // Centra Procurement (0.18), on Hono.
 app.route("/api/procurement", procurement);
+
+// Centra Inventory (0.19), on Hono.
+app.route("/api/inventory", inventoryApi);
 
 // Centra Finance & Centra shared routes, all on Hono (docs/UPGRADE-PLAN.md).
 app.route("/api", financeApi);

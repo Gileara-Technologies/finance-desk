@@ -19,8 +19,16 @@ function Hub() {
   const mine = (tracker.data?.items ?? []).filter((i) => i.open && i.actionable).sort((a, b) => b.daysWaiting - a.daysWaiting);
   const units = me?.units ?? [];
   const isAdmin = units.some((u) => u.role === "admin");
+  const hasInventory = units.some((u) => Boolean(u.inventory)) && (!current?.modules || current.modules.inventory !== false);
+  const invDash = useQuery({
+    queryKey: ["inv", "dashboard", current?.id ?? ""],
+    queryFn: () => api("GET /api/inventory/dashboard"),
+    enabled: hasInventory,
+    retry: false,
+    staleTime: 60_000,
+  });
 
-  const tiles = (["finance", "hr", "procurement"] as ModuleId[]).flatMap((key) => {
+  const tiles = (["finance", "hr", "procurement", "inventory"] as ModuleId[]).flatMap((key) => {
     const held = key === "finance" ? units.some((u) => u.role) : units.some((u) => u[key]);
     const on = !current?.modules || current.modules[key] !== false;
     const state = MODULE_STATE[key];
@@ -28,7 +36,17 @@ function Hub() {
     // roles, sees it with the way to give one (a Finance role is not an HR role).
     const noRole = state.live && !held;
     if (noRole && !isAdmin) return [];
-    return [{ key, on, state, noRole, waiting: key === "finance" ? mine.length : 0 }];
+    const invWaiting = key === "inventory" ? (invDash.data?.kpis.waitingForMe ?? 0) : 0;
+    const invAlerts = key === "inventory" ? (invDash.data?.kpis.openAlerts ?? 0) : 0;
+    const waiting = key === "finance" ? mine.length : key === "inventory" ? invWaiting + invAlerts : 0;
+    let statusText = waiting ? `${waiting} waiting for you` : "Nothing waiting";
+    if (key === "inventory") {
+      if (invWaiting > 0 && invAlerts > 0) statusText = `${invWaiting} waiting · ${invAlerts} alert${invAlerts === 1 ? "" : "s"}`;
+      else if (invWaiting > 0) statusText = `${invWaiting} waiting for you`;
+      else if (invAlerts > 0) statusText = `${invAlerts} open alert${invAlerts === 1 ? "" : "s"}`;
+      else statusText = "Nothing waiting";
+    }
+    return [{ key, on, state, noRole, waiting, statusText }];
   });
 
   return (
@@ -43,8 +61,11 @@ function Hub() {
         </p>
       </header>
 
-      <section aria-label="Modules" className="mt-8 grid gap-4 md:grid-cols-3">
-        {tiles.map(({ key, on, state, noRole, waiting }) => {
+      <section
+        aria-label="Modules"
+        className={`mt-8 grid gap-4 ${tiles.length >= 4 ? "sm:grid-cols-2 lg:grid-cols-4" : tiles.length === 2 ? "sm:grid-cols-2" : "md:grid-cols-3"}`}
+      >
+        {tiles.map(({ key, on, state, noRole, waiting, statusText }) => {
           const m = MODULES[key];
           const open = state.live && on && !noRole;
           const body = (
@@ -75,7 +96,7 @@ function Hub() {
                 ) : !on ? (
                   <Badge tone="warn">Switched off for {current?.name}</Badge>
                 ) : (
-                  <Badge tone={waiting ? "warn" : "ok"}>{waiting ? `${waiting} waiting for you` : "Nothing waiting"}</Badge>
+                  <Badge tone={waiting ? "warn" : "ok"}>{statusText}</Badge>
                 )}
                 {open && (
                   <span className="inline-flex items-center gap-1 text-sm font-medium" style={{ color: m.accent }}>

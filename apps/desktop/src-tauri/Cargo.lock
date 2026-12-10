@@ -1098,7 +1098,7 @@ dependencies = [
 
 [[package]]
 name = "finance-desk"
-version = "0.18.2"
+version = "0.19.0"
 dependencies = [
  "dirs 5.0.1",
  "keyring",

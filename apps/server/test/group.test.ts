@@ -190,7 +190,7 @@ describe("units and access", () => {
     const people = (await call("GET", "/api/people", { as: "lead.gileara@gmail.com" })).data.people;
     const added = people.find((p: any) => p.email === "new.person@gmail.com");
     expect(added.roles).toEqual([{ unitId: "gileara-marketing", role: "approver" }]);
-    expect(added.access).toEqual([{ unitId: "gileara-marketing", role: "manager", teams: { finance: false, hr: false, procurement: false } }]);
+    expect(added.access).toEqual([{ unitId: "gileara-marketing", role: "manager", teams: { finance: false, hr: false, procurement: false, inventory: false } }]);
     expect((await call("GET", "/api/people", { as: "mark.staff@gmail.com" })).status).toBe(403);
     const revoked = await call("POST", "/api/people/revoke", { as: "lead.gileara@gmail.com", body: { email: "new.person@gmail.com", unitId: "gileara-marketing" } });
     expect(revoked.data.remainingRoles).toBe(0);
