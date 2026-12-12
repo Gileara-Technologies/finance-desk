@@ -73,6 +73,7 @@ MAIL_FROM = "Centra <no-reply@gileara.org>"
 # MAIL_FROM_HR = "Centra HR <hr@gileara.org>"
 # MAIL_FROM_PROCUREMENT = "Centra Procurement <procurement@gileara.org>"
 # MAIL_FROM_INVENTORY = "Centra Inventory <inventory@gileara.org>"
+# MAIL_FROM_PROJECTS = "Centra Projects <projects@gileara.org>"
 VAPID_PUBLIC_KEY = "BALQhHj8sxZsyJGWMC07nN0AVuTZlLAHRL9Y3sUbLmfAzNrCdczvRQeU9blRhmP8tfS8-H5bD60hLCpT-oedscs"           
 VAPID_SUBJECT = "mailto:no-reply@gileara.org"
 

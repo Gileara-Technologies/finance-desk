@@ -9,6 +9,7 @@ export interface Env {
   MAIL_FROM_HR?: string;
   MAIL_FROM_PROCUREMENT?: string;
   MAIL_FROM_INVENTORY?: string;
+  MAIL_FROM_PROJECTS?: string;
   /** Comma-separated origins allowed to call the API from a webview. */
   ALLOWED_ORIGINS?: string;
   /** "1" only in local .dev.vars. Never set in production. */

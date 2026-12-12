@@ -70,6 +70,13 @@ import { Route as AppProcurementOrdersRouteImport } from './routes/_app/procurem
 import { Route as AppProcurementPolicyRouteImport } from './routes/_app/procurement/policy'
 import { Route as AppProcurementReportsRouteImport } from './routes/_app/procurement/reports'
 import { Route as AppProcurementSuppliersRouteImport } from './routes/_app/procurement/suppliers'
+import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects/index'
+import { Route as AppProjectsArchiveRouteImport } from './routes/_app/projects/archive'
+import { Route as AppProjectsBoardRouteImport } from './routes/_app/projects/board'
+import { Route as AppProjectsProjectsRouteImport } from './routes/_app/projects/projects'
+import { Route as AppProjectsRoadmapRouteImport } from './routes/_app/projects/roadmap'
+import { Route as AppProjectsTasksRouteImport } from './routes/_app/projects/tasks'
+import { Route as AppProjectsTeamsRouteImport } from './routes/_app/projects/teams'
 import { Route as CareersCompanyIndexRouteImport } from './routes/careers.$company.index'
 import { Route as CareersCompanyIdRouteImport } from './routes/careers.$company.$id'
 import { Route as IntakeCompanyTokenRouteImport } from './routes/intake.company.$token'
@@ -93,6 +100,8 @@ import { Route as AppProcurementRequisitionsIdRouteImport } from './routes/_app/
 import { Route as AppProcurementRequisitionsNewRouteImport } from './routes/_app/procurement/requisitions/new'
 import { Route as AppProcurementSourcingIndexRouteImport } from './routes/_app/procurement/sourcing/index'
 import { Route as AppProcurementSourcingIdRouteImport } from './routes/_app/procurement/sourcing/$id'
+import { Route as AppProjectsTasksIdRouteImport } from './routes/_app/projects/tasks.$id'
+import { Route as AppProjectsTeamsIdRouteImport } from './routes/_app/projects/teams.$id'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -400,6 +409,41 @@ const AppProcurementSuppliersRoute = AppProcurementSuppliersRouteImport.update({
   path: '/procurement/suppliers',
   getParentRoute: () => AppRoute,
 } as any)
+const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsArchiveRoute = AppProjectsArchiveRouteImport.update({
+  id: '/projects/archive',
+  path: '/projects/archive',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsBoardRoute = AppProjectsBoardRouteImport.update({
+  id: '/projects/board',
+  path: '/projects/board',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsProjectsRoute = AppProjectsProjectsRouteImport.update({
+  id: '/projects/projects',
+  path: '/projects/projects',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsRoadmapRoute = AppProjectsRoadmapRouteImport.update({
+  id: '/projects/roadmap',
+  path: '/projects/roadmap',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsTasksRoute = AppProjectsTasksRouteImport.update({
+  id: '/projects/tasks',
+  path: '/projects/tasks',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsTeamsRoute = AppProjectsTeamsRouteImport.update({
+  id: '/projects/teams',
+  path: '/projects/teams',
+  getParentRoute: () => AppRoute,
+} as any)
 const CareersCompanyIndexRoute = CareersCompanyIndexRouteImport.update({
   id: '/careers/$company/',
   path: '/careers/$company/',
@@ -520,6 +564,16 @@ const AppProcurementSourcingIdRoute =
     path: '/procurement/sourcing/$id',
     getParentRoute: () => AppRoute,
   } as any)
+const AppProjectsTasksIdRoute = AppProjectsTasksIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppProjectsTasksRoute,
+} as any)
+const AppProjectsTeamsIdRoute = AppProjectsTeamsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => AppProjectsTeamsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -578,12 +632,19 @@ export interface FileRoutesByFullPath {
   '/procurement/policy': typeof AppProcurementPolicyRoute
   '/procurement/reports': typeof AppProcurementReportsRoute
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
+  '/projects/archive': typeof AppProjectsArchiveRoute
+  '/projects/board': typeof AppProjectsBoardRoute
+  '/projects/projects': typeof AppProjectsProjectsRoute
+  '/projects/roadmap': typeof AppProjectsRoadmapRoute
+  '/projects/tasks': typeof AppProjectsTasksRouteWithChildren
+  '/projects/teams': typeof AppProjectsTeamsRouteWithChildren
   '/careers/$company/$id': typeof CareersCompanyIdRoute
   '/intake/company/$token': typeof IntakeCompanyTokenRoute
   '/finance/': typeof AppFinanceIndexRoute
   '/hr/': typeof AppHrIndexRoute
   '/inventory/': typeof AppInventoryIndexRoute
   '/procurement/': typeof AppProcurementIndexRoute
+  '/projects/': typeof AppProjectsIndexRoute
   '/careers/$company/': typeof CareersCompanyIndexRoute
   '/hr/cases/$id': typeof AppHrCasesIdRoute
   '/hr/documents/$id': typeof AppHrDocumentsIdRoute
@@ -597,6 +658,8 @@ export interface FileRoutesByFullPath {
   '/procurement/requisitions/$id': typeof AppProcurementRequisitionsIdRoute
   '/procurement/requisitions/new': typeof AppProcurementRequisitionsNewRoute
   '/procurement/sourcing/$id': typeof AppProcurementSourcingIdRoute
+  '/projects/tasks/$id': typeof AppProjectsTasksIdRoute
+  '/projects/teams/$id': typeof AppProjectsTeamsIdRoute
   '/hr/cases/': typeof AppHrCasesIndexRoute
   '/hr/documents/': typeof AppHrDocumentsIndexRoute
   '/hr/leave/': typeof AppHrLeaveIndexRoute
@@ -663,12 +726,19 @@ export interface FileRoutesByTo {
   '/procurement/policy': typeof AppProcurementPolicyRoute
   '/procurement/reports': typeof AppProcurementReportsRoute
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
+  '/projects/archive': typeof AppProjectsArchiveRoute
+  '/projects/board': typeof AppProjectsBoardRoute
+  '/projects/projects': typeof AppProjectsProjectsRoute
+  '/projects/roadmap': typeof AppProjectsRoadmapRoute
+  '/projects/tasks': typeof AppProjectsTasksRouteWithChildren
+  '/projects/teams': typeof AppProjectsTeamsRouteWithChildren
   '/careers/$company/$id': typeof CareersCompanyIdRoute
   '/intake/company/$token': typeof IntakeCompanyTokenRoute
   '/finance': typeof AppFinanceIndexRoute
   '/hr': typeof AppHrIndexRoute
   '/inventory': typeof AppInventoryIndexRoute
   '/procurement': typeof AppProcurementIndexRoute
+  '/projects': typeof AppProjectsIndexRoute
   '/careers/$company': typeof CareersCompanyIndexRoute
   '/hr/cases/$id': typeof AppHrCasesIdRoute
   '/hr/documents/$id': typeof AppHrDocumentsIdRoute
@@ -682,6 +752,8 @@ export interface FileRoutesByTo {
   '/procurement/requisitions/$id': typeof AppProcurementRequisitionsIdRoute
   '/procurement/requisitions/new': typeof AppProcurementRequisitionsNewRoute
   '/procurement/sourcing/$id': typeof AppProcurementSourcingIdRoute
+  '/projects/tasks/$id': typeof AppProjectsTasksIdRoute
+  '/projects/teams/$id': typeof AppProjectsTeamsIdRoute
   '/hr/cases': typeof AppHrCasesIndexRoute
   '/hr/documents': typeof AppHrDocumentsIndexRoute
   '/hr/leave': typeof AppHrLeaveIndexRoute
@@ -750,12 +822,19 @@ export interface FileRoutesById {
   '/_app/procurement/policy': typeof AppProcurementPolicyRoute
   '/_app/procurement/reports': typeof AppProcurementReportsRoute
   '/_app/procurement/suppliers': typeof AppProcurementSuppliersRoute
+  '/_app/projects/archive': typeof AppProjectsArchiveRoute
+  '/_app/projects/board': typeof AppProjectsBoardRoute
+  '/_app/projects/projects': typeof AppProjectsProjectsRoute
+  '/_app/projects/roadmap': typeof AppProjectsRoadmapRoute
+  '/_app/projects/tasks': typeof AppProjectsTasksRouteWithChildren
+  '/_app/projects/teams': typeof AppProjectsTeamsRouteWithChildren
   '/careers/$company/$id': typeof CareersCompanyIdRoute
   '/intake/company/$token': typeof IntakeCompanyTokenRoute
   '/_app/finance/': typeof AppFinanceIndexRoute
   '/_app/hr/': typeof AppHrIndexRoute
   '/_app/inventory/': typeof AppInventoryIndexRoute
   '/_app/procurement/': typeof AppProcurementIndexRoute
+  '/_app/projects/': typeof AppProjectsIndexRoute
   '/careers/$company/': typeof CareersCompanyIndexRoute
   '/_app/hr/cases/$id': typeof AppHrCasesIdRoute
   '/_app/hr/documents/$id': typeof AppHrDocumentsIdRoute
@@ -769,6 +848,8 @@ export interface FileRoutesById {
   '/_app/procurement/requisitions/$id': typeof AppProcurementRequisitionsIdRoute
   '/_app/procurement/requisitions/new': typeof AppProcurementRequisitionsNewRoute
   '/_app/procurement/sourcing/$id': typeof AppProcurementSourcingIdRoute
+  '/_app/projects/tasks/$id': typeof AppProjectsTasksIdRoute
+  '/_app/projects/teams/$id': typeof AppProjectsTeamsIdRoute
   '/_app/hr/cases/': typeof AppHrCasesIndexRoute
   '/_app/hr/documents/': typeof AppHrDocumentsIndexRoute
   '/_app/hr/leave/': typeof AppHrLeaveIndexRoute
@@ -837,12 +918,19 @@ export interface FileRouteTypes {
     | '/procurement/policy'
     | '/procurement/reports'
     | '/procurement/suppliers'
+    | '/projects/archive'
+    | '/projects/board'
+    | '/projects/projects'
+    | '/projects/roadmap'
+    | '/projects/tasks'
+    | '/projects/teams'
     | '/careers/$company/$id'
     | '/intake/company/$token'
     | '/finance/'
     | '/hr/'
     | '/inventory/'
     | '/procurement/'
+    | '/projects/'
     | '/careers/$company/'
     | '/hr/cases/$id'
     | '/hr/documents/$id'
@@ -856,6 +944,8 @@ export interface FileRouteTypes {
     | '/procurement/requisitions/$id'
     | '/procurement/requisitions/new'
     | '/procurement/sourcing/$id'
+    | '/projects/tasks/$id'
+    | '/projects/teams/$id'
     | '/hr/cases/'
     | '/hr/documents/'
     | '/hr/leave/'
@@ -922,12 +1012,19 @@ export interface FileRouteTypes {
     | '/procurement/policy'
     | '/procurement/reports'
     | '/procurement/suppliers'
+    | '/projects/archive'
+    | '/projects/board'
+    | '/projects/projects'
+    | '/projects/roadmap'
+    | '/projects/tasks'
+    | '/projects/teams'
     | '/careers/$company/$id'
     | '/intake/company/$token'
     | '/finance'
     | '/hr'
     | '/inventory'
     | '/procurement'
+    | '/projects'
     | '/careers/$company'
     | '/hr/cases/$id'
     | '/hr/documents/$id'
@@ -941,6 +1038,8 @@ export interface FileRouteTypes {
     | '/procurement/requisitions/$id'
     | '/procurement/requisitions/new'
     | '/procurement/sourcing/$id'
+    | '/projects/tasks/$id'
+    | '/projects/teams/$id'
     | '/hr/cases'
     | '/hr/documents'
     | '/hr/leave'
@@ -1008,12 +1107,19 @@ export interface FileRouteTypes {
     | '/_app/procurement/policy'
     | '/_app/procurement/reports'
     | '/_app/procurement/suppliers'
+    | '/_app/projects/archive'
+    | '/_app/projects/board'
+    | '/_app/projects/projects'
+    | '/_app/projects/roadmap'
+    | '/_app/projects/tasks'
+    | '/_app/projects/teams'
     | '/careers/$company/$id'
     | '/intake/company/$token'
     | '/_app/finance/'
     | '/_app/hr/'
     | '/_app/inventory/'
     | '/_app/procurement/'
+    | '/_app/projects/'
     | '/careers/$company/'
     | '/_app/hr/cases/$id'
     | '/_app/hr/documents/$id'
@@ -1027,6 +1133,8 @@ export interface FileRouteTypes {
     | '/_app/procurement/requisitions/$id'
     | '/_app/procurement/requisitions/new'
     | '/_app/procurement/sourcing/$id'
+    | '/_app/projects/tasks/$id'
+    | '/_app/projects/teams/$id'
     | '/_app/hr/cases/'
     | '/_app/hr/documents/'
     | '/_app/hr/leave/'
@@ -1478,6 +1586,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProcurementSuppliersRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/projects/': {
+      id: '/_app/projects/'
+      path: '/projects'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof AppProjectsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/archive': {
+      id: '/_app/projects/archive'
+      path: '/projects/archive'
+      fullPath: '/projects/archive'
+      preLoaderRoute: typeof AppProjectsArchiveRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/board': {
+      id: '/_app/projects/board'
+      path: '/projects/board'
+      fullPath: '/projects/board'
+      preLoaderRoute: typeof AppProjectsBoardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/projects': {
+      id: '/_app/projects/projects'
+      path: '/projects/projects'
+      fullPath: '/projects/projects'
+      preLoaderRoute: typeof AppProjectsProjectsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/roadmap': {
+      id: '/_app/projects/roadmap'
+      path: '/projects/roadmap'
+      fullPath: '/projects/roadmap'
+      preLoaderRoute: typeof AppProjectsRoadmapRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/tasks': {
+      id: '/_app/projects/tasks'
+      path: '/projects/tasks'
+      fullPath: '/projects/tasks'
+      preLoaderRoute: typeof AppProjectsTasksRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/teams': {
+      id: '/_app/projects/teams'
+      path: '/projects/teams'
+      fullPath: '/projects/teams'
+      preLoaderRoute: typeof AppProjectsTeamsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/careers/$company/': {
       id: '/careers/$company/'
       path: '/careers/$company'
@@ -1639,8 +1796,44 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProcurementSourcingIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/projects/tasks/$id': {
+      id: '/_app/projects/tasks/$id'
+      path: '/$id'
+      fullPath: '/projects/tasks/$id'
+      preLoaderRoute: typeof AppProjectsTasksIdRouteImport
+      parentRoute: typeof AppProjectsTasksRoute
+    }
+    '/_app/projects/teams/$id': {
+      id: '/_app/projects/teams/$id'
+      path: '/$id'
+      fullPath: '/projects/teams/$id'
+      preLoaderRoute: typeof AppProjectsTeamsIdRouteImport
+      parentRoute: typeof AppProjectsTeamsRoute
+    }
   }
 }
+
+interface AppProjectsTasksRouteChildren {
+  AppProjectsTasksIdRoute: typeof AppProjectsTasksIdRoute
+}
+
+const AppProjectsTasksRouteChildren: AppProjectsTasksRouteChildren = {
+  AppProjectsTasksIdRoute: AppProjectsTasksIdRoute,
+}
+
+const AppProjectsTasksRouteWithChildren =
+  AppProjectsTasksRoute._addFileChildren(AppProjectsTasksRouteChildren)
+
+interface AppProjectsTeamsRouteChildren {
+  AppProjectsTeamsIdRoute: typeof AppProjectsTeamsIdRoute
+}
+
+const AppProjectsTeamsRouteChildren: AppProjectsTeamsRouteChildren = {
+  AppProjectsTeamsIdRoute: AppProjectsTeamsIdRoute,
+}
+
+const AppProjectsTeamsRouteWithChildren =
+  AppProjectsTeamsRoute._addFileChildren(AppProjectsTeamsRouteChildren)
 
 interface AppRouteChildren {
   AppChangesRoute: typeof AppChangesRoute
@@ -1694,10 +1887,17 @@ interface AppRouteChildren {
   AppProcurementPolicyRoute: typeof AppProcurementPolicyRoute
   AppProcurementReportsRoute: typeof AppProcurementReportsRoute
   AppProcurementSuppliersRoute: typeof AppProcurementSuppliersRoute
+  AppProjectsArchiveRoute: typeof AppProjectsArchiveRoute
+  AppProjectsBoardRoute: typeof AppProjectsBoardRoute
+  AppProjectsProjectsRoute: typeof AppProjectsProjectsRoute
+  AppProjectsRoadmapRoute: typeof AppProjectsRoadmapRoute
+  AppProjectsTasksRoute: typeof AppProjectsTasksRouteWithChildren
+  AppProjectsTeamsRoute: typeof AppProjectsTeamsRouteWithChildren
   AppFinanceIndexRoute: typeof AppFinanceIndexRoute
   AppHrIndexRoute: typeof AppHrIndexRoute
   AppInventoryIndexRoute: typeof AppInventoryIndexRoute
   AppProcurementIndexRoute: typeof AppProcurementIndexRoute
+  AppProjectsIndexRoute: typeof AppProjectsIndexRoute
   AppHrCasesIdRoute: typeof AppHrCasesIdRoute
   AppHrDocumentsIdRoute: typeof AppHrDocumentsIdRoute
   AppHrLeaveApprovalsRoute: typeof AppHrLeaveApprovalsRoute
@@ -1772,10 +1972,17 @@ const AppRouteChildren: AppRouteChildren = {
   AppProcurementPolicyRoute: AppProcurementPolicyRoute,
   AppProcurementReportsRoute: AppProcurementReportsRoute,
   AppProcurementSuppliersRoute: AppProcurementSuppliersRoute,
+  AppProjectsArchiveRoute: AppProjectsArchiveRoute,
+  AppProjectsBoardRoute: AppProjectsBoardRoute,
+  AppProjectsProjectsRoute: AppProjectsProjectsRoute,
+  AppProjectsRoadmapRoute: AppProjectsRoadmapRoute,
+  AppProjectsTasksRoute: AppProjectsTasksRouteWithChildren,
+  AppProjectsTeamsRoute: AppProjectsTeamsRouteWithChildren,
   AppFinanceIndexRoute: AppFinanceIndexRoute,
   AppHrIndexRoute: AppHrIndexRoute,
   AppInventoryIndexRoute: AppInventoryIndexRoute,
   AppProcurementIndexRoute: AppProcurementIndexRoute,
+  AppProjectsIndexRoute: AppProjectsIndexRoute,
   AppHrCasesIdRoute: AppHrCasesIdRoute,
   AppHrDocumentsIdRoute: AppHrDocumentsIdRoute,
   AppHrLeaveApprovalsRoute: AppHrLeaveApprovalsRoute,

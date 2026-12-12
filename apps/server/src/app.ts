@@ -21,6 +21,7 @@ import { hr } from "./hr/routes";
 import { procurement } from "./procurement/routes";
 import { portalPublicRoutes } from "./procurement/portal";
 import { inventoryApi } from "./inventory";
+import { projectsApi } from "./projects/index";
 import { financeApi } from "./finance/routes";
 import { linkView, signByLink } from "./hr/contractdocs";
 import { publicCompanyIntakeLogo, publicCompanyIntakeView, publicIntakeView, submitPublicCompanyIntake, submitPublicIntake } from "./hr/intake";
@@ -62,7 +63,7 @@ function cors(request: Request, env: Env): Record<string, string> {
 }
 
 // The new React app (apps/web) serves every module and page (docs/UPGRADE-PLAN.md).
-const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/next/finance", "/hr": "/next/hr", "/procurement": "/next/procurement", "/inventory": "/next/inventory" };
+const MODULE_HOMES: Record<string, string> = { "/": "/next/", "/finance": "/next/finance", "/hr": "/next/hr", "/procurement": "/next/procurement", "/inventory": "/next/inventory", "/projects": "/next/projects" };
 
 // Legacy .html addresses redirect to the React app so bookmarks and emailed links keep working.
 const LEGACY_DOORS: Record<string, string> = {
@@ -314,6 +315,9 @@ app.route("/api/procurement", procurement);
 
 // Centra Inventory (0.19), on Hono.
 app.route("/api/inventory", inventoryApi);
+
+// Centra Projects (Package 6), on Hono.
+app.route("/api/projects", projectsApi);
 
 // Centra Finance & Centra shared routes, all on Hono (docs/UPGRADE-PLAN.md).
 app.route("/api", financeApi);

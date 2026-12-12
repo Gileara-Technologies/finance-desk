@@ -8,7 +8,7 @@
     root.dataset.theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   }
   var loc = (location.pathname || "") + " " + (location.hash || "").split("?")[0];
-  var m = /[\/#](finance|hr|procurement|inventory)(?:\/|$|\s)/i.exec(loc);
+  var m = /[\/#](finance|hr|procurement|inventory|projects)(?:\/|$|\s)/i.exec(loc);
   var mod = m ? m[1].toLowerCase() : "centra";
   root.dataset.module = mod;
 
@@ -19,6 +19,7 @@
       hr: "Opening Centra HR…",
       procurement: "Opening Centra Procurement…",
       inventory: "Opening Centra Inventory…",
+      projects: "Opening Centra Projects…",
     };
     var mark = document.getElementById("fd-boot-mark");
     var text = document.getElementById("fd-boot-text");

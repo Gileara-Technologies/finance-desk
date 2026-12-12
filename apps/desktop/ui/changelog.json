@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.20.0",
+    "date": "2026-12-12",
+    "title": "Centra Projects module & floating-label focus polish",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Added the Centra Projects module (migrated from Package 6): My Tasks, All Tasks, Task Detail, Kanban Board, Projects, Roadmap, Teams with custom per-department workflows, multi-assignee responsibilities, R2 attachments, task archive, and cancellation/reopen."
+      },
+      {
+        "kind": "added",
+        "text": "Added the Centra Projects cobalt-blue SVG brand suite, light and dark obsidian-cobalt module theme, pre-paint boot support, and Centra Projects Resend email branding."
+      },
+      {
+        "kind": "fixed",
+        "text": "Fixed floating-label focus rings so the accent highlight stays cleanly inside the field border without cutting through the label text."
+      }
+    ]
+  },
+  {
     "version": "0.19.2",
     "date": "2026-12-10",
     "title": "Security & compliance hardening and sheet/layout UI fixes",

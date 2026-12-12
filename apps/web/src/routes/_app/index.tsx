@@ -27,8 +27,16 @@ function Hub() {
     retry: false,
     staleTime: 60_000,
   });
+  const hasProjects = units.some((u) => Boolean(u.projects)) && (!current?.modules || current.modules.projects !== false);
+  const projDash = useQuery({
+    queryKey: ["pm", "dashboard", current?.id ?? ""],
+    queryFn: () => api("GET /api/projects/dashboard"),
+    enabled: hasProjects,
+    retry: false,
+    staleTime: 60_000,
+  });
 
-  const tiles = (["finance", "hr", "procurement", "inventory"] as ModuleId[]).flatMap((key) => {
+  const tiles = (["finance", "hr", "procurement", "inventory", "projects"] as ModuleId[]).flatMap((key) => {
     const held = key === "finance" ? units.some((u) => u.role) : units.some((u) => u[key]);
     const on = !current?.modules || current.modules[key] !== false;
     const state = MODULE_STATE[key];
@@ -38,13 +46,30 @@ function Hub() {
     if (noRole && !isAdmin) return [];
     const invWaiting = key === "inventory" ? (invDash.data?.kpis.waitingForMe ?? 0) : 0;
     const invAlerts = key === "inventory" ? (invDash.data?.kpis.openAlerts ?? 0) : 0;
-    const waiting = key === "finance" ? mine.length : key === "inventory" ? invWaiting + invAlerts : 0;
+    const projAssigned = key === "projects" ? (projDash.data?.kpis.assigned ?? 0) : 0;
+    const projOverdue = key === "projects" ? (projDash.data?.kpis.overdue ?? 0) : 0;
+    const projOpen = key === "projects" ? (projDash.data?.kpis.open ?? 0) : 0;
+    const waiting =
+      key === "finance"
+        ? mine.length
+        : key === "inventory"
+          ? invWaiting + invAlerts
+          : key === "projects"
+            ? projOverdue > 0
+              ? projOverdue
+              : projAssigned
+            : 0;
     let statusText = waiting ? `${waiting} waiting for you` : "Nothing waiting";
     if (key === "inventory") {
       if (invWaiting > 0 && invAlerts > 0) statusText = `${invWaiting} waiting · ${invAlerts} alert${invAlerts === 1 ? "" : "s"}`;
       else if (invWaiting > 0) statusText = `${invWaiting} waiting for you`;
       else if (invAlerts > 0) statusText = `${invAlerts} open alert${invAlerts === 1 ? "" : "s"}`;
       else statusText = "Nothing waiting";
+    } else if (key === "projects") {
+      if (projAssigned > 0 && projOverdue > 0) statusText = `${projAssigned} assigned · ${projOverdue} overdue`;
+      else if (projAssigned > 0) statusText = `${projAssigned} assigned to you`;
+      else if (projOpen > 0) statusText = `${projOpen} open task${projOpen === 1 ? "" : "s"}`;
+      else statusText = "No open tasks";
     }
     return [{ key, on, state, noRole, waiting, statusText }];
   });
@@ -63,7 +88,7 @@ function Hub() {
 
       <section
         aria-label="Modules"
-        className={`mt-8 grid gap-4 ${tiles.length >= 4 ? "sm:grid-cols-2 lg:grid-cols-4" : tiles.length === 2 ? "sm:grid-cols-2" : "md:grid-cols-3"}`}
+        className={`mt-8 grid gap-4 ${tiles.length >= 5 ? "sm:grid-cols-2 lg:grid-cols-3" : tiles.length === 4 ? "sm:grid-cols-2 lg:grid-cols-4" : tiles.length === 2 ? "sm:grid-cols-2" : "md:grid-cols-3"}`}
       >
         {tiles.map(({ key, on, state, noRole, waiting, statusText }) => {
           const m = MODULES[key];

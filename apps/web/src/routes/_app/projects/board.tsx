@@ -1,0 +1,399 @@
+import {
+  DEFAULT_PM_WORKFLOW_STAGES,
+  PM_TASK_PRIORITY_LABEL,
+  PM_TASK_STATUS_LABEL,
+  type PmTask,
+  type PmTaskPriority,
+  type PmTaskStatus,
+  type PmWorkflowStage,
+} from "@finance-desk/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { AlertCircle, ChevronLeft, ChevronRight, List } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, Select } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Toolbar } from "@/components/ui/toolbar";
+import { useCurrentUnit } from "@/lib/session";
+import { toast } from "@/lib/toast";
+import { api } from "../../../lib/api";
+
+export const Route = createFileRoute("/_app/projects/board")({
+  component: ProjectsBoardPage,
+});
+
+const ALL_PRIORITIES: PmTaskPriority[] = ["P0", "P1", "P2", "P3"];
+
+function priorityTone(priority: PmTaskPriority): "neutral" | "ok" | "warn" | "danger" {
+  switch (priority) {
+    case "P0":
+      return "danger";
+    case "P1":
+      return "warn";
+    default:
+      return "neutral";
+  }
+}
+
+function stageTone(status: PmTaskStatus): "neutral" | "ok" | "warn" | "danger" {
+  switch (status) {
+    case "COMPLETED":
+      return "ok";
+    case "BLOCKED":
+      return "danger";
+    case "IN_PROGRESS":
+    case "IN_REVIEW":
+    case "TESTING":
+    case "BUSINESS_ACCEPTANCE":
+      return "warn";
+    default:
+      return "neutral";
+  }
+}
+
+function formatShortDay(iso?: string | null) {
+  if (!iso) return "";
+  const d = iso.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return iso;
+  return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+  });
+}
+
+function isOverdue(task: PmTask): boolean {
+  if (!task.dueDate || task.status === "COMPLETED" || task.status === "CLOSED") return false;
+  return task.dueDate.slice(0, 10) < new Date().toISOString().slice(0, 10);
+}
+
+function ProjectsBoardPage() {
+  const qc = useQueryClient();
+  const currentUnit = useCurrentUnit();
+
+  const [search, setSearch] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("");
+
+  const optionsQuery = useQuery({
+    queryKey: ["projects", "options", currentUnit?.id ?? ""],
+    queryFn: () => api("GET /api/projects/options"),
+    staleTime: 60_000,
+  });
+
+  const tasksQuery = useQuery({
+    queryKey: ["projects", "tasks", currentUnit?.id ?? ""],
+    queryFn: () => api("GET /api/projects/tasks"),
+  });
+
+  const options = optionsQuery.data;
+  const allTasks = tasksQuery.data?.tasks ?? [];
+
+  const departmentById = useMemo(() => {
+    const map = new Map<string, (typeof options extends undefined ? never : NonNullable<typeof options>["departments"][number])>();
+    for (const d of options?.departments ?? []) {
+      map.set(d.id, d);
+    }
+    return map;
+  }, [options?.departments]);
+
+  const projectNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of options?.projects ?? []) {
+      map.set(p.id, p.name);
+    }
+    return map;
+  }, [options?.projects]);
+
+  const filteredTasks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allTasks.filter((t) => {
+      if (t.status === "CLOSED") return false;
+      if (projectFilter && t.projectId !== projectFilter) return false;
+      if (priorityFilter && t.priority !== priorityFilter) return false;
+      if (departmentFilter) {
+        const matchesPrimary = t.departmentId === departmentFilter;
+        const matchesParticipating = (t.participatingDepartmentIds ?? []).includes(departmentFilter);
+        if (!matchesPrimary && !matchesParticipating) return false;
+      }
+      if (q) {
+        const hay = [
+          t.title,
+          t.projectName ?? (t.projectId ? projectNameById.get(t.projectId) : ""),
+          ...t.labels,
+          ...t.assignees.map((a) => a.name),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allTasks, projectFilter, priorityFilter, departmentFilter, search, projectNameById]);
+
+  const columns = useMemo<PmWorkflowStage[]>(() => {
+    const selectedDept = departmentFilter ? departmentById.get(departmentFilter) : undefined;
+    const base: PmWorkflowStage[] =
+      selectedDept && selectedDept.workflowStatuses.length > 0
+        ? [...selectedDept.workflowStatuses]
+        : [...DEFAULT_PM_WORKFLOW_STAGES];
+
+    const seen = new Set<PmTaskStatus>(base.map((s) => s.id));
+    for (const task of filteredTasks) {
+      if (!seen.has(task.status)) {
+        seen.add(task.status);
+        base.push({ id: task.status, label: PM_TASK_STATUS_LABEL[task.status] });
+      }
+    }
+    return base;
+  }, [departmentFilter, departmentById, filteredTasks]);
+
+  const tasksByStage = useMemo(() => {
+    const grouped = new Map<PmTaskStatus, PmTask[]>();
+    for (const col of columns) grouped.set(col.id, []);
+    for (const task of filteredTasks) {
+      const list = grouped.get(task.status);
+      if (list) list.push(task);
+    }
+    return grouped;
+  }, [columns, filteredTasks]);
+
+  const moveMut = useMutation({
+    mutationFn: ({ taskId, status }: { taskId: string; status: PmTaskStatus }) =>
+      api("PUT /api/projects/tasks/:id", {
+        params: { id: taskId },
+        body: { status },
+      }),
+    onSuccess: (updated) => {
+      qc.invalidateQueries({ queryKey: ["projects"] });
+      toast(`Moved "${updated.title}" to ${PM_TASK_STATUS_LABEL[updated.status]}.`);
+    },
+  });
+
+  function stagesForTask(task: PmTask): PmWorkflowStage[] {
+    if (task.departmentId) {
+      const dept = departmentById.get(task.departmentId);
+      if (dept && dept.workflowStatuses.length > 0) {
+        if (!dept.workflowStatuses.some((s) => s.id === task.status)) {
+          return [...dept.workflowStatuses, { id: task.status, label: PM_TASK_STATUS_LABEL[task.status] }];
+        }
+        return dept.workflowStatuses;
+      }
+    }
+    return columns;
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8">
+      {/* Zone 1: Heading */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold">Task Board</h1>
+          <p className="mt-1 text-sm text-muted">
+            Visualise work across workflow stages. Filter by department to view its custom workflow columns.
+          </p>
+        </div>
+        <div className="cx-actions">
+          <Link
+            to="/projects/tasks"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border-strong bg-surface px-4 text-sm font-medium text-text transition-colors hover:bg-surface-2"
+          >
+            <List className="h-4 w-4" /> All Tasks
+          </Link>
+        </div>
+      </div>
+
+      {/* Zones 3 & 4: Filters */}
+      <Toolbar>
+        <Field label="Search" htmlFor="board-search" className="cx-wide min-w-[200px] flex-1">
+          <Input
+            id="board-search"
+            placeholder="Filter cards by title, label, assignee…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </Field>
+        <Field label="Department" htmlFor="board-dept" className="min-w-[180px]">
+          <Select id="board-dept" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
+            <option value="">All departments (standard)</option>
+            {(options?.departments ?? []).map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Project" htmlFor="board-project" className="min-w-[180px]">
+          <Select id="board-project" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}>
+            <option value="">All projects</option>
+            {(options?.projects ?? []).map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Priority" htmlFor="board-priority" className="min-w-[150px]">
+          <Select id="board-priority" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
+            <option value="">All priorities</option>
+            {ALL_PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {PM_TASK_PRIORITY_LABEL[p]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </Toolbar>
+
+      {(tasksQuery.error || moveMut.error) && (
+        <p role="alert" className="mt-4 rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+          {(tasksQuery.error || moveMut.error)?.message}
+        </p>
+      )}
+
+      {/* Zone 5: Kanban Board */}
+      {tasksQuery.isLoading ? (
+        <Card className="mt-4 p-8 text-center text-sm text-muted">Loading board…</Card>
+      ) : (
+        <div className="mt-4 overflow-x-auto pb-3">
+          <div className="flex min-w-max items-start gap-4">
+            {columns.map((col) => {
+              const items = tasksByStage.get(col.id) ?? [];
+              return (
+                <section
+                  key={col.id}
+                  aria-label={col.label}
+                  className="flex w-[280px] shrink-0 flex-col gap-3 rounded-lg border border-border bg-surface-2 p-3 sm:w-[300px]"
+                >
+                  <div className="flex items-center justify-between gap-2 px-0.5">
+                    <h2 className="truncate text-sm font-semibold text-text">{col.label}</h2>
+                    <Badge tone={stageTone(col.id)}>{items.length}</Badge>
+                  </div>
+
+                  {items.length === 0 ? (
+                    <div className="rounded-md border border-dashed border-border px-3 py-6 text-center text-xs text-muted">
+                      No tasks in {col.label}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-2.5">
+                      {items.map((task) => {
+                        const overdue = isOverdue(task);
+                        const taskStages = stagesForTask(task);
+                        const taskStageIdx = taskStages.findIndex((s) => s.id === task.status);
+                        const prevStage = taskStageIdx > 0 ? taskStages[taskStageIdx - 1] : null;
+                        const nextStage =
+                          taskStageIdx >= 0 && taskStageIdx < taskStages.length - 1
+                            ? taskStages[taskStageIdx + 1]
+                            : null;
+                        const projLabel =
+                          task.projectName || (task.projectId ? projectNameById.get(task.projectId) : null);
+                        const deptLabel =
+                          task.departmentName || (task.departmentId ? departmentById.get(task.departmentId)?.name : null);
+
+                        return (
+                          <Card key={task.id} className="p-3 shadow-xs transition-colors hover:border-border-strong">
+                            <div className="flex items-start justify-between gap-2">
+                              <Link
+                                to="/projects/tasks/$id"
+                                params={{ id: task.id }}
+                                className="line-clamp-2 text-sm font-medium text-text hover:underline"
+                              >
+                                {task.title}
+                              </Link>
+                              <Badge tone={priorityTone(task.priority)} className="shrink-0">
+                                {task.priority}
+                              </Badge>
+                            </div>
+
+                            {(projLabel || deptLabel) && (
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                                {projLabel && <span className="truncate">{projLabel}</span>}
+                                {projLabel && deptLabel && <span>·</span>}
+                                {deptLabel && <span className="truncate">{deptLabel}</span>}
+                              </div>
+                            )}
+
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                              <span className="truncate">
+                                {task.assignees.length === 0
+                                  ? "Unassigned"
+                                  : task.assignees.length === 1
+                                    ? task.assignees[0].name
+                                    : `${task.assignees[0].name} +${task.assignees.length - 1}`}
+                              </span>
+                              {task.dueDate && (
+                                <span
+                                  className={
+                                    overdue
+                                      ? "inline-flex items-center gap-1 font-medium text-danger"
+                                      : "text-muted"
+                                  }
+                                >
+                                  {overdue && <AlertCircle className="h-3 w-3 shrink-0" />}
+                                  {formatShortDay(task.dueDate)}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Quick stage move controls */}
+                            <div className="mt-3 flex items-center gap-1.5 border-t border-border pt-2.5">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 shrink-0"
+                                aria-label={prevStage ? `Move back to ${prevStage.label}` : "No previous stage"}
+                                disabled={!prevStage || moveMut.isPending}
+                                onClick={() =>
+                                  prevStage && moveMut.mutate({ taskId: task.id, status: prevStage.id })
+                                }
+                              >
+                                <ChevronLeft className="h-4 w-4" />
+                              </Button>
+                              <Select
+                                aria-label={`Move "${task.title}" to stage`}
+                                className="h-8 min-w-0 flex-1 text-xs"
+                                value={task.status}
+                                disabled={moveMut.isPending}
+                                onChange={(e) =>
+                                  moveMut.mutate({
+                                    taskId: task.id,
+                                    status: e.target.value as PmTaskStatus,
+                                  })
+                                }
+                              >
+                                {taskStages.map((st) => (
+                                  <option key={st.id} value={st.id}>
+                                    {st.label}
+                                  </option>
+                                ))}
+                              </Select>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 shrink-0"
+                                aria-label={nextStage ? `Move forward to ${nextStage.label}` : "No next stage"}
+                                disabled={!nextStage || moveMut.isPending}
+                                onClick={() =>
+                                  nextStage && moveMut.mutate({ taskId: task.id, status: nextStage.id })
+                                }
+                              >
+                                <ChevronRight className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </Card>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

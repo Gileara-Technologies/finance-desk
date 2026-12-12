@@ -39,7 +39,9 @@ function Layout() {
         ? "finance"
         : /^(\/next)?\/inventory(\/|$)/.test(path)
           ? "inventory"
-          : "centra";
+          : /^(\/next)?\/projects(\/|$)/.test(path)
+            ? "projects"
+            : "centra";
   return (
     <AppShell module={module}>
       <Outlet />

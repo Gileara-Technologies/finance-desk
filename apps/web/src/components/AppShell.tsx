@@ -2,7 +2,7 @@ import * as Drawer from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { GraduationCap, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, ArrowRight, ArrowLeftRight, Boxes, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, Laptop, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X, RefreshCw } from "lucide-react";
+import { Archive, CalendarRange, FolderKanban, GraduationCap, Kanban, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, ArrowRight, ArrowLeftRight, Boxes, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, Laptop, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { api, auth, serverUrl } from "@/lib/api";
 import { MODULES, type ModuleKey } from "@/lib/modules";
@@ -122,6 +122,19 @@ function inventoryNav(): NavItem[] {
   ];
 }
 
+/** Centra Projects' menu — strictly Projects & Tasks pages. */
+function projectsNav(): NavItem[] {
+  return [
+    { label: "My Tasks", icon: <ListTodo className="h-4 w-4" />, to: "/projects", group: "Work" },
+    { label: "All Tasks", icon: <ListChecks className="h-4 w-4" />, to: "/projects/tasks", group: "Work" },
+    { label: "Board", icon: <Kanban className="h-4 w-4" />, to: "/projects/board", group: "Work" },
+    { label: "Archive", icon: <Archive className="h-4 w-4" />, to: "/projects/archive", group: "Work" },
+    { label: "Projects", icon: <FolderKanban className="h-4 w-4" />, to: "/projects/projects", group: "Planning" },
+    { label: "Roadmap", icon: <CalendarRange className="h-4 w-4" />, to: "/projects/roadmap", group: "Planning" },
+    { label: "Teams", icon: <UsersRound className="h-4 w-4" />, to: "/projects/teams", group: "Planning" },
+  ];
+}
+
 const navClass = "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-side-text hover:bg-white/5 hover:text-white";
 
 export function AppShell({ module = "centra", children }: { module?: ModuleKey; children: ReactNode }) {
@@ -139,7 +152,9 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
           ? financeNav((page) => canSee(page, me, unit))
           : module === "inventory"
             ? inventoryNav()
-            : centraNav(isAdmin);
+            : module === "projects"
+              ? projectsNav()
+              : centraNav(isAdmin);
   const [theme, setTheme] = useTheme();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -334,7 +349,7 @@ function SideNav({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
           <Fragment key={item.label}>
             {item.group && item.group !== nav[i - 1]?.group && <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-side-muted first:pt-0">{item.group}</p>}
             {item.to ? (
-              <Link to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" || item.to === "/finance" || item.to === "/procurement" || item.to === "/inventory" }}>
+              <Link to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" || item.to === "/finance" || item.to === "/procurement" || item.to === "/inventory" || item.to === "/projects" }}>
                 {item.icon}
                 {item.label}
               </Link>

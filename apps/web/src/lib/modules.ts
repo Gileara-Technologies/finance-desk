@@ -9,6 +9,7 @@ export const MODULES: Record<ModuleKey, { title: string; sub: string; accent: st
   hr: { title: "Centra HR", sub: "HR", accent: "#d9693e", mark: "/brand/hr-mark.svg", about: "Staff records, leave, reviews and recruitment", home: "/next/hr" },
   procurement: { title: "Centra Procurement", sub: "Procurement", accent: "#6d5ce8", mark: "/brand/procurement-mark.svg", about: "Requisitions to payment, suppliers and contracts", home: "/next/procurement" },
   inventory: { title: "Centra Inventory", sub: "Inventory", accent: "#d9822b", mark: "/brand/inventory-mark.svg", about: "Consumable stock, warehouses, custody and fixed assets", home: "/next/inventory" },
+  projects: { title: "Centra Projects", sub: "Projects", accent: "#2563eb", mark: "/brand/projects-mark.svg", about: "Projects, departments, tasks, roadmaps and team boards", home: "/next/projects" },
 };
 
 /** Where each module stands: live, or the release it opens in. */
@@ -17,4 +18,5 @@ export const MODULE_STATE: Record<ModuleId, { live: boolean; opens?: string; now
   hr: { live: true },
   procurement: { live: true },
   inventory: { live: true },
+  projects: { live: true },
 };

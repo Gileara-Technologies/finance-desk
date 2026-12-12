@@ -8,7 +8,7 @@ import { InvoiceError } from "@finance-desk/core";
 import type { Env } from "./env";
 import type { Notice } from "./notify";
 
-export type MailModule = "centra" | "finance" | "hr" | "procurement" | "inventory";
+export type MailModule = "centra" | "finance" | "hr" | "procurement" | "inventory" | "projects";
 
 export interface MailModuleConfig {
   name: string;
@@ -60,6 +60,14 @@ export const MAIL_MODULES: Record<MailModule, MailModuleConfig> = {
     accent: "#d9822b",
     tint: "#fdf5eb",
     logoPath: "/brand/inventory-mark.svg",
+  },
+  projects: {
+    name: "Centra Projects",
+    subtitle: "PROJECTS",
+    primary: "#1d4ed8",
+    accent: "#2563eb",
+    tint: "#eff6ff",
+    logoPath: "/brand/projects-mark.svg",
   },
 };
 
@@ -125,7 +133,9 @@ export function resolveSender(env: Env, module: MailModule = "centra"): string |
           ? env.MAIL_FROM_PROCUREMENT
           : module === "inventory"
             ? env.MAIL_FROM_INVENTORY
-            : undefined;
+            : module === "projects"
+              ? env.MAIL_FROM_PROJECTS
+              : undefined;
   if (override && override.trim()) return override.trim();
 
   const base = env.MAIL_FROM?.trim();
@@ -158,6 +168,7 @@ export function inferMailModule(link?: string): MailModule {
   if (/^\/(?:next\/)?hr(?:\/|$|\?|#)/.test(norm)) return "hr";
   if (/^\/(?:next\/)?procurement(?:\/|$|\?|#)/.test(norm)) return "procurement";
   if (/^\/(?:next\/)?inventory(?:\/|$|\?|#)/.test(norm)) return "inventory";
+  if (/^\/(?:next\/)?projects(?:\/|$|\?|#)/.test(norm)) return "projects";
   if (
     /^\/(?:next\/)?finance(?:\/|$|\?|#)/.test(norm) ||
     /\b(invoice|invoices|expenditure|books|payroll|tax|bank|budget|petty|payables|quotes|statements|tracker|insights|group|online|request)\b/.test(norm)

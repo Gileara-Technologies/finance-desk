@@ -18,8 +18,8 @@ import { requireRole, type Role, type Tree } from "./units";
 
 export type AccessRole = "staff" | "manager" | "admin";
 export const ACCESS_ROLES: AccessRole[] = ["staff", "manager", "admin"];
-export type Team = "finance" | "hr" | "procurement" | "inventory";
-export const TEAMS: Team[] = ["finance", "hr", "procurement", "inventory"];
+export type Team = "finance" | "hr" | "procurement" | "inventory" | "projects";
+export const TEAMS: Team[] = ["finance", "hr", "procurement", "inventory", "projects"];
 export type Teams = Record<Team, boolean>;
 export interface Access {
   role: AccessRole;
@@ -32,29 +32,31 @@ export const TEAM_LABEL: Record<Team, string> = {
   hr: "HR team",
   procurement: "Procurement team",
   inventory: "Inventory team",
+  projects: "Projects team",
 };
 
 /** What each role and team does, for the People page. The same in every module. */
 export const ACCESS_GUIDE = [
   { key: "staff", label: "Staff", can: ["Uses Centra: raises their own requests, keeps their record, asks for leave", "Sees their own items in every module"] },
   { key: "manager", label: "Manager", can: ["Everything Staff can", "Approves requests and leave", "Sees their company's records, budgets and reports, and their people"] },
-  { key: "team", label: "Module team", can: ["Finance, HR, Procurement or Inventory team: runs that module", "Does the module's work and changes its settings and approval chains", "On top of the person's role"] },
+  { key: "team", label: "Module team", can: ["Finance, HR, Procurement, Inventory or Projects team: runs that module", "Does the module's work and changes its settings and approval chains", "On top of the person's role"] },
   { key: "admin", label: "Admin", can: ["Sees everything, on every module", "Manages the platform: people, roles, companies and units"] },
   { key: "developer", label: "Developer", can: ["Reaches every part of Centra on every company while it is built", "Not the private vault: pay, TIN, SSNIT and ID numbers keep their own grant"] },
 ];
 
 const RANK: Record<AccessRole, number> = { staff: 1, manager: 2, admin: 3 };
-const noTeams = (): Teams => ({ finance: false, hr: false, procurement: false, inventory: false });
-const allTeams = (): Teams => ({ finance: true, hr: true, procurement: true, inventory: true });
+const noTeams = (): Teams => ({ finance: false, hr: false, procurement: false, inventory: false, projects: false });
+const allTeams = (): Teams => ({ finance: true, hr: true, procurement: true, inventory: true, projects: true });
 
-/** The older per-module roles one Access gives. Mirrors migration 0040 and 0044. */
-export function deriveRoles(a: Access): { finance: Role; hr: string; procurement: string; inventory: string } {
+/** The older per-module roles one Access gives. Mirrors migration 0040, 0044 and 0048. */
+export function deriveRoles(a: Access): { finance: Role; hr: string; procurement: string; inventory: string; projects: string } {
   const admin = a.role === "admin";
   return {
     finance: admin ? "admin" : a.teams.finance ? "finance" : a.role === "manager" ? "approver" : "staff",
     hr: admin || a.teams.hr ? "admin" : a.role === "manager" ? "manager" : "employee",
     procurement: admin || a.teams.procurement ? "admin" : a.role === "manager" ? "approver" : "requester",
     inventory: admin ? "admin" : a.role === "manager" ? "inventory_manager" : a.teams.inventory ? "storekeeper" : "staff",
+    projects: admin ? "admin" : a.role === "manager" ? "manager" : a.teams.projects ? "lead" : "staff",
   };
 }
 
@@ -75,6 +77,7 @@ interface Row {
   hr_team: number;
   procurement_team: number;
   inventory_team?: number;
+  projects_team?: number;
 }
 const toAccess = (r: Row): Access => ({
   role: r.role,
@@ -83,6 +86,7 @@ const toAccess = (r: Row): Access => ({
     hr: Boolean(r.hr_team),
     procurement: Boolean(r.procurement_team),
     inventory: Boolean(r.inventory_team),
+    projects: Boolean(r.projects_team),
   },
 });
 const roots = (tree: Tree) => [...tree.byId.values()].filter((u) => !u.parentId).map((u) => u.id);
@@ -111,7 +115,8 @@ async function givenOn(env: Env, norm: string, unitId: string): Promise<Access |
   const hr = m.find((x) => x.module === "hr")?.role;
   const pr = m.find((x) => x.module === "procurement")?.role;
   const inv = m.find((x) => x.module === "inventory")?.role;
-  const role: AccessRole = f?.role === "admin" ? "admin" : ["viewer", "approver", "finance"].includes(f?.role ?? "") || hr === "manager" || pr === "approver" || inv === "inventory_manager" ? "manager" : "staff";
+  const prj = m.find((x) => x.module === "projects")?.role;
+  const role: AccessRole = f?.role === "admin" ? "admin" : ["viewer", "approver", "finance"].includes(f?.role ?? "") || hr === "manager" || pr === "approver" || inv === "inventory_manager" || prj === "manager" ? "manager" : "staff";
   return {
     role,
     teams: {
@@ -119,6 +124,7 @@ async function givenOn(env: Env, norm: string, unitId: string): Promise<Access |
       hr: hr === "officer" || hr === "admin",
       procurement: pr === "buyer" || pr === "admin",
       inventory: inv === "storekeeper" || inv === "inventory_manager" || inv === "admin",
+      projects: prj === "lead" || prj === "manager" || prj === "admin",
     },
   };
 }
@@ -145,6 +151,7 @@ export async function applyAccess(env: Env, tree: Tree, norm: string, unitId: st
     mod("hr", d.hr),
     mod("procurement", d.procurement),
     mod("inventory", d.inventory),
+    mod("projects", d.projects),
   ]);
 }
 
@@ -166,6 +173,7 @@ export async function accessView(env: Env, tree: Tree, email: string): Promise<M
           hr: cur.teams.hr || g.access.teams.hr,
           procurement: cur.teams.procurement || g.access.teams.procurement,
           inventory: cur.teams.inventory || g.access.teams.inventory,
+          projects: cur.teams.projects || g.access.teams.projects,
         },
       });
     }
@@ -200,6 +208,7 @@ function cleanTeams(raw: unknown, base: Teams = noTeams()): Teams {
     hr: t.hr === undefined ? base.hr : Boolean(t.hr),
     procurement: t.procurement === undefined ? base.procurement : Boolean(t.procurement),
     inventory: t.inventory === undefined ? base.inventory : Boolean(t.inventory),
+    projects: t.projects === undefined ? base.projects : Boolean(t.projects),
   };
 }
 
@@ -239,11 +248,11 @@ export async function giveAccess(env: Env, tree: Tree, access: Map<string, Role>
   if (before?.role === "admin" && role !== "admin" && person.norm === normaliseEmail(caller)) throw new InvoiceError("You cannot lower your own admin role. Ask another admin.", 409);
   const teams = cleanTeams(body.teams, before?.teams ?? noTeams());
   await env.DB.prepare(
-    `INSERT INTO access_roles (email_norm, entity_id, role, finance_team, hr_team, procurement_team, inventory_team, granted_by, granted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO access_roles (email_norm, entity_id, role, finance_team, hr_team, procurement_team, inventory_team, projects_team, granted_by, granted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (email_norm, entity_id) DO UPDATE SET role = excluded.role, finance_team = excluded.finance_team, hr_team = excluded.hr_team,
-       procurement_team = excluded.procurement_team, inventory_team = excluded.inventory_team, granted_by = excluded.granted_by, granted_at = excluded.granted_at`,
+       procurement_team = excluded.procurement_team, inventory_team = excluded.inventory_team, projects_team = excluded.projects_team, granted_by = excluded.granted_by, granted_at = excluded.granted_at`,
   )
-    .bind(person.norm, unitId, role, teams.finance ? 1 : 0, teams.hr ? 1 : 0, teams.procurement ? 1 : 0, teams.inventory ? 1 : 0, caller, nowIso())
+    .bind(person.norm, unitId, role, teams.finance ? 1 : 0, teams.hr ? 1 : 0, teams.procurement ? 1 : 0, teams.inventory ? 1 : 0, teams.projects ? 1 : 0, caller, nowIso())
     .run();
   await applyAccess(env, tree, person.norm, unitId);
   return { granted: { email: person.email, name: person.name, title: person.title, unitId, role, teams, label: describe({ role, teams }) } };
@@ -304,6 +313,11 @@ export async function hrTeamByRole(env: Env, email: string): Promise<boolean> {
 /** Inventory team or Admin on some unit, by a role actually given (not the Developer switch). */
 export async function inventoryTeamByRole(env: Env, email: string): Promise<boolean> {
   return Boolean(await env.DB.prepare("SELECT 1 AS x FROM access_roles WHERE email_norm = ? AND (role = 'admin' OR inventory_team = 1)").bind(normaliseEmail(email)).first());
+}
+
+/** Projects team or Admin on some unit, by a role actually given (not the Developer switch). */
+export async function projectsTeamByRole(env: Env, email: string): Promise<boolean> {
+  return Boolean(await env.DB.prepare("SELECT 1 AS x FROM access_roles WHERE email_norm = ? AND (role = 'admin' OR projects_team = 1)").bind(normaliseEmail(email)).first());
 }
 
 /** The group's top admin switches the Developer role on or off for someone. */

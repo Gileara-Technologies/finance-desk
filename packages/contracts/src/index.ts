@@ -28,6 +28,7 @@ import { orgEndpoints } from "./centra-org";
 import { ticketsCoreEndpoints } from "./finance-tickets-core";
 import { hrIntakeEndpoints } from "./hr-intake";
 import { inventoryEndpoints } from "./inventory";
+import { projectsEndpoints } from "./projects";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
@@ -43,6 +44,7 @@ export * from "./hr-relations";
 export * from "./hr-training";
 export * from "./procurement";
 export * from "./inventory";
+export * from "./projects";
 export * from "./finance";
 export * from "./finance-receivables";
 export * from "./finance-tax-payables";
@@ -60,7 +62,7 @@ export * from "./centra-org";
 export const Role = z.enum(["viewer", "staff", "approver", "finance", "admin"]);
 export type Role = z.infer<typeof Role>;
 
-export const ModuleId = z.enum(["finance", "hr", "procurement", "inventory"]);
+export const ModuleId = z.enum(["finance", "hr", "procurement", "inventory", "projects"]);
 export type ModuleId = z.infer<typeof ModuleId>;
 
 /** The one role model (2026-12-04): Staff, Manager or Admin on a unit, and the module teams. */
@@ -72,15 +74,16 @@ export const Access = z.object({
     hr: z.boolean(),
     procurement: z.boolean(),
     inventory: z.boolean().optional().default(false),
+    projects: z.boolean().optional().default(false),
   }),
 });
 export type Access = z.infer<typeof Access>;
 export const ACCESS_LABEL: Record<z.infer<typeof AccessRole>, string> = { staff: "Staff", manager: "Manager", admin: "Admin" };
 /** "Manager, HR team": how a role and its teams read. */
 export function describeAccess(a: Access): string {
-  const teams = (["finance", "hr", "procurement", "inventory"] as const)
+  const teams = (["finance", "hr", "procurement", "inventory", "projects"] as const)
     .filter((t) => Boolean(a.teams[t]))
-    .map((t) => ({ finance: "Finance team", hr: "HR team", procurement: "Procurement team", inventory: "Inventory team" })[t]);
+    .map((t) => ({ finance: "Finance team", hr: "HR team", procurement: "Procurement team", inventory: "Inventory team", projects: "Projects team" })[t]);
   return [ACCESS_LABEL[a.role], ...teams].join(", ");
 }
 
@@ -99,7 +102,8 @@ export const Unit = z.object({
   hr: z.string().nullable().optional(),
   procurement: z.string().nullable().optional(),
   inventory: z.string().nullable().optional(),
-  /** Their role and teams in the one role model; role, hr, procurement and inventory are what it gives. */
+  projects: z.string().nullable().optional(),
+  /** Their role and teams in the one role model; role, hr, procurement, inventory and projects are what it gives. */
   access: Access.nullable().optional(),
 });
 export type Unit = z.infer<typeof Unit>;
@@ -415,5 +419,6 @@ export const endpoints = {
   ...ticketsCoreEndpoints,
   ...hrIntakeEndpoints,
   ...inventoryEndpoints,
+  ...projectsEndpoints,
 } as const;
 export type Endpoint = keyof typeof endpoints;
