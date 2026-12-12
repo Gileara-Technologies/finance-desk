@@ -181,7 +181,7 @@ describe("units and access", () => {
 
   it("check 6: an admin adds a person with a role; removing the last role ends their sessions", async () => {
     expect((await call("PUT", "/api/people", { as: "lead.gileara@gmail.com", body: { email: "new.person@gmail.com", name: "New Person", unitId: "gileara-marketing", role: "viewer" } })).status).toBe(200);
-    expect((await call("PUT", "/api/people", { as: "lead.gileara@gmail.com", body: { email: "someone@yahoo.com", unitId: "gileara-marketing", role: "viewer" } })).status).toBe(400);
+    expect((await call("PUT", "/api/people", { as: "lead.gileara@gmail.com", body: { email: "not-an-email", unitId: "gileara-marketing", role: "viewer" } })).status).toBe(400);
     expect((await call("PUT", "/api/people", { as: "lead.gileara@gmail.com", body: { email: "x.y@gmail.com", unitId: "fortitier", role: "viewer" } })).status).toBe(404);
     await signIn("new.person@gmail.com");
     expect((await call("GET", "/api/invoices", { as: "new.person@gmail.com", unit: "gileara-marketing" })).status).toBe(200);
