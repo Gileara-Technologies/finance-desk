@@ -118,6 +118,7 @@ export const EmployeeDetails = z.object({
   lastName: name("last name"),
   otherNames: z.string().trim().max(120).optional().default(""),
   preferredName: z.string().trim().max(60).optional().default(""),
+  email: z.union([z.literal(""), z.string().trim().email("Enter a valid email address")]).optional(),
   workPhone: z.string().trim().max(30).optional().default(""),
 });
 export type EmployeeDetails = z.input<typeof EmployeeDetails>;

@@ -41,6 +41,34 @@ const PAGE_HREF: Partial<Record<FinancePage, string>> = {
 };
 const hrefFor = (page: FinancePage) => pageLink(PAGE_HREF[page] ?? `/next/finance/${page}`);
 
+type ExtendedHelpDoc = HelpDoc & { customHref?: string; customLabel?: string };
+
+const PROJECTS_HELP_DOC: ExtendedHelpDoc = {
+  id: "projects",
+  page: null,
+  title: "Centra Projects (tasks, boards & roadmaps)",
+  who: "Everyone with Centra Projects access",
+  customHref: "/next/projects",
+  customLabel: "Centra Projects",
+  body: [
+    [
+      "p",
+      "Centra Projects coordinates individual, department, and cross-department work across the group. Start at My Tasks to review your queue, upcoming due dates, and workspace KPIs.",
+    ],
+    [
+      "steps",
+      [
+        "Tasks & visibility: create individual, department, or cross-department tasks with priorities (P0–P3), dates, labels, and Public, Department, or Private visibility.",
+        "Line-management assignment: assign work to yourself, your operational direct/indirect reports, or functional supervisees configured on your organisation's reporting lines.",
+        "Custom department workflows: each team on Teams can configure its own ordered workflow stages while keeping Completed as the final stage.",
+        "Kanban board & Roadmap: use Board to move tasks across workflow stages by team, and Roadmap to track project timelines, sequencing, and due-date conflicts.",
+        "Attachments & activity: attach supporting files directly on any task detail page; comments, status changes, and assignment updates are recorded in an immutable activity timeline.",
+        "Notifications, Archive & Feedback: follow task assignments in Projects Notifications, review completed (archived after 36 hours) and cancelled tasks in Archive, and share bugs or ideas via Feedback.",
+      ],
+    ],
+  ],
+};
+
 const scrollTo = (id: string, behavior: ScrollBehavior = "smooth") => document.getElementById(`help-${id}`)?.scrollIntoView({ behavior, block: "start" });
 
 /** How to use Centra: only the guides for the pages this person's role includes where they are working. */
@@ -50,7 +78,10 @@ function Help() {
   const { topic } = Route.useSearch();
   const [q, setQ] = useState("");
   const finance = atLeast(unit, "finance");
-  const mine = useMemo(() => HELP_DOCS.filter((d) => !d.page || canSee(d.page, me, unit)), [me, unit]);
+  const mine = useMemo<ExtendedHelpDoc[]>(
+    () => [...HELP_DOCS.filter((d) => !d.page || canSee(d.page, me, unit)), PROJECTS_HELP_DOC],
+    [me, unit],
+  );
   const needle = q.trim().toLowerCase();
   const shown = needle ? mine.filter((d) => JSON.stringify([d.title, d.body]).toLowerCase().includes(needle)) : mine;
 
@@ -101,7 +132,7 @@ function Help() {
   );
 }
 
-function Guide({ doc, finance }: { doc: HelpDoc; finance: boolean }) {
+function Guide({ doc, finance }: { doc: ExtendedHelpDoc; finance: boolean }) {
   return (
     <Card id={`help-${doc.id}`} className="scroll-mt-6">
       <CardBody className="grid gap-3">
@@ -125,10 +156,13 @@ function Guide({ doc, finance }: { doc: HelpDoc; finance: boolean }) {
             </ol>
           );
         })}
-        {doc.page && doc.page !== "home" && (
+        {(doc.customHref || (doc.page && doc.page !== "home")) && (
           <div>
-            <a href={hrefFor(doc.page)} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm hover:bg-surface-2">
-              Go to {doc.title.split(" (")[0]}
+            <a
+              href={doc.customHref ? pageLink(doc.customHref) : hrefFor(doc.page!)}
+              className="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm hover:bg-surface-2"
+            >
+              Go to {doc.customLabel ?? doc.title.split(" (")[0]}
             </a>
           </div>
         )}

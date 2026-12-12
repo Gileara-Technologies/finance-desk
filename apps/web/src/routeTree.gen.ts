@@ -73,6 +73,8 @@ import { Route as AppProcurementSuppliersRouteImport } from './routes/_app/procu
 import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects/index'
 import { Route as AppProjectsArchiveRouteImport } from './routes/_app/projects/archive'
 import { Route as AppProjectsBoardRouteImport } from './routes/_app/projects/board'
+import { Route as AppProjectsFeedbackRouteImport } from './routes/_app/projects/feedback'
+import { Route as AppProjectsNotificationsRouteImport } from './routes/_app/projects/notifications'
 import { Route as AppProjectsProjectsRouteImport } from './routes/_app/projects/projects'
 import { Route as AppProjectsRoadmapRouteImport } from './routes/_app/projects/roadmap'
 import { Route as AppProjectsTasksRouteImport } from './routes/_app/projects/tasks'
@@ -424,6 +426,17 @@ const AppProjectsBoardRoute = AppProjectsBoardRouteImport.update({
   path: '/projects/board',
   getParentRoute: () => AppRoute,
 } as any)
+const AppProjectsFeedbackRoute = AppProjectsFeedbackRouteImport.update({
+  id: '/projects/feedback',
+  path: '/projects/feedback',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsNotificationsRoute =
+  AppProjectsNotificationsRouteImport.update({
+    id: '/projects/notifications',
+    path: '/projects/notifications',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppProjectsProjectsRoute = AppProjectsProjectsRouteImport.update({
   id: '/projects/projects',
   path: '/projects/projects',
@@ -634,6 +647,8 @@ export interface FileRoutesByFullPath {
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/projects/archive': typeof AppProjectsArchiveRoute
   '/projects/board': typeof AppProjectsBoardRoute
+  '/projects/feedback': typeof AppProjectsFeedbackRoute
+  '/projects/notifications': typeof AppProjectsNotificationsRoute
   '/projects/projects': typeof AppProjectsProjectsRoute
   '/projects/roadmap': typeof AppProjectsRoadmapRoute
   '/projects/tasks': typeof AppProjectsTasksRouteWithChildren
@@ -728,6 +743,8 @@ export interface FileRoutesByTo {
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/projects/archive': typeof AppProjectsArchiveRoute
   '/projects/board': typeof AppProjectsBoardRoute
+  '/projects/feedback': typeof AppProjectsFeedbackRoute
+  '/projects/notifications': typeof AppProjectsNotificationsRoute
   '/projects/projects': typeof AppProjectsProjectsRoute
   '/projects/roadmap': typeof AppProjectsRoadmapRoute
   '/projects/tasks': typeof AppProjectsTasksRouteWithChildren
@@ -824,6 +841,8 @@ export interface FileRoutesById {
   '/_app/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/_app/projects/archive': typeof AppProjectsArchiveRoute
   '/_app/projects/board': typeof AppProjectsBoardRoute
+  '/_app/projects/feedback': typeof AppProjectsFeedbackRoute
+  '/_app/projects/notifications': typeof AppProjectsNotificationsRoute
   '/_app/projects/projects': typeof AppProjectsProjectsRoute
   '/_app/projects/roadmap': typeof AppProjectsRoadmapRoute
   '/_app/projects/tasks': typeof AppProjectsTasksRouteWithChildren
@@ -920,6 +939,8 @@ export interface FileRouteTypes {
     | '/procurement/suppliers'
     | '/projects/archive'
     | '/projects/board'
+    | '/projects/feedback'
+    | '/projects/notifications'
     | '/projects/projects'
     | '/projects/roadmap'
     | '/projects/tasks'
@@ -1014,6 +1035,8 @@ export interface FileRouteTypes {
     | '/procurement/suppliers'
     | '/projects/archive'
     | '/projects/board'
+    | '/projects/feedback'
+    | '/projects/notifications'
     | '/projects/projects'
     | '/projects/roadmap'
     | '/projects/tasks'
@@ -1109,6 +1132,8 @@ export interface FileRouteTypes {
     | '/_app/procurement/suppliers'
     | '/_app/projects/archive'
     | '/_app/projects/board'
+    | '/_app/projects/feedback'
+    | '/_app/projects/notifications'
     | '/_app/projects/projects'
     | '/_app/projects/roadmap'
     | '/_app/projects/tasks'
@@ -1607,6 +1632,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsBoardRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/projects/feedback': {
+      id: '/_app/projects/feedback'
+      path: '/projects/feedback'
+      fullPath: '/projects/feedback'
+      preLoaderRoute: typeof AppProjectsFeedbackRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/notifications': {
+      id: '/_app/projects/notifications'
+      path: '/projects/notifications'
+      fullPath: '/projects/notifications'
+      preLoaderRoute: typeof AppProjectsNotificationsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/projects/projects': {
       id: '/_app/projects/projects'
       path: '/projects/projects'
@@ -1889,6 +1928,8 @@ interface AppRouteChildren {
   AppProcurementSuppliersRoute: typeof AppProcurementSuppliersRoute
   AppProjectsArchiveRoute: typeof AppProjectsArchiveRoute
   AppProjectsBoardRoute: typeof AppProjectsBoardRoute
+  AppProjectsFeedbackRoute: typeof AppProjectsFeedbackRoute
+  AppProjectsNotificationsRoute: typeof AppProjectsNotificationsRoute
   AppProjectsProjectsRoute: typeof AppProjectsProjectsRoute
   AppProjectsRoadmapRoute: typeof AppProjectsRoadmapRoute
   AppProjectsTasksRoute: typeof AppProjectsTasksRouteWithChildren
@@ -1974,6 +2015,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppProcurementSuppliersRoute: AppProcurementSuppliersRoute,
   AppProjectsArchiveRoute: AppProjectsArchiveRoute,
   AppProjectsBoardRoute: AppProjectsBoardRoute,
+  AppProjectsFeedbackRoute: AppProjectsFeedbackRoute,
+  AppProjectsNotificationsRoute: AppProjectsNotificationsRoute,
   AppProjectsProjectsRoute: AppProjectsProjectsRoute,
   AppProjectsRoadmapRoute: AppProjectsRoadmapRoute,
   AppProjectsTasksRoute: AppProjectsTasksRouteWithChildren,

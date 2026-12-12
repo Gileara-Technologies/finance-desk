@@ -1,5 +1,7 @@
 export interface Env {
   DB: D1Database;
+  /** Deployment environment name ("production" when unset; "sandbox" for [env.sandbox]). */
+  ENVIRONMENT?: string;
   /** Resend API key (Worker secret). */
   RESEND_API_KEY?: string;
   /** Default Resend sender, e.g. "Centra <no-reply@gileara.org>". Must be on a domain verified in Resend. */

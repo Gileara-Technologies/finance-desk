@@ -18,6 +18,8 @@ import { json, nowIso } from "../http";
 import {
   assertScopedUsers,
   canManageDepartments,
+  enrichDirectoryPeople,
+  getReportingAuthority,
   listScopedDirectory,
   parseWorkflowStatuses,
   pmScope,
@@ -121,7 +123,11 @@ async function loadDepartment(env: Env, id: string): Promise<DepartmentRow> {
 departmentsApi.get("/directory", async (c) => {
   const scope = await pmScope(c);
   const search = (c.req.query("search") || "").trim().toLowerCase();
-  let people = await listScopedDirectory(scope);
+  const [rawPeople, authority] = await Promise.all([
+    listScopedDirectory(scope),
+    getReportingAuthority(scope.env, scope.tree, scope.actorNorm, scope.entityId),
+  ]);
+  let people = enrichDirectoryPeople(rawPeople, scope, authority);
   if (search) {
     people = people.filter(
       (p) =>

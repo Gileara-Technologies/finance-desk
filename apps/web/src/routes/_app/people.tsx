@@ -552,8 +552,8 @@ function AddPersonDialog({
       description="They sign in with a code sent to this email. The role covers the company or unit and every unit beneath it."
     >
       <form onSubmit={(e) => void submit(e)} className="space-y-4">
-        <Field label="Email (name.company@gmail.com)" htmlFor="add-person-email">
-          <Input id="add-person-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="amos.gileara@gmail.com" autoComplete="off" />
+        <Field label="Email" htmlFor="add-person-email">
+          <Input id="add-person-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" autoComplete="off" />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" htmlFor="add-person-name">
@@ -625,6 +625,7 @@ function ManagePersonDialog({
   unitName: (id: string) => string;
   onChanged: () => void;
 }) {
+  const [email, setEmail] = useState(person.email);
   const [name, setName] = useState(person.name);
   const [title, setTitle] = useState(person.title);
   const [active, setActive] = useState(person.active);
@@ -642,6 +643,7 @@ function ManagePersonDialog({
   const minDepth = adminUnits.length ? Math.min(...adminUnits.map((x) => x.depth)) : 0;
 
   useEffect(() => {
+    setEmail(person.email);
     setName(person.name);
     setTitle(person.title);
     setActive(person.active);
@@ -745,8 +747,12 @@ function ManagePersonDialog({
     setSaving(true);
     setFormError("");
     try {
-      await api("POST /api/people/update", { body: { email: person.email, name, title, active } });
-      toast(`Saved ${name || person.email}.`);
+      const trimmedEmail = email.trim().toLowerCase();
+      const emailChanged = trimmedEmail !== person.email.toLowerCase();
+      const { person: saved } = await api("POST /api/people/update", {
+        body: { email: person.email, newEmail: emailChanged ? trimmedEmail : undefined, name, title, active },
+      });
+      toast(emailChanged ? `Saved ${name || saved.email}. Email updated to ${saved.email}.` : `Saved ${name || saved.email}.`);
       onOpenChange(false);
     } catch (err) {
       setFormError((err as Error).message);
@@ -760,6 +766,9 @@ function ManagePersonDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={person.name || person.email} description={person.email}>
       <form onSubmit={(e) => void saveProfile(e)} className="space-y-5">
+        <Field label="Email" htmlFor="edit-person-email" hint="Changing the email signs them out everywhere and moves all their roles to the new address.">
+          <Input id="edit-person-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+        </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Name" htmlFor="edit-person-name">
             <Input id="edit-person-name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />

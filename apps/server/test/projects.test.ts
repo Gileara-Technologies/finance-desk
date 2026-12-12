@@ -508,7 +508,7 @@ describe("tasks: categories, visibility, multi-assignee tracking, comments, R2 a
 
     // Valid CROSS_DEPARTMENT task with 2 departments & multiple assignees with responsibilities
     const cross = await call("POST", "/api/projects/tasks", {
-      as: engHead,
+      as: pmManager,
       body: {
         entityId: ENTITY,
         title: "Roll out billing webhook",
@@ -599,7 +599,7 @@ describe("tasks: categories, visibility, multi-assignee tracking, comments, R2 a
 
     // Creator adds pmLead with a responsibility via POST /assignments
     const addAssignee = await call("POST", `/api/projects/tasks/${crossTaskId}/assignments`, {
-      as: engHead,
+      as: pmManager,
       body: {
         assigneeIds: [pmLead],
         responsibilities: [{ userId: pmLead, responsibility: "Sign off launch readiness" }],
@@ -611,7 +611,7 @@ describe("tasks: categories, visibility, multi-assignee tracking, comments, R2 a
 
     // Remove pmLead assignment
     const remAssignee = await call("DELETE", `/api/projects/tasks/${crossTaskId}/assignments/${leadAssignId}`, {
-      as: engHead,
+      as: pmManager,
     });
     expect(remAssignee.status).toBe(200);
     expect(remAssignee.data).toEqual({ deleted: leadAssignId });
@@ -807,7 +807,7 @@ describe("security & compliance: entity isolation, module gate, immutability tri
 
     // gileara task creator cannot assign a fortitier user to a gileara task
     const crossEntityAssign = await call("POST", `/api/projects/tasks/${crossTaskId}/assignments`, {
-      as: engHead,
+      as: pmManager,
       body: { assigneeIds: [otherEntityUser] },
     });
     expect(crossEntityAssign.status).toBe(400);
@@ -904,5 +904,519 @@ describe("security & compliance: entity isolation, module gate, immutability tri
     } finally {
       await db.prepare("DELETE FROM entity_modules WHERE entity_id = ? AND module = 'projects'").bind(ENTITY).run();
     }
+  });
+});
+
+describe("Centra line-management & office hierarchy authority", () => {
+  const HOLDING = "afh";
+  const bodChair = "bod.chair@gmail.com";
+  const gilearaMd = "gileara.md@gmail.com";
+  const compManager = "tech.comp.mgr@gmail.com";
+  const unitStaffUser = "tech.unit.staff@gmail.com";
+  const afhHrHead = "afh.hr.head@gmail.com";
+  const subHrOfficer = "gileara.hr.officer@gmail.com";
+  const peerStaffA = "peer.staff.a@gmail.com";
+  const peerStaffB = "peer.staff.b@gmail.com";
+
+  async function seedOfficeHolder(officeId: string, kind: string, title: string, entityId: string, email: string) {
+    await db
+      .prepare("INSERT OR IGNORE INTO offices (id, kind, title, entity_id, sort) VALUES (?, ?, ?, ?, 10)")
+      .bind(officeId, kind, title, entityId)
+      .run();
+    await db
+      .prepare(
+        "INSERT INTO office_holders (id, office_id, email_norm, starts_on, ends_on, created_by, created_at) VALUES (?, ?, ?, ?, NULL, 'test', 'now')",
+      )
+      .bind(crypto.randomUUID(), officeId, norm(email), yesterday)
+      .run();
+  }
+
+  async function seedReportingLine(employeeEmail: string, managerEmail: string, line: "operational" | "functional") {
+    await db
+      .prepare(
+        "INSERT INTO reporting_lines (id, email_norm, manager_norm, line, function_name, starts_on, ends_on, reason, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, 'test', 'test', 'now')",
+      )
+      .bind(
+        crypto.randomUUID(),
+        norm(employeeEmail),
+        norm(managerEmail),
+        line,
+        line === "functional" ? "Subsidiary operations" : "Group HR",
+        yesterday,
+      )
+      .run();
+  }
+
+  beforeAll(async () => {
+    await seedUser(bodChair, "staff", HOLDING, "staff");
+    await seedUser(gilearaMd, "staff", ENTITY, "staff");
+    await seedUser(compManager, "staff", UNIT, "staff");
+    await seedUser(unitStaffUser, "staff", UNIT, "staff");
+    await seedUser(afhHrHead, "staff", HOLDING, "staff");
+    await seedUser(subHrOfficer, "staff", ENTITY, "staff");
+    await seedUser(peerStaffA, "staff", ENTITY, "staff");
+    await seedUser(peerStaffB, "staff", ENTITY, "staff");
+
+    await seedOfficeHolder(`board_chair@${HOLDING}`, "board_chair", "Board Chairperson", HOLDING, bodChair);
+    await seedOfficeHolder(`company_md@${ENTITY}`, "company_md", "Company MD", ENTITY, gilearaMd);
+    await seedOfficeHolder(`component_manager@${UNIT}`, "component_manager", "Component Manager", UNIT, compManager);
+    await seedOfficeHolder(`head_hr@${HOLDING}`, "head_hr", "Head of HR", HOLDING, afhHrHead);
+
+    // Dual-line reporting for subsidiary internal-category staff (HR officer in Gileara):
+    // operational line -> AFH Head of HR; functional line -> Gileara Company MD.
+    await seedReportingLine(subHrOfficer, afhHrHead, "operational");
+    await seedReportingLine(subHrOfficer, gilearaMd, "functional");
+  });
+
+  it("enforces B.O.D. -> MD -> Component Manager -> Unit staff assignment chain and enriches directory/options", async () => {
+    // 1. B.O.D. (board_chair) assigns to Company MD
+    const bodToMd = await call("POST", "/api/projects/tasks", {
+      as: bodChair,
+      body: {
+        entityId: ENTITY,
+        title: "Board directive for Gileara MD",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        assigneeIds: [gilearaMd],
+      },
+    });
+    expect(bodToMd.status).toBe(201);
+    expect(bodToMd.data.assignees.map((a: any) => a.id)).toContain(norm(gilearaMd));
+
+    // 2. Company MD assigns to Component Manager
+    const mdToComp = await call("POST", "/api/projects/tasks", {
+      as: gilearaMd,
+      body: {
+        entityId: ENTITY,
+        title: "Quarterly component delivery target",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        assigneeIds: [compManager],
+      },
+    });
+    expect(mdToComp.status).toBe(201);
+    expect(mdToComp.data.assignees.map((a: any) => a.id)).toContain(norm(compManager));
+
+    // 3. Component Manager assigns to Unit staff under their component
+    const compToStaff = await call("POST", "/api/projects/tasks", {
+      as: compManager,
+      body: {
+        entityId: ENTITY,
+        title: "Ship telemetry agent",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        assigneeIds: [unitStaffUser],
+      },
+    });
+    expect(compToStaff.status).toBe(201);
+    expect(compToStaff.data.assignees.map((a: any) => a.id)).toContain(norm(unitStaffUser));
+
+    // Upward assignment blocked: Component Manager cannot assign to Company MD; MD cannot assign to Board Chair
+    const compToMdDenied = await call("POST", "/api/projects/tasks", {
+      as: compManager,
+      body: {
+        entityId: ENTITY,
+        title: "Unauthorized upward assign",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        assigneeIds: [gilearaMd],
+      },
+    });
+    expect(compToMdDenied.status).toBe(403);
+
+    const mdToBodDenied = await call("POST", "/api/projects/tasks", {
+      as: gilearaMd,
+      body: {
+        entityId: ENTITY,
+        title: "Unauthorized upward assign to BOD",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        assigneeIds: [bodChair],
+      },
+    });
+    expect(mdToBodDenied.status).toBe(403);
+
+    // Higher managers in the office chain can see the unit staff's PRIVATE task
+    expect((await call("GET", `/api/projects/tasks/${compToStaff.data.id}`, { as: gilearaMd })).status).toBe(200);
+    expect((await call("GET", `/api/projects/tasks/${compToStaff.data.id}`, { as: bodChair })).status).toBe(200);
+
+    // Directory & Options enrich people with relationship & canAssign
+    const compDir = await call("GET", `/api/projects/directory?entityId=${ENTITY}`, { as: compManager });
+    expect(compDir.status).toBe(200);
+    const selfEntry = compDir.data.people.find((p: any) => p.id === norm(compManager));
+    const unitStaffEntry = compDir.data.people.find((p: any) => p.id === norm(unitStaffUser));
+    const mdEntry = compDir.data.people.find((p: any) => p.id === norm(gilearaMd));
+    expect(selfEntry).toMatchObject({ relationship: "self", canAssign: true });
+    expect(unitStaffEntry).toMatchObject({ relationship: "office_report", canAssign: true });
+    expect(mdEntry).toMatchObject({ relationship: "company", canAssign: false });
+
+    const afhOpts = await call("GET", `/api/projects/options?entityId=${ENTITY}`, { as: afhHrHead });
+    expect(afhOpts.status).toBe(200);
+    const hrOfficerEntry = afhOpts.data.people.find((p: any) => p.id === norm(subHrOfficer));
+    expect(hrOfficerEntry).toMatchObject({ relationship: "operational_report", canAssign: true });
+
+    const mdOpts = await call("GET", `/api/projects/options?entityId=${ENTITY}`, { as: gilearaMd });
+    expect(mdOpts.status).toBe(200);
+    const hrFunctionalEntry = mdOpts.data.people.find((p: any) => p.id === norm(subHrOfficer));
+    expect(hrFunctionalEntry).toMatchObject({ relationship: "functional_report", canAssign: true });
+  });
+
+  it("lets both AFH operational manager and subsidiary MD assign, view, edit, and close tasks for dual-line internal staff", async () => {
+    // AFH operational manager (Head of HR) assigns a PRIVATE task to subsidiary HR officer
+    const opTask = await call("POST", "/api/projects/tasks", {
+      as: afhHrHead,
+      body: {
+        entityId: ENTITY,
+        title: "Group HR policy rollout",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        assigneeIds: [subHrOfficer],
+      },
+    });
+    expect(opTask.status).toBe(201);
+
+    // Subsidiary MD (functional manager + company_md) assigns a PRIVATE task to the same HR officer
+    const fnTask = await call("POST", "/api/projects/tasks", {
+      as: gilearaMd,
+      body: {
+        entityId: ENTITY,
+        title: "Gileara onboarding checklist",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        assigneeIds: [subHrOfficer],
+      },
+    });
+    expect(fnTask.status).toBe(201);
+
+    // Both managers can view BOTH tasks via GET /tasks/:id and GET /tasks
+    expect((await call("GET", `/api/projects/tasks/${opTask.data.id}`, { as: gilearaMd })).status).toBe(200);
+    expect((await call("GET", `/api/projects/tasks/${fnTask.data.id}`, { as: afhHrHead })).status).toBe(200);
+
+    const mdList = await call("GET", `/api/projects/tasks?entityId=${ENTITY}`, { as: gilearaMd });
+    expect(mdList.status).toBe(200);
+    expect(mdList.data.tasks.map((t: any) => t.id)).toEqual(expect.arrayContaining([opTask.data.id, fnTask.data.id]));
+
+    const afhList = await call("GET", `/api/projects/tasks?entityId=${ENTITY}`, { as: afhHrHead });
+    expect(afhList.status).toBe(200);
+    expect(afhList.data.tasks.map((t: any) => t.id)).toEqual(expect.arrayContaining([opTask.data.id, fnTask.data.id]));
+
+    // Operational manager can PATCH and close the functional manager's task for their shared report
+    const patchRes = await call("PATCH", `/api/projects/tasks/${fnTask.data.id}`, {
+      as: afhHrHead,
+      body: { priority: "P1", status: "IN_PROGRESS" },
+    });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.data).toMatchObject({ priority: "P1", status: "IN_PROGRESS" });
+
+    const closeRes = await call("POST", `/api/projects/tasks/${opTask.data.id}/close`, {
+      as: gilearaMd,
+      body: { reason: "Superseded by consolidated policy" },
+    });
+    expect(closeRes.status).toBe(200);
+    expect(closeRes.data.status).toBe("CLOSED");
+
+    // Unrelated peer cannot see the PRIVATE task
+    expect((await call("GET", `/api/projects/tasks/${fnTask.data.id}`, { as: peerStaffA })).status).toBe(404);
+  });
+
+  it("blocks a plain peer staff user from assigning tasks to someone they do not manage (403)", async () => {
+    // Peer cannot create a task assigned to another peer
+    const createDenied = await call("POST", "/api/projects/tasks", {
+      as: peerStaffA,
+      body: {
+        entityId: ENTITY,
+        title: "Unauthorized peer delegation",
+        category: "INDIVIDUAL",
+        visibility: "PUBLIC",
+        assigneeIds: [peerStaffB],
+      },
+    });
+    expect(createDenied.status).toBe(403);
+
+    // Peer CAN create a task assigned to themselves
+    const selfTask = await call("POST", "/api/projects/tasks", {
+      as: peerStaffA,
+      body: {
+        entityId: ENTITY,
+        title: "Own work item",
+        category: "INDIVIDUAL",
+        visibility: "PUBLIC",
+        assigneeIds: [peerStaffA],
+      },
+    });
+    expect(selfTask.status).toBe(201);
+
+    // Peer CANNOT add another unmanaged peer via POST /tasks/:id/assignments
+    const addDenied = await call("POST", `/api/projects/tasks/${selfTask.data.id}/assignments`, {
+      as: peerStaffA,
+      body: { assigneeIds: [peerStaffB] },
+    });
+    expect(addDenied.status).toBe(403);
+  });
+
+  it("populates managedReportsTasks on GET /dashboard for operational, functional, and office managers", async () => {
+    // Active task assigned to dual-line report subHrOfficer
+    const reportTask = await call("POST", "/api/projects/tasks", {
+      as: afhHrHead,
+      body: {
+        entityId: ENTITY,
+        title: "Quarterly HR compliance audit",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        status: "IN_PROGRESS",
+        assigneeIds: [subHrOfficer],
+        dueDate: yesterday,
+      },
+    });
+    expect(reportTask.status).toBe(201);
+
+    // Active task assigned directly to gilearaMd (must be excluded from gilearaMd's managedReportsTasks)
+    const mdOwnTask = await call("POST", "/api/projects/tasks", {
+      as: gilearaMd,
+      body: {
+        entityId: ENTITY,
+        title: "MD board deck prep",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        status: "TODO",
+        assigneeIds: [gilearaMd],
+      },
+    });
+    expect(mdOwnTask.status).toBe(201);
+
+    // Completed task assigned to subHrOfficer (must be excluded because status is COMPLETED)
+    const completedReportTask = await call("POST", "/api/projects/tasks", {
+      as: afhHrHead,
+      body: {
+        entityId: ENTITY,
+        title: "Completed HR filing",
+        category: "INDIVIDUAL",
+        visibility: "PRIVATE",
+        status: "COMPLETED",
+        assigneeIds: [subHrOfficer],
+      },
+    });
+    expect(completedReportTask.status).toBe(201);
+
+    // Operational manager (afhHrHead) sees subHrOfficer's active task in managedReportsTasks
+    const afhDash = await call("GET", `/api/projects/dashboard?entityId=${ENTITY}`, { as: afhHrHead });
+    expect(afhDash.status).toBe(200);
+    const afhReportIds = afhDash.data.managedReportsTasks.map((t: any) => t.id);
+    expect(afhReportIds).toContain(reportTask.data.id);
+    expect(afhReportIds).not.toContain(completedReportTask.data.id);
+
+    // Functional + company_md manager (gilearaMd) sees subHrOfficer's active task, not their own task
+    const mdDash = await call("GET", `/api/projects/dashboard?entityId=${ENTITY}`, { as: gilearaMd });
+    expect(mdDash.status).toBe(200);
+    const mdReportIds = mdDash.data.managedReportsTasks.map((t: any) => t.id);
+    expect(mdReportIds).toContain(reportTask.data.id);
+    expect(mdReportIds).not.toContain(mdOwnTask.data.id);
+    expect(mdReportIds).not.toContain(completedReportTask.data.id);
+  });
+});
+
+describe("Centra Projects v1.0 upgrades: subtasks, dependencies & recurring tasks", () => {
+  it("supports subtasks CRUD, hydrated counts, and activity logging", async () => {
+    const taskRes = await call("POST", "/api/projects/tasks", {
+      as: pmManager,
+      body: {
+        entityId: ENTITY,
+        title: "Release readiness checklist",
+        category: "INDIVIDUAL",
+        visibility: "PUBLIC",
+        status: "TODO",
+        assigneeIds: [engStaff],
+      },
+    });
+    expect(taskRes.status).toBe(201);
+    const taskId = taskRes.data.id;
+    expect(taskRes.data).toMatchObject({ subtaskCount: 0, subtaskDoneCount: 0, blockerCount: 0, recurrenceRule: "none" });
+
+    // Create 2 subtasks
+    const st1 = await call("POST", `/api/projects/tasks/${taskId}/subtasks`, {
+      as: engStaff,
+      body: { title: "Run database migrations" },
+    });
+    expect(st1.status).toBe(201);
+    expect(st1.data).toMatchObject({ taskId, title: "Run database migrations", done: false, position: 0 });
+
+    const st2 = await call("POST", `/api/projects/tasks/${taskId}/subtasks`, {
+      as: engStaff,
+      body: { title: "Verify health endpoint" },
+    });
+    expect(st2.status).toBe(201);
+    expect(st2.data).toMatchObject({ taskId, title: "Verify health endpoint", done: false, position: 1 });
+
+    // Toggle st1 done
+    const toggled = await call("PATCH", `/api/projects/tasks/${taskId}/subtasks/${st1.data.id}`, {
+      as: engStaff,
+      body: { done: true },
+    });
+    expect(toggled.status).toBe(200);
+    expect(toggled.data.done).toBe(true);
+    expect(toggled.data.completedBy).toBe(norm(engStaff));
+    expect(toggled.data.completedAt).toBeTruthy();
+
+    // Detail view includes subtasks & updated counts + activity
+    const detail = await call("GET", `/api/projects/tasks/${taskId}`, { as: engStaff });
+    expect(detail.status).toBe(200);
+    expect(detail.data.subtasks).toHaveLength(2);
+    expect(detail.data.task).toMatchObject({ subtaskCount: 2, subtaskDoneCount: 1 });
+    expect(detail.data.activity.map((a: any) => a.action)).toEqual(
+      expect.arrayContaining(["subtask.created", "subtask.completed"]),
+    );
+
+    // Delete st2
+    const del = await call("DELETE", `/api/projects/tasks/${taskId}/subtasks/${st2.data.id}`, { as: engStaff });
+    expect(del.status).toBe(200);
+    expect(del.data).toEqual({ deleted: st2.data.id });
+
+    const afterDel = await call("GET", `/api/projects/tasks/${taskId}`, { as: engStaff });
+    expect(afterDel.data.subtasks).toHaveLength(1);
+    expect(afterDel.data.task).toMatchObject({ subtaskCount: 1, subtaskDoneCount: 1 });
+  });
+
+  it("supports task dependencies, hydrated blockerCount, and blocks self & circular dependencies with 400", async () => {
+    const [resA, resB, resC] = await Promise.all([
+      call("POST", "/api/projects/tasks", {
+        as: pmManager,
+        body: { entityId: ENTITY, title: "Dep Task A", category: "INDIVIDUAL", visibility: "PUBLIC", status: "TODO" },
+      }),
+      call("POST", "/api/projects/tasks", {
+        as: pmManager,
+        body: { entityId: ENTITY, title: "Dep Task B", category: "INDIVIDUAL", visibility: "PUBLIC", status: "TODO" },
+      }),
+      call("POST", "/api/projects/tasks", {
+        as: pmManager,
+        body: { entityId: ENTITY, title: "Dep Task C", category: "INDIVIDUAL", visibility: "PUBLIC", status: "TODO" },
+      }),
+    ]);
+    const idA = resA.data.id;
+    const idB = resB.data.id;
+    const idC = resC.data.id;
+
+    // Self-dependency rejected
+    const selfDep = await call("POST", `/api/projects/tasks/${idA}/dependencies`, {
+      as: pmManager,
+      body: { dependsOnTaskId: idA },
+    });
+    expect(selfDep.status).toBe(400);
+
+    // A depends on B
+    const depAB = await call("POST", `/api/projects/tasks/${idA}/dependencies`, {
+      as: pmManager,
+      body: { dependsOnTaskId: idB },
+    });
+    expect(depAB.status).toBe(201);
+    expect(depAB.data).toMatchObject({ dependsOnTaskId: idB, title: "Dep Task B", status: "TODO" });
+
+    // B depends on C
+    const depBC = await call("POST", `/api/projects/tasks/${idB}/dependencies`, {
+      as: pmManager,
+      body: { dependsOnTaskId: idC },
+    });
+    expect(depBC.status).toBe(201);
+
+    // 2-node cycle B -> A rejected with 400 "Circular dependency detected"
+    const cycleBA = await call("POST", `/api/projects/tasks/${idB}/dependencies`, {
+      as: pmManager,
+      body: { dependsOnTaskId: idA },
+    });
+    expect(cycleBA.status).toBe(400);
+    expect(cycleBA.data.error).toContain("Circular dependency detected");
+
+    // 3-node cycle C -> A rejected with 400 "Circular dependency detected"
+    const cycleCA = await call("POST", `/api/projects/tasks/${idC}/dependencies`, {
+      as: pmManager,
+      body: { dependsOnTaskId: idA },
+    });
+    expect(cycleCA.status).toBe(400);
+    expect(cycleCA.data.error).toContain("Circular dependency detected");
+
+    // Detail view & blockerCount reflect dependency
+    const detailA = await call("GET", `/api/projects/tasks/${idA}`, { as: pmManager });
+    expect(detailA.status).toBe(200);
+    expect(detailA.data.task.blockerCount).toBe(1);
+    expect(detailA.data.dependencies).toHaveLength(1);
+    expect(detailA.data.dependencies[0].dependsOnTaskId).toBe(idB);
+
+    // Remove dependency A -> B
+    const delAB = await call("DELETE", `/api/projects/tasks/${idA}/dependencies/${idB}`, { as: pmManager });
+    expect(delAB.status).toBe(200);
+    expect(delAB.data).toEqual({ deleted: idB });
+
+    const detailAfter = await call("GET", `/api/projects/tasks/${idA}`, { as: pmManager });
+    expect(detailAfter.data.task.blockerCount).toBe(0);
+    expect(detailAfter.data.dependencies).toHaveLength(0);
+  });
+
+  it("auto-spawns the next occurrence when a recurring task transitions to COMPLETED", async () => {
+    const created = await call("POST", "/api/projects/tasks", {
+      as: pmManager,
+      body: {
+        entityId: ENTITY,
+        title: "Monthly VAT Reconciliation",
+        description: "Reconcile monthly VAT filings",
+        category: "INDIVIDUAL",
+        visibility: "PUBLIC",
+        status: "IN_PROGRESS",
+        priority: "P1",
+        assigneeIds: [engStaff],
+        startDate: "2026-01-31",
+        dueDate: "2026-02-15",
+        recurrenceRule: "monthly",
+      },
+    });
+    expect(created.status).toBe(201);
+    const parentId = created.data.id;
+    expect(created.data.recurrenceRule).toBe("monthly");
+
+    // Add 2 subtasks and complete the first one
+    const st1 = await call("POST", `/api/projects/tasks/${parentId}/subtasks`, {
+      as: engStaff,
+      body: { title: "Export sales ledger" },
+    });
+    await call("POST", `/api/projects/tasks/${parentId}/subtasks`, {
+      as: engStaff,
+      body: { title: "Submit GRA return" },
+    });
+    await call("PATCH", `/api/projects/tasks/${parentId}/subtasks/${st1.data.id}`, {
+      as: engStaff,
+      body: { done: true },
+    });
+
+    // Transition parent to COMPLETED via PATCH
+    const completed = await call("PATCH", `/api/projects/tasks/${parentId}`, {
+      as: engStaff,
+      body: { status: "COMPLETED" },
+    });
+    expect(completed.status).toBe(200);
+    expect(completed.data.status).toBe("COMPLETED");
+
+    // Verify parent activity logged TASK_RECURRENCE_SPAWNED
+    const parentDetail = await call("GET", `/api/projects/tasks/${parentId}`, { as: pmManager });
+    expect(parentDetail.status).toBe(200);
+    const spawnEvent = parentDetail.data.activity.find((a: any) => a.action === "TASK_RECURRENCE_SPAWNED");
+    expect(spawnEvent).toBeTruthy();
+    const spawnedId = spawnEvent.detail.spawnedTaskId as string;
+    expect(spawnedId).toBeTruthy();
+
+    // Verify spawned child task has shifted dates, TODO status, copied assignees, and unchecked subtasks
+    const childDetail = await call("GET", `/api/projects/tasks/${spawnedId}`, { as: pmManager });
+    expect(childDetail.status).toBe(200);
+    expect(childDetail.data.task).toMatchObject({
+      title: "Monthly VAT Reconciliation",
+      status: "TODO",
+      priority: "P1",
+      startDate: "2026-02-28",
+      dueDate: "2026-03-15",
+      recurrenceRule: "monthly",
+      recurrenceParentId: parentId,
+      subtaskCount: 2,
+      subtaskDoneCount: 0,
+    });
+    expect(childDetail.data.task.assignees.map((a: any) => a.id)).toContain(norm(engStaff));
+    expect(childDetail.data.subtasks).toHaveLength(2);
+    expect(childDetail.data.subtasks.every((s: any) => s.done === false)).toBe(true);
   });
 });

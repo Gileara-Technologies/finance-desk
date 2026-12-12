@@ -173,6 +173,6 @@ describe("the Hono front door", () => {
   it("still needs a session for /api, and still reaches the old routes", async () => {
     expect((await call("GET", "/api/notifications")).status).toBe(401);
     expect((await call("GET", "/api/me", { as: fin })).data.email).toBe(fin);
-    expect((await call("GET", "/health")).data).toEqual({ ok: true });
+    expect((await call("GET", "/health")).data).toEqual({ ok: true, environment: "production" });
   });
 });

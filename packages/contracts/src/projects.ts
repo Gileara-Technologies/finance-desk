@@ -79,6 +79,16 @@ export const PM_ASSIGNMENT_STATUS_LABEL: Record<PmAssignmentStatus, string> = {
   BLOCKED: "Blocked",
 };
 
+export const PmRecurrenceRule = z.enum(["none", "weekly", "biweekly", "monthly", "quarterly"]);
+export type PmRecurrenceRule = z.infer<typeof PmRecurrenceRule>;
+export const PM_RECURRENCE_RULE_LABEL: Record<PmRecurrenceRule, string> = {
+  none: "Does not repeat",
+  weekly: "Weekly",
+  biweekly: "Every 2 weeks",
+  monthly: "Monthly",
+  quarterly: "Quarterly",
+};
+
 // ---- Workflow Stages ----
 
 export const PmWorkflowStage = z.object({
@@ -115,6 +125,8 @@ export const PmPerson = z.object({
   name: z.string(),
   title: z.string().optional().default(""),
   avatarUrl: z.string().nullable().optional(),
+  relationship: z.string().optional(),
+  canAssign: z.boolean().optional(),
 });
 export type PmPerson = z.infer<typeof PmPerson>;
 
@@ -277,6 +289,46 @@ export const PmTaskAttachment = z.object({
 });
 export type PmTaskAttachment = z.infer<typeof PmTaskAttachment>;
 
+export const PmSubtask = z.object({
+  id: z.string(),
+  taskId: z.string(),
+  title: z.string(),
+  done: z.boolean(),
+  position: z.number().int(),
+  createdBy: z.string(),
+  completedBy: z.string().nullable(),
+  completedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type PmSubtask = z.infer<typeof PmSubtask>;
+
+export const CreatePmSubtaskInput = z.object({
+  title: text(240).min(1, "Enter a subtask title"),
+  position: z.number().int().min(0).optional(),
+});
+export type CreatePmSubtaskInput = z.input<typeof CreatePmSubtaskInput>;
+
+export const UpdatePmSubtaskInput = z.object({
+  title: text(240).min(1, "Enter a subtask title").optional(),
+  done: z.boolean().optional(),
+  position: z.number().int().min(0).optional(),
+});
+export type UpdatePmSubtaskInput = z.input<typeof UpdatePmSubtaskInput>;
+
+export const PmTaskDependency = z.object({
+  dependsOnTaskId: z.string(),
+  title: z.string(),
+  status: PmTaskStatus,
+  priority: PmTaskPriority,
+  dueDate: z.string().nullable(),
+});
+export type PmTaskDependency = z.infer<typeof PmTaskDependency>;
+
+export const CreatePmDependencyInput = z.object({
+  dependsOnTaskId: z.string().min(1, "Choose a blocking task"),
+});
+export type CreatePmDependencyInput = z.input<typeof CreatePmDependencyInput>;
+
 export const PmTask = z.object({
   id: z.string(),
   entityId: z.string(),
@@ -297,6 +349,8 @@ export const PmTask = z.object({
   startDate: z.string().nullable(),
   dueDate: z.string().nullable(),
   labels: z.array(z.string()),
+  recurrenceRule: PmRecurrenceRule,
+  recurrenceParentId: z.string().nullable(),
   completedAt: z.string().nullable(),
   closedAt: z.string().nullable(),
   closedById: z.string().nullable(),
@@ -304,6 +358,9 @@ export const PmTask = z.object({
   assignees: z.array(PmTaskAssignee),
   commentCount: z.number().int().optional(),
   attachmentCount: z.number().int().optional(),
+  subtaskCount: z.number().int().optional(),
+  subtaskDoneCount: z.number().int().optional(),
+  blockerCount: z.number().int().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -331,6 +388,7 @@ export const PmTaskInput = z.object({
   startDate: optionalDate,
   dueDate: optionalDate,
   labels: z.array(text(40).min(1)).max(20).optional().default([]),
+  recurrenceRule: PmRecurrenceRule.optional().default("none"),
 });
 export type PmTaskInput = z.input<typeof PmTaskInput>;
 
@@ -344,6 +402,7 @@ export const PmTaskUpdateInput = z.object({
   startDate: optionalDate,
   dueDate: optionalDate,
   labels: z.array(text(40).min(1)).max(20).optional(),
+  recurrenceRule: PmRecurrenceRule.optional(),
 });
 export type PmTaskUpdateInput = z.input<typeof PmTaskUpdateInput>;
 
@@ -373,6 +432,8 @@ export const PmTaskDetail = z.object({
   comments: z.array(PmTaskComment),
   activity: z.array(PmTaskActivity),
   attachments: z.array(PmTaskAttachment),
+  subtasks: z.array(PmSubtask),
+  dependencies: z.array(PmTaskDependency),
   workflowStatuses: z.array(PmWorkflowStage),
   canEdit: z.boolean(),
   canClose: z.boolean(),
@@ -435,10 +496,70 @@ export const PmDashboard = z.object({
   tasksByPriority: z.record(z.string(), z.number().int()),
   recentTasks: z.array(PmTask),
   upcomingDue: z.array(PmTask),
+  managedReportsTasks: z.array(PmTask),
   activeProjects: z.array(PmProject),
   departmentSummary: z.array(PmDepartmentSummary),
 });
 export type PmDashboard = z.infer<typeof PmDashboard>;
+
+// ---- Product Feedback ----
+
+export const PmFeedbackCategory = z.enum(["bug", "feature", "ux", "other"]);
+export type PmFeedbackCategory = z.infer<typeof PmFeedbackCategory>;
+export const PM_FEEDBACK_CATEGORY_LABEL: Record<PmFeedbackCategory, string> = {
+  bug: "Bug report",
+  feature: "Feature request",
+  ux: "UX / clarity",
+  other: "Other",
+};
+
+export const PmFeedbackStatus = z.enum(["open", "triaged", "resolved", "closed"]);
+export type PmFeedbackStatus = z.infer<typeof PmFeedbackStatus>;
+export const PM_FEEDBACK_STATUS_LABEL: Record<PmFeedbackStatus, string> = {
+  open: "Open",
+  triaged: "Triaged",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+export const PmFeedback = z.object({
+  id: z.string(),
+  entityId: z.string(),
+  category: PmFeedbackCategory,
+  title: z.string(),
+  description: z.string(),
+  pagePath: z.string(),
+  status: PmFeedbackStatus,
+  submittedBy: z.string(),
+  submittedByName: z.string().optional(),
+  resolvedBy: z.string().nullable(),
+  resolvedByName: z.string().nullable().optional(),
+  resolutionNote: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type PmFeedback = z.infer<typeof PmFeedback>;
+
+export const CreatePmFeedbackInput = z.object({
+  entityId: z.string().min(1).optional(),
+  category: PmFeedbackCategory.optional().default("feature"),
+  title: text(160).min(3, "Enter a short title (at least 3 characters)"),
+  description: text(4000).min(10, "Describe your feedback in at least 10 characters"),
+  pagePath: text(200).optional().default(""),
+});
+export type CreatePmFeedbackInput = z.input<typeof CreatePmFeedbackInput>;
+
+export const UpdatePmFeedbackInput = z.object({
+  status: PmFeedbackStatus,
+  resolutionNote: text(2000).nullable().optional(),
+});
+export type UpdatePmFeedbackInput = z.input<typeof UpdatePmFeedbackInput>;
+
+export const PmFeedbackList = z.object({
+  items: z.array(PmFeedback),
+  canManage: z.boolean(),
+});
+export type PmFeedbackList = z.infer<typeof PmFeedbackList>;
 
 // ---- Endpoints Registry ----
 
@@ -474,4 +595,15 @@ export const projectsEndpoints = {
 
   "POST /api/projects/tasks/:id/attachments": { response: PmTaskAttachment },
   "DELETE /api/projects/tasks/:id/attachments/:attachmentId": { response: z.object({ deleted: z.string() }) },
+
+  "POST /api/projects/tasks/:id/subtasks": { body: CreatePmSubtaskInput, response: PmSubtask },
+  "PATCH /api/projects/tasks/:id/subtasks/:subtaskId": { body: UpdatePmSubtaskInput, response: PmSubtask },
+  "DELETE /api/projects/tasks/:id/subtasks/:subtaskId": { response: z.object({ deleted: z.string() }) },
+
+  "POST /api/projects/tasks/:id/dependencies": { body: CreatePmDependencyInput, response: PmTaskDependency },
+  "DELETE /api/projects/tasks/:id/dependencies/:dependsOnId": { response: z.object({ deleted: z.string() }) },
+
+  "GET /api/projects/feedback": { response: PmFeedbackList },
+  "POST /api/projects/feedback": { body: CreatePmFeedbackInput, response: PmFeedback },
+  "PATCH /api/projects/feedback/:id": { body: UpdatePmFeedbackInput, response: PmFeedback },
 } as const;

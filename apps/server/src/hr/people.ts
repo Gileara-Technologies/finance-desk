@@ -15,6 +15,7 @@ import { departments, employeeIds, employees, employment, orgUnits, positions, u
 import type { Env } from "../env";
 import { nowIso } from "../http";
 import { moduleAccessFor, moduleAtLeast } from "../modules";
+import { migrateUserEmail } from "../people";
 import type { Tree } from "../units";
 import { checkPosition, managersOf, managesEmployee, positionChoices, syncLines } from "./lines";
 
@@ -303,14 +304,43 @@ export async function changeEmployment(env: Env, tree: Tree, email: string, id: 
   return employeeRecord(env, tree, email, id);
 }
 
-/** Change names and work phone. */
+/** Change names, work email and work phone. Migrates the linked sign-in account if the email changes. */
 export async function updateEmployee(env: Env, tree: Tree, email: string, id: string, input: DetailsIn): Promise<EmployeeRecord> {
   const before = await employeeRecord(env, tree, email, id);
   if (!before.can.edit) throw new InvoiceError("Changing this record needs the HR officer or HR admin role where they work", 403);
-  await db(env)
-    .update(employees)
-    .set({ firstName: input.firstName, lastName: input.lastName, otherNames: input.otherNames, preferredName: input.preferredName, workPhone: input.workPhone, updatedAt: nowIso() })
-    .where(eq(employees.id, id));
+  const updates: Partial<typeof employees.$inferInsert> = {
+    firstName: input.firstName,
+    lastName: input.lastName,
+    otherNames: input.otherNames,
+    preferredName: input.preferredName,
+    workPhone: input.workPhone,
+    updatedAt: nowIso(),
+  };
+  let linkedNorm: string | null = null;
+  if (input.email !== undefined) {
+    const nextEmail = input.email.trim().toLowerCase();
+    updates.workEmail = nextEmail;
+    if (nextEmail) {
+      const [emp] = await db(env).select({ emailNorm: employees.emailNorm }).from(employees).where(eq(employees.id, id)).limit(1);
+      const nextNorm = normaliseEmail(nextEmail);
+      if (emp?.emailNorm) {
+        if (emp.emailNorm !== nextNorm || (before.email && before.email.toLowerCase() !== nextEmail)) {
+          await migrateUserEmail(env, before.email ?? emp.emailNorm, nextEmail);
+        }
+      } else {
+        const [u] = await db(env).select({ emailNorm: users.emailNorm }).from(users).where(eq(users.emailNorm, nextNorm)).limit(1);
+        if (u) {
+          const [taken] = await db(env).select({ id: employees.id }).from(employees).where(eq(employees.emailNorm, nextNorm)).limit(1);
+          if (!taken) {
+            updates.emailNorm = nextNorm;
+            linkedNorm = nextNorm;
+          }
+        }
+      }
+    }
+  }
+  await db(env).update(employees).set(updates).where(eq(employees.id, id));
+  if (linkedNorm) await syncLines(env, id, linkedNorm);
   return employeeRecord(env, tree, email, id);
 }
 

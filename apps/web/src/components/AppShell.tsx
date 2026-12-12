@@ -1,10 +1,11 @@
 import * as Drawer from "@radix-ui/react-dialog";
 import * as Menu from "@radix-ui/react-dropdown-menu";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { Archive, CalendarRange, FolderKanban, GraduationCap, Kanban, BookOpenCheck, FileSignature, Megaphone, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, ArrowRight, ArrowLeftRight, Boxes, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, Laptop, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X, RefreshCw } from "lucide-react";
+import { Archive, Bell, CalendarRange, FolderKanban, GraduationCap, Kanban, BookOpenCheck, FileSignature, Megaphone, MessageSquarePlus, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, ArrowRight, ArrowLeftRight, Boxes, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, Laptop, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { api, auth, serverUrl } from "@/lib/api";
+import { address, requestInit } from "@/lib/platform";
 import { MODULES, type ModuleKey } from "@/lib/modules";
 import { clearSeen } from "@/lib/news";
 import { useCurrentUnit, useMe } from "@/lib/session";
@@ -125,13 +126,15 @@ function inventoryNav(): NavItem[] {
 /** Centra Projects' menu — strictly Projects & Tasks pages. */
 function projectsNav(): NavItem[] {
   return [
-    { label: "My Tasks", icon: <ListTodo className="h-4 w-4" />, to: "/projects", group: "Work" },
+    { label: "Overview", icon: <Home className="h-4 w-4" />, to: "/projects", group: "Overview" },
     { label: "All Tasks", icon: <ListChecks className="h-4 w-4" />, to: "/projects/tasks", group: "Work" },
     { label: "Board", icon: <Kanban className="h-4 w-4" />, to: "/projects/board", group: "Work" },
     { label: "Archive", icon: <Archive className="h-4 w-4" />, to: "/projects/archive", group: "Work" },
     { label: "Projects", icon: <FolderKanban className="h-4 w-4" />, to: "/projects/projects", group: "Planning" },
     { label: "Roadmap", icon: <CalendarRange className="h-4 w-4" />, to: "/projects/roadmap", group: "Planning" },
     { label: "Teams", icon: <UsersRound className="h-4 w-4" />, to: "/projects/teams", group: "Planning" },
+    { label: "Notifications", icon: <Bell className="h-4 w-4" />, to: "/projects/notifications", group: "Workspace" },
+    { label: "Feedback", icon: <MessageSquarePlus className="h-4 w-4" />, to: "/projects/feedback", group: "Workspace" },
   ];
 }
 
@@ -156,6 +159,19 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
               ? projectsNav()
               : centraNav(isAdmin);
   const [theme, setTheme] = useTheme();
+  const { data: health } = useQuery({
+    queryKey: ["health"],
+    queryFn: async () => {
+      const res = await fetch(address("/health"), requestInit({ method: "GET" }));
+      if (!res.ok) return { ok: false, environment: "production" };
+      return (await res.json()) as { ok: boolean; environment?: string };
+    },
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+  });
+  const winEnv = typeof window !== "undefined" ? (window as { CENTRA_CONFIG?: { environment?: string } }).CENTRA_CONFIG?.environment : undefined;
+  const isSandbox = (health?.environment ?? winEnv) === "sandbox";
   const qc = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
@@ -254,12 +270,22 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <div className="flex h-full w-full overflow-hidden" style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}>
-      <Toaster />
-      <aside className="cx-sidebar hidden w-62 shrink-0 select-none flex-col border-r border-white/5 md:flex">
-        <SideNav module={module} nav={nav} />
-      </aside>
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="flex h-full w-full flex-col overflow-hidden" style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}>
+      {isSandbox && (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/40 bg-amber-400 px-4 py-1.5 text-center text-xs font-semibold tracking-wide text-amber-950"
+        >
+          <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>SANDBOX ENVIRONMENT — Test data only (isolated from live production)</span>
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <Toaster />
+        <aside className="cx-sidebar hidden w-62 shrink-0 select-none flex-col border-r border-white/5 md:flex">
+          <SideNav module={module} nav={nav} />
+        </aside>
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-15 shrink-0 select-none items-center gap-3 border-b border-border bg-surface px-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:px-6">
           <PhoneMenu module={module} nav={nav} isHolding={isHolding} />
           <UnitPicker />
@@ -323,7 +349,8 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
             </Menu.Portal>
           </Menu.Root>
         </header>
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain">{children}</main>
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain">{children}</main>
+        </div>
       </div>
     </div>
   );

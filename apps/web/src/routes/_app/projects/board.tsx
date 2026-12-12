@@ -1,5 +1,6 @@
 import {
   DEFAULT_PM_WORKFLOW_STAGES,
+  PM_RECURRENCE_RULE_LABEL,
   PM_TASK_PRIORITY_LABEL,
   PM_TASK_STATUS_LABEL,
   type PmTask,
@@ -9,7 +10,7 @@ import {
 } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertCircle, ChevronLeft, ChevronRight, List } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, List, ListChecks, Repeat, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -313,6 +314,34 @@ function ProjectsBoardPage() {
                                 {projLabel && <span className="truncate">{projLabel}</span>}
                                 {projLabel && deptLabel && <span>·</span>}
                                 {deptLabel && <span className="truncate">{deptLabel}</span>}
+                              </div>
+                            )}
+
+                            {((task.subtaskCount ?? 0) > 0 ||
+                              (task.recurrenceRule && task.recurrenceRule !== "none") ||
+                              (task.blockerCount ?? 0) > 0) && (
+                              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                {(task.subtaskCount ?? 0) > 0 && (
+                                  <span
+                                    className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-text"
+                                    title={`${task.subtaskDoneCount ?? 0} of ${task.subtaskCount} subtasks completed`}
+                                  >
+                                    <ListChecks className="h-3 w-3 text-muted" aria-hidden />
+                                    {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
+                                  </span>
+                                )}
+                                {task.recurrenceRule && task.recurrenceRule !== "none" && (
+                                  <Badge tone="neutral">
+                                    <Repeat className="mr-1 h-3 w-3" aria-hidden />
+                                    {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
+                                  </Badge>
+                                )}
+                                {(task.blockerCount ?? 0) > 0 && (
+                                  <Badge tone="warn">
+                                    <ShieldAlert className="mr-1 h-3 w-3" aria-hidden />
+                                    Blocked by {task.blockerCount}
+                                  </Badge>
+                                )}
                               </div>
                             )}
 

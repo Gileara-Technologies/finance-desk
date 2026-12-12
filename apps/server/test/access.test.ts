@@ -122,3 +122,111 @@ describe("one role model for every module", () => {
     expect((await call("POST", "/auth/dev", { body: { email: amma } })).status).toBe(403);
   });
 });
+
+describe("open email domains and full email migration", () => {
+  it("allows any valid email domain to be granted access and request sign-in codes", async () => {
+    for (const address of ["ada@fortitier.com", "kofi@afhglobal.org", "ama@outlook.com"]) {
+      const granted = await call("PUT", "/api/people", {
+        as: owner,
+        body: { email: address, name: address.split("@")[0], unitId: "gileara-technologies", role: "staff", teams: {} },
+      });
+      expect(granted.status).toBe(200);
+      expect(granted.data.granted.email).toBe(address);
+
+      const code = await call("POST", "/auth/code", { body: { email: address } });
+      expect(code.status).toBe(200);
+      expect(code.data.sent).toBe(true);
+      expect(code.data.to).toBe(address);
+    }
+
+    const bad = await call("PUT", "/api/people", {
+      as: owner,
+      body: { email: "not-an-email", unitId: "gileara-technologies", role: "staff", teams: {} },
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.data.error).toBe("Enter a valid email address");
+  });
+
+  it("migrates users, access_roles, module_roles, memberships, and sessions when updating an email", async () => {
+    const oldEmail = "kwame.legacy@gmail.com";
+    const newEmail = "kwame@fortitier.com";
+
+    const granted = await call("PUT", "/api/people", {
+      as: owner,
+      body: { email: oldEmail, name: "Kwame Mensah", title: "Lead", unitId: "gileara-technologies", role: "manager", teams: { hr: true, projects: true } },
+    });
+    expect(granted.status).toBe(200);
+    await signIn(oldEmail);
+    expect((await call("GET", "/api/me", { as: oldEmail })).status).toBe(200);
+
+    // Rejects conflicting email already in use by another user.
+    const conflict = await call("POST", "/api/people/update", {
+      as: owner,
+      body: { email: oldEmail, newEmail: "ada@fortitier.com" },
+    });
+    expect(conflict.status).toBe(409);
+
+    // Perform migration to the new corporate email.
+    const updated = await call("POST", "/api/people/update", {
+      as: owner,
+      body: { email: oldEmail, newEmail, name: "Kwame Mensah", title: "Lead" },
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.data.person.email).toBe(newEmail);
+
+    // Old session is invalidated and old email is refused for sign-in.
+    expect((await call("GET", "/api/me", { as: oldEmail })).status).toBe(401);
+    expect((await call("POST", "/auth/code", { body: { email: oldEmail } })).status).toBe(403);
+    expect((await call("POST", "/auth/dev", { body: { email: oldEmail } })).status).toBe(403);
+
+    // New email immediately passes /auth/code and inherits all roles across modules.
+    const code = await call("POST", "/auth/code", { body: { email: newEmail } });
+    expect(code.status).toBe(200);
+    expect(code.data.sent).toBe(true);
+    expect(code.data.to).toBe(newEmail);
+
+    await signIn(newEmail);
+    const me = (await call("GET", "/api/me", { as: newEmail })).data;
+    const unit = me.units.find((u: any) => u.id === "gileara-technologies");
+    expect(unit).toMatchObject({
+      role: "approver",
+      hr: "admin",
+      access: { role: "manager", teams: { hr: true, projects: true } },
+    });
+  });
+
+  it("migrates linked login access when HR updates an employee email", async () => {
+    const oldEmail = "efua.old@gmail.com";
+    const newEmail = "efua@gileara.org";
+
+    expect(
+      (await call("PUT", "/api/people", { as: owner, body: { email: oldEmail, name: "Efua Boateng", unitId: "gileara-technologies", role: "staff", teams: {} } })).status,
+    ).toBe(200);
+    const created = await call("POST", "/api/hr/people", {
+      as: owner,
+      body: {
+        firstName: "Efua",
+        lastName: "Boateng",
+        email: oldEmail,
+        joinedOn: "2026-03-01",
+        entityId: "gileara-technologies",
+        departmentCode: "IT",
+        jobTitle: "Designer",
+        category: "permanent",
+      },
+    });
+    expect(created.status).toBe(201);
+    const empId = created.data.id;
+
+    const hrUpdate = await call("PUT", `/api/hr/people/${empId}`, {
+      as: owner,
+      body: { firstName: "Efua", lastName: "Boateng", email: newEmail },
+    });
+    expect(hrUpdate.status).toBe(200);
+    expect(hrUpdate.data.email).toBe(newEmail);
+    expect(hrUpdate.data.workEmail).toBe(newEmail);
+
+    expect((await call("POST", "/auth/code", { body: { email: newEmail } })).status).toBe(200);
+    expect((await call("POST", "/auth/code", { body: { email: oldEmail } })).status).toBe(403);
+  });
+});

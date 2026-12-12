@@ -3,12 +3,14 @@ import {
   DEV_PM_WORKFLOW_STAGES,
   PM_ASSIGNMENT_STATUS_LABEL,
   PM_PROJECT_STATUS_LABEL,
+  PM_RECURRENCE_RULE_LABEL,
   PM_TASK_CATEGORY_LABEL,
   PM_TASK_PRIORITY_LABEL,
   PM_TASK_STATUS_LABEL,
   PM_TASK_VISIBILITY_LABEL,
   type PmAssignmentStatus,
   type PmProjectStatus,
+  type PmRecurrenceRule,
   type PmTask,
   type PmTaskCategory,
   type PmTaskPriority,
@@ -118,6 +120,7 @@ export const PM_TASK_PRIORITIES: PmTaskPriority[] = ["P0", "P1", "P2", "P3"];
 export const PM_TASK_CATEGORIES: PmTaskCategory[] = ["INDIVIDUAL", "DEPARTMENT", "CROSS_DEPARTMENT"];
 export const PM_TASK_VISIBILITIES: PmTaskVisibility[] = ["PUBLIC", "DEPARTMENT", "PRIVATE"];
 export const PM_PROJECT_STATUSES: PmProjectStatus[] = ["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED", "ARCHIVED"];
+export const PM_RECURRENCE_RULES: PmRecurrenceRule[] = ["none", "weekly", "biweekly", "monthly", "quarterly"];
 
 export const PM_TASK_STATUS_TONE: Record<PmTaskStatus, PmTone> = {
   BACKLOG: "neutral",
@@ -210,6 +213,7 @@ export {
   DEV_PM_WORKFLOW_STAGES,
   PM_ASSIGNMENT_STATUS_LABEL,
   PM_PROJECT_STATUS_LABEL,
+  PM_RECURRENCE_RULE_LABEL,
   PM_TASK_CATEGORY_LABEL,
   PM_TASK_PRIORITY_LABEL,
   PM_TASK_STATUS_LABEL,

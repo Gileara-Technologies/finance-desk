@@ -164,7 +164,7 @@ export function normaliseEmail(email: string): string {
   return `${local}@${domain}`;
 }
 
-/** The format a group address must have: name.word@gmail.com (e.g. amos.gileara@gmail.com). */
+/** Any valid email address on any domain (company domains, Gmail, Outlook, etc.). */
 export function isApprovedFormat(email: string): boolean {
-  return /^[a-z][a-z0-9]*\.[a-z0-9]+@gmail\.com$/.test(email.trim().toLowerCase());
+  return /^[^@\s]{1,64}@[^@\s]{1,190}\.[^@\s]{2,}$/.test(email.trim().toLowerCase());
 }

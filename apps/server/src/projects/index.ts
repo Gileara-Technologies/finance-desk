@@ -7,6 +7,7 @@ import { moduleAccessFor, modulesOf, type Module } from "../modules";
 import { companyUnits } from "../payables";
 import { attachmentsApi } from "./attachments";
 import { departmentsApi } from "./departments";
+import { feedbackApi } from "./feedback";
 import { projectsRouter } from "./projects";
 import { tasksApi } from "./tasks";
 
@@ -61,6 +62,8 @@ for (const path of [
   "/tasks/*",
   "/my-tasks",
   "/archive",
+  "/feedback",
+  "/feedback/*",
 ]) {
   projectsApi.use(path, gate);
 }
@@ -69,3 +72,4 @@ projectsApi.route("/", departmentsApi);
 projectsApi.route("/", projectsRouter);
 projectsApi.route("/", tasksApi);
 projectsApi.route("/", attachmentsApi);
+projectsApi.route("/", feedbackApi);

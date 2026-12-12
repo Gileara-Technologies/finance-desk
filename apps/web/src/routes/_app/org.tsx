@@ -14,9 +14,10 @@ import type {
   VaultRecord,
 } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Download, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -29,12 +30,16 @@ import { exportCsv } from "@/lib/export";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
-export const Route = createFileRoute("/_app/org")({ component: OrganisationPage });
-
-type OrgTab = "chart" | "offices" | "lines" | "units" | "chains" | "vault";
+const OrgTabSchema = z.enum(["chart", "offices", "lines", "units", "chains", "vault"]);
+type OrgTab = z.infer<typeof OrgTabSchema>;
 type VaultFlags = { open?: "all" | "hr_admin" | null; grants?: boolean; audit?: boolean };
 
-const ALL_TABS: OrgTab[] = ["chart", "offices", "lines", "units", "chains", "vault"];
+export const Route = createFileRoute("/_app/org")({
+  validateSearch: z.object({
+    tab: OrgTabSchema.optional().catch(undefined),
+  }),
+  component: OrganisationPage,
+});
 
 const CLASS_LABEL: Record<string, string> = {
   independent_office: "Independent office",
@@ -120,34 +125,18 @@ function whoOptions(chains: ApprovalChainList): [string, string][] {
   ];
 }
 
-function readHashTab(): OrgTab {
-  if (typeof window === "undefined") return "chart";
-  const wanted = window.location.hash.slice(1) as OrgTab;
-  return ALL_TABS.includes(wanted) ? wanted : "chart";
-}
-
 /** Organisation: org chart, offices & holders, reporting lines, org units, approval chains and restricted vault. */
 function OrganisationPage() {
   const { data: me } = useMe();
   const unit = useCurrentUnit();
   const qc = useQueryClient();
+  const { tab } = Route.useSearch();
+  const navigate = useNavigate();
   const vault = ((me as Record<string, unknown> | undefined)?.vault ?? {}) as VaultFlags;
   const hasVault = Boolean(vault.open || vault.grants || vault.audit);
 
-  const [tab, setTab] = useState<OrgTab>(() => readHashTab());
-
-  useEffect(() => {
-    const onHash = () => {
-      const next = readHashTab();
-      setTab(next);
-    };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
-  }, []);
-
   const switchTab = (next: OrgTab) => {
-    setTab(next);
-    window.history.replaceState(null, "", `#${next}`);
+    void navigate({ to: "/org", search: { tab: next }, replace: true });
   };
 
   const { data: org, isLoading, error } = useQuery({
@@ -166,7 +155,8 @@ function OrganisationPage() {
     ...(hasVault ? ([["vault", "Restricted records"]] as [OrgTab, string][]) : []),
   ];
 
-  const activeTab: OrgTab = tab === "vault" && !hasVault ? "chart" : tab;
+  const currentTab: OrgTab = tab ?? "chart";
+  const activeTab: OrgTab = currentTab === "vault" && !hasVault ? "chart" : currentTab;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">

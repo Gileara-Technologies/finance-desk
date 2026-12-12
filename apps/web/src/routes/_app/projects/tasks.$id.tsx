@@ -1,12 +1,14 @@
 import {
   DEFAULT_PM_WORKFLOW_STAGES,
   PM_ASSIGNMENT_STATUS_LABEL,
+  PM_RECURRENCE_RULE_LABEL,
   PM_TASK_CATEGORY_LABEL,
   PM_TASK_PRIORITY_LABEL,
   PM_TASK_STATUS_LABEL,
   PM_TASK_VISIBILITY_LABEL,
   type PmAssignmentStatus,
   type PmOptions,
+  type PmRecurrenceRule,
   type PmTask,
   type PmTaskActivity,
   type PmTaskAttachment,
@@ -21,14 +23,18 @@ import {
   ArrowLeft,
   Ban,
   Download,
+  Link2,
+  ListChecks,
   Paperclip,
   Pencil,
   Plus,
+  Repeat,
   RotateCcw,
   Send,
   Trash2,
   Upload,
   Users,
+  X,
 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -52,6 +58,7 @@ type FeedTab = "comments" | "activity";
 const ALL_PRIORITIES: PmTaskPriority[] = ["P0", "P1", "P2", "P3"];
 const ALL_VISIBILITIES: PmTaskVisibility[] = ["PUBLIC", "DEPARTMENT", "PRIVATE"];
 const ALL_ASSIGNMENT_STATUSES: PmAssignmentStatus[] = ["TODO", "IN_PROGRESS", "COMPLETED", "BLOCKED"];
+const ALL_RECURRENCE_RULES: PmRecurrenceRule[] = ["none", "weekly", "biweekly", "monthly", "quarterly"];
 
 function statusTone(status: PmTaskStatus): "neutral" | "ok" | "warn" | "danger" {
   switch (status) {
@@ -131,6 +138,9 @@ function formatActivityAction(act: PmTaskActivity): string {
   if (typeof d.fileName === "string" && d.fileName) {
     parts.push(d.fileName);
   }
+  if (typeof d.title === "string" && d.title) {
+    parts.push(d.title);
+  }
   return parts.length > 0 ? `${pretty} (${parts.join(" · ")})` : pretty;
 }
 
@@ -144,6 +154,8 @@ function ProjectTaskDetailPage() {
 
   const [feedTab, setFeedTab] = useState<FeedTab>("comments");
   const [commentBody, setCommentBody] = useState("");
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState("");
+  const [selectedBlockerId, setSelectedBlockerId] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const [closeOpen, setCloseOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -163,9 +175,17 @@ function ProjectTaskDetailPage() {
     staleTime: 60_000,
   });
 
+  const allTasksQuery = useQuery({
+    queryKey: ["projects", "tasks", currentUnit?.id ?? ""],
+    queryFn: () => api("GET /api/projects/tasks"),
+    staleTime: 30_000,
+  });
+
   const detail = detailQuery.data;
   const task = detail?.task;
   const options = optionsQuery.data;
+  const subtasks = detail?.subtasks ?? [];
+  const dependencies = detail?.dependencies ?? [];
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["projects", "task", id] });
@@ -268,6 +288,81 @@ function ProjectTaskDetailPage() {
     },
   });
 
+  const addSubtaskMut = useMutation({
+    mutationFn: (title: string) =>
+      api("POST /api/projects/tasks/:id/subtasks", {
+        params: { id },
+        body: { title },
+      }),
+    onSuccess: () => {
+      setNewSubtaskTitle("");
+      invalidate();
+      toast("Subtask added.");
+    },
+  });
+
+  const toggleSubtaskMut = useMutation({
+    mutationFn: ({ subtaskId, done }: { subtaskId: string; done: boolean }) =>
+      api("PATCH /api/projects/tasks/:id/subtasks/:subtaskId", {
+        params: { id, subtaskId },
+        body: { done },
+      }),
+    onSuccess: () => {
+      invalidate();
+    },
+  });
+
+  const deleteSubtaskMut = useMutation({
+    mutationFn: (subtaskId: string) =>
+      api("DELETE /api/projects/tasks/:id/subtasks/:subtaskId", {
+        params: { id, subtaskId },
+      }),
+    onSuccess: () => {
+      invalidate();
+      toast("Subtask removed.");
+    },
+  });
+
+  const addDepMut = useMutation({
+    mutationFn: (dependsOnTaskId: string) =>
+      api("POST /api/projects/tasks/:id/dependencies", {
+        params: { id },
+        body: { dependsOnTaskId },
+      }),
+    onSuccess: () => {
+      setSelectedBlockerId("");
+      invalidate();
+      toast("Dependency added.");
+    },
+  });
+
+  const removeDepMut = useMutation({
+    mutationFn: (dependsOnId: string) =>
+      api("DELETE /api/projects/tasks/:id/dependencies/:dependsOnId", {
+        params: { id, dependsOnId },
+      }),
+    onSuccess: () => {
+      invalidate();
+      toast("Dependency removed.");
+    },
+  });
+
+  const isAssignedToMe = useMemo(
+    () => (task?.assignees ?? []).some((a) => (a.email || "").toLowerCase() === meEmail && Boolean(meEmail)),
+    [task?.assignees, meEmail],
+  );
+
+  const subtaskDoneCount = useMemo(() => subtasks.filter((s) => s.done).length, [subtasks]);
+  const subtaskPct = subtasks.length > 0 ? Math.round((subtaskDoneCount / subtasks.length) * 100) : 0;
+
+  const availableBlockerTasks = useMemo(() => {
+    if (!task) return [];
+    const existingIds = new Set(dependencies.map((d) => d.dependsOnTaskId));
+    return (allTasksQuery.data?.tasks ?? []).filter(
+      (t) => t.id !== task.id && t.entityId === task.entityId && t.status !== "CLOSED" && !existingIds.has(t.id),
+    );
+  }, [allTasksQuery.data?.tasks, task, dependencies]);
+
   const workflowStages = useMemo(() => {
     const base =
       detail?.workflowStatuses && detail.workflowStatuses.length > 0
@@ -322,7 +417,12 @@ function ProjectTaskDetailPage() {
     removeAssigneeMut.error ||
     uploadMut.error ||
     deleteAttMut.error ||
-    commentMut.error;
+    commentMut.error ||
+    addSubtaskMut.error ||
+    toggleSubtaskMut.error ||
+    deleteSubtaskMut.error ||
+    addDepMut.error ||
+    removeDepMut.error;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 md:px-8">
@@ -357,6 +457,12 @@ function ProjectTaskDetailPage() {
                 <Badge tone={priorityTone(task.priority)}>{PM_TASK_PRIORITY_LABEL[task.priority]}</Badge>
                 <Badge tone="neutral">{PM_TASK_CATEGORY_LABEL[task.category]}</Badge>
                 <Badge tone="neutral">{PM_TASK_VISIBILITY_LABEL[task.visibility]}</Badge>
+                {task.recurrenceRule && task.recurrenceRule !== "none" && (
+                  <Badge tone="neutral">
+                    <Repeat className="mr-1 h-3 w-3" aria-hidden />
+                    {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
+                  </Badge>
+                )}
                 {isOverdue(task) && (
                   <Badge tone="danger">
                     <AlertCircle className="mr-1 h-3 w-3" /> Overdue
@@ -459,6 +565,12 @@ function ProjectTaskDetailPage() {
                 </dd>
               </div>
               <div>
+                <dt className="text-xs text-muted">Recurrence</dt>
+                <dd className="mt-0.5 font-medium">
+                  {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule ?? "none"]}
+                </dd>
+              </div>
+              <div>
                 <dt className="text-xs text-muted">Updated</dt>
                 <dd className="mt-0.5 font-medium">{formatDateTime(task.updatedAt)}</dd>
               </div>
@@ -473,6 +585,181 @@ function ProjectTaskDetailPage() {
                   </Badge>
                 ))}
               </div>
+            )}
+          </Card>
+
+          {/* Deliverable Checklist (Subtasks) Card */}
+          <Card className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ListChecks className="h-4 w-4 text-muted" aria-hidden />
+                <h2 className="text-base font-semibold">Deliverable Checklist (Subtasks)</h2>
+              </div>
+              {subtasks.length > 0 && (
+                <span className="text-xs font-medium tabular-nums text-muted">
+                  {subtaskDoneCount}/{subtasks.length} done ({subtaskPct}%)
+                </span>
+              )}
+            </div>
+
+            {subtasks.length > 0 && (
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-surface-2">
+                <div
+                  className="h-full rounded-full bg-accent transition-all"
+                  style={{ width: `${subtaskPct}%` }}
+                />
+              </div>
+            )}
+
+            {subtasks.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">No checklist items yet. Break this task into smaller deliverables below.</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-border rounded-md border border-border">
+                {subtasks.map((sub) => {
+                  const canToggle = (detail.canEdit || isAssignedToMe) && task.status !== "CLOSED";
+                  return (
+                    <li
+                      key={sub.id}
+                      className="flex items-center justify-between gap-3 px-3 py-2.5"
+                    >
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 shrink-0 rounded border-border-strong accent-primary"
+                          checked={sub.done}
+                          disabled={!canToggle || toggleSubtaskMut.isPending}
+                          onChange={() => toggleSubtaskMut.mutate({ subtaskId: sub.id, done: !sub.done })}
+                        />
+                        <span className={sub.done ? "break-words text-muted line-through" : "break-words text-text"}>
+                          {sub.title}
+                        </span>
+                      </label>
+                      {detail.canEdit && task.status !== "CLOSED" && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Delete subtask ${sub.title}`}
+                          disabled={deleteSubtaskMut.isPending}
+                          onClick={() => deleteSubtaskMut.mutate(sub.id)}
+                        >
+                          <Trash2 className="h-4 w-4 text-muted" />
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {detail.canEdit && task.status !== "CLOSED" && (
+              <form
+                className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = newSubtaskTitle.trim();
+                  if (!clean) return;
+                  addSubtaskMut.mutate(clean);
+                }}
+              >
+                <Field label="Add deliverable" htmlFor="td-new-subtask" className="min-w-0 flex-1">
+                  <Input
+                    id="td-new-subtask"
+                    placeholder="e.g. Confirm vendor quotes, attach sign-off memo…"
+                    value={newSubtaskTitle}
+                    maxLength={240}
+                    onChange={(e) => setNewSubtaskTitle(e.target.value)}
+                  />
+                </Field>
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  disabled={!newSubtaskTitle.trim() || addSubtaskMut.isPending}
+                >
+                  <Plus className="h-4 w-4" aria-hidden /> {addSubtaskMut.isPending ? "Adding…" : "Add item"}
+                </Button>
+              </form>
+            )}
+          </Card>
+
+          {/* Dependencies (Blocked by) Card */}
+          <Card className="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Link2 className="h-4 w-4 text-muted" aria-hidden />
+                <h2 className="text-base font-semibold">Dependencies (Blocked by)</h2>
+                {dependencies.length > 0 && <Badge tone="warn">{dependencies.length}</Badge>}
+              </div>
+            </div>
+
+            {dependencies.length === 0 ? (
+              <p className="mt-3 text-sm text-muted">No prerequisite blockers linked to this task.</p>
+            ) : (
+              <ul className="mt-3 divide-y divide-border rounded-md border border-border">
+                {dependencies.map((dep) => (
+                  <li
+                    key={dep.dependsOnTaskId}
+                    className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <Link
+                        to="/projects/tasks/$id"
+                        params={{ id: dep.dependsOnTaskId }}
+                        className="break-words font-medium text-text hover:text-accent hover:underline"
+                      >
+                        {dep.title}
+                      </Link>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                        <Badge tone={statusTone(dep.status)}>{PM_TASK_STATUS_LABEL[dep.status]}</Badge>
+                        <Badge tone={priorityTone(dep.priority)}>{dep.priority}</Badge>
+                        {dep.dueDate && <span>Due {formatDay(dep.dueDate)}</span>}
+                      </div>
+                    </div>
+                    {detail.canEdit && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove blocker ${dep.title}`}
+                        disabled={removeDepMut.isPending}
+                        onClick={() => removeDepMut.mutate(dep.dependsOnTaskId)}
+                      >
+                        <X className="h-4 w-4 text-muted" />
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {detail.canEdit && task.status !== "CLOSED" && (
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <Field label="Add blocker" htmlFor="td-add-blocker" className="min-w-0 flex-1">
+                  <Select
+                    id="td-add-blocker"
+                    value={selectedBlockerId}
+                    onChange={(e) => setSelectedBlockerId(e.target.value)}
+                  >
+                    <option value="">Select prerequisite task…</option>
+                    {availableBlockerTasks.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} ({PM_TASK_STATUS_LABEL[t.status]})
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Button
+                  variant="secondary"
+                  disabled={!selectedBlockerId || addDepMut.isPending}
+                  onClick={() => selectedBlockerId && addDepMut.mutate(selectedBlockerId)}
+                >
+                  <Plus className="h-4 w-4" aria-hidden /> {addDepMut.isPending ? "Linking…" : "Add blocker"}
+                </Button>
+              </div>
+            )}
+
+            {addDepMut.error && (
+              <p role="alert" className="mt-2 text-sm text-danger">
+                {addDepMut.error.message}
+              </p>
             )}
           </Card>
 
@@ -790,6 +1077,7 @@ function EditTaskDialog({
   const [projectId, setProjectId] = useState(task.projectId ?? "");
   const [startDate, setStartDate] = useState(task.startDate?.slice(0, 10) ?? "");
   const [dueDate, setDueDate] = useState(task.dueDate?.slice(0, 10) ?? "");
+  const [recurrenceRule, setRecurrenceRule] = useState<PmRecurrenceRule>(task.recurrenceRule ?? "none");
   const [labelsInput, setLabelsInput] = useState(task.labels.join(", "));
   const [validationError, setValidationError] = useState("");
 
@@ -810,6 +1098,7 @@ function EditTaskDialog({
           projectId: projectId || null,
           startDate: startDate || null,
           dueDate: dueDate || null,
+          recurrenceRule,
           labels,
         },
       });
@@ -878,6 +1167,19 @@ function EditTaskDialog({
           </Field>
           <Field label="Due date" htmlFor="et-due">
             <Input id="et-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </Field>
+          <Field label="Recurrence" htmlFor="et-recurrence" className="sm:col-span-2">
+            <Select
+              id="et-recurrence"
+              value={recurrenceRule}
+              onChange={(e) => setRecurrenceRule(e.target.value as PmRecurrenceRule)}
+            >
+              {ALL_RECURRENCE_RULES.map((rule) => (
+                <option key={rule} value={rule}>
+                  {PM_RECURRENCE_RULE_LABEL[rule]}
+                </option>
+              ))}
+            </Select>
           </Field>
         </div>
 

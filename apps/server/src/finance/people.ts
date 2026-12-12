@@ -149,9 +149,20 @@ peopleApi.post("/people/developer", async (c) => {
 
 peopleApi.post("/people/update", async (c) => {
   const { env, access, email, request } = c.get("ctx");
-  const done = await updatePerson(env, access, email, await body(request));
+  const payload = await body(request);
+  const done = await updatePerson(env, access, email, payload);
+  const oldEmail = String(payload.email || "").trim().toLowerCase();
+  const emailChanged = Boolean(oldEmail) && oldEmail !== done.person.email.toLowerCase();
   const scope = [...access].find(([, r]) => r === "admin")?.[0] ?? null;
-  await logActivity(env, { unitId: scope, kind: "people", action: "update", summary: `Updated ${done.person.name || done.person.email}${done.person.active ? "" : " (switched off)"}`, actor: email });
+  await logActivity(env, {
+    unitId: scope,
+    kind: "people",
+    action: "update",
+    summary: emailChanged
+      ? `Updated ${done.person.name || done.person.email} (email changed from ${oldEmail} to ${done.person.email})${done.person.active ? "" : " (switched off)"}`
+      : `Updated ${done.person.name || done.person.email}${done.person.active ? "" : " (switched off)"}`,
+    actor: email,
+  });
   return json(done);
 });
 

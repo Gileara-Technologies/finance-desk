@@ -140,7 +140,7 @@ app.onError(async (error, c) => {
   return json({ error: "Centra could not do that. Try again." }, 500);
 });
 
-app.get("/health", () => json({ ok: true }));
+app.get("/health", (c) => json({ ok: true, environment: c.env.ENVIRONMENT || "production" }));
 
 for (const [path, home] of Object.entries(MODULE_HOMES)) {
   app.get(path, (c) => (c.env.ASSETS ? Response.redirect(new URL(home, c.req.url).toString(), 302) : c.notFound()));

@@ -164,7 +164,7 @@ export async function grant(env: Env, access: Map<string, Role>, body: Record<st
   const unitId = String(body.unitId || "");
   requireRole(access, unitId, "admin");
   const email = String(body.email || "").trim().toLowerCase();
-  if (!isApprovedFormat(email)) throw new InvoiceError("Use an address in the name.company@gmail.com form, e.g. amos.gileara@gmail.com");
+  if (!isApprovedFormat(email)) throw new InvoiceError("Enter a valid email address");
   const role = String(body.role || "") as Role;
   if (!ROLES.includes(role)) throw new InvoiceError("Choose a role: viewer, staff, approver, finance or admin");
   const name = cleanName(body.name);
@@ -185,12 +185,80 @@ export async function grant(env: Env, access: Map<string, Role>, body: Record<st
 }
 
 /**
- * An admin changes a person's name, job title, or whether they can sign in. Switching someone
- * off is allowed only when every role they hold sits on units this admin manages, so one
- * company's admin cannot lock out a person who also works elsewhere in the group.
+ * Atomically migrate a user's email address across all identity, access, HR, vault, security, and
+ * projects tables, and clear existing sessions so they sign in cleanly with their new email and
+ * immediately keep all roles and access.
+ */
+export async function migrateUserEmail(env: Env, oldEmail: string, newEmail: string): Promise<{ oldEmail: string; newEmail: string; changed: boolean }> {
+  const cleanedNew = String(newEmail || "").trim().toLowerCase();
+  if (!isApprovedFormat(cleanedNew)) throw new InvoiceError("Enter a valid email address");
+  const oldNorm = normaliseEmail(oldEmail);
+  const newNorm = normaliseEmail(cleanedNew);
+  const existing = await env.DB.prepare("SELECT email, email_norm FROM users WHERE email_norm = ?").bind(oldNorm).first<{ email: string; email_norm: string }>();
+  if (!existing) throw new InvoiceError("No one with that email", 404);
+  const now = nowIso();
+  if (newNorm === oldNorm) {
+    if (existing.email.toLowerCase() === cleanedNew) return { oldEmail: existing.email, newEmail: existing.email, changed: false };
+    await env.DB.prepare("UPDATE users SET email = ?, updated_at = ? WHERE email_norm = ?").bind(cleanedNew, now, oldNorm).run();
+    return { oldEmail: existing.email, newEmail: cleanedNew, changed: true };
+  }
+  const conflict = await env.DB.prepare("SELECT email_norm FROM users WHERE email_norm = ?").bind(newNorm).first<{ email_norm: string }>();
+  if (conflict) throw new InvoiceError("That email address is already in use", 409);
+
+  // Insert the new users row first so every foreign key referencing users(email_norm) stays valid
+  // while child tables are repointed, then delete the old sessions, login codes, and old user row.
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO users (email_norm, email, name, title, active, created_at, updated_at, digest, digest_sent_at, onboarded_at, notice_prefs, developer)
+       SELECT ?, ?, name, title, active, created_at, ?, digest, digest_sent_at, onboarded_at, notice_prefs, developer
+       FROM users WHERE email_norm = ?`,
+    ).bind(newNorm, cleanedNew, now, oldNorm),
+    env.DB.prepare("UPDATE memberships SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE module_roles SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE access_roles SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare(
+      "UPDATE employees SET email_norm = ?, work_email = CASE WHEN lower(work_email) = lower(?) OR work_email = '' THEN ? ELSE work_email END, updated_at = ? WHERE email_norm = ?",
+    ).bind(newNorm, existing.email, cleanedNew, now, oldNorm),
+    env.DB.prepare("UPDATE office_holders SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE reporting_lines SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE reporting_lines SET manager_norm = ? WHERE manager_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE acting_managers SET manager_norm = ? WHERE manager_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE acting_managers SET acting_norm = ? WHERE acting_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE stand_ins SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE stand_ins SET stand_in_norm = ? WHERE stand_in_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE user_photos SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE user_signatures SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE expense_templates SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE restricted_records SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE vault_grants SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE passkeys SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE push_subscriptions SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE totp_factors SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE report_subscriptions SET email_norm = ? WHERE email_norm = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE pm_departments SET head_user_id = ? WHERE head_user_id = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE pm_department_members SET user_id = ? WHERE user_id = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE pm_projects SET manager_user_id = ? WHERE manager_user_id = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE pm_project_members SET user_id = ? WHERE user_id = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE pm_task_assignments SET user_id = ? WHERE user_id = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE pm_task_assignments SET assigned_by_id = ? WHERE assigned_by_id = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE pm_tasks SET creator_user_id = ? WHERE creator_user_id = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE pm_tasks SET primary_assignee_id = ? WHERE primary_assignee_id = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("UPDATE pm_tasks SET closed_by_id = ? WHERE closed_by_id = ?").bind(newNorm, oldNorm),
+    env.DB.prepare("DELETE FROM sessions WHERE email_norm = ? OR lower(email) = lower(?)").bind(oldNorm, existing.email),
+    env.DB.prepare("DELETE FROM login_codes WHERE email_norm = ?").bind(oldNorm),
+    env.DB.prepare("DELETE FROM users WHERE email_norm = ?").bind(oldNorm),
+  ]);
+  return { oldEmail: existing.email, newEmail: cleanedNew, changed: true };
+}
+
+/**
+ * An admin changes a person's name, job title, email address, or whether they can sign in.
+ * Switching someone off or changing their email is allowed only when every role they hold sits
+ * on units this admin manages, so one company's admin cannot lock out a person who also works
+ * elsewhere in the group.
  */
 export async function updatePerson(env: Env, access: Map<string, Role>, callerEmail: string, body: Record<string, unknown>) {
-  const norm = normaliseEmail(String(body.email || ""));
+  let norm = normaliseEmail(String(body.email || ""));
   const user = await env.DB.prepare("SELECT email, name, title, active FROM users WHERE email_norm = ?").bind(norm).first<{ email: string; name: string; title: string; active: number }>();
   if (!user) throw new InvoiceError("No one with that email", 404);
   // Finance, HR and Procurement roles alike: someone with only an HR role is still managed here.
@@ -205,11 +273,21 @@ export async function updatePerson(env: Env, access: Map<string, Role>, callerEm
     if (norm === normaliseEmail(callerEmail)) throw new InvoiceError("You cannot deactivate yourself. Ask another admin.", 409);
     active = Boolean(body.active);
   }
+  let currentEmail = user.email;
+  if (body.newEmail !== undefined) {
+    const requested = String(body.newEmail || "").trim().toLowerCase();
+    if (requested && requested !== user.email.toLowerCase()) {
+      if (managed.length !== roles.length) throw new InvoiceError("That person also has roles on units you do not administer. Ask an admin above you to change their email.", 403);
+      const migrated = await migrateUserEmail(env, user.email, requested);
+      currentEmail = migrated.newEmail;
+      norm = normaliseEmail(migrated.newEmail);
+    }
+  }
   const statements = [env.DB.prepare("UPDATE users SET name = ?, title = ?, active = ?, updated_at = ? WHERE email_norm = ?").bind(name, title, active ? 1 : 0, nowIso(), norm)];
   // Switching someone off ends their sessions at once.
-  if (!active) statements.push(env.DB.prepare("DELETE FROM sessions WHERE email = ?").bind(user.email));
+  if (!active) statements.push(env.DB.prepare("DELETE FROM sessions WHERE email_norm = ? OR lower(email) = lower(?)").bind(norm, currentEmail));
   await env.DB.batch(statements);
-  return { person: { email: user.email, name, title, active } };
+  return { person: { email: currentEmail, name, title, active } };
 }
 
 /** The signed-in person's own name and job title. */

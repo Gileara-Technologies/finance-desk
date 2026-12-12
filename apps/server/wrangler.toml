@@ -85,3 +85,56 @@ VAPID_SUBJECT = "mailto:no-reply@gileara.org"
 host = "localhost"
 ip = "127.0.0.1"
 port = 8787
+
+# -----------------------------------------------------------------------------
+# Developer Sandbox Environment (`npx wrangler deploy --env sandbox`)
+# Completely isolated Worker, D1 database, and R2 buckets — zero risk of
+# touching live production data. See docs/SANDBOX.md for one-time setup.
+# -----------------------------------------------------------------------------
+[env.sandbox]
+name = "finance-desk-sandbox"
+workers_dev = true
+routes = []
+
+[env.sandbox.assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/auth/*", "/health", "/"]
+html_handling = "none"
+
+[env.sandbox.placement]
+mode = "smart"
+
+[env.sandbox.observability]
+enabled = true
+
+[[env.sandbox.d1_databases]]
+binding = "DB"
+database_name = "finance-desk-sandbox"
+# Run `npx wrangler d1 create finance-desk-sandbox` and paste the returned database_id here.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[[env.sandbox.r2_buckets]]
+binding = "FILES"
+bucket_name = "centra-files-sandbox"
+
+[[env.sandbox.r2_buckets]]
+binding = "BACKUPS"
+bucket_name = "centra-backups-sandbox"
+
+[env.sandbox.ai]
+binding = "AI"
+
+[env.sandbox.triggers]
+# Nightly crons disabled in sandbox by default so test runs do not send reminder emails.
+crons = []
+
+[env.sandbox.vars]
+ENVIRONMENT = "sandbox"
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8787,http://tauri.localhost,https://tauri.localhost,tauri://localhost"
+# Update APP_URL to your sandbox workers.dev URL (or custom sandbox domain) after first deploy:
+# APP_URL = "https://finance-desk-sandbox.<your-subdomain>.workers.dev"
+APP_URL = "https://finance-desk-sandbox.workers.dev"
+MAIL_FROM = "Centra Sandbox <no-reply@gileara.org>"
+VAPID_SUBJECT = "mailto:no-reply@gileara.org"

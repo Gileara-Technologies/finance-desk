@@ -1,5 +1,7 @@
 // Centra Projects: Tasks, My Tasks, Archive, Workflow Transitions, Close/Reopen, Assignments & Comments.
 import {
+  CreatePmDependencyInput,
+  CreatePmSubtaskInput,
   DEFAULT_PM_WORKFLOW_STAGES,
   PmTaskAssignmentInput,
   PmTaskAssignmentUpdateInput,
@@ -7,14 +9,19 @@ import {
   PmTaskCommentInput,
   PmTaskInput,
   PmTaskUpdateInput,
+  UpdatePmSubtaskInput,
   type PmAssignmentStatus,
+  type PmRecurrenceRule,
+  type PmSubtask,
   type PmTask,
   type PmTaskActivity,
   type PmTaskAssignee,
   type PmTaskAttachment,
   type PmTaskComment,
+  type PmTaskDependency,
   type PmTaskDetail,
   type PmTaskList,
+  type PmTaskPriority,
   type PmTaskStatus,
   type PmWorkflowStage,
 } from "@finance-desk/contracts";
@@ -27,6 +34,7 @@ import { json, nowIso } from "../http";
 import {
   actorDepartmentIds,
   assertScopedUsers,
+  canAssignToUser,
   canCloseOrDeleteTask,
   canEditTask,
   canManageTaskAssignees,
@@ -34,6 +42,7 @@ import {
   canSeeTask,
   cleanOptionalDate,
   escapeLike,
+  getReportingAuthority,
   hydrateTasks,
   isTaskArchived,
   parseDetailJson,
@@ -44,9 +53,11 @@ import {
   resolvePeopleMap,
   sameUser,
   sendTaskAssignedEmail,
+  shiftRecurrenceDate,
   validateDepartmentAssignees,
   validateWorkflowStatus,
   type PmScope,
+  type ReportingAuthority,
   type TaskRow,
 } from "./helpers";
 
@@ -91,6 +102,40 @@ interface AttachmentRow {
   created_at: string;
 }
 
+interface SubtaskRow {
+  id: string;
+  task_id: string;
+  title: string;
+  done: number;
+  position: number;
+  created_by: string;
+  completed_by: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+interface DependencyRow {
+  depends_on_task_id: string;
+  title: string;
+  status: PmTaskStatus;
+  priority: PmTaskPriority;
+  due_date: string | null;
+}
+
+function mapSubtaskRow(row: SubtaskRow): PmSubtask {
+  return {
+    id: row.id,
+    taskId: row.task_id,
+    title: row.title,
+    done: Boolean(row.done),
+    position: row.position,
+    createdBy: normaliseEmail(row.created_by),
+    completedBy: row.completed_by ? normaliseEmail(row.completed_by) : null,
+    completedAt: row.completed_at,
+    createdAt: row.created_at,
+  };
+}
+
 /** Load a task by ID and enforce strict entity + visibility access (throws 404 if hidden). */
 export async function loadVisibleTask(
   c: Context<AppEnv>,
@@ -103,6 +148,7 @@ export async function loadVisibleTask(
   headDeptIds: Set<string>;
   allDeptIds: Set<string>;
   assignedUserNorms: Set<string>;
+  authority: ReportingAuthority;
 }> {
   const row = await c.get("ctx").env.DB.prepare("SELECT * FROM pm_tasks WHERE id = ?")
     .bind(taskId)
@@ -110,7 +156,7 @@ export async function loadVisibleTask(
   if (!row) throw new InvoiceError("Task not found", 404);
 
   const scope = await pmScope(c, row.entity_id);
-  const [deptInfo, assignRes, partRes] = await Promise.all([
+  const [deptInfo, assignRes, partRes, authority] = await Promise.all([
     actorDepartmentIds(scope.env, scope.entityId, scope.actorNorm),
     scope.env.DB.prepare("SELECT * FROM pm_task_assignments WHERE task_id = ? ORDER BY created_at")
       .bind(taskId)
@@ -118,6 +164,7 @@ export async function loadVisibleTask(
     scope.env.DB.prepare("SELECT department_id FROM pm_task_departments WHERE task_id = ?")
       .bind(taskId)
       .all<{ department_id: string }>(),
+    getReportingAuthority(scope.env, scope.tree, scope.actorNorm, scope.entityId),
   ]);
 
   const assignments = assignRes.results;
@@ -132,10 +179,12 @@ export async function loadVisibleTask(
       creatorUserId: row.creator_user_id,
       departmentId: row.department_id,
       participatingDepartmentIds: participatingDeptIds,
+      assigneeUserIds: [...assignedUserNorms],
     },
     scope.actorNorm,
     deptInfo.allDeptIds,
     assignedTaskIds,
+    authority.managedUserNorms,
   );
   if (!visible) throw new InvoiceError("Task not found", 404);
 
@@ -147,6 +196,7 @@ export async function loadVisibleTask(
     headDeptIds: deptInfo.headDeptIds,
     allDeptIds: deptInfo.allDeptIds,
     assignedUserNorms,
+    authority,
   };
 }
 
@@ -175,7 +225,7 @@ async function queryVisibleTasks(
     allCompletedAndClosed?: boolean;
   } = {},
 ): Promise<PmTask[]> {
-  const [deptInfo, assignedRes] = await Promise.all([
+  const [deptInfo, assignedRes, authority] = await Promise.all([
     actorDepartmentIds(scope.env, scope.entityId, scope.actorNorm),
     scope.env.DB.prepare(
       `SELECT a.task_id
@@ -185,6 +235,7 @@ async function queryVisibleTasks(
     )
       .bind(scope.entityId, scope.actorNorm)
       .all<{ task_id: string }>(),
+    getReportingAuthority(scope.env, scope.tree, scope.actorNorm, scope.entityId),
   ]);
   const assignedTaskIds = new Set(assignedRes.results.map((r) => r.task_id));
 
@@ -245,17 +296,33 @@ async function queryVisibleTasks(
 
   const candidateIds = results.map((r) => r.id);
   const participatingByTask = new Map<string, string[]>();
+  const assigneesByTask = new Map<string, string[]>();
   for (let i = 0; i < candidateIds.length; i += 80) {
     const chunk = candidateIds.slice(i, i + 80);
-    const { results: partRows } = await scope.env.DB.prepare(
-      `SELECT task_id, department_id FROM pm_task_departments WHERE task_id IN (${chunk.map(() => "?").join(",")})`,
-    )
-      .bind(...chunk)
-      .all<{ task_id: string; department_id: string }>();
-    for (const p of partRows) {
+    const marks = chunk.map(() => "?").join(",");
+    const [partRes, assignChunkRes] = await Promise.all([
+      scope.env.DB.prepare(
+        `SELECT task_id, department_id FROM pm_task_departments WHERE task_id IN (${marks})`,
+      )
+        .bind(...chunk)
+        .all<{ task_id: string; department_id: string }>(),
+      authority.managedUserNorms.size
+        ? scope.env.DB.prepare(
+            `SELECT task_id, user_id FROM pm_task_assignments WHERE task_id IN (${marks})`,
+          )
+            .bind(...chunk)
+            .all<{ task_id: string; user_id: string }>()
+        : Promise.resolve({ results: [] as { task_id: string; user_id: string }[] }),
+    ]);
+    for (const p of partRes.results) {
       const list = participatingByTask.get(p.task_id) ?? [];
       list.push(p.department_id);
       participatingByTask.set(p.task_id, list);
+    }
+    for (const a of assignChunkRes.results) {
+      const list = assigneesByTask.get(a.task_id) ?? [];
+      list.push(a.user_id);
+      assigneesByTask.set(a.task_id, list);
     }
   }
 
@@ -268,10 +335,12 @@ async function queryVisibleTasks(
         creatorUserId: t.creator_user_id,
         departmentId: t.department_id,
         participatingDepartmentIds: participatingByTask.get(t.id) ?? [],
+        assigneeUserIds: assigneesByTask.get(t.id) ?? [],
       },
       scope.actorNorm,
       deptInfo.allDeptIds,
       assignedTaskIds,
+      authority.managedUserNorms,
     ),
   );
 
@@ -478,6 +547,18 @@ tasksApi.post("/tasks", async (c) => {
     }
   }
 
+  if (assigneeNorms.length) {
+    const authority = await getReportingAuthority(scope.env, scope.tree, scope.actorNorm, scope.entityId);
+    for (const targetNorm of assigneeNorms) {
+      if (!canAssignToUser(targetNorm, scope.actorNorm, authority, scope)) {
+        throw new InvoiceError(
+          "You can only assign tasks to yourself, your operational or functional direct reports, your team or component members, or with the Projects manager or admin role",
+          403,
+        );
+      }
+    }
+  }
+
   const taskId = crypto.randomUUID();
   const now = nowIso();
   const completedAt = input.status === "COMPLETED" ? now : null;
@@ -488,8 +569,8 @@ tasksApi.post("/tasks", async (c) => {
       `INSERT INTO pm_tasks (
          id, entity_id, title, description, category, visibility, status, priority,
          creator_user_id, department_id, project_id, primary_assignee_id,
-         start_date, due_date, labels, completed_at, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         start_date, due_date, labels, recurrence_rule, completed_at, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       taskId,
       scope.entityId,
@@ -506,6 +587,7 @@ tasksApi.post("/tasks", async (c) => {
       startDate,
       dueDate,
       JSON.stringify(input.labels),
+      input.recurrenceRule,
       completedAt,
       now,
       now,
@@ -579,21 +661,36 @@ tasksApi.post("/tasks", async (c) => {
 
 tasksApi.get("/tasks/:id", async (c) => {
   const taskId = c.req.param("id");
-  const { scope, row, headDeptIds, assignedUserNorms } = await loadVisibleTask(c, taskId);
+  const { scope, row, headDeptIds, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
 
-  const [hydratedList, commentsRes, activityRes, attachmentsRes, workflowStatuses] = await Promise.all([
-    hydrateTasks(scope.env, [row]),
-    scope.env.DB.prepare("SELECT * FROM pm_task_comments WHERE task_id = ? ORDER BY created_at ASC LIMIT 200")
-      .bind(taskId)
-      .all<CommentRow>(),
-    scope.env.DB.prepare("SELECT * FROM pm_task_activity WHERE task_id = ? ORDER BY created_at DESC LIMIT 100")
-      .bind(taskId)
-      .all<TaskActivityRow>(),
-    scope.env.DB.prepare("SELECT * FROM pm_task_attachments WHERE task_id = ? ORDER BY created_at ASC")
-      .bind(taskId)
-      .all<AttachmentRow>(),
-    workflowForTask(scope.env, row.department_id),
-  ]);
+  const [hydratedList, commentsRes, activityRes, attachmentsRes, subtasksRes, dependenciesRes, workflowStatuses] =
+    await Promise.all([
+      hydrateTasks(scope.env, [row]),
+      scope.env.DB.prepare("SELECT * FROM pm_task_comments WHERE task_id = ? ORDER BY created_at ASC LIMIT 200")
+        .bind(taskId)
+        .all<CommentRow>(),
+      scope.env.DB.prepare("SELECT * FROM pm_task_activity WHERE task_id = ? ORDER BY created_at DESC LIMIT 100")
+        .bind(taskId)
+        .all<TaskActivityRow>(),
+      scope.env.DB.prepare("SELECT * FROM pm_task_attachments WHERE task_id = ? ORDER BY created_at ASC")
+        .bind(taskId)
+        .all<AttachmentRow>(),
+      scope.env.DB.prepare(
+        "SELECT * FROM pm_task_subtasks WHERE task_id = ? ORDER BY position ASC, created_at ASC",
+      )
+        .bind(taskId)
+        .all<SubtaskRow>(),
+      scope.env.DB.prepare(
+        `SELECT d.depends_on_task_id, t.title, t.status, t.priority, t.due_date
+         FROM pm_task_dependencies d
+         JOIN pm_tasks t ON t.id = d.depends_on_task_id
+         WHERE d.task_id = ?
+         ORDER BY d.created_at ASC`,
+      )
+        .bind(taskId)
+        .all<DependencyRow>(),
+      workflowForTask(scope.env, row.department_id),
+    ]);
 
   const userIds: string[] = [
     ...commentsRes.results.map((x) => x.author_user_id),
@@ -643,17 +740,34 @@ tasksApi.get("/tasks/:id", async (c) => {
   });
 
   const taskTarget = { creatorUserId: row.creator_user_id, departmentId: row.department_id };
-  const canCloseOrDel = canCloseOrDeleteTask(taskTarget, scope.actorNorm, scope);
+  const canCloseOrDel = canCloseOrDeleteTask(
+    taskTarget,
+    scope.actorNorm,
+    scope,
+    assignedUserNorms,
+    authority.managedUserNorms,
+  );
+
+  const subtasks: PmSubtask[] = subtasksRes.results.map(mapSubtaskRow);
+  const dependencies: PmTaskDependency[] = dependenciesRes.results.map((d) => ({
+    dependsOnTaskId: d.depends_on_task_id,
+    title: d.title,
+    status: d.status,
+    priority: d.priority,
+    dueDate: d.due_date,
+  }));
 
   const payload: PmTaskDetail = {
     task: hydratedList[0],
     comments,
     activity,
     attachments,
+    subtasks,
+    dependencies,
     workflowStatuses,
     canEdit:
       row.status !== "CLOSED" &&
-      canEditTask(taskTarget, scope.actorNorm, headDeptIds, assignedUserNorms, scope),
+      canEditTask(taskTarget, scope.actorNorm, headDeptIds, assignedUserNorms, scope, authority.managedUserNorms),
     canClose: canCloseOrDel && row.status !== "CLOSED" && row.status !== "COMPLETED",
     canDelete: canCloseOrDel,
     canReopen: canReopenTask(scope) && (row.status === "CLOSED" || row.status === "COMPLETED"),
@@ -666,14 +780,15 @@ tasksApi.get("/tasks/:id", async (c) => {
 
 async function handleUpdateTask(c: Context<AppEnv>) {
   const taskId = c.req.param("id") || "";
-  const { scope, row, headDeptIds, assignedUserNorms, participatingDeptIds } = await loadVisibleTask(c, taskId);
+  const { scope, row, assignments, headDeptIds, assignedUserNorms, participatingDeptIds, authority } =
+    await loadVisibleTask(c, taskId);
 
   if (row.status === "CLOSED") {
     throw new InvoiceError("Closed tasks cannot be updated. Reopen the task first.", 409);
   }
 
   const taskTarget = { creatorUserId: row.creator_user_id, departmentId: row.department_id };
-  if (!canEditTask(taskTarget, scope.actorNorm, headDeptIds, assignedUserNorms, scope)) {
+  if (!canEditTask(taskTarget, scope.actorNorm, headDeptIds, assignedUserNorms, scope, authority.managedUserNorms)) {
     throw new InvoiceError("You do not have permission to update this task", 403);
   }
 
@@ -686,10 +801,12 @@ async function handleUpdateTask(c: Context<AppEnv>) {
     input.projectId !== undefined ||
     input.startDate !== undefined ||
     input.dueDate !== undefined ||
-    input.labels !== undefined;
+    input.labels !== undefined ||
+    input.recurrenceRule !== undefined;
 
-  if (editingDetails && !sameUser(row.creator_user_id, scope.actorNorm) && !scope.isManager) {
-    throw new InvoiceError("Only the task creator or a Projects manager can edit task details", 403);
+  const managesAssignee = [...assignedUserNorms].some((u) => authority.managedUserNorms.has(u));
+  if (editingDetails && !sameUser(row.creator_user_id, scope.actorNorm) && !scope.isManager && !managesAssignee) {
+    throw new InvoiceError("Only the task creator, line manager, or a Projects manager can edit task details", 403);
   }
 
   if (!editingDetails && input.status === undefined && input.priority === undefined) {
@@ -750,6 +867,9 @@ async function handleUpdateTask(c: Context<AppEnv>) {
   const nextStatus = input.status !== undefined ? input.status : row.status;
   const nextPriority = input.priority !== undefined ? input.priority : row.priority;
   const nextLabels = input.labels !== undefined ? JSON.stringify(input.labels) : row.labels;
+  const currentRecurrenceRule = (row.recurrence_rule || "none") as PmRecurrenceRule;
+  const nextRecurrenceRule: PmRecurrenceRule =
+    input.recurrenceRule !== undefined ? input.recurrenceRule : currentRecurrenceRule;
 
   const now = nowIso();
   let nextCompletedAt = row.completed_at;
@@ -762,7 +882,8 @@ async function handleUpdateTask(c: Context<AppEnv>) {
   await scope.env.DB.prepare(
     `UPDATE pm_tasks
      SET title = ?, description = ?, visibility = ?, status = ?, priority = ?,
-         project_id = ?, start_date = ?, due_date = ?, labels = ?, completed_at = ?, updated_at = ?
+         project_id = ?, start_date = ?, due_date = ?, labels = ?, recurrence_rule = ?,
+         completed_at = ?, updated_at = ?
      WHERE id = ?`,
   )
     .bind(
@@ -775,6 +896,7 @@ async function handleUpdateTask(c: Context<AppEnv>) {
       nextStart,
       nextDue,
       nextLabels,
+      nextRecurrenceRule,
       nextCompletedAt,
       now,
       taskId,
@@ -788,6 +910,9 @@ async function handleUpdateTask(c: Context<AppEnv>) {
   if (nextVisibility !== row.visibility) changes.visibility = { from: row.visibility, to: nextVisibility };
   if (nextProjectId !== row.project_id) changes.projectId = { from: row.project_id, to: nextProjectId };
   if (nextDue !== row.due_date) changes.dueDate = { from: row.due_date, to: nextDue };
+  if (nextRecurrenceRule !== currentRecurrenceRule) {
+    changes.recurrenceRule = { from: currentRecurrenceRule, to: nextRecurrenceRule };
+  }
 
   await recordTaskActivity(scope.env, taskId, scope.actorNorm, "task.updated", changes);
 
@@ -803,6 +928,120 @@ async function handleUpdateTask(c: Context<AppEnv>) {
     actor: scope.actor,
   });
 
+  // Auto-spawn next occurrence for recurring tasks when transitioning into COMPLETED.
+  if (nextStatus === "COMPLETED" && row.status !== "COMPLETED" && nextRecurrenceRule !== "none") {
+    const existingChild = await scope.env.DB.prepare(
+      "SELECT id FROM pm_tasks WHERE recurrence_parent_id = ? LIMIT 1",
+    )
+      .bind(taskId)
+      .first<{ id: string }>();
+
+    if (!existingChild) {
+      const [workflowStatuses, existingSubtasksRes] = await Promise.all([
+        workflowForTask(scope.env, row.department_id),
+        scope.env.DB.prepare(
+          "SELECT title, position FROM pm_task_subtasks WHERE task_id = ? ORDER BY position ASC, created_at ASC",
+        )
+          .bind(taskId)
+          .all<{ title: string; position: number }>(),
+      ]);
+
+      const stageIds = workflowStatuses.map((s) => s.id);
+      const initialStatus: PmTaskStatus = stageIds.includes("TODO")
+        ? "TODO"
+        : (stageIds.find((s) => s !== "BACKLOG" && s !== "COMPLETED" && s !== "CLOSED") ??
+          stageIds.find((s) => s !== "COMPLETED" && s !== "CLOSED") ??
+          "TODO");
+
+      const spawnStart = shiftRecurrenceDate(nextStart, nextRecurrenceRule);
+      const spawnDue = shiftRecurrenceDate(nextDue, nextRecurrenceRule);
+      const spawnedTaskId = crypto.randomUUID();
+      const spawnNow = nowIso();
+
+      const spawnStmts: D1PreparedStatement[] = [
+        scope.env.DB.prepare(
+          `INSERT INTO pm_tasks (
+             id, entity_id, title, description, category, visibility, status, priority,
+             creator_user_id, department_id, project_id, primary_assignee_id,
+             start_date, due_date, labels, recurrence_rule, recurrence_parent_id,
+             completed_at, created_at, updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+        ).bind(
+          spawnedTaskId,
+          scope.entityId,
+          nextTitle,
+          nextDescription,
+          row.category,
+          nextVisibility,
+          initialStatus,
+          nextPriority,
+          row.creator_user_id,
+          row.department_id,
+          nextProjectId,
+          row.primary_assignee_id,
+          spawnStart,
+          spawnDue,
+          nextLabels,
+          nextRecurrenceRule,
+          taskId,
+          spawnNow,
+          spawnNow,
+        ),
+      ];
+
+      for (const deptId of participatingDeptIds) {
+        spawnStmts.push(
+          scope.env.DB.prepare("INSERT OR IGNORE INTO pm_task_departments (task_id, department_id) VALUES (?, ?)").bind(
+            spawnedTaskId,
+            deptId,
+          ),
+        );
+      }
+
+      for (const a of assignments) {
+        const assignmentId = crypto.randomUUID();
+        spawnStmts.push(
+          scope.env.DB.prepare(
+            `INSERT INTO pm_task_assignments (id, task_id, user_id, responsibility, status, assigned_by_id, created_at)
+             VALUES (?, ?, ?, ?, 'TODO', ?, ?)`,
+          ).bind(assignmentId, spawnedTaskId, a.user_id, a.responsibility, scope.actorNorm, spawnNow),
+        );
+        spawnStmts.push(
+          scope.env.DB.prepare(
+            `INSERT INTO pm_assignment_activity (id, assignment_id, actor_user_id, from_status, to_status, created_at)
+             VALUES (?, ?, ?, NULL, 'TODO', ?)`,
+          ).bind(crypto.randomUUID(), assignmentId, scope.actorNorm, spawnNow),
+        );
+      }
+
+      for (const st of existingSubtasksRes.results) {
+        spawnStmts.push(
+          scope.env.DB.prepare(
+            `INSERT INTO pm_task_subtasks (id, task_id, title, done, position, created_by, completed_by, completed_at, created_at)
+             VALUES (?, ?, ?, 0, ?, ?, NULL, NULL, ?)`,
+          ).bind(crypto.randomUUID(), spawnedTaskId, st.title, st.position, scope.actorNorm, spawnNow),
+        );
+      }
+
+      await scope.env.DB.batch(spawnStmts);
+
+      await Promise.all([
+        recordTaskActivity(scope.env, taskId, scope.actorNorm, "TASK_RECURRENCE_SPAWNED", {
+          spawnedTaskId,
+          recurrenceRule: nextRecurrenceRule,
+          startDate: spawnStart,
+          dueDate: spawnDue,
+        }),
+        recordTaskActivity(scope.env, spawnedTaskId, scope.actorNorm, "TASK_RECURRENCE_SPAWNED", {
+          parentTaskId: taskId,
+          recurrenceRule: nextRecurrenceRule,
+          startDate: spawnStart,
+          dueDate: spawnDue,
+        }),
+      ]);
+    }
+  }
+
   const updated = (await scope.env.DB.prepare("SELECT * FROM pm_tasks WHERE id = ?").bind(taskId).first<TaskRow>())!;
   const [hydrated] = await hydrateTasks(scope.env, [updated]);
   return json(hydrated);
@@ -815,10 +1054,18 @@ tasksApi.patch("/tasks/:id", handleUpdateTask);
 
 tasksApi.delete("/tasks/:id", async (c) => {
   const taskId = c.req.param("id");
-  const { scope, row } = await loadVisibleTask(c, taskId);
+  const { scope, row, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
 
-  if (!canCloseOrDeleteTask({ creatorUserId: row.creator_user_id }, scope.actorNorm, scope)) {
-    throw new InvoiceError("Only the task creator or a Projects manager can delete this task", 403);
+  if (
+    !canCloseOrDeleteTask(
+      { creatorUserId: row.creator_user_id },
+      scope.actorNorm,
+      scope,
+      assignedUserNorms,
+      authority.managedUserNorms,
+    )
+  ) {
+    throw new InvoiceError("Only the task creator, line manager, or a Projects manager can delete this task", 403);
   }
 
   // Clean up R2 attachment objects first if storage is configured.
@@ -858,10 +1105,18 @@ tasksApi.delete("/tasks/:id", async (c) => {
 tasksApi.post("/tasks/:id/close", async (c) => {
   const taskId = c.req.param("id");
   const input = await valid(c.get("ctx").request, PmTaskCloseInput);
-  const { scope, row } = await loadVisibleTask(c, taskId);
+  const { scope, row, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
 
-  if (!canCloseOrDeleteTask({ creatorUserId: row.creator_user_id }, scope.actorNorm, scope)) {
-    throw new InvoiceError("Only the task creator or a Projects manager can close this task", 403);
+  if (
+    !canCloseOrDeleteTask(
+      { creatorUserId: row.creator_user_id },
+      scope.actorNorm,
+      scope,
+      assignedUserNorms,
+      authority.managedUserNorms,
+    )
+  ) {
+    throw new InvoiceError("Only the task creator, line manager, or a Projects manager can close this task", 403);
   }
   if (row.status === "COMPLETED") {
     throw new InvoiceError("Completed tasks cannot be cancelled", 409);
@@ -948,14 +1203,23 @@ tasksApi.post("/tasks/:id/reopen", async (c) => {
 tasksApi.post("/tasks/:id/assignments", async (c) => {
   const taskId = c.req.param("id");
   const input = await valid(c.get("ctx").request, PmTaskAssignmentInput);
-  const { scope, row, assignments, headDeptIds } = await loadVisibleTask(c, taskId);
+  const { scope, row, assignments, headDeptIds, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
 
   if (row.status === "CLOSED") {
     throw new InvoiceError("Closed tasks cannot be reassigned. Reopen the task first.", 409);
   }
 
-  if (!canManageTaskAssignees({ creatorUserId: row.creator_user_id, departmentId: row.department_id }, scope.actorNorm, headDeptIds, scope)) {
-    throw new InvoiceError("Only the task creator, department head, or Projects manager can change assignees", 403);
+  if (
+    !canManageTaskAssignees(
+      { creatorUserId: row.creator_user_id, departmentId: row.department_id },
+      scope.actorNorm,
+      headDeptIds,
+      scope,
+      assignedUserNorms,
+      authority.managedUserNorms,
+    )
+  ) {
+    throw new InvoiceError("Only the task creator, department head, line manager, or Projects manager can change assignees", 403);
   }
 
   const respMap = new Map<string, string>();
@@ -982,6 +1246,15 @@ tasksApi.post("/tasks/:id/assignments", async (c) => {
       )
     ) {
       throw new InvoiceError("Department tasks can only be assigned to members of that department", 403);
+    }
+  }
+
+  for (const targetNorm of assigneeNorms) {
+    if (!canAssignToUser(targetNorm, scope.actorNorm, authority, scope)) {
+      throw new InvoiceError(
+        "You can only assign tasks to yourself, your operational or functional direct reports, your team or component members, or with the Projects manager or admin role",
+        403,
+      );
     }
   }
 
@@ -1072,7 +1345,7 @@ async function handleUpdateAssignment(c: Context<AppEnv>) {
   const taskId = c.req.param("id") || "";
   const assignmentId = c.req.param("assignmentId") || "";
   const input = await valid(c.get("ctx").request, PmTaskAssignmentUpdateInput);
-  const { scope, row, assignments, headDeptIds } = await loadVisibleTask(c, taskId);
+  const { scope, row, assignments, headDeptIds, authority } = await loadVisibleTask(c, taskId);
 
   if (row.status === "CLOSED") {
     throw new InvoiceError("Closed tasks cannot be updated. Reopen the task first.", 409);
@@ -1085,6 +1358,7 @@ async function handleUpdateAssignment(c: Context<AppEnv>) {
     sameUser(assignment.user_id, scope.actorNorm) ||
     sameUser(row.creator_user_id, scope.actorNorm) ||
     (row.department_id && headDeptIds.has(row.department_id)) ||
+    authority.managedUserNorms.has(normaliseEmail(assignment.user_id)) ||
     scope.isManager;
 
   if (!canUpdate) {
@@ -1142,7 +1416,7 @@ tasksApi.patch("/tasks/:id/assignments/:assignmentId", handleUpdateAssignment);
 tasksApi.delete("/tasks/:id/assignments/:assignmentId", async (c) => {
   const taskId = c.req.param("id");
   const assignmentId = c.req.param("assignmentId");
-  const { scope, row, assignments, headDeptIds } = await loadVisibleTask(c, taskId);
+  const { scope, row, assignments, headDeptIds, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
 
   if (row.status === "CLOSED") {
     throw new InvoiceError("Closed tasks cannot be modified. Reopen the task first.", 409);
@@ -1154,9 +1428,11 @@ tasksApi.delete("/tasks/:id/assignments/:assignmentId", async (c) => {
       scope.actorNorm,
       headDeptIds,
       scope,
+      assignedUserNorms,
+      authority.managedUserNorms,
     )
   ) {
-    throw new InvoiceError("Only the task creator, department head, or Projects manager can remove assignees", 403);
+    throw new InvoiceError("Only the task creator, department head, line manager, or Projects manager can remove assignees", 403);
   }
 
   const assignment = assignments.find((a) => a.id === assignmentId);
@@ -1264,4 +1540,335 @@ tasksApi.post("/tasks/:id/comments", async (c) => {
   };
 
   return json(payload, 201);
+});
+
+// ---- Task Subtasks / Checklists ----
+
+tasksApi.post("/tasks/:id/subtasks", async (c) => {
+  const taskId = c.req.param("id");
+  const input = await valid(c.get("ctx").request, CreatePmSubtaskInput);
+  const { scope, row, headDeptIds, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
+
+  if (row.status === "CLOSED") {
+    throw new InvoiceError("Closed tasks cannot be modified. Reopen the task first.", 409);
+  }
+  if (
+    !canEditTask(
+      { creatorUserId: row.creator_user_id, departmentId: row.department_id },
+      scope.actorNorm,
+      headDeptIds,
+      assignedUserNorms,
+      scope,
+      authority.managedUserNorms,
+    )
+  ) {
+    throw new InvoiceError("You do not have permission to add subtasks to this task", 403);
+  }
+
+  let position = input.position;
+  if (position === undefined) {
+    const posRow = await scope.env.DB.prepare(
+      "SELECT COALESCE(MAX(position), -1) + 1 AS next_pos FROM pm_task_subtasks WHERE task_id = ?",
+    )
+      .bind(taskId)
+      .first<{ next_pos: number }>();
+    position = posRow?.next_pos ?? 0;
+  }
+
+  const id = crypto.randomUUID();
+  const now = nowIso();
+
+  await scope.env.DB.batch([
+    scope.env.DB.prepare(
+      `INSERT INTO pm_task_subtasks (id, task_id, title, done, position, created_by, completed_by, completed_at, created_at)
+       VALUES (?, ?, ?, 0, ?, ?, NULL, NULL, ?)`,
+    ).bind(id, taskId, input.title, position, scope.actorNorm, now),
+    scope.env.DB.prepare("UPDATE pm_tasks SET updated_at = ? WHERE id = ?").bind(now, taskId),
+  ]);
+
+  await recordTaskActivity(scope.env, taskId, scope.actorNorm, "subtask.created", {
+    subtaskId: id,
+    title: input.title,
+  });
+
+  const payload: PmSubtask = {
+    id,
+    taskId,
+    title: input.title,
+    done: false,
+    position,
+    createdBy: scope.actorNorm,
+    completedBy: null,
+    completedAt: null,
+    createdAt: now,
+  };
+  return json(payload, 201);
+});
+
+async function handleUpdateSubtask(c: Context<AppEnv>) {
+  const taskId = c.req.param("id") || "";
+  const subtaskId = c.req.param("subtaskId") || "";
+  const input = await valid(c.get("ctx").request, UpdatePmSubtaskInput);
+  const { scope, row, headDeptIds, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
+
+  if (row.status === "CLOSED") {
+    throw new InvoiceError("Closed tasks cannot be modified. Reopen the task first.", 409);
+  }
+  if (
+    !canEditTask(
+      { creatorUserId: row.creator_user_id, departmentId: row.department_id },
+      scope.actorNorm,
+      headDeptIds,
+      assignedUserNorms,
+      scope,
+      authority.managedUserNorms,
+    )
+  ) {
+    throw new InvoiceError("You do not have permission to update subtasks on this task", 403);
+  }
+
+  const existing = await scope.env.DB.prepare(
+    "SELECT * FROM pm_task_subtasks WHERE id = ? AND task_id = ?",
+  )
+    .bind(subtaskId, taskId)
+    .first<SubtaskRow>();
+  if (!existing) throw new InvoiceError("Subtask not found", 404);
+
+  const now = nowIso();
+  const nextTitle = input.title !== undefined ? input.title : existing.title;
+  const nextPosition = input.position !== undefined ? input.position : existing.position;
+  const nextDone = input.done !== undefined ? (input.done ? 1 : 0) : existing.done;
+
+  let nextCompletedBy = existing.completed_by;
+  let nextCompletedAt = existing.completed_at;
+  if (input.done !== undefined) {
+    if (input.done && !existing.done) {
+      nextCompletedBy = scope.actorNorm;
+      nextCompletedAt = now;
+    } else if (!input.done && existing.done) {
+      nextCompletedBy = null;
+      nextCompletedAt = null;
+    }
+  }
+
+  await scope.env.DB.batch([
+    scope.env.DB.prepare(
+      `UPDATE pm_task_subtasks
+       SET title = ?, done = ?, position = ?, completed_by = ?, completed_at = ?
+       WHERE id = ? AND task_id = ?`,
+    ).bind(nextTitle, nextDone, nextPosition, nextCompletedBy, nextCompletedAt, subtaskId, taskId),
+    scope.env.DB.prepare("UPDATE pm_tasks SET updated_at = ? WHERE id = ?").bind(now, taskId),
+  ]);
+
+  const action =
+    input.done !== undefined && nextDone !== existing.done
+      ? nextDone
+        ? "subtask.completed"
+        : "subtask.reopened"
+      : "subtask.updated";
+  await recordTaskActivity(scope.env, taskId, scope.actorNorm, action, {
+    subtaskId,
+    title: nextTitle,
+    done: Boolean(nextDone),
+  });
+
+  const updated = (await scope.env.DB.prepare("SELECT * FROM pm_task_subtasks WHERE id = ?")
+    .bind(subtaskId)
+    .first<SubtaskRow>())!;
+  return json(mapSubtaskRow(updated));
+}
+
+tasksApi.patch("/tasks/:id/subtasks/:subtaskId", handleUpdateSubtask);
+tasksApi.put("/tasks/:id/subtasks/:subtaskId", handleUpdateSubtask);
+
+tasksApi.delete("/tasks/:id/subtasks/:subtaskId", async (c) => {
+  const taskId = c.req.param("id");
+  const subtaskId = c.req.param("subtaskId");
+  const { scope, row, headDeptIds, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
+
+  if (row.status === "CLOSED") {
+    throw new InvoiceError("Closed tasks cannot be modified. Reopen the task first.", 409);
+  }
+  if (
+    !canEditTask(
+      { creatorUserId: row.creator_user_id, departmentId: row.department_id },
+      scope.actorNorm,
+      headDeptIds,
+      assignedUserNorms,
+      scope,
+      authority.managedUserNorms,
+    )
+  ) {
+    throw new InvoiceError("You do not have permission to delete subtasks on this task", 403);
+  }
+
+  const existing = await scope.env.DB.prepare(
+    "SELECT id, title FROM pm_task_subtasks WHERE id = ? AND task_id = ?",
+  )
+    .bind(subtaskId, taskId)
+    .first<{ id: string; title: string }>();
+  if (!existing) throw new InvoiceError("Subtask not found", 404);
+
+  await scope.env.DB.batch([
+    scope.env.DB.prepare("DELETE FROM pm_task_subtasks WHERE id = ? AND task_id = ?").bind(subtaskId, taskId),
+    scope.env.DB.prepare("UPDATE pm_tasks SET updated_at = ? WHERE id = ?").bind(nowIso(), taskId),
+  ]);
+
+  await recordTaskActivity(scope.env, taskId, scope.actorNorm, "subtask.deleted", {
+    subtaskId,
+    title: existing.title,
+  });
+
+  return json({ deleted: subtaskId });
+});
+
+// ---- Task Dependencies (with Circular Dependency Detection) ----
+
+tasksApi.post("/tasks/:id/dependencies", async (c) => {
+  const taskId = c.req.param("id");
+  const input = await valid(c.get("ctx").request, CreatePmDependencyInput);
+  const { scope, row, headDeptIds, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
+
+  if (row.status === "CLOSED") {
+    throw new InvoiceError("Closed tasks cannot be modified. Reopen the task first.", 409);
+  }
+  if (
+    !canEditTask(
+      { creatorUserId: row.creator_user_id, departmentId: row.department_id },
+      scope.actorNorm,
+      headDeptIds,
+      assignedUserNorms,
+      scope,
+      authority.managedUserNorms,
+    )
+  ) {
+    throw new InvoiceError("You do not have permission to manage dependencies on this task", 403);
+  }
+
+  const dependsOnId = input.dependsOnTaskId.trim();
+  if (dependsOnId === taskId) {
+    throw new InvoiceError("A task cannot depend on itself", 400);
+  }
+
+  const target = await scope.env.DB.prepare(
+    "SELECT id, entity_id, title, status, priority, due_date FROM pm_tasks WHERE id = ?",
+  )
+    .bind(dependsOnId)
+    .first<{
+      id: string;
+      entity_id: string;
+      title: string;
+      status: PmTaskStatus;
+      priority: PmTaskPriority;
+      due_date: string | null;
+    }>();
+  if (!target || target.entity_id !== scope.entityId) {
+    throw new InvoiceError("Blocking task not found in this company", 404);
+  }
+
+  const existing = await scope.env.DB.prepare(
+    "SELECT 1 AS x FROM pm_task_dependencies WHERE task_id = ? AND depends_on_task_id = ?",
+  )
+    .bind(taskId, dependsOnId)
+    .first<{ x: number }>();
+  if (existing) {
+    throw new InvoiceError("This dependency already exists", 409);
+  }
+
+  // Cycle detection via BFS: adding taskId -> dependsOnId creates a cycle iff taskId is reachable from dependsOnId.
+  const { results: edges } = await scope.env.DB.prepare(
+    `SELECT d.task_id, d.depends_on_task_id
+     FROM pm_task_dependencies d
+     JOIN pm_tasks t ON t.id = d.task_id
+     WHERE t.entity_id = ?`,
+  )
+    .bind(scope.entityId)
+    .all<{ task_id: string; depends_on_task_id: string }>();
+
+  const adj = new Map<string, string[]>();
+  for (const e of edges) {
+    const list = adj.get(e.task_id) ?? [];
+    list.push(e.depends_on_task_id);
+    adj.set(e.task_id, list);
+  }
+
+  const visited = new Set<string>([dependsOnId]);
+  const queue: string[] = [dependsOnId];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const next of adj.get(cur) ?? []) {
+      if (next === taskId) {
+        throw new InvoiceError("Circular dependency detected", 400);
+      }
+      if (!visited.has(next)) {
+        visited.add(next);
+        queue.push(next);
+      }
+    }
+  }
+
+  const now = nowIso();
+  await scope.env.DB.batch([
+    scope.env.DB.prepare(
+      "INSERT INTO pm_task_dependencies (task_id, depends_on_task_id, created_by, created_at) VALUES (?, ?, ?, ?)",
+    ).bind(taskId, dependsOnId, scope.actorNorm, now),
+    scope.env.DB.prepare("UPDATE pm_tasks SET updated_at = ? WHERE id = ?").bind(now, taskId),
+  ]);
+
+  await recordTaskActivity(scope.env, taskId, scope.actorNorm, "dependency.added", {
+    dependsOnTaskId: target.id,
+    title: target.title,
+  });
+
+  const payload: PmTaskDependency = {
+    dependsOnTaskId: target.id,
+    title: target.title,
+    status: target.status,
+    priority: target.priority,
+    dueDate: target.due_date,
+  };
+  return json(payload, 201);
+});
+
+tasksApi.delete("/tasks/:id/dependencies/:dependsOnId", async (c) => {
+  const taskId = c.req.param("id");
+  const dependsOnId = c.req.param("dependsOnId");
+  const { scope, row, headDeptIds, assignedUserNorms, authority } = await loadVisibleTask(c, taskId);
+
+  if (row.status === "CLOSED") {
+    throw new InvoiceError("Closed tasks cannot be modified. Reopen the task first.", 409);
+  }
+  if (
+    !canEditTask(
+      { creatorUserId: row.creator_user_id, departmentId: row.department_id },
+      scope.actorNorm,
+      headDeptIds,
+      assignedUserNorms,
+      scope,
+      authority.managedUserNorms,
+    )
+  ) {
+    throw new InvoiceError("You do not have permission to manage dependencies on this task", 403);
+  }
+
+  const existing = await scope.env.DB.prepare(
+    "SELECT 1 AS x FROM pm_task_dependencies WHERE task_id = ? AND depends_on_task_id = ?",
+  )
+    .bind(taskId, dependsOnId)
+    .first<{ x: number }>();
+  if (!existing) throw new InvoiceError("Dependency not found", 404);
+
+  await scope.env.DB.batch([
+    scope.env.DB.prepare("DELETE FROM pm_task_dependencies WHERE task_id = ? AND depends_on_task_id = ?").bind(
+      taskId,
+      dependsOnId,
+    ),
+    scope.env.DB.prepare("UPDATE pm_tasks SET updated_at = ? WHERE id = ?").bind(nowIso(), taskId),
+  ]);
+
+  await recordTaskActivity(scope.env, taskId, scope.actorNorm, "dependency.removed", {
+    dependsOnTaskId: dependsOnId,
+  });
+
+  return json({ deleted: dependsOnId });
 });

@@ -2,6 +2,7 @@ import type {
   PmDepartment,
   PmPerson,
   PmProject,
+  PmRecurrenceRule,
   PmTask,
   PmTaskCategory,
   PmTaskPriority,
@@ -13,12 +14,16 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   FolderKanban,
   Kanban,
   ListChecks,
   ListTodo,
   Plus,
   RefreshCw,
+  Repeat,
+  ShieldAlert,
+  Users,
   UsersRound,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
@@ -34,6 +39,8 @@ import { api } from "@/lib/api";
 import {
   PM_PROJECT_STATUS_LABEL,
   PM_PROJECT_STATUS_TONE,
+  PM_RECURRENCE_RULE_LABEL,
+  PM_RECURRENCE_RULES,
   PM_TASK_CATEGORIES,
   PM_TASK_CATEGORY_LABEL,
   PM_TASK_CATEGORY_TONE,
@@ -56,19 +63,20 @@ import {
 } from "@/lib/projects";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { exportCsv } from "../../../lib/export";
 
-export const Route = createFileRoute("/_app/projects/")({ component: ProjectsMyTasksPage });
+export const Route = createFileRoute("/_app/projects/")({ component: ProjectsOverviewPage });
 
-type TabId = "assigned" | "created" | "attention" | "overview";
+type TabId = "overview" | "assigned" | "created" | "attention";
 
 const PRIORITY_RANK: Record<PmTaskPriority, number> = { P0: 0, P1: 1, P2: 2, P3: 3 };
 
-function ProjectsMyTasksPage() {
+function ProjectsOverviewPage() {
   const me = useMe().data;
   const unit = useCurrentUnit();
   const qc = useQueryClient();
 
-  const [tab, setTab] = useState<TabId>("assigned");
+  const [tab, setTab] = useState<TabId>("overview");
   const [createOpen, setCreateOpen] = useState(false);
 
   // Task tab filters
@@ -179,19 +187,41 @@ function ProjectsMyTasksPage() {
   const dashData = dashboard.data;
   const kpis = dashData?.kpis;
 
-  const filteredUpcoming = useMemo(() => {
-    const list = dashData?.upcomingDue ?? [];
+  const completedThisWeek = useMemo(() => {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 7);
+    const cutoffIso = cutoff.toISOString();
+    return allTasks.filter((t) => {
+      if (t.status !== "COMPLETED") return false;
+      const ts = t.completedAt ?? t.updatedAt;
+      return ts >= cutoffIso;
+    }).length;
+  }, [allTasks]);
+
+  const filteredOverviewAttention = useMemo(() => {
     const q = overviewSearch.trim().toLowerCase();
-    return list.filter((t) => {
-      if (overviewDept && t.departmentId !== overviewDept) return false;
-      if (!q) return true;
-      return (
-        t.title.toLowerCase().includes(q) ||
-        (t.projectName ?? "").toLowerCase().includes(q) ||
-        (t.departmentName ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [dashData?.upcomingDue, overviewDept, overviewSearch]);
+    return attentionTasks
+      .filter((t) => {
+        if (overviewDept && t.departmentId !== overviewDept) return false;
+        if (!q) return true;
+        return (
+          t.title.toLowerCase().includes(q) ||
+          (t.projectName ?? "").toLowerCase().includes(q) ||
+          (t.departmentName ?? "").toLowerCase().includes(q) ||
+          t.assignees.some((a) => a.name.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        const overdueDiff = Number(isTaskOverdue(b)) - Number(isTaskOverdue(a));
+        if (overdueDiff !== 0) return overdueDiff;
+        const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+        if (prioDiff !== 0) return prioDiff;
+        if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+        if (a.dueDate) return -1;
+        if (b.dueDate) return 1;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+  }, [attentionTasks, overviewDept, overviewSearch]);
 
   const filteredDepts = useMemo(() => {
     const list = dashData?.departmentSummary ?? [];
@@ -228,6 +258,92 @@ function ProjectsMyTasksPage() {
     );
   }, [dashData?.activeProjects, overviewSearch]);
 
+  const managedReportsTasks = dashData?.managedReportsTasks ?? [];
+
+  const filteredReportsTasks = useMemo(() => {
+    const q = overviewSearch.trim().toLowerCase();
+    return managedReportsTasks
+      .filter((t) => {
+        if (overviewDept && t.departmentId !== overviewDept) return false;
+        if (!q) return true;
+        return (
+          t.title.toLowerCase().includes(q) ||
+          (t.projectName ?? "").toLowerCase().includes(q) ||
+          (t.departmentName ?? "").toLowerCase().includes(q) ||
+          t.assignees.some((a) => a.name.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        const overdueDiff = Number(isTaskOverdue(b)) - Number(isTaskOverdue(a));
+        if (overdueDiff !== 0) return overdueDiff;
+        const prioDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+        if (prioDiff !== 0) return prioDiff;
+        if (a.dueDate && b.dueDate) return a.dueDate.localeCompare(b.dueDate);
+        if (a.dueDate) return -1;
+        if (b.dueDate) return 1;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+  }, [managedReportsTasks, overviewDept, overviewSearch]);
+
+  const handleExportTeamWorkload = async () => {
+    if (filteredDepts.length === 0) {
+      toast("No team workload rows to export.", "warn");
+      return;
+    }
+    try {
+      const headers = ["Team", "Members", "Open Tasks", "Completed Tasks", "Overdue Tasks"];
+      const rows = [
+        ...filteredDepts.map((d) => [d.name, d.memberCount, d.openCount, d.completedCount, d.overdueCount]),
+        ["Total", deptTotals.members, deptTotals.open, deptTotals.completed, deptTotals.overdue],
+      ];
+      const msg = await exportCsv("Team-Workload", headers, rows, { unit });
+      toast(msg);
+    } catch (err) {
+      toast(errMessage(err), "warn");
+    }
+  };
+
+  const handleExportOverdueSla = async () => {
+    if (filteredOverviewAttention.length === 0) {
+      toast("No overdue or blocked tasks to export.", "warn");
+      return;
+    }
+    try {
+      const headers = [
+        "Title",
+        "Status",
+        "Priority",
+        "Category",
+        "Assignees",
+        "Project",
+        "Team",
+        "Due Date",
+        "Overdue",
+        "Blockers",
+        "Subtasks",
+        "Recurrence",
+      ];
+      const rows = filteredOverviewAttention.map((t) => [
+        t.title,
+        PM_TASK_STATUS_LABEL[t.status],
+        PM_TASK_PRIORITY_LABEL[t.priority],
+        PM_TASK_CATEGORY_LABEL[t.category],
+        t.assignees.map((a) => a.name).join("; ") || "Unassigned",
+        t.projectName ?? "",
+        t.departmentName ?? "",
+        t.dueDate ? t.dueDate.slice(0, 10) : "",
+        isTaskOverdue(t),
+        t.blockerCount ?? 0,
+        (t.subtaskCount ?? 0) > 0 ? `${t.subtaskDoneCount ?? 0}/${t.subtaskCount}` : "",
+        t.recurrenceRule && t.recurrenceRule !== "none" ? PM_RECURRENCE_RULE_LABEL[t.recurrenceRule] : "None",
+      ]);
+      const msg = await exportCsv("Overdue-SLA", headers, rows, { unit });
+      toast(msg);
+    } catch (err) {
+      toast(errMessage(err), "warn");
+    }
+  };
+
   const refreshAll = () => {
     void qc.invalidateQueries({ queryKey: pmKeys.all });
   };
@@ -237,9 +353,9 @@ function ProjectsMyTasksPage() {
       {/* Zone 1: Heading with single primary CTA */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-[-0.02em] text-text">My Tasks</h1>
+          <h1 className="text-2xl font-bold tracking-[-0.02em] text-text">Centra Projects</h1>
           <p className="mt-1 max-w-[70ch] text-sm text-muted">
-            Tasks assigned to you, created by you, and workspace delivery overview
+            Delivery overview, active projects, team workload, and your task queues
             {unit?.name ? ` for ${unit.name}` : ""}.
           </p>
         </div>
@@ -253,15 +369,16 @@ function ProjectsMyTasksPage() {
       {/* Zone 2: SectionTabs */}
       <div className="mt-6">
         <SectionTabs<TabId>
-          label="My Tasks sections"
+          label="Projects sections"
           value={tab}
           onChange={setTab}
           items={[
+            { id: "overview", label: "Overview" },
             {
               id: "assigned",
               label: (
                 <>
-                  <span>Assigned to me</span>
+                  <span>My Tasks</span>
                   {assignedOpenCount > 0 && <Badge tone="neutral">{assignedOpenCount}</Badge>}
                 </>
               ),
@@ -270,7 +387,7 @@ function ProjectsMyTasksPage() {
               id: "created",
               label: (
                 <>
-                  <span>Created by me</span>
+                  <span>Created by Me</span>
                   {createdOpenCount > 0 && <Badge tone="neutral">{createdOpenCount}</Badge>}
                 </>
               ),
@@ -284,7 +401,6 @@ function ProjectsMyTasksPage() {
                 </>
               ),
             },
-            { id: "overview", label: "Overview KPIs" },
           ]}
         />
       </div>
@@ -357,6 +473,22 @@ function ProjectsMyTasksPage() {
         <Toolbar
           actions={
             <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleExportTeamWorkload()}
+                disabled={!dashData || filteredDepts.length === 0}
+              >
+                <Download className="h-4 w-4" aria-hidden /> Export Team Workload CSV
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleExportOverdueSla()}
+                disabled={!dashData || filteredOverviewAttention.length === 0}
+              >
+                <Download className="h-4 w-4" aria-hidden /> Export Overdue &amp; SLA CSV
+              </Button>
               <Link to={"/projects/projects" as never}>
                 <Button variant="secondary" size="sm">
                   <FolderKanban className="h-4 w-4" aria-hidden /> Projects
@@ -405,9 +537,9 @@ function ProjectsMyTasksPage() {
               <CardHeader>
                 <CardTitle>
                   {tab === "assigned"
-                    ? `Assigned to me (${filteredTasks.length})`
+                    ? `My Tasks (${filteredTasks.length})`
                     : tab === "created"
-                      ? `Created by me (${filteredTasks.length})`
+                      ? `Created by Me (${filteredTasks.length})`
                       : `Overdue & Blocked (${filteredTasks.length})`}
                 </CardTitle>
               </CardHeader>
@@ -511,13 +643,13 @@ function ProjectsMyTasksPage() {
           {dashboard.error && <p className="text-sm text-danger">{errMessage(dashboard.error)}</p>}
           {dashData && kpis && (
             <>
-              <section aria-label="Projects KPIs" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <section aria-label="Projects KPIs" className="grid grid-cols-2 gap-4 lg:grid-cols-5">
                 <KpiTile
                   to="/projects/tasks"
                   icon={<ListChecks className="h-4 w-4" />}
-                  label="Open tasks"
+                  label="Active tasks"
                   value={String(kpis.open)}
-                  sub={`${kpis.completed} completed · ${kpis.archived} archived`}
+                  sub={`${kpis.activeProjects} project${kpis.activeProjects === 1 ? "" : "s"} · ${kpis.departments} team${kpis.departments === 1 ? "" : "s"}`}
                 />
                 <KpiButtonTile
                   onClick={() => setTab("assigned")}
@@ -529,28 +661,147 @@ function ProjectsMyTasksPage() {
                 <KpiButtonTile
                   onClick={() => setTab("attention")}
                   icon={<AlertTriangle className="h-4 w-4" />}
-                  label="Overdue & blocked"
-                  value={String(kpis.overdue + kpis.blocked)}
-                  sub={`${kpis.overdue} overdue · ${kpis.blocked} blocked`}
-                  tone={kpis.overdue > 0 ? "danger" : kpis.blocked > 0 ? "warn" : undefined}
+                  label="Overdue"
+                  value={String(kpis.overdue)}
+                  sub="Past due date"
+                  tone={kpis.overdue > 0 ? "danger" : undefined}
+                />
+                <KpiButtonTile
+                  onClick={() => setTab("attention")}
+                  icon={<ShieldAlert className="h-4 w-4" />}
+                  label="Blocked"
+                  value={String(kpis.blocked)}
+                  sub="Waiting on blockers"
+                  tone={kpis.blocked > 0 ? "warn" : undefined}
                 />
                 <KpiTile
-                  to="/projects/projects"
-                  icon={<FolderKanban className="h-4 w-4" />}
-                  label="Active projects"
-                  value={String(kpis.activeProjects)}
-                  sub={`${kpis.departments} team${kpis.departments === 1 ? "" : "s"} configured`}
+                  to="/projects/tasks"
+                  icon={<CheckCircle2 className="h-4 w-4" />}
+                  label="Completed this week"
+                  value={String(completedThisWeek)}
+                  sub={`${kpis.completed} completed total`}
+                  className="col-span-2 lg:col-span-1"
                 />
               </section>
 
+              {managedReportsTasks.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                      <Users className="h-4 w-4 text-muted" aria-hidden />
+                      <span>Your Direct &amp; Functional Reports&apos; Tasks</span>
+                      <Badge tone="neutral">{filteredReportsTasks.length}</Badge>
+                    </CardTitle>
+                    <Link to={"/projects/tasks" as never}>
+                      <Button variant="secondary" size="sm">
+                        All tasks
+                      </Button>
+                    </Link>
+                  </CardHeader>
+                  <div className="overflow-x-auto">
+                    <table className="stack-table w-full text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                          <th className="px-4 py-2.5 font-semibold">Task</th>
+                          <th className="px-4 py-2.5 font-semibold">Assignee</th>
+                          <th className="px-4 py-2.5 font-semibold">Status</th>
+                          <th className="px-4 py-2.5 font-semibold">Priority</th>
+                          <th className="px-4 py-2.5 font-semibold">Due</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredReportsTasks.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="px-4 py-6 text-center text-muted">
+                              No direct or functional report tasks match the current filter.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredReportsTasks.map((task) => {
+                            const overdue = isTaskOverdue(task);
+                            return (
+                              <tr key={task.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
+                                <td data-stack-title="" className="px-4 py-3 font-medium">
+                                  <Link
+                                    to={`/projects/tasks/${task.id}` as never}
+                                    className="text-text hover:text-accent hover:underline"
+                                  >
+                                    {task.title}
+                                  </Link>
+                                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-normal text-muted">
+                                    {task.projectName && <span>{task.projectName}</span>}
+                                    {task.departmentName && (
+                                      <span>
+                                        {task.projectName ? "· " : ""}
+                                        {task.departmentName}
+                                      </span>
+                                    )}
+                                    {(task.subtaskCount ?? 0) > 0 && (
+                                      <Badge tone="neutral">
+                                        <ListChecks className="mr-1 h-3 w-3" aria-hidden />
+                                        {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
+                                      </Badge>
+                                    )}
+                                    {task.recurrenceRule && task.recurrenceRule !== "none" && (
+                                      <Badge tone="neutral">
+                                        <Repeat className="mr-1 h-3 w-3" aria-hidden />
+                                        {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
+                                      </Badge>
+                                    )}
+                                    {(task.blockerCount ?? 0) > 0 && (
+                                      <Badge tone="warn">
+                                        Blocked by {task.blockerCount}
+                                      </Badge>
+                                    )}
+                                    {overdue && <Badge tone="danger">Overdue</Badge>}
+                                  </div>
+                                </td>
+                                <td data-label="Assignee" className="px-4 py-3 text-muted">
+                                  {task.assignees.length === 0
+                                    ? "Unassigned"
+                                    : task.assignees.length <= 2
+                                      ? task.assignees.map((a) => a.name).join(", ")
+                                      : `${task.assignees[0]!.name} +${task.assignees.length - 1}`}
+                                </td>
+                                <td data-label="Status" className="whitespace-nowrap px-4 py-3">
+                                  <Badge tone={PM_TASK_STATUS_TONE[task.status]}>
+                                    {PM_TASK_STATUS_LABEL[task.status]}
+                                  </Badge>
+                                </td>
+                                <td data-label="Priority" className="whitespace-nowrap px-4 py-3">
+                                  <Badge tone={PM_TASK_PRIORITY_TONE[task.priority]}>
+                                    {PM_TASK_PRIORITY_LABEL[task.priority]}
+                                  </Badge>
+                                </td>
+                                <td
+                                  data-label="Due"
+                                  className={`whitespace-nowrap px-4 py-3 tabular-nums ${
+                                    overdue ? "font-medium text-danger" : "text-muted"
+                                  }`}
+                                >
+                                  {task.dueDate ? formatDate(task.dueDate) : "—"}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              )}
+
               <Card>
                 <CardHeader>
-                  <CardTitle>Upcoming due tasks</CardTitle>
-                  <Link to={"/projects/tasks" as never}>
-                    <Button variant="secondary" size="sm">
-                      View all tasks
-                    </Button>
-                  </Link>
+                  <CardTitle className="flex items-center gap-2">
+                    <span>Needs attention</span>
+                    {filteredOverviewAttention.length > 0 && (
+                      <Badge tone="danger">{filteredOverviewAttention.length}</Badge>
+                    )}
+                  </CardTitle>
+                  <Button variant="secondary" size="sm" onClick={() => setTab("attention")}>
+                    View all
+                  </Button>
                 </CardHeader>
                 <div className="overflow-x-auto">
                   <table className="stack-table w-full text-left text-sm">
@@ -564,14 +815,14 @@ function ProjectsMyTasksPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredUpcoming.length === 0 ? (
+                      {filteredOverviewAttention.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="px-4 py-6 text-center text-muted">
-                            No upcoming due tasks match the current filter.
+                            No overdue or blocked tasks right now. Everything is on track.
                           </td>
                         </tr>
                       ) : (
-                        filteredUpcoming.map((task) => {
+                        filteredOverviewAttention.slice(0, 8).map((task) => {
                           const overdue = isTaskOverdue(task);
                           return (
                             <tr key={task.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
@@ -582,9 +833,16 @@ function ProjectsMyTasksPage() {
                                 >
                                   {task.title}
                                 </Link>
-                                {task.projectName && (
-                                  <span className="ml-2 text-xs font-normal text-muted">{task.projectName}</span>
-                                )}
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-normal text-muted">
+                                  {task.projectName && <span>{task.projectName}</span>}
+                                  {task.departmentName && (
+                                    <span>
+                                      {task.projectName ? "· " : ""}
+                                      {task.departmentName}
+                                    </span>
+                                  )}
+                                  {overdue && <Badge tone="danger">Overdue</Badge>}
+                                </div>
                               </td>
                               <td className="whitespace-nowrap px-4 py-3">
                                 <Badge tone={PM_TASK_STATUS_TONE[task.status]}>
@@ -597,9 +855,11 @@ function ProjectsMyTasksPage() {
                                 </Badge>
                               </td>
                               <td className="px-4 py-3 text-muted">
-                                {task.assignees.length
-                                  ? task.assignees.map((a) => a.name).join(", ")
-                                  : "Unassigned"}
+                                {task.assignees.length === 0
+                                  ? "Unassigned"
+                                  : task.assignees.length <= 2
+                                    ? task.assignees.map((a) => a.name).join(", ")
+                                    : `${task.assignees[0]!.name} +${task.assignees.length - 1}`}
                               </td>
                               <td
                                 className={`whitespace-nowrap px-4 py-3 tabular-nums ${
@@ -617,9 +877,76 @@ function ProjectsMyTasksPage() {
                 </div>
               </Card>
 
+              <section aria-label="Active projects" className="grid gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold text-text">Active projects</h2>
+                  <Link to={"/projects/projects" as never}>
+                    <Button variant="secondary" size="sm">
+                      All projects
+                    </Button>
+                  </Link>
+                </div>
+                {filteredActiveProjects.length === 0 ? (
+                  <Card className="px-4 py-6 text-center text-sm text-muted">
+                    No active projects match the current filter.
+                  </Card>
+                ) : (
+                  <div
+                    className={`grid gap-4 ${
+                      filteredActiveProjects.length === 1
+                        ? "grid-cols-1"
+                        : filteredActiveProjects.length === 2
+                          ? "sm:grid-cols-2"
+                          : "sm:grid-cols-2 lg:grid-cols-3"
+                    }`}
+                  >
+                    {filteredActiveProjects.map((project) => {
+                      const total = project.taskCount ?? 0;
+                      const done = project.completedTaskCount ?? 0;
+                      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+                      return (
+                        <Link
+                          key={project.id}
+                          to={"/projects/projects" as never}
+                          className="flex min-w-0 flex-col justify-between rounded-lg border border-border bg-surface p-4 transition-colors hover:border-accent"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <h3 className="truncate font-semibold text-text">{project.name}</h3>
+                              <Badge tone={PM_PROJECT_STATUS_TONE[project.status]}>
+                                {PM_PROJECT_STATUS_LABEL[project.status]}
+                              </Badge>
+                            </div>
+                            <p className="mt-1 truncate text-xs text-muted">
+                              {project.managerName ? `Lead: ${project.managerName}` : "No lead assigned"}
+                              {project.dueDate ? ` · Due ${formatDate(project.dueDate)}` : ""}
+                            </p>
+                          </div>
+                          <div className="mt-4">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="inline-flex items-center gap-1 text-muted">
+                                <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden />
+                                {done}/{total} tasks
+                              </span>
+                              <span className="font-mono font-medium text-text">{pct}%</span>
+                            </div>
+                            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-2">
+                              <div
+                                className="h-full rounded-full bg-accent transition-all"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
               <Card>
                 <CardHeader>
-                  <CardTitle>Team workload summary</CardTitle>
+                  <CardTitle>Team workload</CardTitle>
                   <Link to={"/projects/teams" as never}>
                     <Button variant="secondary" size="sm">
                       Manage teams
@@ -683,65 +1010,6 @@ function ProjectsMyTasksPage() {
                   </table>
                 </div>
               </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Active projects</CardTitle>
-                  <Link to={"/projects/projects" as never}>
-                    <Button variant="secondary" size="sm">
-                      Open projects
-                    </Button>
-                  </Link>
-                </CardHeader>
-                <div className="overflow-x-auto">
-                  <table className="stack-table w-full text-left text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
-                        <th className="px-4 py-2.5 font-semibold">Project</th>
-                        <th className="px-4 py-2.5 font-semibold">Manager</th>
-                        <th className="px-4 py-2.5 font-semibold">Status</th>
-                        <th className="px-4 py-2.5 text-right font-semibold">Progress</th>
-                        <th className="px-4 py-2.5 font-semibold">Due</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredActiveProjects.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="px-4 py-6 text-center text-muted">
-                            No active projects match the current filter.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredActiveProjects.map((project) => {
-                          const total = project.taskCount ?? 0;
-                          const done = project.completedTaskCount ?? 0;
-                          const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-                          return (
-                            <tr key={project.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
-                              <td className="px-4 py-3 font-medium">{project.name}</td>
-                              <td className="px-4 py-3 text-muted">{project.managerName || "—"}</td>
-                              <td className="whitespace-nowrap px-4 py-3">
-                                <Badge tone={PM_PROJECT_STATUS_TONE[project.status]}>
-                                  {PM_PROJECT_STATUS_LABEL[project.status]}
-                                </Badge>
-                              </td>
-                              <td className="whitespace-nowrap px-4 py-3 text-right font-mono text-muted">
-                                <span className="inline-flex items-center gap-1.5">
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden />
-                                  {done}/{total} ({pct}%)
-                                </span>
-                              </td>
-                              <td className="whitespace-nowrap px-4 py-3 tabular-nums text-muted">
-                                {project.dueDate ? formatDate(project.dueDate) : "—"}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
             </>
           )}
         </div>
@@ -770,6 +1038,7 @@ function KpiTile({
   value,
   sub,
   tone,
+  className = "",
 }: {
   to: string;
   icon: ReactNode;
@@ -777,12 +1046,13 @@ function KpiTile({
   value: string;
   sub: string;
   tone?: "warn" | "danger";
+  className?: string;
 }) {
   const toneClass = tone === "danger" ? "text-danger" : tone === "warn" ? "text-warn" : "text-muted";
   return (
     <Link
       to={to as never}
-      className="flex min-w-0 flex-col rounded-lg border border-border bg-surface p-4 transition-colors hover:border-accent"
+      className={`flex min-w-0 flex-col rounded-lg border border-border bg-surface p-4 transition-colors hover:border-accent ${className}`}
     >
       <div className={`flex items-center gap-2 text-xs font-medium uppercase tracking-wide ${toneClass}`}>
         {icon}
@@ -857,6 +1127,7 @@ function CreateTaskDialog({
   const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   const [startDate, setStartDate] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [recurrenceRule, setRecurrenceRule] = useState<PmRecurrenceRule>("none");
   const [labelsInput, setLabelsInput] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -875,6 +1146,7 @@ function CreateTaskDialog({
       setAssigneeIds(defaultAssigneeId ? [defaultAssigneeId] : []);
       setStartDate("");
       setDueDate("");
+      setRecurrenceRule("none");
       setLabelsInput("");
       setError("");
     }
@@ -926,6 +1198,7 @@ function CreateTaskDialog({
           assigneeIds,
           startDate: startDate || null,
           dueDate: dueDate || null,
+          recurrenceRule,
           labels,
         },
       });
@@ -1108,6 +1381,20 @@ function CreateTaskDialog({
             <Input id="pm-new-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </Field>
         </div>
+
+        <Field label="Recurrence" htmlFor="pm-new-recurrence">
+          <Select
+            id="pm-new-recurrence"
+            value={recurrenceRule}
+            onChange={(e) => setRecurrenceRule(e.target.value as PmRecurrenceRule)}
+          >
+            {PM_RECURRENCE_RULES.map((rule) => (
+              <option key={rule} value={rule}>
+                {PM_RECURRENCE_RULE_LABEL[rule]}
+              </option>
+            ))}
+          </Select>
+        </Field>
 
         <Field label="Labels (comma-separated, optional)" htmlFor="pm-new-labels">
           <Input

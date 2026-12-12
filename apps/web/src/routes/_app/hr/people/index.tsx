@@ -1,8 +1,9 @@
 import { CATEGORY_LABEL, EmploymentCategory, type CompanyIntakeLink, type IntakeInvite } from "@finance-desk/contracts";
+import { qrMatrix } from "@finance-desk/core/qr";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Building2, Check, Copy, Link2, Pause, Play, RefreshCw, Search, Send, UserPlus, X } from "lucide-react";
-import { useDeferredValue, useState, type FormEvent } from "react";
+import { Building2, Check, Copy, Download, Link2, Pause, Play, Printer, QrCode, RefreshCw, Search, Send, UserPlus, X } from "lucide-react";
+import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,12 +13,20 @@ import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { day, today, useHrOptions, usePeople } from "@/lib/hr";
+import { diskName, saveBlob } from "@/lib/platform";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/_app/hr/people/")({
   validateSearch: z.object({ q: z.string().optional(), unit: z.string().optional(), status: z.enum(["active", "left", "all"]).optional() }),
   component: People,
 });
+
+type QrTarget = {
+  title: string;
+  subtitle?: string;
+  url: string;
+  fileStem: string;
+};
 
 /** The staff register for the companies this person keeps HR records for. */
 function People() {
@@ -31,8 +40,18 @@ function People() {
   const companyLinks = useQuery({ queryKey: ["hr", "intake", "companies"], queryFn: () => api("GET /api/hr/intake/companies") });
   const [inviteOpen, setInviteOpen] = useState(false);
   const [reviewing, setReviewing] = useState<IntakeInvite | null>(null);
+  const [revealedInviteLinks, setRevealedInviteLinks] = useState<Record<string, string>>({});
+  const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
+  const [qrTarget, setQrTarget] = useState<QrTarget | null>(null);
   const set = (patch: Partial<typeof search>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
   const pendingInvites = (intake.data?.invites ?? []).filter((i) => i.status === "pending" || i.status === "submitted");
+
+  const copyInviteLink = (inv: IntakeInvite, link: string) => {
+    void navigator.clipboard.writeText(link);
+    setCopiedInviteId(inv.id);
+    toast(`Copied intake link for ${inv.firstName} ${inv.lastName}.`);
+    setTimeout(() => setCopiedInviteId((cur) => (cur === inv.id ? null : cur)), 2000);
+  };
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
@@ -54,6 +73,7 @@ function People() {
         <CompanyIntakeLinksPanel
           companies={companyLinks.data.companies}
           onChanged={() => void qc.invalidateQueries({ queryKey: ["hr", "intake", "companies"] })}
+          onShowQr={setQrTarget}
         />
       )}
 
@@ -64,27 +84,61 @@ function People() {
             <p className="text-xs text-muted">Staff invited to fill in their own onboarding &amp; vault details</p>
           </div>
           <div className="mt-3 divide-y divide-border">
-            {pendingInvites.map((inv) => (
-              <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
-                <div className="min-w-0">
-                  <span className="font-medium">{inv.firstName} {inv.lastName}</span>{" "}
-                  <span className="text-muted">({inv.email})</span>
-                  <p className="text-xs text-muted">
-                    {inv.entityName} · {inv.jobTitle || "Role TBD"} · Starts {day(inv.joinedOn)}
-                  </p>
+            {pendingInvites.map((inv) => {
+              const inviteLink =
+                revealedInviteLinks[inv.id] ||
+                (typeof (inv as Record<string, unknown>).link === "string" ? ((inv as Record<string, unknown>).link as string) : "");
+              const fullName = `${inv.firstName} ${inv.lastName}`.trim();
+              return (
+                <div key={inv.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
+                  <div className="min-w-0">
+                    <span className="font-medium">{inv.firstName} {inv.lastName}</span>{" "}
+                    <span className="text-muted">({inv.email})</span>
+                    <p className="text-xs text-muted">
+                      {inv.entityName} · {inv.jobTitle || "Role TBD"} · Starts {day(inv.joinedOn)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={inv.status === "submitted" ? "ok" : "warn"}>
+                      {inv.status === "submitted" ? "Ready for review" : "Waiting for staff"}
+                    </Badge>
+                    {inv.status === "pending" && inviteLink && (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => copyInviteLink(inv, inviteLink)}
+                        >
+                          {copiedInviteId === inv.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                          {copiedInviteId === inv.id ? "Copied" : "Copy link"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            setQrTarget({
+                              title: fullName || inv.email,
+                              subtitle: `Scan to complete staff onboarding · ${inv.entityName}`,
+                              url: inviteLink,
+                              fileStem: fullName || inv.email,
+                            })
+                          }
+                        >
+                          <QrCode className="h-3.5 w-3.5" /> QR Code
+                        </Button>
+                      </>
+                    )}
+                    {inv.status === "submitted" && (
+                      <Button type="button" size="sm" onClick={() => setReviewing(inv)}>
+                        Review &amp; approve
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Badge tone={inv.status === "submitted" ? "ok" : "warn"}>
-                    {inv.status === "submitted" ? "Ready for review" : "Waiting for staff"}
-                  </Badge>
-                  {inv.status === "submitted" && (
-                    <Button type="button" size="sm" onClick={() => setReviewing(inv)}>
-                      Review &amp; approve
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </Card>
       )}
@@ -157,9 +211,19 @@ function People() {
         <SendIntakeDialog
           options={options}
           onClose={() => setInviteOpen(false)}
-          onCreated={() => void qc.invalidateQueries({ queryKey: ["hr", "intake"] })}
+          onCreated={(inviteId, link) => {
+            if (inviteId && link) {
+              setRevealedInviteLinks((prev) => ({ ...prev, [inviteId]: link }));
+            }
+            void qc.invalidateQueries({ queryKey: ["hr", "intake"] });
+          }}
+          onShowQr={(target) => {
+            setInviteOpen(false);
+            setQrTarget(target);
+          }}
         />
       )}
+      {qrTarget && <OnboardingQrDialog target={qrTarget} onClose={() => setQrTarget(null)} />}
       {reviewing && options && (
         <ApproveIntakeDialog
           invite={reviewing}
@@ -178,7 +242,17 @@ function People() {
   );
 }
 
-function SendIntakeDialog({ options, onClose, onCreated }: { options: NonNullable<ReturnType<typeof useHrOptions>["data"]>; onClose: () => void; onCreated: () => void }) {
+function SendIntakeDialog({
+  options,
+  onClose,
+  onCreated,
+  onShowQr,
+}: {
+  options: NonNullable<ReturnType<typeof useHrOptions>["data"]>;
+  onClose: () => void;
+  onCreated: (inviteId: string, link: string) => void;
+  onShowQr: (target: QrTarget) => void;
+}) {
   const units = options.units.filter((u) => u.canAdd);
   const [entityId, setEntityId] = useState(units[0]?.id ?? "");
   const [firstName, setFirstName] = useState("");
@@ -195,7 +269,7 @@ function SendIntakeDialog({ options, onClose, onCreated }: { options: NonNullabl
     mutationFn: () => api("POST /api/hr/intake", { body: { entityId, email, firstName, lastName, jobTitle, category, joinedOn, sendEmail } }),
     onSuccess: (res) => {
       setCreatedLink(res.link);
-      onCreated();
+      onCreated(res.invite.id, res.link);
       toast(res.emailed ? "Intake link sent by email." : "Intake link created.");
     },
   });
@@ -205,12 +279,14 @@ function SendIntakeDialog({ options, onClose, onCreated }: { options: NonNullabl
     if (!create.isPending) create.mutate();
   };
 
+  const selectedUnitName = units.find((u) => u.id === entityId)?.path.slice(-1)[0] ?? "";
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title="Send self-service intake form" description="The new starter fills in their own personal, ID, bank, and emergency details without HR typing them.">
       {createdLink ? (
         <div className="grid gap-4">
           <p className="text-sm text-muted">Share this 7-day link with {firstName}:</p>
-          <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 p-2.5">
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface-2 p-2.5">
             <code className="min-w-0 flex-1 truncate text-xs">{createdLink}</code>
             <Button
               type="button"
@@ -223,6 +299,22 @@ function SendIntakeDialog({ options, onClose, onCreated }: { options: NonNullabl
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? "Copied" : "Copy"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                const fullName = `${firstName} ${lastName}`.trim();
+                onShowQr({
+                  title: fullName || email,
+                  subtitle: selectedUnitName ? `Scan to complete staff onboarding · ${selectedUnitName}` : "Scan to complete staff onboarding",
+                  url: createdLink,
+                  fileStem: fullName || email,
+                });
+              }}
+            >
+              <QrCode className="h-3.5 w-3.5" /> QR Code
             </Button>
           </div>
           <div className="flex justify-end">
@@ -364,7 +456,15 @@ function ApproveIntakeDialog({ invite, options, onClose, onApproved }: { invite:
   );
 }
 
-function CompanyIntakeLinksPanel({ companies, onChanged }: { companies: CompanyIntakeLink[]; onChanged: () => void }) {
+function CompanyIntakeLinksPanel({
+  companies,
+  onChanged,
+  onShowQr,
+}: {
+  companies: CompanyIntakeLink[];
+  onChanged: () => void;
+  onShowQr: (target: QrTarget) => void;
+}) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [revealedLinks, setRevealedLinks] = useState<Record<string, string>>({});
@@ -449,10 +549,28 @@ function CompanyIntakeLinksPanel({ companies, onChanged }: { companies: CompanyI
                 ) : (
                   <>
                     {availableLink && (
-                      <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => copyLink(c.entityId, c.entityName, availableLink)}>
-                        {copiedId === c.entityId ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                        {copiedId === c.entityId ? "Copied" : "Copy Link"}
-                      </Button>
+                      <>
+                        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => copyLink(c.entityId, c.entityName, availableLink)}>
+                          {copiedId === c.entityId ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                          {copiedId === c.entityId ? "Copied" : "Copy Link"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            onShowQr({
+                              title: c.entityName,
+                              subtitle: "Scan to complete staff onboarding",
+                              url: availableLink,
+                              fileStem: c.entityName,
+                            })
+                          }
+                        >
+                          <QrCode className="h-3.5 w-3.5" /> QR Code
+                        </Button>
+                      </>
                     )}
                     <Button
                       type="button"
@@ -481,5 +599,215 @@ function CompanyIntakeLinksPanel({ companies, onChanged }: { companies: CompanyI
         })}
       </div>
     </Card>
+  );
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function OnboardingQrDialog({ target, onClose }: { target: QrTarget; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const subtitle = target.subtitle || "Scan to complete staff onboarding";
+
+  const { matrix, quiet, viewSize, path } = useMemo(() => {
+    const m = qrMatrix(target.url);
+    const q = 4;
+    let d = "";
+    m.forEach((row, r) => {
+      row.forEach((dark, c) => {
+        if (dark) d += `M${c + q} ${r + q}h1v1h-1z`;
+      });
+    });
+    return { matrix: m, quiet: q, viewSize: m.length + q * 2, path: d };
+  }, [target.url]);
+
+  const copyUrl = () => {
+    void navigator.clipboard.writeText(target.url);
+    setCopied(true);
+    toast(`Copied onboarding link for ${target.title}.`);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const downloadPng = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      const width = 760;
+      const height = 920;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas rendering is not available.");
+
+      // Pure white background
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+
+      // Header text
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#111827";
+      ctx.font = "600 30px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+      ctx.fillText(target.title, width / 2, 76, width - 96);
+
+      ctx.fillStyle = "#4b5563";
+      ctx.font = "400 18px system-ui, -apple-system, Segoe UI, Roboto, sans-serif";
+      ctx.fillText(subtitle, width / 2, 112, width - 96);
+
+      // Crisp QR code with 4-module white quiet zone
+      const modulePx = Math.max(4, Math.floor(580 / viewSize));
+      const qrPx = viewSize * modulePx;
+      const originX = Math.floor((width - qrPx) / 2);
+      const originY = 152;
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(originX, originY, qrPx, qrPx);
+      ctx.fillStyle = "#000000";
+      matrix.forEach((row, r) => {
+        row.forEach((dark, c) => {
+          if (dark) {
+            ctx.fillRect(originX + (c + quiet) * modulePx, originY + (r + quiet) * modulePx, modulePx, modulePx);
+          }
+        });
+      });
+
+      // URL footer
+      ctx.fillStyle = "#6b7280";
+      ctx.font = "400 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      ctx.fillText(target.url, width / 2, originY + qrPx + 52, width - 96);
+
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("Could not create PNG image.");
+      const where = await saveBlob(blob, `${diskName(target.fileStem)}-onboarding-qr.png`, ["Centra", "HR"]);
+      toast(`Saved QR code PNG to ${where}.`);
+    } catch (err) {
+      toast((err as Error).message || "Could not download QR code.");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const printQr = () => {
+    const svgMarkup = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewSize} ${viewSize}" width="320" height="320" shape-rendering="crispEdges"><rect width="${viewSize}" height="${viewSize}" fill="#ffffff"/><path d="${path}" fill="#000000"/></svg>`;
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    iframe.setAttribute("aria-hidden", "true");
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentDocument;
+    const win = iframe.contentWindow;
+    if (!doc || !win) {
+      iframe.remove();
+      window.print();
+      return;
+    }
+
+    doc.open();
+    doc.write(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>${escapeHtml(target.title)} — Staff Onboarding QR</title>
+    <style>
+      @page { margin: 20mm; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        color: #111827;
+        background: #ffffff;
+      }
+      .card {
+        text-align: center;
+        padding: 32px 36px;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        max-width: 480px;
+      }
+      h1 { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
+      .sub { margin: 0 0 24px; font-size: 14px; color: #4b5563; }
+      .qr { display: inline-block; padding: 12px; background: #ffffff; border-radius: 12px; }
+      .url { margin: 20px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; color: #6b7280; word-break: break-all; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>${escapeHtml(target.title)}</h1>
+      <p class="sub">${escapeHtml(subtitle)}</p>
+      <div class="qr">${svgMarkup}</div>
+      <p class="url">${escapeHtml(target.url)}</p>
+    </div>
+  </body>
+</html>`);
+    doc.close();
+
+    const cleanup = () => setTimeout(() => iframe.remove(), 500);
+    win.addEventListener("afterprint", cleanup, { once: true });
+    win.focus();
+    win.print();
+    setTimeout(() => {
+      if (iframe.isConnected) iframe.remove();
+    }, 60_000);
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={target.title} description={subtitle}>
+      <div className="grid gap-4">
+        <div className="flex justify-center">
+          <div className="rounded-xl border border-border bg-white p-4 shadow-sm">
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox={`0 0 ${viewSize} ${viewSize}`}
+              width={240}
+              height={240}
+              shapeRendering="crispEdges"
+              role="img"
+              aria-label={`QR code for ${target.title}`}
+              className="block h-60 w-60 max-w-full"
+            >
+              <rect width={viewSize} height={viewSize} fill="#ffffff" />
+              <path d={path} fill="#000000" />
+            </svg>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 p-2.5">
+          <code className="min-w-0 flex-1 truncate text-xs">{target.url}</code>
+          <Button type="button" size="sm" variant="secondary" onClick={copyUrl}>
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? "Copied" : "Copy"}
+          </Button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" onClick={() => void downloadPng()} disabled={downloading}>
+              <Download className="h-4 w-4" /> {downloading ? "Saving…" : "Download PNG"}
+            </Button>
+            <Button type="button" variant="secondary" onClick={printQr}>
+              <Printer className="h-4 w-4" /> Print
+            </Button>
+          </div>
+          <Button type="button" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }

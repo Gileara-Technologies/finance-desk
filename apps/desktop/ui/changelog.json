@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.0.0",
+    "date": "2026-12-12",
+    "title": "Centra 1.0 — Unified Finance, HR, Procurement, Inventory & Projects",
+    "items": [
+      {
+        "kind": "added",
+        "text": "Centra Projects 1.0: executive Overview with Direct and Functional Reports widget, operational and functional line-management task authority, subtask checklists, task dependencies with cycle detection, recurring operational tasks, CSV exports, notifications, and feedback inbox."
+      },
+      {
+        "kind": "added",
+        "text": "Universal email login across all valid company and personal email domains, with atomic email migration in People and HR so updated email addresses receive immediate access."
+      },
+      {
+        "kind": "added",
+        "text": "Scannable QR codes (SVG, PNG download, print) for all Company Onboarding Links and HR staff intake invites, plus an isolated Cloudflare Developer Sandbox environment."
+      },
+      {
+        "kind": "fixed",
+        "text": "Fixed Organisation page tabs on desktop so Offices, Reporting lines, Org units, Approval chains and Restricted records switch cleanly without returning to Home."
+      }
+    ]
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-12",
     "title": "Centra Projects module & floating-label focus polish",

@@ -185,6 +185,7 @@ export type SetDeveloperResponse = z.infer<typeof SetDeveloperResponse>;
 
 export const UpdatePersonInput = z.object({
   email: z.string(),
+  newEmail: z.string().optional(),
   name: z.string().optional(),
   title: z.string().optional(),
   active: z.boolean().optional(),

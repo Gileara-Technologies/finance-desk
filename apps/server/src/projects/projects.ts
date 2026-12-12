@@ -24,7 +24,9 @@ import {
   assertScopedUsers,
   canSeeTask,
   cleanOptionalDate,
+  enrichDirectoryPeople,
   escapeLike,
+  getReportingAuthority,
   hydrateTasks,
   isLeadRole,
   isTaskArchived,
@@ -165,7 +167,7 @@ projectsRouter.get("/options", async (c) => {
       };
     });
 
-  const [deptRes, projRes, people] = await Promise.all([
+  const [deptRes, projRes, rawPeople, authority] = await Promise.all([
     scope.env.DB.prepare("SELECT * FROM pm_departments WHERE entity_id = ? ORDER BY lower(name)")
       .bind(scope.entityId)
       .all<DepartmentRow>(),
@@ -173,7 +175,10 @@ projectsRouter.get("/options", async (c) => {
       .bind(scope.entityId)
       .all<ProjectRow>(),
     listScopedDirectory(scope),
+    getReportingAuthority(scope.env, scope.tree, scope.actorNorm, scope.entityId),
   ]);
+
+  const people = enrichDirectoryPeople(rawPeople, scope, authority);
 
   const [departments, projects] = await Promise.all([
     hydrateDepartments(scope.env, deptRes.results),
@@ -200,7 +205,7 @@ projectsRouter.get("/dashboard", async (c) => {
   const today = nowIso().slice(0, 10);
   const nowMs = Date.now();
 
-  const [deptInfo, assignedRes, taskRes, deptRes, projRes] = await Promise.all([
+  const [deptInfo, assignedRes, taskRes, deptRes, projRes, authority] = await Promise.all([
     actorDepartmentIds(scope.env, scope.entityId, scope.actorNorm),
     scope.env.DB.prepare(
       `SELECT a.task_id
@@ -221,24 +226,41 @@ projectsRouter.get("/dashboard", async (c) => {
     )
       .bind(scope.entityId)
       .all<ProjectRow>(),
+    getReportingAuthority(scope.env, scope.tree, scope.actorNorm, scope.entityId),
   ]);
 
   const assignedTaskIds = new Set(assignedRes.results.map((r) => r.task_id));
 
-  // Load participating department IDs for visibility filtering.
+  // Load participating department IDs (and assignees for line managers) for visibility filtering.
   const allTaskIds = taskRes.results.map((t) => t.id);
   const participatingByTask = new Map<string, string[]>();
+  const assigneesByTask = new Map<string, string[]>();
   for (let i = 0; i < allTaskIds.length; i += 80) {
     const chunk = allTaskIds.slice(i, i + 80);
-    const { results: partRows } = await scope.env.DB.prepare(
-      `SELECT task_id, department_id FROM pm_task_departments WHERE task_id IN (${chunk.map(() => "?").join(",")})`,
-    )
-      .bind(...chunk)
-      .all<{ task_id: string; department_id: string }>();
-    for (const p of partRows) {
+    const marks = chunk.map(() => "?").join(",");
+    const [partRes, assignChunkRes] = await Promise.all([
+      scope.env.DB.prepare(
+        `SELECT task_id, department_id FROM pm_task_departments WHERE task_id IN (${marks})`,
+      )
+        .bind(...chunk)
+        .all<{ task_id: string; department_id: string }>(),
+      authority.managedUserNorms.size
+        ? scope.env.DB.prepare(
+            `SELECT task_id, user_id FROM pm_task_assignments WHERE task_id IN (${marks})`,
+          )
+            .bind(...chunk)
+            .all<{ task_id: string; user_id: string }>()
+        : Promise.resolve({ results: [] as { task_id: string; user_id: string }[] }),
+    ]);
+    for (const p of partRes.results) {
       const list = participatingByTask.get(p.task_id) ?? [];
       list.push(p.department_id);
       participatingByTask.set(p.task_id, list);
+    }
+    for (const a of assignChunkRes.results) {
+      const list = assigneesByTask.get(a.task_id) ?? [];
+      list.push(a.user_id);
+      assigneesByTask.set(a.task_id, list);
     }
   }
 
@@ -250,10 +272,12 @@ projectsRouter.get("/dashboard", async (c) => {
         creatorUserId: t.creator_user_id,
         departmentId: t.department_id,
         participatingDepartmentIds: participatingByTask.get(t.id) ?? [],
+        assigneeUserIds: assigneesByTask.get(t.id) ?? [],
       },
       scope.actorNorm,
       deptInfo.allDeptIds,
       assignedTaskIds,
+      authority.managedUserNorms,
     ),
   );
 
@@ -312,10 +336,35 @@ projectsRouter.get("/dashboard", async (c) => {
   upcomingRows.sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
   const upcomingSlice = upcomingRows.slice(0, 10);
 
-  // Deduplicate hydration across recent and upcoming slices.
+  // Active/overdue/blocked tasks assigned to the user's operational/functional/office/team reports
+  // (excluding tasks already assigned to the actor themselves).
+  const managedReportsRows: TaskRow[] = [];
+  if (authority.managedUserNorms.size) {
+    for (const t of visibleRows) {
+      if (!isActiveStatus(t.status)) continue;
+      if (assignedTaskIds.has(t.id)) continue;
+      const assignees = assigneesByTask.get(t.id) ?? [];
+      if (assignees.some((uid) => authority.managedUserNorms.has(normaliseEmail(uid)))) {
+        managedReportsRows.push(t);
+      }
+    }
+    managedReportsRows.sort((a, b) => {
+      const aUrgent = a.status === "BLOCKED" || Boolean(a.due_date && a.due_date < today) ? 0 : 1;
+      const bUrgent = b.status === "BLOCKED" || Boolean(b.due_date && b.due_date < today) ? 0 : 1;
+      if (aUrgent !== bUrgent) return aUrgent - bUrgent;
+      if (a.due_date && b.due_date && a.due_date !== b.due_date) return a.due_date.localeCompare(b.due_date);
+      if (a.due_date && !b.due_date) return -1;
+      if (!a.due_date && b.due_date) return 1;
+      return b.updated_at.localeCompare(a.updated_at);
+    });
+  }
+  const managedReportsSlice = managedReportsRows.slice(0, 30);
+
+  // Deduplicate hydration across recent, upcoming, and managed reports slices.
   const toHydrateMap = new Map<string, TaskRow>();
   for (const t of recentSlice) toHydrateMap.set(t.id, t);
   for (const t of upcomingSlice) toHydrateMap.set(t.id, t);
+  for (const t of managedReportsSlice) toHydrateMap.set(t.id, t);
   const hydratedList = await hydrateTasks(scope.env, [...toHydrateMap.values()]);
   const hydratedById = new Map(hydratedList.map((t) => [t.id, t]));
 
@@ -347,6 +396,7 @@ projectsRouter.get("/dashboard", async (c) => {
     tasksByPriority,
     recentTasks: recentSlice.map((t) => hydratedById.get(t.id)!).filter(Boolean),
     upcomingDue: upcomingSlice.map((t) => hydratedById.get(t.id)!).filter(Boolean),
+    managedReportsTasks: managedReportsSlice.map((t) => hydratedById.get(t.id)!).filter(Boolean),
     activeProjects,
     departmentSummary,
   };

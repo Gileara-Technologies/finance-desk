@@ -1,10 +1,12 @@
 import {
   DEFAULT_PM_WORKFLOW_STAGES,
+  PM_RECURRENCE_RULE_LABEL,
   PM_TASK_CATEGORY_LABEL,
   PM_TASK_PRIORITY_LABEL,
   PM_TASK_STATUS_LABEL,
   PM_TASK_VISIBILITY_LABEL,
   type PmOptions,
+  type PmRecurrenceRule,
   type PmTask,
   type PmTaskCategory,
   type PmTaskPriority,
@@ -13,7 +15,7 @@ import {
 } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { AlertCircle, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, Download, ListChecks, Plus, Repeat, ShieldAlert, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,7 @@ import { Toolbar } from "@/components/ui/toolbar";
 import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { api } from "../../../lib/api";
+import { exportCsv } from "../../../lib/export";
 
 export const Route = createFileRoute("/_app/projects/tasks")({
   component: ProjectsTasksPage,
@@ -36,6 +39,7 @@ type TabId = "active" | "blocked" | "completed" | "all";
 const ALL_PRIORITIES: PmTaskPriority[] = ["P0", "P1", "P2", "P3"];
 const ALL_CATEGORIES: PmTaskCategory[] = ["INDIVIDUAL", "DEPARTMENT", "CROSS_DEPARTMENT"];
 const ALL_VISIBILITIES: PmTaskVisibility[] = ["PUBLIC", "DEPARTMENT", "PRIVATE"];
+const ALL_RECURRENCE_RULES: PmRecurrenceRule[] = ["none", "weekly", "biweekly", "monthly", "quarterly"];
 
 function statusTone(status: PmTaskStatus): "neutral" | "ok" | "warn" | "danger" {
   switch (status) {
@@ -200,6 +204,51 @@ function ProjectsTasksPage() {
     return "—";
   }
 
+  async function handleExportCsv() {
+    if (filtered.length === 0) {
+      toast("No tasks match the current view to export.", "warn");
+      return;
+    }
+    try {
+      const headers = [
+        "Title",
+        "Status",
+        "Priority",
+        "Category",
+        "Assignees",
+        "Project",
+        "Department",
+        "Due Date",
+        "Subtasks",
+        "Recurrence",
+      ];
+      const rows = filtered.map((t) => {
+        const proj = t.projectName || (t.projectId ? projectNameById.get(t.projectId) ?? "" : "");
+        const dept = departmentLabel(t);
+        const subtaskProgress =
+          (t.subtaskCount ?? 0) > 0 ? `${t.subtaskDoneCount ?? 0}/${t.subtaskCount}` : "";
+        const recurrence =
+          t.recurrenceRule && t.recurrenceRule !== "none" ? PM_RECURRENCE_RULE_LABEL[t.recurrenceRule] : "None";
+        return [
+          t.title,
+          PM_TASK_STATUS_LABEL[t.status],
+          PM_TASK_PRIORITY_LABEL[t.priority],
+          PM_TASK_CATEGORY_LABEL[t.category],
+          t.assignees.map((a) => a.name).join("; ") || "Unassigned",
+          proj,
+          dept === "—" ? "" : dept,
+          t.dueDate ? t.dueDate.slice(0, 10) : "",
+          subtaskProgress,
+          recurrence,
+        ];
+      });
+      const msg = await exportCsv("Projects-Tasks", headers, rows, { unit: currentUnit });
+      toast(msg);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Could not export CSV.", "warn");
+    }
+  }
+
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-8">
       {/* Zone 1: Heading */}
@@ -241,7 +290,18 @@ function ProjectsTasksPage() {
       </div>
 
       {/* Zones 3 & 4: Fields & Actions */}
-      <Toolbar>
+      <Toolbar
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void handleExportCsv()}
+            disabled={filtered.length === 0}
+          >
+            <Download className="h-4 w-4" aria-hidden /> Export CSV
+          </Button>
+        }
+      >
         <Field label="Search" htmlFor="tasks-search" className="cx-wide min-w-[200px] flex-1">
           <Input
             id="tasks-search"
@@ -363,6 +423,27 @@ function ProjectsTasksPage() {
                               <span>{projectLabel}</span>
                             </>
                           )}
+                          {(task.subtaskCount ?? 0) > 0 && (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-text"
+                              title={`${task.subtaskDoneCount ?? 0} of ${task.subtaskCount} subtasks completed`}
+                            >
+                              <ListChecks className="h-3 w-3 text-muted" aria-hidden />
+                              {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
+                            </span>
+                          )}
+                          {task.recurrenceRule && task.recurrenceRule !== "none" && (
+                            <Badge tone="neutral">
+                              <Repeat className="mr-1 h-3 w-3" aria-hidden />
+                              {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
+                            </Badge>
+                          )}
+                          {(task.blockerCount ?? 0) > 0 && (
+                            <Badge tone="warn">
+                              <ShieldAlert className="mr-1 h-3 w-3" aria-hidden />
+                              Blocked by {task.blockerCount}
+                            </Badge>
+                          )}
                           {task.labels.slice(0, 3).map((lbl) => (
                             <span
                               key={lbl}
@@ -470,6 +551,7 @@ function CreateTaskDialog({
   const [status, setStatus] = useState<PmTaskStatus>("TODO");
   const [startDate, setStartDate] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [recurrenceRule, setRecurrenceRule] = useState<PmRecurrenceRule>("none");
   const [labelsInput, setLabelsInput] = useState("");
   const [assignees, setAssignees] = useState<DraftAssignee[]>([]);
   const [validationError, setValidationError] = useState("");
@@ -535,6 +617,7 @@ function CreateTaskDialog({
           responsibilities,
           startDate: startDate || null,
           dueDate: dueDate || null,
+          recurrenceRule,
           labels: parsedLabels,
         },
       });
@@ -699,6 +782,19 @@ function CreateTaskDialog({
           </Field>
           <Field label="Due date" htmlFor="nt-due">
             <Input id="nt-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          </Field>
+          <Field label="Recurrence" htmlFor="nt-recurrence">
+            <Select
+              id="nt-recurrence"
+              value={recurrenceRule}
+              onChange={(e) => setRecurrenceRule(e.target.value as PmRecurrenceRule)}
+            >
+              {ALL_RECURRENCE_RULES.map((rule) => (
+                <option key={rule} value={rule}>
+                  {PM_RECURRENCE_RULE_LABEL[rule]}
+                </option>
+              ))}
+            </Select>
           </Field>
         </div>
 

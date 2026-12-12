@@ -215,7 +215,7 @@ function cleanTeams(raw: unknown, base: Teams = noTeams()): Teams {
 /** Make sure the person exists (adding them with the name and title given), and is switched on. */
 async function ensurePerson(env: Env, body: Record<string, unknown>) {
   const email = String(body.email || "").trim().toLowerCase();
-  if (!isApprovedFormat(email)) throw new InvoiceError("Use an address in the name.company@gmail.com form, e.g. amos.gileara@gmail.com");
+  if (!isApprovedFormat(email)) throw new InvoiceError("Enter a valid email address");
   const norm = normaliseEmail(email);
   const name = cleanName(body.name);
   const title = cleanTitle(body.title);

@@ -1,5 +1,6 @@
 import {
   PM_PROJECT_STATUS_LABEL,
+  PM_RECURRENCE_RULE_LABEL,
   PM_TASK_CATEGORY_LABEL,
   PM_TASK_PRIORITY_LABEL,
   PM_TASK_STATUS_LABEL,
@@ -11,7 +12,7 @@ import {
 } from "@finance-desk/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Calendar, CheckCircle2, FolderKanban, Search } from "lucide-react";
+import { AlertTriangle, Calendar, CheckCircle2, FolderKanban, ListChecks, Repeat, Search, ShieldAlert } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { z } from "zod";
 import { Badge } from "@/components/ui/badge";
@@ -566,10 +567,33 @@ function ProjectRoadmapCard({
                         >
                           {task.title}
                         </Link>
-                        <span className="mt-0.5 block text-xs text-muted">
-                          {PM_TASK_CATEGORY_LABEL[task.category]}
-                          {task.departmentName ? ` · ${task.departmentName}` : ""}
-                        </span>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                          <span>
+                            {PM_TASK_CATEGORY_LABEL[task.category]}
+                            {task.departmentName ? ` · ${task.departmentName}` : ""}
+                          </span>
+                          {(task.subtaskCount ?? 0) > 0 && (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-text"
+                              title={`${task.subtaskDoneCount ?? 0} of ${task.subtaskCount} subtasks completed`}
+                            >
+                              <ListChecks className="h-3 w-3 text-muted" aria-hidden />
+                              {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
+                            </span>
+                          )}
+                          {task.recurrenceRule && task.recurrenceRule !== "none" && (
+                            <Badge tone="neutral">
+                              <Repeat className="mr-1 h-3 w-3" aria-hidden />
+                              {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
+                            </Badge>
+                          )}
+                          {(task.blockerCount ?? 0) > 0 && (
+                            <Badge tone="warn">
+                              <ShieldAlert className="mr-1 h-3 w-3" aria-hidden />
+                              Blocked by {task.blockerCount}
+                            </Badge>
+                          )}
+                        </div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-3" data-label="Priority">
                         <Badge tone={priorityTone(task.priority)}>{PM_TASK_PRIORITY_LABEL[task.priority]}</Badge>
