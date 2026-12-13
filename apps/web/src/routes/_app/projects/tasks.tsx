@@ -100,13 +100,13 @@ function ProjectsTasksPage() {
 
   const optionsQuery = useQuery({
     queryKey: ["projects", "options", currentUnit?.id ?? ""],
-    queryFn: () => api("GET /api/projects/options"),
+    queryFn: () => api("GET /api/projects/options", { unit: currentUnit?.id }),
     staleTime: 60_000,
   });
 
   const tasksQuery = useQuery({
     queryKey: ["projects", "tasks", currentUnit?.id ?? ""],
-    queryFn: () => api("GET /api/projects/tasks"),
+    queryFn: () => api("GET /api/projects/tasks", { unit: currentUnit?.id }),
   });
 
   const options = optionsQuery.data;
@@ -553,7 +553,7 @@ function CreateTaskDialog({
   const [dueDate, setDueDate] = useState("");
   const [recurrenceRule, setRecurrenceRule] = useState<PmRecurrenceRule>("none");
   const [labelsInput, setLabelsInput] = useState("");
-  const [assignees, setAssignees] = useState<DraftAssignee[]>([]);
+  const [assignees, setAssignees] = useState<DraftAssignee[]>([{ userId: "", responsibility: "" }]);
   const [validationError, setValidationError] = useState("");
 
   const availableDepartments = useMemo(
@@ -882,7 +882,8 @@ function CreateTaskDialog({
                       <option value="">Select person…</option>
                       {options.people.map((person) => (
                         <option key={person.id} value={person.id}>
-                          {person.name} ({person.email})
+                          {person.name}
+                          {person.title ? ` — ${person.title}` : ""} ({person.email})
                         </option>
                       ))}
                     </Select>

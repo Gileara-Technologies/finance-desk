@@ -17,12 +17,18 @@ function subscribeUnit(onChange: () => void) {
   return () => window.removeEventListener(UNIT_EVENT, onChange);
 }
 
-/** The unit the person is working in: the one they last chose, else their first. */
+/** The unit the person is working in: the one they last chose, else their HR-assigned company/component, else their first. */
 export function useCurrentUnit() {
   const me = useMe().data;
   const units = me?.units ?? [];
   const saved = useSyncExternalStore(subscribeUnit, currentUnitId, () => "");
-  return units.find((u) => u.id === saved) ?? units[0] ?? null;
+  const bySaved = units.find((u) => u.id === saved);
+  if (bySaved) return bySaved;
+  if (me?.homeUnitId) {
+    const byHome = units.find((u) => u.id === me.homeUnitId);
+    if (byHome) return byHome;
+  }
+  return units[0] ?? null;
 }
 
 export function greeting(name: string, now = new Date()) {

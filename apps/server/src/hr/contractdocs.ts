@@ -25,6 +25,7 @@ import {
   CONTRACT_DOC_STATUS_LABEL,
   CONTRACT_TYPE_LABEL,
   ContractTerms as TermsSchema,
+  FillableField as FillableFieldSchema,
   TEMPLATE_FIELDS,
   TERMINATION_REASON_LABEL,
   needsEndDate,
@@ -35,6 +36,7 @@ import {
   type ContractTemplates,
   type ContractTerms,
   type ExitReason,
+  type FillableField,
   type PublicSigning,
   type TerminationReason,
 } from "@finance-desk/contracts";
@@ -90,6 +92,30 @@ function parseTerms(raw: string): ContractTerms {
     return TermsSchema.parse({});
   }
 }
+
+function parseFillableFields(raw: string | null | undefined): FillableField[] {
+  try {
+    const arr = JSON.parse(raw || "[]");
+    if (!Array.isArray(arr)) return [];
+    return arr.map((x) => FillableFieldSchema.safeParse(x)).filter((r) => r.success).map((r) => r.data);
+  } catch {
+    return [];
+  }
+}
+
+function parseFilledValues(raw: string | null | undefined): Record<string, string> {
+  try {
+    const obj = JSON.parse(raw || "{}");
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(obj)) out[k] = String(v ?? "");
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+const isStandaloneKind = (kind: DocRow["kind"]) => kind === "nda" || kind === "policy" || kind === "agreement";
 
 const EXIT_FOR: Record<TerminationReason, ExitReason> = {
   resignation: "resignation",
@@ -163,6 +189,40 @@ const STARTERS: { id: string; kind: TemplateRow["kind"]; title: string; body: st
       "The Company will settle what it owes the Employee up to the last day. The Employee returns all Company property and hands over their work before then.",
     ].join("\n\n"),
   },
+  {
+    id: "starter-nda",
+    kind: "nda",
+    title: "Non-Disclosure & Confidentiality Agreement",
+    body: [
+      "This Non-Disclosure Agreement is made on {{today}} between {{company}} (the Company) and {{employee}} (the Employee).",
+      "## 1. Confidential Information",
+      "During and after employment as {{job_title}}, the Employee will have access to confidential business, client, financial, and technical information belonging to the Company and its group.",
+      "## 2. Obligation of Confidentiality",
+      "The Employee agrees to keep all confidential information strictly private, not to disclose it to any unauthorised third party, and to use it solely for performing their duties.",
+      "## 3. Return of Materials",
+      "Upon request or when employment ends, the Employee will promptly return or destroy all documents, files, and copies containing confidential information.",
+    ].join("\n\n"),
+  },
+  {
+    id: "starter-policy",
+    kind: "policy",
+    title: "Company Policy & Code of Conduct Acknowledgement",
+    body: [
+      "This acknowledgement is made on {{today}} by {{employee}} ({{job_title}}) at {{company}}.",
+      "## Acknowledgement",
+      "I confirm that I have received, read, and understood the Company's policies and Code of Conduct, and I agree to abide by them throughout my engagement with {{company}}.",
+    ].join("\n\n"),
+  },
+  {
+    id: "starter-agreement",
+    kind: "agreement",
+    title: "Staff Agreement",
+    body: [
+      "This agreement is made on {{today}} between {{company}} (the Company) and {{employee}} ({{job_title}}).",
+      "## Terms",
+      "Both parties agree to the terms set out in this agreement and any attached document.",
+    ].join("\n\n"),
+  },
 ];
 
 async function ensureStarters(env: Env) {
@@ -182,8 +242,10 @@ function templateOut(tree: Tree, t: TemplateRow, canEdit: boolean): ContractTemp
     entityName: entityName(tree, t.entityId),
     kind: t.kind,
     contractType: t.contractType,
+    roleType: t.roleType || "",
     title: t.title,
     body: t.body,
+    fillableFields: parseFillableFields(t.fillableFields),
     signatoryOffice: t.signatoryOffice,
     active: Boolean(t.active),
     updatedBy: t.updatedBy,
@@ -192,13 +254,20 @@ function templateOut(tree: Tree, t: TemplateRow, canEdit: boolean): ContractTemp
   };
 }
 
-export async function listTemplates(env: Env, tree: Tree, email: string): Promise<ContractTemplates> {
+export async function listTemplates(env: Env, tree: Tree, email: string, unitId?: string): Promise<ContractTemplates> {
   await ensureStarters(env);
   const scope = await adminScope(env, tree, email);
   const keepsAny = [...scope.access.keys()].some((id) => keeps(scope.access, id));
   if (!keepsAny) throw new InvoiceError("Contract templates are kept by HR", 403);
   const rows = await db(env).select().from(contractTemplates).orderBy(contractTemplates.kind, contractTemplates.title);
-  const seen = rows.filter((t) => t.entityId === null || tree.chain(t.entityId).some((u) => scope.access.has(u.id)) || scope.access.has(t.entityId));
+  const unitScope = unitId && tree.byId.has(unitId) ? new Set(tree.subtree(unitId).map((u) => u.id)) : null;
+  const seen = rows.filter((t) => {
+    if (t.entityId === null) return true;
+    const allowed = tree.chain(t.entityId).some((u) => scope.access.has(u.id)) || scope.access.has(t.entityId);
+    if (!allowed) return false;
+    if (unitScope && !unitScope.has(t.entityId) && !tree.chain(unitId!).some((u) => u.id === t.entityId)) return false;
+    return true;
+  });
   const units = [...tree.byId.values()].filter((u) => u.legalName && scope.isAdmin(u.id)).map((u) => ({ id: u.id, name: u.name }));
   return {
     templates: seen.map((t) => templateOut(tree, t, scope.isAdmin(t.entityId))),
@@ -220,7 +289,20 @@ async function checkTemplate(env: Env, tree: Tree, email: string, input: Templat
 
 export async function addTemplate(env: Env, tree: Tree, email: string, input: TemplateIn) {
   await checkTemplate(env, tree, email, input);
-  const row: TemplateRow = { id: crypto.randomUUID(), ...input, active: input.active ? 1 : 0, updatedBy: email, updatedAt: savedAt() };
+  const row: TemplateRow = {
+    id: crypto.randomUUID(),
+    entityId: input.entityId,
+    kind: input.kind,
+    contractType: input.contractType,
+    roleType: input.roleType || "",
+    title: input.title,
+    body: input.body,
+    fillableFields: JSON.stringify(input.fillableFields ?? []),
+    signatoryOffice: input.signatoryOffice,
+    active: input.active ? 1 : 0,
+    updatedBy: email,
+    updatedAt: savedAt(),
+  };
   await db(env).insert(contractTemplates).values(row);
   return templateOut(tree, row, true);
 }
@@ -231,16 +313,35 @@ export async function editTemplate(env: Env, tree: Tree, email: string, id: stri
   const scope = await adminScope(env, tree, email);
   if (!scope.isAdmin(old.entityId)) throw new InvoiceError("Only an HR admin where this template belongs can change it", 403);
   await checkTemplate(env, tree, email, input);
-  const set = { ...input, active: input.active ? 1 : 0, updatedBy: email, updatedAt: savedAt() };
+  const set = {
+    entityId: input.entityId,
+    kind: input.kind,
+    contractType: input.contractType,
+    roleType: input.roleType || "",
+    title: input.title,
+    body: input.body,
+    fillableFields: JSON.stringify(input.fillableFields ?? []),
+    signatoryOffice: input.signatoryOffice,
+    active: input.active ? 1 : 0,
+    updatedBy: email,
+    updatedAt: savedAt(),
+  };
   await db(env).update(contractTemplates).set(set).where(eq(contractTemplates.id, id));
   return templateOut(tree, { ...old, ...set }, true);
 }
 
-/** The template for a kind of document where someone works: their company's own first, then the group's. */
-async function templateFor(env: Env, tree: Tree, entityId: string, kind: TemplateRow["kind"], contractType: string | null | undefined) {
+/** The template for a kind of document where someone works: matching roleType first, then contractType, company before group. */
+async function templateFor(env: Env, tree: Tree, entityId: string, kind: TemplateRow["kind"], contractType: string | null | undefined, roleType?: string | null) {
   await ensureStarters(env);
-  const rows = (await db(env).select().from(contractTemplates).where(and(eq(contractTemplates.kind, kind), eq(contractTemplates.active, 1)))).filter((t) => !t.contractType || !contractType || t.contractType === contractType);
-  const rank = (t: TemplateRow) => (t.contractType && t.contractType === contractType ? 0 : 1);
+  const normRole = (roleType || "").trim().toLowerCase();
+  const rows = (await db(env).select().from(contractTemplates).where(and(eq(contractTemplates.kind, kind), eq(contractTemplates.active, 1)))).filter(
+    (t) => (!t.contractType || !contractType || t.contractType === contractType) && (!t.roleType || !normRole || t.roleType.trim().toLowerCase() === normRole),
+  );
+  const rank = (t: TemplateRow) => {
+    const roleMatch = normRole && t.roleType && t.roleType.trim().toLowerCase() === normRole ? 0 : 2;
+    const typeMatch = contractType && t.contractType === contractType ? 0 : 1;
+    return roleMatch + typeMatch;
+  };
   for (const u of [...tree.chain(entityId).map((x) => x.id), null]) {
     const hits = rows.filter((t) => t.entityId === u).sort((a, b) => rank(a) - rank(b));
     if (hits.length) return hits[0];
@@ -390,7 +491,7 @@ function waitingFor(d: DocRow, employee: string) {
   return CONTRACT_DOC_STATUS_LABEL[d.status];
 }
 
-async function docOut(env: Env, tree: Tree, email: string, d: DocRow): Promise<ContractDoc> {
+async function docOut(env: Env, tree: Tree, email: string, d: DocRow, liveLink: string | null = null): Promise<ContractDoc> {
   const flows = d.flowId ? await flowsFor(env, tree, email, "contract", [d.id]) : [];
   const approval = flows.find((f) => f.id === d.flowId) ?? null;
   const v = await viewerOf(env, tree, email, d, approval?.steps.flatMap((s) => s.groups.flatMap((g) => g.people)) ?? []);
@@ -410,10 +511,16 @@ async function docOut(env: Env, tree: Tree, email: string, d: DocRow): Promise<C
     entityName: entityName(tree, d.entityId),
     kind: d.kind,
     templateId: d.templateId,
+    roleType: d.roleType || "",
     title: d.title,
     body: hidden ? "" : d.body,
     bodyHidden: hidden,
     terms: hidden ? { ...terms, basic: null } : terms,
+    fillableFields: parseFillableFields(d.fillableFields),
+    filledValues: parseFilledValues(d.filledValues),
+    attachment: d.attachmentKey ? { name: d.attachmentName, type: d.attachmentType, size: d.attachmentSize } : null,
+    signedOn: d.signedOn ?? (d.employeeSignedAt ? d.employeeSignedAt.slice(0, 10) : null),
+    liveLink,
     unfilled: unfilledIn(d.body),
     previousContractId: d.previousContractId,
     contractId: d.contractId,
@@ -437,8 +544,8 @@ async function docOut(env: Env, tree: Tree, email: string, d: DocRow): Promise<C
       submit: v.keep && d.status === "draft" && !hidden,
       sign: turn,
       cancel: v.keep && (d.status === "draft" || d.status === "signing"),
-      paper: v.keep && signing,
-      resend: v.keep && signing && !d.employeeSignedAt && !person.email && Boolean(person.workEmail),
+      paper: v.keep && (signing || d.status === "draft"),
+      resend: v.keep && signing && !d.employeeSignedAt,
     },
   };
 }
@@ -452,10 +559,13 @@ function rowOut(tree: Tree, d: DocRow, employee: string): ContractDocRow {
 }
 
 /** Documents waiting for this person's signature, and those HR keeps where they keep records. */
-export async function listDocs(env: Env, tree: Tree, email: string, query: { employeeId?: string } = {}): Promise<ContractDocList> {
+export async function listDocs(env: Env, tree: Tree, email: string, query: { employeeId?: string; unitId?: string } = {}): Promise<ContractDocList> {
   const me = normaliseEmail(email);
   const access = await hrAccess(env, tree, email);
-  const keptIds = [...access.keys()].filter((id) => keeps(access, id));
+  const allKeptIds = [...access.keys()].filter((id) => keeps(access, id));
+  const keptIds = query.unitId && tree.byId.has(query.unitId) && allKeptIds.includes(query.unitId)
+    ? tree.subtree(query.unitId).map((u) => u.id).filter((id) => allKeptIds.includes(id))
+    : allKeptIds;
   const [mine] = await db(env).select({ id: employees.id }).from(employees).where(eq(employees.emailNorm, me)).limit(1);
   const signing = await db(env).select().from(contractDocuments).where(eq(contractDocuments.status, "signing"));
   const toSign = signing.filter((d) => (!d.employeeSignedAt && mine && d.employeeId === mine.id) || (d.employeeSignedAt && d.signatoryEmail && normaliseEmail(d.signatoryEmail) === me && d.employeeId !== mine?.id));
@@ -517,9 +627,10 @@ export async function draftDoc(env: Env, tree: Tree, email: string, employeeId: 
   if (person.emailNorm === normaliseEmail(email)) throw new InvoiceError("Someone else in HR must draft your own contract documents", 403);
   if (!keeps(access, job.entityId)) throw new InvoiceError("Contract documents are drafted by HR officers and admins where the person works", 403);
   if (person.status === "left") throw new InvoiceError(`${person.name} has left`, 409);
+  const standalone = isStandaloneKind(input.kind);
   const rows = await contractsOf(env, employeeId);
-  const prev = input.kind === "new" ? null : pickContract(rows, input.previousContractId);
-  if (input.kind !== "new" && !prev) throw new InvoiceError(`${person.name} has no contract on their record for this to follow. Draft a new contract instead.`, 409);
+  const prev = input.kind === "new" || standalone ? null : pickContract(rows, input.previousContractId);
+  if (input.kind !== "new" && !standalone && !prev) throw new InvoiceError(`${person.name} has no contract on their record for this to follow. Draft a new contract instead.`, 409);
   if (input.kind === "renewal" && !prev?.endsOn) throw new InvoiceError("That contract has no end date, so there is nothing to renew", 409);
   const t = input.terms;
   let terms: ContractTerms = { ...t };
@@ -532,23 +643,34 @@ export async function draftDoc(env: Env, tree: Tree, email: string, employeeId: 
   }
   terms = await checkPosition(env, job.entityId, terms, tree);
   await checkPayTerms(env, tree, email, job.entityId, terms);
+  const roleType = (input.roleType || job.jobTitle || "").trim();
   const template = input.templateId
     ? (await db(env).select().from(contractTemplates).where(eq(contractTemplates.id, input.templateId)).limit(1))[0]
-    : await templateFor(env, tree, job.entityId, input.kind, terms.contractType);
+    : await templateFor(env, tree, job.entityId, input.kind, terms.contractType, roleType);
   if (input.templateId && (!template || template.kind !== input.kind)) throw new InvoiceError("That template is for another kind of document");
   if (!template) throw new InvoiceError(`There is no ${CONTRACT_DOC_KIND_LABEL[input.kind].toLowerCase()} template yet. Add one on the Contract templates page.`, 409);
   const now = savedAt();
   const base = { employeeId, entityId: job.entityId, previousContractId: prev?.id ?? null, signatoryOffice: template.signatoryOffice, createdAt: now };
   const values = await fieldValues(env, tree, base, terms);
+  const docTitle = (input.title || "").trim() || template.title;
+  const docBody = (input.body || "").trim() ? fill(input.body!, values) : fill(template.body, values);
+  const docFillable = input.fillableFields !== undefined ? JSON.stringify(input.fillableFields) : template.fillableFields;
   const row: DocRow = {
     id: crypto.randomUUID(),
     reference: await nextReference(env, now),
     ...base,
     kind: input.kind,
     templateId: template.id,
-    title: template.title,
-    body: fill(template.body, values),
+    roleType: template.roleType || roleType,
+    title: docTitle,
+    body: docBody,
     terms: JSON.stringify(terms),
+    fillableFields: docFillable,
+    filledValues: "{}",
+    attachmentKey: null,
+    attachmentName: "",
+    attachmentType: "",
+    attachmentSize: 0,
     contractId: null,
     status: "draft",
     flowId: null,
@@ -562,6 +684,7 @@ export async function draftDoc(env: Env, tree: Tree, email: string, employeeId: 
     companySignedAt: null,
     companySignedBy: null,
     companySignature: "",
+    signedOn: null,
     documentId: null,
     paperReason: "",
     cancelReason: "",
@@ -614,9 +737,16 @@ export async function draftFromOffer(
     ...base,
     kind,
     templateId: template.id,
+    roleType: template.roleType || input.jobTitle || "",
     title: template.title,
     body: fill(template.body, await fieldValues(env, tree, base, terms)),
     terms: JSON.stringify(terms),
+    fillableFields: template.fillableFields,
+    filledValues: "{}",
+    attachmentKey: null,
+    attachmentName: "",
+    attachmentType: "",
+    attachmentSize: 0,
     contractId: null,
     status: "approval",
     flowId: null,
@@ -630,6 +760,7 @@ export async function draftFromOffer(
     companySignedAt: null,
     companySignedBy: null,
     companySignature: "",
+    signedOn: null,
     documentId: null,
     paperReason: "",
     cancelReason: "",
@@ -659,7 +790,14 @@ export async function editDoc(env: Env, tree: Tree, email: string, id: string, i
   const terms = await checkPosition(env, d.entityId, input.terms, tree);
   await checkPayTerms(env, tree, email, d.entityId, terms, before);
   const body = fill(input.body, await fieldValues(env, tree, d, terms));
-  const set = { title: input.title, body, terms: JSON.stringify(terms), updatedAt: nowIso() };
+  const set = {
+    title: input.title,
+    body,
+    terms: JSON.stringify(terms),
+    ...(input.roleType !== undefined ? { roleType: input.roleType } : {}),
+    ...(input.fillableFields !== undefined ? { fillableFields: JSON.stringify(input.fillableFields) } : {}),
+    updatedAt: nowIso(),
+  };
   await db(env).update(contractDocuments).set(set).where(and(eq(contractDocuments.id, id), eq(contractDocuments.status, "draft")));
   return docOut(env, tree, email, { ...d, ...set });
 }
@@ -688,8 +826,8 @@ async function checkReady(env: Env, d: DocRow, terms: ContractTerms) {
 }
 
 function approvalRoute(d: DocRow, terms: ContractTerms): { area: string; flags: string[] } | null {
-  // From an accepted offer: the offer chain already approved the terms.
-  if (d.offerId) return null;
+  // From an accepted offer or standalone agreement (NDA/policy/agreement): straight to signing.
+  if (d.offerId || isStandaloneKind(d.kind)) return null;
   if (d.kind === "new") return { area: "contract", flags: [] };
   if (d.kind === "renewal") return { area: "contract", flags: ["renewal"] };
   if (d.kind === "amendment") return terms.basic ? { area: "pay_change", flags: [] } : { area: "contract", flags: ["amendment"] };
@@ -719,8 +857,8 @@ export async function submitDoc(env: Env, tree: Tree, email: string, id: string)
   await checkReady(env, d, terms);
   const person = await personOf(env, d.employeeId);
   const signer = await signatoryFor(env, tree, d.entityId, d.signatoryOffice);
-  if (!signer) throw new InvoiceError(`Nobody holds the office of ${OFFICE_KINDS[d.signatoryOffice] ?? d.signatoryOffice} to sign for the company. Fill it on the Organisation page first.`, 409);
-  if (person.emailNorm && normaliseEmail(signer.email) === person.emailNorm) throw new InvoiceError("The company's signatory can't sign their own contract. Choose a template with another signatory.", 409);
+  if (!signer && !isStandaloneKind(d.kind)) throw new InvoiceError(`Nobody holds the office of ${OFFICE_KINDS[d.signatoryOffice] ?? d.signatoryOffice} to sign for the company. Fill it on the Organisation page first.`, 409);
+  if (signer && person.emailNorm && normaliseEmail(signer.email) === person.emailNorm) throw new InvoiceError("The company's signatory can't sign their own contract. Choose a template with another signatory.", 409);
   const route = approvalRoute(d, terms);
   const claimed = await db(env).update(contractDocuments).set({ status: "approval", lastDecision: "", updatedAt: nowIso() }).where(and(eq(contractDocuments.id, id), eq(contractDocuments.status, "draft"))).returning({ id: contractDocuments.id });
   if (!claimed.length) throw new InvoiceError("Someone else sent this on a moment ago. Look again.", 409);
@@ -779,10 +917,12 @@ async function newLink(env: Env, d: DocRow, to: string, by: string) {
   return token;
 }
 
-async function emailLink(env: Env, tree: Tree, d: DocRow, person: Person, by: string) {
-  const token = await newLink(env, d, person.workEmail, by);
+async function emailLink(env: Env, tree: Tree, d: DocRow, person: Person, by: string): Promise<{ sent: boolean; href: string }> {
+  const targetEmail = person.email || person.workEmail || "";
+  const token = await newLink(env, d, targetEmail || d.employeeId, by);
   const app = appUrl(env);
   const href = `${app}/next/sign/${token}`;
+  if (!targetEmail) return { sent: false, href };
   const company = tree.legalUnit(d.entityId).name;
   const heading = `${company} has a document for you to sign`;
   const html = layout({
@@ -795,24 +935,28 @@ async function emailLink(env: Env, tree: Tree, d: DocRow, person: Person, by: st
     footnote: "If you were not expecting this, ignore it or tell the company's HR team.",
   });
   const text = [heading, "", `${d.title} (${d.reference})`, `Read and sign: ${href}`, "", `The link works once and for ${LINK_DAYS} days.`].join("\n");
-  return sendMail(env, person.workEmail, { subject: heading.slice(0, 120), text, html }, "hr");
+  const sent = await sendMail(env, targetEmail, { subject: heading.slice(0, 120), text, html }, "hr");
+  return { sent, href };
 }
 
 /** Approved, or needing no approval: name the signatory and ask the employee to sign. */
-async function toSigning(env: Env, tree: Tree, d: DocRow, by: string) {
+async function toSigning(env: Env, tree: Tree, d: DocRow, by: string): Promise<string | null> {
   const signer = await signatoryFor(env, tree, d.entityId, d.signatoryOffice);
   await db(env).update(contractDocuments).set({ status: "signing", signatoryEmail: signer?.email ?? null, signatoryName: signer?.name ?? "", updatedAt: nowIso() }).where(eq(contractDocuments.id, d.id));
   const person = await personOf(env, d.employeeId);
   const keepers = await keepersFor(env, tree, d.entityId);
+  let liveLink: string | null = null;
   if (person.email) {
     await notify(env, [person.email], { unitId: d.entityId, kind: "hr", recordId: d.id, title: `Please read and sign: ${d.title}`, body: `${d.reference}. Open it in Centra to sign.`, link: docLink(d.id) }, by);
   } else if (person.workEmail) {
-    const sent = await emailLink(env, tree, { ...d, status: "signing" }, person, by);
+    const { sent, href } = await emailLink(env, tree, { ...d, status: "signing" }, person, by);
+    liveLink = href;
     if (!sent) await notify(env, [d.createdBy], { unitId: d.entityId, kind: "hr", recordId: d.id, title: `${d.reference}: the signing link could not be emailed`, body: `Check ${person.name}'s work email, then send the link again, or upload a copy signed on paper.`, link: docLink(d.id) }, by);
   } else {
     await notify(env, [d.createdBy, ...keepers], { unitId: d.entityId, kind: "hr", recordId: d.id, title: `${d.reference} is ready to sign`, body: `${person.name} has no Centra sign-in or work email. Add a work email and send the link, or upload a copy signed on paper.`, link: docLink(d.id) }, by);
   }
-  if (!signer) await notify(env, keepers, { unitId: d.entityId, kind: "hr", recordId: d.id, title: `${d.reference} has nobody to sign for the company`, body: `Fill the office of ${OFFICE_KINDS[d.signatoryOffice] ?? d.signatoryOffice} on the Organisation page.`, link: docLink(d.id) }, by);
+  if (!signer && !isStandaloneKind(d.kind)) await notify(env, keepers, { unitId: d.entityId, kind: "hr", recordId: d.id, title: `${d.reference} has nobody to sign for the company`, body: `Fill the office of ${OFFICE_KINDS[d.signatoryOffice] ?? d.signatoryOffice} on the Organisation page.`, link: docLink(d.id) }, by);
+  return liveLink;
 }
 
 export async function resendLink(env: Env, tree: Tree, email: string, id: string) {
@@ -820,11 +964,8 @@ export async function resendLink(env: Env, tree: Tree, email: string, id: string
   await keeperFor(env, tree, email, d);
   if (d.status !== "signing" || d.employeeSignedAt) throw new InvoiceError("This document is not waiting for the employee to sign", 409);
   const person = await personOf(env, d.employeeId);
-  if (person.email) throw new InvoiceError(`${person.name} signs in Centra, so there is no link to send`, 409);
-  if (!person.workEmail) throw new InvoiceError(`Add ${person.name}'s work email to their record first`, 409);
-  const sent = await emailLink(env, tree, d, person, email);
-  if (!sent) throw new InvoiceError("The link could not be emailed. Check the work email and that email is set up on the server.", 502);
-  return docOut(env, tree, email, d);
+  const { href } = await emailLink(env, tree, d, person, email);
+  return docOut(env, tree, email, d, href);
 }
 
 function pngBytes(dataUrl: string): Uint8Array | undefined {
@@ -832,14 +973,45 @@ function pngBytes(dataUrl: string): Uint8Array | undefined {
   return m ? Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0)) : undefined;
 }
 
-async function employeeSigns(env: Env, tree: Tree, d: DocRow, name: string, signature: string, byLink: boolean, by: string) {
+function validateFilledValues(d: DocRow, raw?: Record<string, string>): Record<string, string> {
+  const fields = parseFillableFields(d.fillableFields);
+  const incoming = raw ?? {};
+  const cleaned: Record<string, string> = {};
+  for (const f of fields) {
+    const val = String(incoming[f.key] ?? "").trim().slice(0, 500);
+    if (f.required && !val) throw new InvoiceError(`Please fill in "${f.label}" before signing`);
+    if (val) cleaned[f.key] = val;
+  }
+  return cleaned;
+}
+
+async function employeeSigns(env: Env, tree: Tree, d: DocRow, name: string, signature: string, byLink: boolean, by: string, filled?: Record<string, string>) {
+  const filledValues = validateFilledValues(d, filled);
   const at = nowIso();
+  const signedDate = at.slice(0, 10);
   const done = await db(env)
     .update(contractDocuments)
-    .set({ employeeSignedAt: at, employeeSignedName: name, employeeSignature: signature, employeeSignedByLink: byLink ? 1 : 0, updatedAt: at })
+    .set({
+      employeeSignedAt: at,
+      employeeSignedName: name,
+      employeeSignature: signature,
+      employeeSignedByLink: byLink ? 1 : 0,
+      filledValues: JSON.stringify(filledValues),
+      signedOn: signedDate,
+      updatedAt: at,
+    })
     .where(and(eq(contractDocuments.id, d.id), eq(contractDocuments.status, "signing"), isNull(contractDocuments.employeeSignedAt)))
     .returning({ id: contractDocuments.id });
   if (!done.length) throw new InvoiceError("This document has already been signed", 409);
+  // Standalone agreements/NDAs with no required company signatory finish immediately upon employee signature.
+  if (isStandaloneKind(d.kind) && !d.signatoryEmail) {
+    const store = bucket(env);
+    const updated = (await docRow(env, d.id)) as DocRow;
+    const pdf = await docPdf(env, tree, updated);
+    await fileDocument(env, store, updated, pdf, `${d.reference}.pdf`, "application/pdf", by);
+    await finish(env, tree, (await docRow(env, d.id)) as DocRow, by);
+    return;
+  }
   if (d.signatoryEmail) await notify(env, [d.signatoryEmail], { unitId: d.entityId, kind: "hr", recordId: d.id, title: `Please sign for the company: ${d.title}`, body: `${d.reference}. The employee has signed.`, link: docLink(d.id) }, by);
   await notify(env, [d.createdBy], { unitId: d.entityId, kind: "hr", recordId: d.id, title: `${d.reference}: the employee has signed`, body: d.signatoryName ? `Waiting for ${d.signatoryName}.` : "Waiting for the company's signatory.", link: docLink(d.id) }, by);
 }
@@ -853,7 +1025,7 @@ export async function signDoc(env: Env, tree: Tree, email: string, id: string, i
   if (!signature) throw new InvoiceError("Draw your signature to sign");
   if (!d.employeeSignedAt) {
     if (!v.self) throw new InvoiceError("The employee signs first", 403);
-    await employeeSigns(env, tree, d, input.name, signature, false, email);
+    await employeeSigns(env, tree, d, input.name, signature, false, email, input.filledValues);
   } else {
     if (!v.signatory || v.self) throw new InvoiceError(`${d.signatoryName || "The company's signatory"} signs for the company`, 403);
     await companySigns(env, tree, d, input.name, signature, email);
@@ -891,9 +1063,22 @@ async function docPdf(env: Env, tree: Tree, d: DocRow) {
     ["Reference", d.reference],
     ["Employee", `${person.name} (${person.id})`],
   ];
+  if (d.roleType) facts.push(["Role type", d.roleType]);
   if (terms.contractType) facts.push(["Contract", `${CONTRACT_TYPE_LABEL[terms.contractType]}, from ${nice(terms.startsOn)}${terms.endsOn ? ` to ${nice(terms.endsOn)}` : ""}`]);
   if (terms.effectiveFrom) facts.push(["Takes effect", nice(terms.effectiveFrom)]);
   if (terms.lastDay) facts.push(["Last day", nice(terms.lastDay)]);
+  if (d.attachmentName) facts.push(["Attached file", d.attachmentName]);
+  const fields = parseFillableFields(d.fillableFields);
+  const filled = parseFilledValues(d.filledValues);
+  for (const f of fields) {
+    if (filled[f.key]) facts.push([f.label, filled[f.key]]);
+  }
+  const sigs: { label: string; name: string; date: string; image?: Uint8Array }[] = [
+    { label: "Employee", name: d.employeeSignedName, date: nice(d.signedOn || d.employeeSignedAt), image: pngBytes(d.employeeSignature) },
+  ];
+  if (d.companySignedAt) {
+    sigs.push({ label: `For ${head.company.legalName || legal.name}: ${OFFICE_KINDS[d.signatoryOffice] ?? ""}`.trim(), name: d.signatoryName, date: nice(d.companySignedAt), image: pngBytes(d.companySignature) });
+  }
   return renderDocPdf({
     company: head.company,
     icon: head.icon,
@@ -903,12 +1088,11 @@ async function docPdf(env: Env, tree: Tree, d: DocRow) {
     body: d.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean),
     tables: [],
     notes: [
-      `Signed in Centra. The employee signed on ${nice(d.employeeSignedAt)}${d.employeeSignedByLink ? " through a one-time link sent to their email" : " while signed in"}; ${d.signatoryName} signed for the company on ${nice(d.companySignedAt)}.`,
+      d.companySignedAt
+        ? `Signed in Centra. The employee signed on ${nice(d.employeeSignedAt)}${d.employeeSignedByLink ? " through a live signing link" : " while signed in"}; ${d.signatoryName} signed for the company on ${nice(d.companySignedAt)}.`
+        : `Signed in Centra by ${d.employeeSignedName} on ${nice(d.signedOn || d.employeeSignedAt)}${d.employeeSignedByLink ? " through a live signing link" : " while signed in"}.`,
     ],
-    signatures: [
-      { label: "Employee", name: d.employeeSignedName, date: nice(d.employeeSignedAt), image: pngBytes(d.employeeSignature) },
-      { label: `For ${head.company.legalName || legal.name}: ${OFFICE_KINDS[d.signatoryOffice] ?? ""}`.trim(), name: d.signatoryName, date: nice(d.companySignedAt), image: pngBytes(d.companySignature) },
-    ],
+    signatures: sigs,
     footer: `${d.reference} · ${head.company.legalName || legal.name}`,
   });
 }
@@ -1069,19 +1253,141 @@ async function recordBasic(env: Env, d: DocRow, terms: ContractTerms, from: stri
   });
 }
 
-/** A copy signed on paper, uploaded in place of signing in Centra. */
-export async function paperDoc(env: Env, tree: Tree, email: string, id: string, input: { reason: string; name: string }, bytes: Uint8Array) {
+/** A copy signed on paper, uploaded in place of signing in Centra, with explicit date of signing. */
+export async function paperDoc(env: Env, tree: Tree, email: string, id: string, input: { reason: string; name: string; signedOn?: string }, bytes: Uint8Array) {
   const store = bucket(env);
   const d = await docRow(env, id);
   await keeperFor(env, tree, email, d);
-  if (d.status !== "signing") throw new InvoiceError("Only a document out for signature can be completed on paper", 409);
+  if (d.status !== "signing" && d.status !== "draft") throw new InvoiceError("Only a draft or document out for signature can be completed with a signed upload", 409);
   const reason = input.reason.trim().slice(0, 300);
   if (!reason) throw new InvoiceError("Say why it was signed on paper");
+  const signedOn = input.signedOn && /^\d{4}-\d{2}-\d{2}$/.test(input.signedOn) ? input.signedOn : isoToday();
   const { name, type } = checkUpload(input.name, bytes);
-  const claimed = await db(env).update(contractDocuments).set({ paperReason: reason, companySignedBy: email, updatedAt: nowIso() }).where(and(eq(contractDocuments.id, id), eq(contractDocuments.status, "signing"), isNull(contractDocuments.companySignedAt))).returning({ id: contractDocuments.id });
+  const claimed = await db(env)
+    .update(contractDocuments)
+    .set({ paperReason: reason, signedOn, companySignedBy: email, updatedAt: nowIso() })
+    .where(and(eq(contractDocuments.id, id), inArray(contractDocuments.status, ["draft", "signing"]), isNull(contractDocuments.companySignedAt)))
+    .returning({ id: contractDocuments.id });
   if (!claimed.length) throw new InvoiceError("This document was signed a moment ago", 409);
   await fileDocument(env, store, d, bytes, name, type, email);
   await finish(env, tree, await docRow(env, id), email);
+  return docOut(env, tree, email, await docRow(env, id));
+}
+
+/** Attach a PDF/document file (e.g. NDA, role contract, policy) to a draft or signing document. */
+export async function uploadAttachment(env: Env, tree: Tree, email: string, id: string, fileName: string, bytes: Uint8Array) {
+  const store = bucket(env);
+  const d = await docRow(env, id);
+  await keeperFor(env, tree, email, d);
+  if (d.status !== "draft" && d.status !== "signing") throw new InvoiceError("Attachments can only be added while a document is in draft or out for signature", 409);
+  const { name, type } = checkUpload(fileName, bytes);
+  const key = `hr-attachments/${d.id}/${crypto.randomUUID()}`;
+  await store.put(key, bytes, { httpMetadata: { contentType: type }, customMetadata: { name, uploadedBy: email } });
+  const oldKey = d.attachmentKey;
+  await db(env)
+    .update(contractDocuments)
+    .set({ attachmentKey: key, attachmentName: name, attachmentType: type, attachmentSize: bytes.length, updatedAt: nowIso() })
+    .where(eq(contractDocuments.id, id));
+  if (oldKey) await store.delete(oldKey).catch(() => undefined);
+  return docOut(env, tree, email, await docRow(env, id));
+}
+
+/** Download an attached document (authenticated). */
+export async function downloadAttachment(env: Env, tree: Tree, email: string, id: string) {
+  const d = await docRow(env, id);
+  const v = await viewerOf(env, tree, email, d);
+  if (!mayOpen(v, d)) throw new InvoiceError("There is no such document", 404);
+  if (!d.attachmentKey) throw new InvoiceError("No attachment on this document", 404);
+  const obj = await bucket(env).get(d.attachmentKey);
+  if (!obj) throw new InvoiceError("Attachment file not found", 404);
+  return { bytes: await obj.arrayBuffer(), name: d.attachmentName, type: d.attachmentType || "application/octet-stream" };
+}
+
+/** Download an attached document via a public live signing token. */
+export async function publicAttachment(env: Env, token: string) {
+  const l = await linkFor(env, token);
+  const d = await docRow(env, l.documentId);
+  if (d.status !== "signing" || l.usedAt || l.expiresAt < new Date().toISOString()) throw new InvoiceError("This signing link is no longer active", 410);
+  if (!d.attachmentKey) throw new InvoiceError("No attachment on this document", 404);
+  const obj = await bucket(env).get(d.attachmentKey);
+  if (!obj) throw new InvoiceError("Attachment file not found", 404);
+  return { bytes: await obj.arrayBuffer(), name: d.attachmentName, type: d.attachmentType || "application/octet-stream" };
+}
+
+/** One-step upload of an already-signed contract, NDA, or agreement with its explicit date of signing. */
+export async function uploadSignedDoc(
+  env: Env,
+  tree: Tree,
+  email: string,
+  employeeId: string,
+  input: { kind: DocRow["kind"]; title: string; roleType?: string; signedOn: string; contractType?: ContractTerms["contractType"]; startsOn?: string | null; endsOn?: string | null; reason?: string; fileName: string },
+  bytes: Uint8Array,
+) {
+  const store = bucket(env);
+  const person = await personOf(env, employeeId);
+  const job = await jobOf(env, employeeId);
+  if (!job) throw new InvoiceError(`${person.name} has no job on their record yet`, 409);
+  const access = await hrAccess(env, tree, email);
+  if (person.emailNorm === normaliseEmail(email)) throw new InvoiceError("Someone else in HR must upload your own signed contract documents", 403);
+  if (!keeps(access, job.entityId)) throw new InvoiceError("Signed documents are uploaded by HR officers and admins where the person works", 403);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.signedOn)) throw new InvoiceError("Provide the date of signing (YYYY-MM-DD)");
+  const title = (input.title || "").trim() || CONTRACT_DOC_KIND_LABEL[input.kind];
+  const { name, type } = checkUpload(input.fileName, bytes);
+  const terms: ContractTerms = TermsSchema.parse({
+    contractType: input.contractType ?? null,
+    startsOn: input.startsOn || (input.kind === "new" ? input.signedOn : null),
+    endsOn: input.endsOn || null,
+    jobTitle: job.jobTitle,
+    workLocation: job.workLocation,
+  });
+  const now = savedAt();
+  const id = crypto.randomUUID();
+  const row: DocRow = {
+    id,
+    reference: await nextReference(env, now),
+    employeeId,
+    entityId: job.entityId,
+    kind: input.kind,
+    templateId: null,
+    roleType: (input.roleType || job.jobTitle || "").trim(),
+    title,
+    body: `Signed document uploaded by HR on ${now.slice(0, 10)}. Date of signing: ${input.signedOn}.`,
+    terms: JSON.stringify(terms),
+    fillableFields: "[]",
+    filledValues: "{}",
+    attachmentKey: null,
+    attachmentName: "",
+    attachmentType: "",
+    attachmentSize: 0,
+    previousContractId: null,
+    contractId: null,
+    status: "signed",
+    flowId: null,
+    lastDecision: "",
+    signatoryOffice: "company_md",
+    signatoryEmail: null,
+    signatoryName: "",
+    employeeSignedAt: `${input.signedOn}T00:00:00Z`,
+    employeeSignedName: person.name,
+    employeeSignature: "",
+    employeeSignedByLink: 0,
+    companySignedAt: `${input.signedOn}T00:00:00Z`,
+    companySignedBy: email,
+    companySignature: "",
+    signedOn: input.signedOn,
+    documentId: null,
+    paperReason: (input.reason || "Already signed copy uploaded by HR").trim().slice(0, 300),
+    cancelReason: "",
+    createdBy: email,
+    createdAt: now,
+    updatedAt: nowIso(),
+    offerId: null,
+  };
+  await db(env).insert(contractDocuments).values(row);
+  await fileDocument(env, store, row, bytes, name, type, email);
+  if (input.kind === "new" && terms.contractType && terms.startsOn) {
+    await finish(env, tree, (await docRow(env, id)) as DocRow, email);
+  }
   return docOut(env, tree, email, await docRow(env, id));
 }
 
@@ -1108,7 +1414,7 @@ async function publicView(env: Env, tree: Tree, l: typeof signingLinks.$inferSel
   const person = await personOf(env, d.employeeId);
   const expired = l.expiresAt < new Date().toISOString();
   const done = d.employeeSignedAt
-    ? `Signed on ${nice(d.employeeSignedAt)}. Thank you.`
+    ? `Signed on ${nice(d.signedOn || d.employeeSignedAt)}. Thank you.`
     : d.status !== "signing"
       ? "This document no longer needs your signature."
       : l.usedAt
@@ -1116,7 +1422,20 @@ async function publicView(env: Env, tree: Tree, l: typeof signingLinks.$inferSel
         : expired
           ? "This link has expired. Ask HR to send a fresh one."
           : null;
-  return { reference: d.reference, title: d.title, body: done ? "" : d.body, company: tree.legalUnit(d.entityId).name, employee: person.name, expiresAt: l.expiresAt, done };
+  return {
+    reference: d.reference,
+    kind: d.kind,
+    roleType: d.roleType || "",
+    title: d.title,
+    body: done ? "" : d.body,
+    company: tree.legalUnit(d.entityId).name,
+    employee: person.name,
+    expiresAt: l.expiresAt,
+    fillableFields: done ? [] : parseFillableFields(d.fillableFields),
+    filledValues: parseFilledValues(d.filledValues),
+    attachment: !done && d.attachmentKey ? { name: d.attachmentName, type: d.attachmentType, size: d.attachmentSize } : null,
+    done,
+  };
 }
 
 export async function linkView(env: Env, tree: Tree, token: string) {
@@ -1129,10 +1448,12 @@ export async function signByLink(env: Env, tree: Tree, token: string, input: Sig
   if (view.done) throw new InvoiceError(view.done, 409);
   const signature = cleanSignature(input.signature);
   if (!signature) throw new InvoiceError("Draw your signature to sign");
+  const d = await docRow(env, l.documentId);
+  // Validate fillable fields BEFORE marking link used so the signer can fix missing fields!
+  validateFilledValues(d, input.filledValues);
   const used = await db(env).update(signingLinks).set({ usedAt: nowIso() }).where(and(eq(signingLinks.tokenHash, l.tokenHash), isNull(signingLinks.usedAt))).returning({ h: signingLinks.tokenHash });
   if (!used.length) throw new InvoiceError("This link has just been used", 409);
-  const d = await docRow(env, l.documentId);
-  await employeeSigns(env, tree, d, input.name, signature, true, l.email);
+  await employeeSigns(env, tree, d, input.name, signature, true, l.email, input.filledValues);
   return publicView(env, tree, l);
 }
 

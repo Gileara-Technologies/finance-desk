@@ -707,38 +707,83 @@ export function isTaskArchived(task: { status: string; completedAt: string | nul
 
 // ---- Scoped Directory & People Lookups ----
 
-/** All unit IDs within the active company plus its ancestor chain (so parent-level role holders appear). */
+/** All unit IDs within the active company, its full descendant subtree, and its ancestor chain. */
 export function scopedDirectoryUnitIds(scope: Pick<PmScope, "tree" | "entityId" | "unitIds">): string[] {
   const set = new Set<string>(scope.unitIds);
-  for (const u of scope.tree.chain(scope.entityId)) set.add(u.id);
+  if (scope.tree.byId.has(scope.entityId)) {
+    for (const u of scope.tree.subtree(scope.entityId)) set.add(u.id);
+    for (const u of scope.tree.chain(scope.entityId)) set.add(u.id);
+  }
   return [...set];
 }
 
-/** List active users scoped strictly to units accessible within `scope.entityId`. */
+/** List active users and HR employees scoped to units accessible within `scope.entityId`. */
 export async function listScopedDirectory(scope: Pick<PmScope, "env" | "tree" | "entityId" | "unitIds">): Promise<PmPerson[]> {
   const unitList = scopedDirectoryUnitIds(scope);
   if (!unitList.length) return [];
   const marks = unitList.map(() => "?").join(",");
-  const { results } = await scope.env.DB.prepare(
-    `SELECT DISTINCT u.email_norm, u.email, u.name, u.title
-     FROM users u
-     WHERE u.active = 1 AND (
-       EXISTS (SELECT 1 FROM memberships m WHERE m.email_norm = u.email_norm AND m.entity_id IN (${marks}))
-       OR EXISTS (SELECT 1 FROM module_roles r WHERE r.email_norm = u.email_norm AND r.entity_id IN (${marks}))
-     )
-     ORDER BY lower(CASE WHEN u.name <> '' THEN u.name ELSE u.email END)
-     LIMIT 500`,
-  )
-    .bind(...unitList, ...unitList)
-    .all<{ email_norm: string; email: string; name: string; title: string }>();
+  const [userRes, hrRes] = await Promise.all([
+    scope.env.DB.prepare(
+      `SELECT DISTINCT u.email_norm, u.email, u.name, u.title
+       FROM users u
+       WHERE u.active = 1 AND (
+         EXISTS (SELECT 1 FROM memberships m WHERE m.email_norm = u.email_norm AND m.entity_id IN (${marks}))
+         OR EXISTS (SELECT 1 FROM module_roles r WHERE r.email_norm = u.email_norm AND r.entity_id IN (${marks}))
+         OR EXISTS (
+           SELECT 1 FROM employees e
+           JOIN employment emp ON emp.employee_id = e.id
+           WHERE e.email_norm = u.email_norm AND e.status = 'active' AND emp.entity_id IN (${marks})
+         )
+       )
+       ORDER BY lower(CASE WHEN u.name <> '' THEN u.name ELSE u.email END)
+       LIMIT 500`,
+    )
+      .bind(...unitList, ...unitList, ...unitList)
+      .all<{ email_norm: string; email: string; name: string; title: string }>(),
+    scope.env.DB.prepare(
+      `SELECT e.email_norm, e.work_email, e.first_name, e.last_name, e.preferred_name,
+              (SELECT emp.job_title FROM employment emp WHERE emp.employee_id = e.id ORDER BY emp.effective_from DESC, emp.recorded_at DESC LIMIT 1) AS job_title
+       FROM employees e
+       WHERE e.status = 'active'
+         AND EXISTS (SELECT 1 FROM employment emp WHERE emp.employee_id = e.id AND emp.entity_id IN (${marks}))
+       LIMIT 500`,
+    )
+      .bind(...unitList)
+      .all<{ email_norm: string | null; work_email: string; first_name: string; last_name: string; preferred_name: string; job_title: string | null }>(),
+  ]);
 
-  return results.map((u) => ({
-    id: u.email_norm,
-    email: u.email,
-    name: u.name || u.email,
-    title: u.title || "",
-    avatarUrl: null,
-  }));
+  const byNorm = new Map<string, PmPerson>();
+  for (const u of userRes.results) {
+    byNorm.set(u.email_norm, {
+      id: u.email_norm,
+      email: u.email,
+      name: u.name || u.email,
+      title: u.title || "",
+      avatarUrl: null,
+    });
+  }
+  // Enrich with HR employee names/titles and include any active HR employee with an email.
+  for (const e of hrRes.results) {
+    const rawEmail = (e.work_email || "").trim().toLowerCase();
+    const norm = e.email_norm || (rawEmail ? normaliseEmail(rawEmail) : "");
+    if (!norm) continue;
+    const hrName = `${e.preferred_name || e.first_name} ${e.last_name}`.trim();
+    const existing = byNorm.get(norm);
+    if (existing) {
+      if ((!existing.name || existing.name === existing.email) && hrName) existing.name = hrName;
+      if (!existing.title && e.job_title) existing.title = e.job_title;
+    } else if (rawEmail) {
+      byNorm.set(norm, {
+        id: norm,
+        email: rawEmail,
+        name: hrName || rawEmail,
+        title: e.job_title || "",
+        avatarUrl: null,
+      });
+    }
+  }
+
+  return [...byNorm.values()].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
 
 /** Resolve user display records by normalised email (chunks at 80 for D1 parameter limits). */

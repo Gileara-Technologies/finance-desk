@@ -20,6 +20,136 @@ export const Route = createFileRoute("/_app/people")({ component: PeoplePage });
 
 type Tab = "people" | "units" | "stand-ins";
 type StatusFilter = "all" | "active" | "inactive";
+type ModuleKey = "finance" | "hr" | "procurement" | "inventory" | "projects";
+type ModuleFilter = "all" | ModuleKey;
+type EffectiveLevel = "admin" | "team" | "manager" | "staff" | "off";
+type UnitModulesMap = Record<string, Record<ModuleKey, boolean>>;
+
+const MODULE_META: { key: ModuleKey; code: string; label: string }[] = [
+  { key: "finance", code: "FIN", label: "Finance" },
+  { key: "hr", code: "HR", label: "HR" },
+  { key: "procurement", code: "PROC", label: "Procurement" },
+  { key: "inventory", code: "INV", label: "Inventory" },
+  { key: "projects", code: "PROJ", label: "Projects" },
+];
+
+const LEVEL_RANK: Record<EffectiveLevel, number> = {
+  off: 0,
+  staff: 1,
+  manager: 2,
+  team: 3,
+  admin: 4,
+};
+
+const LEVEL_LABEL: Record<EffectiveLevel, string> = {
+  admin: "Admin",
+  team: "Team",
+  manager: "Manager",
+  staff: "Staff",
+  off: "Off",
+};
+
+interface EffectiveModuleInfo {
+  level: EffectiveLevel;
+  disabledByCompany: boolean;
+}
+
+function computeEffectiveModules(
+  person: PersonEntry,
+  unitModules?: UnitModulesMap,
+  developerOverride?: boolean,
+): Record<ModuleKey, EffectiveModuleInfo> {
+  const isDev = developerOverride ?? person.developer;
+  if (isDev) {
+    return {
+      finance: { level: "admin", disabledByCompany: false },
+      hr: { level: "admin", disabledByCompany: false },
+      procurement: { level: "admin", disabledByCompany: false },
+      inventory: { level: "admin", disabledByCompany: false },
+      projects: { level: "admin", disabledByCompany: false },
+    };
+  }
+
+  const accessList = person.access || [];
+  const out = {} as Record<ModuleKey, EffectiveModuleInfo>;
+
+  for (const { key: mod } of MODULE_META) {
+    let best: EffectiveLevel = "off";
+    let enabledOnAny = false;
+
+    for (const a of accessList) {
+      const enabled = unitModules?.[a.unitId]?.[mod] ?? true;
+      if (!enabled) continue;
+      enabledOnAny = true;
+
+      let candidate: EffectiveLevel = "staff";
+      if (a.role === "admin") candidate = "admin";
+      else if (a.teams?.[mod]) candidate = "team";
+      else if (a.role === "manager") candidate = "manager";
+      else if (a.role === "staff") candidate = "staff";
+
+      if (LEVEL_RANK[candidate] > LEVEL_RANK[best]) best = candidate;
+    }
+
+    out[mod] = {
+      level: best,
+      disabledByCompany: accessList.length > 0 && !enabledOnAny,
+    };
+  }
+
+  return out;
+}
+
+function moduleSummaryTooltip(effective: Record<ModuleKey, EffectiveModuleInfo>, isDeveloper: boolean): string {
+  return MODULE_META.map(({ key, label }) => {
+    const info = effective[key];
+    if (isDeveloper) return `${label}: Admin (Developer)`;
+    if (info.level === "off") {
+      return info.disabledByCompany ? `${label}: Off (disabled for company)` : `${label}: Off`;
+    }
+    return `${label}: ${LEVEL_LABEL[info.level]}`;
+  }).join(" · ");
+}
+
+function modulePillClass(level: EffectiveLevel): string {
+  switch (level) {
+    case "admin":
+      return "border-danger/30 bg-danger-bg text-danger";
+    case "team":
+      return "border-success/30 bg-success-bg text-success";
+    case "manager":
+      return "border-warn/30 bg-warn-bg text-warn";
+    case "staff":
+      return "border-border-strong bg-surface-2 text-text";
+    case "off":
+      return "border-border/60 bg-surface-2/40 text-muted/55";
+  }
+}
+
+function effectiveLevelTone(level: EffectiveLevel): "neutral" | "ok" | "warn" | "danger" {
+  if (level === "admin") return "danger";
+  if (level === "team") return "ok";
+  if (level === "manager") return "warn";
+  return "neutral";
+}
+
+function moduleExplanation(label: string, info: EffectiveModuleInfo, isDeveloper: boolean): string {
+  if (isDeveloper) return "Full platform access across every company via the Developer role.";
+  switch (info.level) {
+    case "admin":
+      return `Full ${label} oversight and configuration across their assigned companies.`;
+    case "team":
+      return `Runs day-to-day ${label} operations as a module team member.`;
+    case "manager":
+      return `Approves and reviews ${label} records for their company.`;
+    case "staff":
+      return `Standard self-service ${label} access on their assigned companies.`;
+    case "off":
+      return info.disabledByCompany
+        ? `${label} is switched off at the company level for all of their assigned units.`
+        : "No role assigned on any company.";
+  }
+}
 
 const ACCESS_OPTIONS: [PeopleAccessRole, string][] = [
   ["staff", "Staff"],
@@ -99,6 +229,7 @@ function PeoplePage() {
   const [tab, setTab] = useState<Tab>("people");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [moduleFilter, setModuleFilter] = useState<ModuleFilter>("all");
   const [addOpen, setAddOpen] = useState(false);
   const [managingEmail, setManagingEmail] = useState<string | null>(null);
   const [addUnitOpen, setAddUnitOpen] = useState(false);
@@ -145,12 +276,19 @@ function PeoplePage() {
     return allPeople.filter((p) => {
       if (statusFilter === "active" && !p.active) return false;
       if (statusFilter === "inactive" && p.active) return false;
+      if (moduleFilter !== "all") {
+        const eff = computeEffectiveModules(p, data?.unitModules);
+        if (eff[moduleFilter].level === "off") return false;
+      }
       if (!q) return true;
       return `${p.name} ${p.title} ${p.email}`.toLowerCase().includes(q);
     });
-  }, [allPeople, search, statusFilter]);
+  }, [allPeople, data?.unitModules, search, statusFilter, moduleFilter]);
 
-  const managingPerson = useMemo(() => (managingEmail ? allPeople.find((p) => p.email === managingEmail) ?? null : null), [allPeople, managingEmail]);
+  const managingPerson = useMemo(
+    () => (managingEmail ? allPeople.find((p) => p.email.toLowerCase() === managingEmail.toLowerCase()) ?? null : null),
+    [allPeople, managingEmail],
+  );
 
   const handleExport = async () => {
     if (!data) return;
@@ -247,6 +385,14 @@ function PeoplePage() {
                       <option value="active">Active</option>
                       <option value="inactive">Switched off</option>
                     </Select>
+                    <Select aria-label="Filter by module" value={moduleFilter} onChange={(e) => setModuleFilter(e.target.value as ModuleFilter)} className="h-9 w-40">
+                      <option value="all">All modules</option>
+                      {MODULE_META.map((m) => (
+                        <option key={m.key} value={m.key}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </Select>
                     <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
                       <Download className="h-4 w-4" aria-hidden /> Export
                     </Button>
@@ -263,52 +409,75 @@ function PeoplePage() {
                           <th className="px-5 py-3 font-medium">Person</th>
                           <th className="px-3 py-3 font-medium">Job title</th>
                           <th className="px-3 py-3 font-medium">Access</th>
+                          <th className="px-3 py-3 font-medium">Modules</th>
                           <th className="px-3 py-3 font-medium">Last sign-in</th>
                           <th className="px-3 py-3 font-medium">Status</th>
                           <th className="px-5 py-3 text-right font-medium"></th>
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredPeople.map((p) => (
-                          <tr key={p.email} className={cn("border-b border-border last:border-0", !p.active && "opacity-65")}>
-                            <td className="px-5 py-3">
-                              <div className="flex items-center gap-3">
-                                <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-semibold text-text">
-                                  {initials(p)}
-                                </span>
-                                <div className="min-w-0">
-                                  <div className="truncate font-medium">{p.name || "No name yet"}</div>
-                                  <div className="truncate text-xs text-muted">{p.email}</div>
+                        {filteredPeople.map((p) => {
+                          const effective = computeEffectiveModules(p, data?.unitModules);
+                          const tooltip = moduleSummaryTooltip(effective, p.developer);
+                          return (
+                            <tr key={p.email} className={cn("border-b border-border last:border-0", !p.active && "opacity-65")}>
+                              <td className="px-5 py-3">
+                                <div className="flex items-center gap-3">
+                                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-semibold text-text">
+                                    {initials(p)}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="truncate font-medium">{p.name || "No name yet"}</div>
+                                    <div className="truncate text-xs text-muted">{p.email}</div>
+                                  </div>
                                 </div>
-                              </div>
-                            </td>
-                            <td className="px-3 py-3 text-muted">{p.title || "—"}</td>
-                            <td className="px-3 py-3">
-                              <div className="flex flex-wrap gap-1.5">
-                                {(p.access || []).map((a) => (
-                                  <Badge key={`${a.unitId}-${a.role}`} tone={roleTone(a.role)}>
-                                    {describeAccess(a)} · {unitName(a.unitId)}
-                                  </Badge>
-                                ))}
-                                {p.developer && <Badge tone="ok">Developer</Badge>}
-                                {!p.access?.length && !p.developer && <span className="text-xs text-muted">No role</span>}
-                              </div>
-                            </td>
-                            <td className="whitespace-nowrap px-3 py-3 text-muted">{relativeTime(p.lastSignIn)}</td>
-                            <td className="whitespace-nowrap px-3 py-3">
-                              <Badge tone={p.active ? "ok" : "warn"}>{p.active ? "Active" : "Switched off"}</Badge>
-                            </td>
-                            <td className="whitespace-nowrap px-5 py-3 text-right">
-                              <Button variant="secondary" size="sm" onClick={() => setManagingEmail(p.email)}>
-                                Manage
-                              </Button>
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                              <td className="px-3 py-3 text-muted">{p.title || "—"}</td>
+                              <td className="px-3 py-3">
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(p.access || []).map((a) => (
+                                    <Badge key={`${a.unitId}-${a.role}`} tone={roleTone(a.role)}>
+                                      {describeAccess(a)} · {unitName(a.unitId)}
+                                    </Badge>
+                                  ))}
+                                  {p.developer && <Badge tone="ok">Developer</Badge>}
+                                  {!p.access?.length && !p.developer && <span className="text-xs text-muted">No role</span>}
+                                </div>
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-3">
+                                <div className="flex items-center gap-1" title={tooltip}>
+                                  {MODULE_META.map((m) => {
+                                    const info = effective[m.key];
+                                    return (
+                                      <span
+                                        key={m.key}
+                                        className={cn(
+                                          "inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide",
+                                          modulePillClass(info.level),
+                                        )}
+                                      >
+                                        {m.code}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-3 text-muted">{relativeTime(p.lastSignIn)}</td>
+                              <td className="whitespace-nowrap px-3 py-3">
+                                <Badge tone={p.active ? "ok" : "warn"}>{p.active ? "Active" : "Switched off"}</Badge>
+                              </td>
+                              <td className="whitespace-nowrap px-5 py-3 text-right">
+                                <Button variant="secondary" size="sm" onClick={() => setManagingEmail(p.email)}>
+                                  Manage
+                                </Button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                         {!filteredPeople.length && (
                           <tr>
-                            <td colSpan={6} className="px-5 py-8 text-center text-sm text-muted">
-                              {search || statusFilter !== "all" ? "No one matches that search." : "No one yet."}
+                            <td colSpan={7} className="px-5 py-8 text-center text-sm text-muted">
+                              {search || statusFilter !== "all" || moduleFilter !== "all" ? "No one matches that filter." : "No one yet."}
                             </td>
                           </tr>
                         )}
@@ -359,7 +528,7 @@ function PeoplePage() {
             try {
               await api("PUT /api/units/:id/modules", { params: { id: unitId }, body: { module: mod, enabled } });
               toast(`${mod.toUpperCase()} switched ${enabled ? "on" : "off"} for ${unitName(unitId)}.`);
-              await Promise.all([qc.invalidateQueries({ queryKey: ["units"] }), qc.invalidateQueries({ queryKey: ["me"] })]);
+              await Promise.all([qc.invalidateQueries({ queryKey: ["units"] }), qc.invalidateQueries({ queryKey: ["me"] }), qc.invalidateQueries({ queryKey: ["people"] })]);
             } catch (e) {
               toast((e as Error).message, "warn");
             }
@@ -409,6 +578,7 @@ function PeoplePage() {
           adminUnits={adminUnits}
           managedUnitIds={managedUnitIds}
           canDeveloper={Boolean(data?.canDeveloper)}
+          unitModules={data?.unitModules}
           unitName={unitName}
           onChanged={() => void qc.invalidateQueries({ queryKey: ["people"] })}
         />
@@ -613,6 +783,7 @@ function ManagePersonDialog({
   adminUnits,
   managedUnitIds,
   canDeveloper,
+  unitModules,
   unitName,
   onChanged,
 }: {
@@ -622,6 +793,7 @@ function ManagePersonDialog({
   adminUnits: { unit: Unit; depth: number }[];
   managedUnitIds: Set<string>;
   canDeveloper: boolean;
+  unitModules?: UnitModulesMap;
   unitName: (id: string) => string;
   onChanged: () => void;
 }) {
@@ -642,6 +814,11 @@ function ManagePersonDialog({
 
   const minDepth = adminUnits.length ? Math.min(...adminUnits.map((x) => x.depth)) : 0;
 
+  const defaultNewUnitId = useMemo(() => {
+    const held = new Set((person.access || []).map((a) => a.unitId));
+    return adminUnits.find((x) => !held.has(x.unit.id))?.unit.id ?? adminUnits[0]?.unit.id ?? "";
+  }, [adminUnits, person.access]);
+
   useEffect(() => {
     setEmail(person.email);
     setName(person.name);
@@ -649,7 +826,8 @@ function ManagePersonDialog({
     setActive(person.active);
     setDeveloper(person.developer);
     setSecondFactor(person.secondFactor);
-  }, [person.email, person.name, person.title, person.active, person.developer, person.secondFactor]);
+    setNewUnitId((cur) => cur || defaultNewUnitId);
+  }, [person.email, person.name, person.title, person.active, person.developer, person.secondFactor, defaultNewUnitId]);
 
   const sessionsQuery = useQuery({
     queryKey: ["person-sessions", person.email],
@@ -880,6 +1058,50 @@ function ManagePersonDialog({
             </div>
           )}
         </div>
+
+        {/* Effective module access summary */}
+        {(() => {
+          const effective = computeEffectiveModules(person, unitModules, developer);
+          return (
+            <div className="space-y-3 rounded-lg border border-border bg-surface-2/30 p-4">
+              <div>
+                <h3 className="text-sm font-semibold">Effective module access</h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Highest access level across their assigned companies, taking company-level module switches into account.
+                </p>
+              </div>
+              <div className="divide-y divide-border rounded-md border border-border bg-surface">
+                {MODULE_META.map((m) => {
+                  const info = effective[m.key];
+                  return (
+                    <div key={m.key} className="flex items-start justify-between gap-3 px-3 py-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={cn(
+                              "inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide",
+                              modulePillClass(info.level),
+                            )}
+                          >
+                            {m.code}
+                          </span>
+                          <span className="text-sm font-medium">{m.label}</span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-muted">{moduleExplanation(m.label, info, developer)}</p>
+                      </div>
+                      <Badge
+                        tone={effectiveLevelTone(info.level)}
+                        className={cn("shrink-0", info.level === "off" && "opacity-65")}
+                      >
+                        {LEVEL_LABEL[info.level]}
+                      </Badge>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Active switch */}
         <div>

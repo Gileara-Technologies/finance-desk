@@ -8,9 +8,24 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-03
 const optionalDate = z.union([z.literal(""), date]).optional().nullable().transform((v) => v || null);
 const optionalText = (max: number) => z.string().trim().max(max).optional().default("");
 
-export const ContractDocKind = z.enum(["new", "renewal", "amendment", "termination"]);
+export const ContractDocKind = z.enum(["new", "renewal", "amendment", "termination", "nda", "policy", "agreement"]);
 export type ContractDocKind = z.infer<typeof ContractDocKind>;
-export const CONTRACT_DOC_KIND_LABEL: Record<ContractDocKind, string> = { new: "New contract", renewal: "Renewal", amendment: "Amendment", termination: "Termination" };
+export const CONTRACT_DOC_KIND_LABEL: Record<ContractDocKind, string> = {
+  new: "New contract",
+  renewal: "Renewal",
+  amendment: "Amendment",
+  termination: "Termination",
+  nda: "NDA / Confidentiality",
+  policy: "Policy / Code of Conduct",
+  agreement: "Other Agreement",
+};
+
+export const FillableField = z.object({
+  key: z.string().trim().min(1).max(48),
+  label: z.string().trim().min(1).max(120),
+  required: z.boolean().optional().default(true),
+});
+export type FillableField = z.infer<typeof FillableField>;
 
 export const ContractDocStatus = z.enum(["draft", "approval", "signing", "signed", "cancelled"]);
 export type ContractDocStatus = z.infer<typeof ContractDocStatus>;
@@ -86,8 +101,10 @@ export const ContractTemplate = z.object({
   entityName: z.string(),
   kind: ContractDocKind,
   contractType: ContractType.nullable(),
+  roleType: z.string().optional().default(""),
   title: z.string(),
   body: z.string(),
+  fillableFields: z.array(FillableField).optional().default([]),
   signatoryOffice: z.string(),
   active: z.boolean(),
   updatedBy: z.string(),
@@ -101,8 +118,10 @@ export const ContractTemplateInput = z.object({
   entityId: z.string().optional().nullable().transform((v) => v || null),
   kind: ContractDocKind,
   contractType: ContractType.optional().nullable().transform((v) => v || null),
+  roleType: z.string().trim().max(80).optional().default(""),
   title: z.string().trim().min(1, "Give the template a title").max(120),
   body: z.string().trim().min(20, "Write the template's text").max(40_000, "The text is too long"),
+  fillableFields: z.array(FillableField).max(20).optional().default([]),
   signatoryOffice: z.string().trim().min(1).max(40).optional().default("company_md"),
   active: z.boolean().optional().default(true),
 });
@@ -132,11 +151,25 @@ export const ContractDoc = z.object({
   entityName: z.string(),
   kind: ContractDocKind,
   templateId: z.string().nullable(),
+  roleType: z.string().optional().default(""),
   title: z.string(),
   /** The wording; empty when it carries pay this person may not see. */
   body: z.string(),
   bodyHidden: z.boolean(),
   terms: ContractTerms,
+  fillableFields: z.array(FillableField).optional().default([]),
+  filledValues: z.record(z.string(), z.string()).optional().default({}),
+  attachment: z
+    .object({
+      name: z.string(),
+      type: z.string(),
+      size: z.number(),
+    })
+    .nullable()
+    .optional()
+    .default(null),
+  signedOn: z.string().nullable().optional().default(null),
+  liveLink: z.string().nullable().optional().default(null),
   /** Fields still to fill in the text, e.g. ["basic"]. A document can't go forward with any left. */
   unfilled: z.array(z.string()),
   previousContractId: z.string().nullable(),
@@ -194,6 +227,10 @@ export type ContractDocList = z.infer<typeof ContractDocList>;
 export const DraftContractDoc = z.object({
   kind: ContractDocKind,
   templateId: z.string().optional().nullable().transform((v) => v || null),
+  roleType: z.string().trim().max(80).optional().default(""),
+  title: z.string().trim().max(160).optional().default(""),
+  body: z.string().trim().max(60_000).optional().default(""),
+  fillableFields: z.array(FillableField).max(20).optional(),
   /** The contract a renewal, amendment or termination is about; the current one when left out. */
   previousContractId: z.string().optional().nullable().transform((v) => v || null),
   terms: z.preprocess((v) => v ?? {}, ContractTerms),
@@ -203,7 +240,9 @@ export type DraftContractDoc = z.input<typeof DraftContractDoc>;
 /** PUT /api/hr/contract-docs/:id: change a draft's wording or terms. */
 export const EditContractDoc = z.object({
   title: z.string().trim().min(1, "Give the document a title").max(160),
-  body: z.string().trim().min(20, "Write the document's text").max(60_000, "The text is too long"),
+  body: z.string().trim().min(10, "Write the document's text").max(60_000, "The text is too long"),
+  roleType: z.string().trim().max(80).optional(),
+  fillableFields: z.array(FillableField).max(20).optional(),
   terms: ContractTerms,
 });
 export type EditContractDoc = z.input<typeof EditContractDoc>;
@@ -216,6 +255,8 @@ export const SignContractDoc = z.object({
   signature: z.string().optional().default(""),
   /** Keep a newly drawn signature as this person's saved one. */
   save: z.boolean().optional().default(false),
+  /** Values for employee-fillable fields defined on this contract/document. */
+  filledValues: z.record(z.string(), z.string().max(500)).optional().default({}),
   agree: z.literal(true, { message: "Tick the box to confirm you have read it and agree" }),
 });
 export type SignContractDoc = z.input<typeof SignContractDoc>;
@@ -233,11 +274,24 @@ export type RecommendRenewal = z.input<typeof RecommendRenewal>;
 /** GET /sign/api/:token: what someone with a signing link sees. */
 export const PublicSigning = z.object({
   reference: z.string(),
+  kind: ContractDocKind.optional().default("new"),
+  roleType: z.string().optional().default(""),
   title: z.string(),
   body: z.string(),
   company: z.string(),
   employee: z.string(),
   expiresAt: z.string(),
+  fillableFields: z.array(FillableField).optional().default([]),
+  filledValues: z.record(z.string(), z.string()).optional().default({}),
+  attachment: z
+    .object({
+      name: z.string(),
+      type: z.string(),
+      size: z.number(),
+    })
+    .nullable()
+    .optional()
+    .default(null),
   /** Set once they have signed, or when the document no longer needs them. */
   done: z.string().nullable(),
 });

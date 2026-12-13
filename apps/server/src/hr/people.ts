@@ -7,6 +7,7 @@
 //   Everyone: their own record.
 // Restricted details (date of birth, IDs, bank, pay) are not here: they stay in the restricted vault.
 import { InvoiceError, isoToday, normaliseEmail } from "@finance-desk/core";
+import { ensureDefaultStaffAccess } from "../access";
 import type { EmployeeRecord, EmployeeSummary, EmploymentEntry, HrOptions } from "@finance-desk/contracts";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -207,7 +208,8 @@ async function checkJob(env: Env, tree: Tree, email: string, job: { entityId: st
   if (job.orgUnitId) {
     const [o] = await db(env).select().from(orgUnits).where(eq(orgUnits.id, job.orgUnitId)).limit(1);
     if (!o) throw new InvoiceError("That org unit does not exist");
-    if (o.entityId !== job.entityId) throw new InvoiceError(`${o.name} is not part of ${tree.get(job.entityId).name}`);
+    const chainIds = new Set(tree.chain(job.entityId).map((u) => u.id));
+    if (!chainIds.has(o.entityId)) throw new InvoiceError(`${o.name} is not part of ${tree.get(job.entityId).name}`);
   }
   if (job.departmentCode) {
     const [d] = await db(env).select().from(departments).where(eq(departments.code, job.departmentCode)).limit(1);
@@ -301,6 +303,15 @@ export async function changeEmployment(env: Env, tree: Tree, email: string, id: 
     recordedBy: email,
     recordedAt: nowIso(),
   });
+  if (before.email || before.workEmail) {
+    await ensureDefaultStaffAccess(env, tree, {
+      email: before.email || before.workEmail,
+      unitId: input.entityId,
+      name: before.name,
+      title: input.jobTitle,
+      grantedBy: email,
+    });
+  }
   return employeeRecord(env, tree, email, id);
 }
 

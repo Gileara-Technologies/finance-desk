@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { day, today, useHrOptions, usePeople } from "@/lib/hr";
 import { diskName, saveBlob } from "@/lib/platform";
+import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/_app/hr/people/")({
@@ -34,10 +35,11 @@ function People() {
   const navigate = useNavigate({ from: Route.fullPath });
   const qc = useQueryClient();
   const q = useDeferredValue(search.q ?? "");
+  const currentUnit = useCurrentUnit();
   const options = useHrOptions().data;
-  const { data, isLoading, error } = usePeople({ q: q || undefined, unit: search.unit, status: search.status });
-  const intake = useQuery({ queryKey: ["hr", "intake"], queryFn: () => api("GET /api/hr/intake") });
-  const companyLinks = useQuery({ queryKey: ["hr", "intake", "companies"], queryFn: () => api("GET /api/hr/intake/companies") });
+  const { data, isLoading, error } = usePeople({ q: q || undefined, unit: search.unit || currentUnit?.id, status: search.status });
+  const intake = useQuery({ queryKey: ["hr", "intake", currentUnit?.id], queryFn: () => api("GET /api/hr/intake", { unit: currentUnit?.id }) });
+  const companyLinks = useQuery({ queryKey: ["hr", "intake", "companies", currentUnit?.id], queryFn: () => api("GET /api/hr/intake/companies", { unit: currentUnit?.id }) });
   const [inviteOpen, setInviteOpen] = useState(false);
   const [reviewing, setReviewing] = useState<IntakeInvite | null>(null);
   const [revealedInviteLinks, setRevealedInviteLinks] = useState<Record<string, string>>({});
@@ -375,6 +377,18 @@ function ApproveIntakeDialog({ invite, options, onClose, onApproved }: { invite:
   const [workLocation, setWorkLocation] = useState("");
   const p = invite.payload || {};
 
+  const addableUnits = options.units.filter((u) => u.canAdd);
+  const companies = addableUnits.filter((u) => u.path.length <= 2);
+  const selectedUnit = addableUnits.find((u) => u.id === entityId);
+  const selectedCompany =
+    selectedUnit && selectedUnit.path.length >= 3
+      ? companies.find((c) => c.path.length === 2 && c.path[1] === selectedUnit.path[1]) ?? selectedUnit
+      : selectedUnit ?? null;
+  const childComponents = selectedCompany && selectedCompany.path.length === 2
+    ? addableUnits.filter((u) => u.path.length >= 3 && u.path[1] === selectedCompany.path[1])
+    : [];
+  const selectedComponentId = selectedUnit && selectedUnit.path.length >= 3 ? selectedUnit.id : "";
+
   const approve = useMutation({
     mutationFn: () =>
       api("POST /api/hr/intake/:id/approve", {
@@ -414,10 +428,18 @@ function ApproveIntakeDialog({ invite, options, onClose, onApproved }: { invite:
           className="grid gap-3 sm:grid-cols-2"
         >
           <Field label="Company *" htmlFor="ap-unit">
-            <Select id="ap-unit" value={entityId} onChange={(e) => setEntityId(e.target.value)}>
-              {options.units.filter((u) => u.canAdd).map((u) => <option key={u.id} value={u.id}>{u.path.join(" › ")}</option>)}
+            <Select id="ap-unit" value={selectedCompany?.id ?? entityId} onChange={(e) => setEntityId(e.target.value)}>
+              {(companies.length ? companies : addableUnits).map((u) => <option key={u.id} value={u.id}>{u.path.join(" › ")}</option>)}
             </Select>
           </Field>
+          {childComponents.length > 0 && (
+            <Field label="Component" htmlFor="ap-comp">
+              <Select id="ap-comp" value={selectedComponentId} onChange={(e) => setEntityId(e.target.value || selectedCompany!.id)}>
+                <option value="">Subsidiary level ({selectedCompany!.name})</option>
+                {childComponents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+          )}
           <Field label="Department" htmlFor="ap-dept">
             <Select id="ap-dept" value={departmentCode} onChange={(e) => setDepartmentCode(e.target.value)}>
               <option value="">None</option>

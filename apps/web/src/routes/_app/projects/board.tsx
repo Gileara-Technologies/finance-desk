@@ -81,13 +81,13 @@ function ProjectsBoardPage() {
 
   const optionsQuery = useQuery({
     queryKey: ["projects", "options", currentUnit?.id ?? ""],
-    queryFn: () => api("GET /api/projects/options"),
+    queryFn: () => api("GET /api/projects/options", { unit: currentUnit?.id }),
     staleTime: 60_000,
   });
 
   const tasksQuery = useQuery({
     queryKey: ["projects", "tasks", currentUnit?.id ?? ""],
-    queryFn: () => api("GET /api/projects/tasks"),
+    queryFn: () => api("GET /api/projects/tasks", { unit: currentUnit?.id }),
   });
 
   const options = optionsQuery.data;

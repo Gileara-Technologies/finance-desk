@@ -1,11 +1,13 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { Outlet, createRootRouteWithContext } from "@tanstack/react-router";
 import { DesktopUpdate } from "@/components/DesktopUpdate";
+import { OfflineSyncManager } from "@/components/OfflineScreen";
 import { appLink } from "@/lib/platform";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: () => (
     <>
+      <OfflineSyncManager />
       <Outlet />
       <DesktopUpdate />
     </>

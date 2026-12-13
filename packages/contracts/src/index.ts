@@ -29,6 +29,7 @@ import { ticketsCoreEndpoints } from "./finance-tickets-core";
 import { hrIntakeEndpoints } from "./hr-intake";
 import { inventoryEndpoints } from "./inventory";
 import { projectsEndpoints } from "./projects";
+import { TimesheetRoutes } from "./timesheets";
 import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewContract, PersonnelFile, RenewalDecision } from "./hr-files";
 
 export * from "./hr";
@@ -45,6 +46,7 @@ export * from "./hr-training";
 export * from "./procurement";
 export * from "./inventory";
 export * from "./projects";
+export * from "./timesheets";
 export * from "./finance";
 export * from "./finance-receivables";
 export * from "./finance-tax-payables";
@@ -119,6 +121,8 @@ export const Me = z
     photoAt: z.string().nullable(),
     onboarded: z.boolean(),
     units: z.array(Unit),
+    /** The company or component assigned to this person in HR, used as the default unit picker selection. */
+    homeUnitId: z.string().nullable().optional(),
     sessionEndsAt: z.string().optional(),
     receiptReading: z.boolean().optional(),
     lineManager: Person.nullable().optional(),
@@ -248,8 +252,10 @@ export const endpoints = {
   "PUT /api/hr/contract-templates/:id": { body: ContractTemplateInput, response: ContractTemplate },
   "GET /api/hr/contract-docs": { response: ContractDocList },
   "POST /api/hr/people/:id/contract-docs": { body: DraftContractDoc, response: ContractDoc },
+  "POST /api/hr/people/:id/contract-docs/upload-signed": { response: ContractDoc },
   "GET /api/hr/contract-docs/:id": { response: ContractDoc },
   "PUT /api/hr/contract-docs/:id": { body: EditContractDoc, response: ContractDoc },
+  "POST /api/hr/contract-docs/:id/attachment": { response: ContractDoc },
   "POST /api/hr/contract-docs/:id/submit": { response: ContractDoc },
   "POST /api/hr/contract-docs/:id/sign": { body: SignContractDoc, response: ContractDoc },
   "POST /api/hr/contract-docs/:id/cancel": { body: CancelContractDoc, response: ContractDoc },
@@ -420,5 +426,6 @@ export const endpoints = {
   ...hrIntakeEndpoints,
   ...inventoryEndpoints,
   ...projectsEndpoints,
+  ...TimesheetRoutes,
 } as const;
 export type Endpoint = keyof typeof endpoints;

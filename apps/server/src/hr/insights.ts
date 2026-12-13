@@ -29,21 +29,25 @@ async function all<T>(env: Env, sql: string, ...binds: unknown[]) {
 }
 
 /** Everyone, joined or left, in the companies this person keeps records for, with their job today. */
-async function keptStaff(env: Env, tree: Tree, email: string, today = isoToday()) {
+async function keptStaff(env: Env, tree: Tree, email: string, today = isoToday(), unitId?: string) {
   const access = await hrAccess(env, tree, email);
-  const kept = [...tree.byId.keys()].filter((id) => keeps(access, id));
-  if (!kept.length) throw new InvoiceError("HR reports are for HR officers and admins", 403);
+  const allKept = [...tree.byId.keys()].filter((id) => keeps(access, id));
+  if (!allKept.length) throw new InvoiceError("HR reports are for HR officers and admins", 403);
+  const kept = unitId && tree.byId.has(unitId) && allKept.includes(unitId)
+    ? tree.subtree(unitId).map((u) => u.id).filter((id) => allKept.includes(id))
+    : allKept;
+  const keptSet = new Set(kept);
   const people = await all<{ id: string; joined_on: string; left_on: string | null }>(env, "SELECT id, joined_on, left_on FROM employees");
   const jobs = await drizzle(env.DB).select().from(employment);
   const subjects = await subjectsFor(env, people.map((p) => p.id));
   const out: Staff[] = [];
   for (const p of people) {
     const s = subjects.get(p.id);
-    if (!s || !keeps(access, s.entityId)) continue;
+    if (!s || !keptSet.has(s.entityId)) continue;
     const job = currentOf(jobs.filter((j) => j.employeeId === p.id), today);
     out.push({ ...s, joinedOn: p.joined_on, leftOn: p.left_on, departmentCode: job?.departmentCode ?? null, jobTitle: job?.jobTitle ?? "", category: job?.category ?? "" });
   }
-  return { staff: out, access, kept };
+  return { staff: out, access, kept, keptSet };
 }
 
 const monthOf = (d: string) => d.slice(0, 7);
@@ -57,8 +61,8 @@ function lastMonths(today: string, n: number) {
   return out;
 }
 
-export async function hrDashboard(env: Env, tree: Tree, email: string, today = isoToday()): Promise<HrDashboard> {
-  const { staff, access } = await keptStaff(env, tree, email, today);
+export async function hrDashboard(env: Env, tree: Tree, email: string, today = isoToday(), unitId?: string): Promise<HrDashboard> {
+  const { staff, keptSet } = await keptStaff(env, tree, email, today, unitId);
   const active = staff.filter((s) => s.status === "active");
   const ids = new Set(staff.map((s) => s.id));
   const month = monthOf(today);
@@ -77,7 +81,7 @@ export async function hrDashboard(env: Env, tree: Tree, email: string, today = i
     all<{ employee_id: string }>(env, "SELECT c.employee_id FROM hr_checklist_tasks t JOIN hr_checklists c ON c.id = t.checklist_id WHERE c.status = 'open' AND t.status NOT IN ('completed', 'waived') AND t.due_on < ?", today),
   ]);
   const mine = <T extends { employee_id: string }>(rows: T[]) => rows.filter((r) => ids.has(r.employee_id));
-  const keptUnit = (rows: { entity_id: string }[]) => rows.filter((r) => keeps(access, r.entity_id)).length;
+  const keptUnit = (rows: { entity_id: string }[]) => rows.filter((r) => keptSet.has(r.entity_id)).length;
   const byCompany = new Map<string, number>();
   const byCategory = new Map<string, number>();
   for (const s of active) {

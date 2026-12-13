@@ -16,7 +16,7 @@ import { json } from "../http";
 import type { AppEnv } from "../hono";
 import { valid, validValue } from "../hono";
 import { moduleAccessFor, modulesOf } from "../modules";
-import { addTemplate as addContractTemplate, cancelDoc, contractDoc, draftDoc, editDoc, editTemplate as editContractTemplate, listDocs, listTemplates, paperDoc, recommendRenewal, resendLink, signDoc, submitDoc } from "./contractdocs";
+import { addTemplate as addContractTemplate, cancelDoc, contractDoc, downloadAttachment, draftDoc, editDoc, editTemplate as editContractTemplate, listDocs, listTemplates, paperDoc, recommendRenewal, resendLink, signDoc, submitDoc, uploadAttachment, uploadSignedDoc } from "./contractdocs";
 import { askChange, decideChange, listForHr, myChanges, withdrawChange } from "./changes";
 import { addContract, confirmProbation, decideRenewal, dueForHr, editContract, openDocument, personnelFile, removeDocument, uploadDocument, verifyDocument } from "./files";
 import { addHoliday, addPolicy, adjustLeave, askLeave, cancelLeave, decideLeave, editPolicy, editType, leaveApprovals, leaveCalendar, leaveSettings, myLeave, personLeave, quoteLeave, recordLeave, removeHoliday, removePolicy, withdrawLeave } from "./leave";
@@ -90,7 +90,7 @@ hr.get("/me", async (c) => {
 
 hr.get("/lines", async (c) => {
   const { env, tree, email } = c.get("ctx");
-  return json(await linesView(env, tree, email, c.req.query("entityId") || undefined));
+  return json(await linesView(env, tree, email, c.req.query("entityId") || c.req.header("X-Unit") || undefined));
 });
 
 hr.post("/positions", async (c) => {
@@ -150,7 +150,7 @@ hr.post("/line-requests/:id/withdraw", async (c) => {
 
 hr.get("/people", async (c) => {
   const { env, tree, email } = c.get("ctx");
-  return json(await listEmployees(env, tree, email, { q: c.req.query("q"), unit: c.req.query("unit"), status: c.req.query("status") }));
+  return json(await listEmployees(env, tree, email, { q: c.req.query("q"), unit: c.req.query("unit") || c.req.header("X-Unit") || undefined, status: c.req.query("status") }));
 });
 
 hr.post("/people", async (c) => {
@@ -380,7 +380,7 @@ hr.post("/training/bookings/:id/certificate", async (c) => {
 
 hr.get("/contract-templates", async (c) => {
   const { env, tree, email } = c.get("ctx");
-  return json(await listTemplates(env, tree, email));
+  return json(await listTemplates(env, tree, email, c.req.query("unit") || c.req.header("X-Unit") || undefined));
 });
 
 hr.post("/contract-templates", async (c) => {
@@ -399,7 +399,7 @@ hr.put("/contract-templates/:id", async (c) => {
 
 hr.get("/contract-docs", async (c) => {
   const { env, tree, email } = c.get("ctx");
-  return json(await listDocs(env, tree, email, { employeeId: c.req.query("employeeId") || undefined }));
+  return json(await listDocs(env, tree, email, { employeeId: c.req.query("employeeId") || undefined, unitId: c.req.query("unit") || c.req.header("X-Unit") || undefined }));
 });
 
 hr.post("/people/:id/contract-docs", async (c) => {
@@ -407,6 +407,52 @@ hr.post("/people/:id/contract-docs", async (c) => {
   const d = await draftDoc(env, tree, email, c.req.param("id"), await valid(request, DraftContractDoc));
   await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Drafted ${d.reference}, ${CONTRACT_DOC_KIND_LABEL[d.kind].toLowerCase()} for ${d.employeeName}`, actor: email });
   return json(d, 201);
+});
+
+hr.post("/people/:id/contract-docs/upload-signed", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  if (Number(request.headers.get("Content-Length") || "0") > MAX_FILE_BYTES) throw new InvoiceError("Files can be up to 10 MB. Scan at a lower resolution or split the file.", 413);
+  const kind = (c.req.query("kind") || "new") as "new" | "renewal" | "amendment" | "termination" | "nda" | "policy" | "agreement";
+  const d = await uploadSignedDoc(
+    env,
+    tree,
+    email,
+    c.req.param("id"),
+    {
+      kind,
+      title: c.req.query("title") || "",
+      roleType: c.req.query("roleType") || "",
+      signedOn: c.req.query("signedOn") || "",
+      contractType: (c.req.query("contractType") || undefined) as never,
+      startsOn: c.req.query("startsOn") || null,
+      endsOn: c.req.query("endsOn") || null,
+      reason: c.req.query("reason") || "",
+      fileName: c.req.query("name") || "signed-document.pdf",
+    },
+    new Uint8Array(await request.arrayBuffer()),
+  );
+  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Uploaded signed ${CONTRACT_DOC_KIND_LABEL[d.kind].toLowerCase()} ${d.reference} (signed ${d.signedOn}) for ${d.employeeName}`, actor: email });
+  return json(d, 201);
+});
+
+hr.get("/contract-docs/:id/attachment", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  const file = await downloadAttachment(env, tree, email, c.req.param("id"));
+  return new Response(file.bytes, {
+    headers: {
+      "Content-Type": file.type,
+      "Content-Disposition": `inline; filename="${file.name.replace(/"/g, "")}"`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+});
+
+hr.post("/contract-docs/:id/attachment", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  if (Number(request.headers.get("Content-Length") || "0") > MAX_FILE_BYTES) throw new InvoiceError("Files can be up to 10 MB.", 413);
+  const d = await uploadAttachment(env, tree, email, c.req.param("id"), c.req.query("name") || "attachment.pdf", new Uint8Array(await request.arrayBuffer()));
+  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Attached "${d.attachment?.name || "file"}" to ${d.reference}`, actor: email });
+  return json(d);
 });
 
 hr.get("/contract-docs/:id", async (c) => {
@@ -448,12 +494,19 @@ hr.post("/contract-docs/:id/resend", async (c) => {
   return json(d);
 });
 
-// A copy signed on paper: the file is the body; the reason and file name come in the query string.
+// A copy signed on paper: the file is the body; the reason, signedOn date and file name come in the query string.
 hr.post("/contract-docs/:id/paper", async (c) => {
   const { env, tree, email, request } = c.get("ctx");
   if (Number(request.headers.get("Content-Length") || "0") > MAX_FILE_BYTES) throw new InvoiceError("Files can be up to 10 MB. Scan at a lower resolution or split the file.", 413);
-  const d = await paperDoc(env, tree, email, c.req.param("id"), { reason: c.req.query("reason") || "", name: c.req.query("name") || "" }, new Uint8Array(await request.arrayBuffer()));
-  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Filed ${d.reference} as signed on paper: ${d.paperReason}`, actor: email });
+  const d = await paperDoc(
+    env,
+    tree,
+    email,
+    c.req.param("id"),
+    { reason: c.req.query("reason") || "", name: c.req.query("name") || "", signedOn: c.req.query("signedOn") || undefined },
+    new Uint8Array(await request.arrayBuffer()),
+  );
+  await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: `Filed ${d.reference} as signed on paper (${d.signedOn || "today"}): ${d.paperReason}`, actor: email });
   return json(d);
 });
 
@@ -1064,7 +1117,7 @@ hr.put("/attendance/settings", async (c) => {
 
 hr.get("/dashboard", async (c) => {
   const { env, tree, email } = c.get("ctx");
-  return json(await hrDashboard(env, tree, email));
+  return json(await hrDashboard(env, tree, email, undefined, c.req.query("unit") || c.req.header("X-Unit") || undefined));
 });
 
 hr.get("/reports/:key", async (c) => {
@@ -1077,7 +1130,7 @@ hr.get("/reports/:key", async (c) => {
 // Self-service staff data intake invites and HR approval queue.
 hr.get("/intake", async (c) => {
   const { env, tree, email } = c.get("ctx");
-  return json(await listIntakeInvites(env, tree, email));
+  return json(await listIntakeInvites(env, tree, email, c.req.query("unit") || c.req.header("X-Unit") || undefined));
 });
 
 hr.post("/intake", async (c) => {

@@ -30,7 +30,7 @@ profileApi.get("/me", async (c) => {
   // Units with a Finance role, and those reached only through an HR or Procurement role
   // (listed with role null: the Finance pages leave them out).
   const units = listUnits(tree, access, await moduleReach(env, tree, email));
-  const [modules, manager, functional, reports, vault, centra, developer] = await Promise.all([
+  const [modules, manager, functional, reports, vault, centra, developer, homeJob] = await Promise.all([
     moduleViewFor(env, tree, email, units.map((u: { id: string }) => u.id)),
     managerOf(env, email, "operational"),
     managerOf(env, email, "functional"),
@@ -38,12 +38,23 @@ profileApi.get("/me", async (c) => {
     vaultReach(env, tree, access, email),
     accessView(env, tree, email),
     env.DB.prepare("SELECT developer FROM users WHERE email_norm = ?").bind(normaliseEmail(email)).first<{ developer: number }>(),
+    env.DB.prepare(
+      `SELECT emp.entity_id
+       FROM employees e
+       JOIN employment emp ON emp.employee_id = e.id
+       WHERE e.email_norm = ? AND e.status = 'active'
+       ORDER BY emp.effective_from DESC, emp.recorded_at DESC
+       LIMIT 1`,
+    )
+      .bind(normaliseEmail(email))
+      .first<{ entity_id: string }>(),
   ]);
   return json({
     ...(await profileOf(env, email)),
     // access: the one role model (Staff, Manager or Admin, and teams); role, hr and procurement
     // are the older per-module roles it gives, still read by the older pages.
     units: units.map((u: { id: string }) => ({ ...u, ...modules[u.id], access: centra.get(u.id) ?? null })),
+    homeUnitId: homeJob?.entity_id ?? null,
     developer: Boolean(developer?.developer),
     pettyCustodian: await keepsPettyCash(env, email),
     sessionEndsAt,

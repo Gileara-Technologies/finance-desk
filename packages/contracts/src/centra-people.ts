@@ -88,6 +88,18 @@ export const PeopleListResponse = z
     moduleRoles: z.array(ModuleRoleGuideItem),
     access: z.array(AccessGuideItem),
     canDeveloper: z.boolean(),
+    unitModules: z
+      .record(
+        z.string(),
+        z.object({
+          finance: z.boolean(),
+          hr: z.boolean(),
+          procurement: z.boolean(),
+          inventory: z.boolean(),
+          projects: z.boolean(),
+        }),
+      )
+      .optional(),
   })
   .passthrough();
 export type PeopleListResponse = z.infer<typeof PeopleListResponse>;

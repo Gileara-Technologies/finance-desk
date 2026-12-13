@@ -108,7 +108,7 @@ describe("templates", () => {
   it("start with generic group wording, and HR admins add each company's own", async () => {
     const list = await call("GET", "/api/hr/contract-templates", { as: officer });
     expect(list.status).toBe(200);
-    expect(list.data.templates.map((t: any) => t.kind).sort()).toEqual(["amendment", "new", "renewal", "termination"]);
+    expect(list.data.templates.map((t: any) => t.kind).sort()).toEqual(["agreement", "amendment", "nda", "new", "policy", "renewal", "termination"]);
     expect(list.data.templates.every((t: any) => t.entityId === null && !t.can.edit)).toBe(true);
     expect((await call("GET", "/api/hr/contract-templates", { as: outsider })).status).toBe(403);
 

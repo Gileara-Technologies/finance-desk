@@ -28,6 +28,7 @@ import { Route as AppFinanceBudgetRouteImport } from './routes/_app/finance/budg
 import { Route as AppFinanceExpenditureRouteImport } from './routes/_app/finance/expenditure'
 import { Route as AppFinanceGroupRouteImport } from './routes/_app/finance/group'
 import { Route as AppFinanceInsightsRouteImport } from './routes/_app/finance/insights'
+import { Route as AppFinanceInternalBillingRouteImport } from './routes/_app/finance/internal-billing'
 import { Route as AppFinanceInvoicesRouteImport } from './routes/_app/finance/invoices'
 import { Route as AppFinanceOnlineRouteImport } from './routes/_app/finance/online'
 import { Route as AppFinancePayablesRouteImport } from './routes/_app/finance/payables'
@@ -57,6 +58,7 @@ import { Route as AppHrReportsRouteImport } from './routes/_app/hr/reports'
 import { Route as AppHrReviewsRouteImport } from './routes/_app/hr/reviews'
 import { Route as AppHrTasksRouteImport } from './routes/_app/hr/tasks'
 import { Route as AppHrTeamRouteImport } from './routes/_app/hr/team'
+import { Route as AppHrTimesheetsRouteImport } from './routes/_app/hr/timesheets'
 import { Route as AppInventoryIndexRouteImport } from './routes/_app/inventory/index'
 import { Route as AppInventoryAssetsRouteImport } from './routes/_app/inventory/assets'
 import { Route as AppInventoryMovementsRouteImport } from './routes/_app/inventory/movements'
@@ -199,6 +201,12 @@ const AppFinanceInsightsRoute = AppFinanceInsightsRouteImport.update({
   path: '/finance/insights',
   getParentRoute: () => AppRoute,
 } as any)
+const AppFinanceInternalBillingRoute =
+  AppFinanceInternalBillingRouteImport.update({
+    id: '/finance/internal-billing',
+    path: '/finance/internal-billing',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppFinanceInvoicesRoute = AppFinanceInvoicesRouteImport.update({
   id: '/finance/invoices',
   path: '/finance/invoices',
@@ -342,6 +350,11 @@ const AppHrTasksRoute = AppHrTasksRouteImport.update({
 const AppHrTeamRoute = AppHrTeamRouteImport.update({
   id: '/hr/team',
   path: '/hr/team',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrTimesheetsRoute = AppHrTimesheetsRouteImport.update({
+  id: '/hr/timesheets',
+  path: '/hr/timesheets',
   getParentRoute: () => AppRoute,
 } as any)
 const AppInventoryIndexRoute = AppInventoryIndexRouteImport.update({
@@ -606,6 +619,7 @@ export interface FileRoutesByFullPath {
   '/finance/expenditure': typeof AppFinanceExpenditureRoute
   '/finance/group': typeof AppFinanceGroupRoute
   '/finance/insights': typeof AppFinanceInsightsRoute
+  '/finance/internal-billing': typeof AppFinanceInternalBillingRoute
   '/finance/invoices': typeof AppFinanceInvoicesRoute
   '/finance/online': typeof AppFinanceOnlineRoute
   '/finance/payables': typeof AppFinancePayablesRoute
@@ -634,6 +648,7 @@ export interface FileRoutesByFullPath {
   '/hr/reviews': typeof AppHrReviewsRoute
   '/hr/tasks': typeof AppHrTasksRoute
   '/hr/team': typeof AppHrTeamRoute
+  '/hr/timesheets': typeof AppHrTimesheetsRoute
   '/inventory/assets': typeof AppInventoryAssetsRoute
   '/inventory/movements': typeof AppInventoryMovementsRoute
   '/inventory/requisitions': typeof AppInventoryRequisitionsRoute
@@ -702,6 +717,7 @@ export interface FileRoutesByTo {
   '/finance/expenditure': typeof AppFinanceExpenditureRoute
   '/finance/group': typeof AppFinanceGroupRoute
   '/finance/insights': typeof AppFinanceInsightsRoute
+  '/finance/internal-billing': typeof AppFinanceInternalBillingRoute
   '/finance/invoices': typeof AppFinanceInvoicesRoute
   '/finance/online': typeof AppFinanceOnlineRoute
   '/finance/payables': typeof AppFinancePayablesRoute
@@ -730,6 +746,7 @@ export interface FileRoutesByTo {
   '/hr/reviews': typeof AppHrReviewsRoute
   '/hr/tasks': typeof AppHrTasksRoute
   '/hr/team': typeof AppHrTeamRoute
+  '/hr/timesheets': typeof AppHrTimesheetsRoute
   '/inventory/assets': typeof AppInventoryAssetsRoute
   '/inventory/movements': typeof AppInventoryMovementsRoute
   '/inventory/requisitions': typeof AppInventoryRequisitionsRoute
@@ -800,6 +817,7 @@ export interface FileRoutesById {
   '/_app/finance/expenditure': typeof AppFinanceExpenditureRoute
   '/_app/finance/group': typeof AppFinanceGroupRoute
   '/_app/finance/insights': typeof AppFinanceInsightsRoute
+  '/_app/finance/internal-billing': typeof AppFinanceInternalBillingRoute
   '/_app/finance/invoices': typeof AppFinanceInvoicesRoute
   '/_app/finance/online': typeof AppFinanceOnlineRoute
   '/_app/finance/payables': typeof AppFinancePayablesRoute
@@ -828,6 +846,7 @@ export interface FileRoutesById {
   '/_app/hr/reviews': typeof AppHrReviewsRoute
   '/_app/hr/tasks': typeof AppHrTasksRoute
   '/_app/hr/team': typeof AppHrTeamRoute
+  '/_app/hr/timesheets': typeof AppHrTimesheetsRoute
   '/_app/inventory/assets': typeof AppInventoryAssetsRoute
   '/_app/inventory/movements': typeof AppInventoryMovementsRoute
   '/_app/inventory/requisitions': typeof AppInventoryRequisitionsRoute
@@ -898,6 +917,7 @@ export interface FileRouteTypes {
     | '/finance/expenditure'
     | '/finance/group'
     | '/finance/insights'
+    | '/finance/internal-billing'
     | '/finance/invoices'
     | '/finance/online'
     | '/finance/payables'
@@ -926,6 +946,7 @@ export interface FileRouteTypes {
     | '/hr/reviews'
     | '/hr/tasks'
     | '/hr/team'
+    | '/hr/timesheets'
     | '/inventory/assets'
     | '/inventory/movements'
     | '/inventory/requisitions'
@@ -994,6 +1015,7 @@ export interface FileRouteTypes {
     | '/finance/expenditure'
     | '/finance/group'
     | '/finance/insights'
+    | '/finance/internal-billing'
     | '/finance/invoices'
     | '/finance/online'
     | '/finance/payables'
@@ -1022,6 +1044,7 @@ export interface FileRouteTypes {
     | '/hr/reviews'
     | '/hr/tasks'
     | '/hr/team'
+    | '/hr/timesheets'
     | '/inventory/assets'
     | '/inventory/movements'
     | '/inventory/requisitions'
@@ -1091,6 +1114,7 @@ export interface FileRouteTypes {
     | '/_app/finance/expenditure'
     | '/_app/finance/group'
     | '/_app/finance/insights'
+    | '/_app/finance/internal-billing'
     | '/_app/finance/invoices'
     | '/_app/finance/online'
     | '/_app/finance/payables'
@@ -1119,6 +1143,7 @@ export interface FileRouteTypes {
     | '/_app/hr/reviews'
     | '/_app/hr/tasks'
     | '/_app/hr/team'
+    | '/_app/hr/timesheets'
     | '/_app/inventory/assets'
     | '/_app/inventory/movements'
     | '/_app/inventory/requisitions'
@@ -1315,6 +1340,13 @@ declare module '@tanstack/react-router' {
       path: '/finance/insights'
       fullPath: '/finance/insights'
       preLoaderRoute: typeof AppFinanceInsightsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/finance/internal-billing': {
+      id: '/_app/finance/internal-billing'
+      path: '/finance/internal-billing'
+      fullPath: '/finance/internal-billing'
+      preLoaderRoute: typeof AppFinanceInternalBillingRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/finance/invoices': {
@@ -1518,6 +1550,13 @@ declare module '@tanstack/react-router' {
       path: '/hr/team'
       fullPath: '/hr/team'
       preLoaderRoute: typeof AppHrTeamRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/timesheets': {
+      id: '/_app/hr/timesheets'
+      path: '/hr/timesheets'
+      fullPath: '/hr/timesheets'
+      preLoaderRoute: typeof AppHrTimesheetsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/inventory/': {
@@ -1887,6 +1926,7 @@ interface AppRouteChildren {
   AppFinanceExpenditureRoute: typeof AppFinanceExpenditureRoute
   AppFinanceGroupRoute: typeof AppFinanceGroupRoute
   AppFinanceInsightsRoute: typeof AppFinanceInsightsRoute
+  AppFinanceInternalBillingRoute: typeof AppFinanceInternalBillingRoute
   AppFinanceInvoicesRoute: typeof AppFinanceInvoicesRoute
   AppFinanceOnlineRoute: typeof AppFinanceOnlineRoute
   AppFinancePayablesRoute: typeof AppFinancePayablesRoute
@@ -1915,6 +1955,7 @@ interface AppRouteChildren {
   AppHrReviewsRoute: typeof AppHrReviewsRoute
   AppHrTasksRoute: typeof AppHrTasksRoute
   AppHrTeamRoute: typeof AppHrTeamRoute
+  AppHrTimesheetsRoute: typeof AppHrTimesheetsRoute
   AppInventoryAssetsRoute: typeof AppInventoryAssetsRoute
   AppInventoryMovementsRoute: typeof AppInventoryMovementsRoute
   AppInventoryRequisitionsRoute: typeof AppInventoryRequisitionsRoute
@@ -1974,6 +2015,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppFinanceExpenditureRoute: AppFinanceExpenditureRoute,
   AppFinanceGroupRoute: AppFinanceGroupRoute,
   AppFinanceInsightsRoute: AppFinanceInsightsRoute,
+  AppFinanceInternalBillingRoute: AppFinanceInternalBillingRoute,
   AppFinanceInvoicesRoute: AppFinanceInvoicesRoute,
   AppFinanceOnlineRoute: AppFinanceOnlineRoute,
   AppFinancePayablesRoute: AppFinancePayablesRoute,
@@ -2002,6 +2044,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppHrReviewsRoute: AppHrReviewsRoute,
   AppHrTasksRoute: AppHrTasksRoute,
   AppHrTeamRoute: AppHrTeamRoute,
+  AppHrTimesheetsRoute: AppHrTimesheetsRoute,
   AppInventoryAssetsRoute: AppInventoryAssetsRoute,
   AppInventoryMovementsRoute: AppInventoryMovementsRoute,
   AppInventoryRequisitionsRoute: AppInventoryRequisitionsRoute,

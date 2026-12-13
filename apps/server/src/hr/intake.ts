@@ -1,5 +1,6 @@
 // Self-service staff data intake: HR sends a 7-day link, the person fills in their own
 // personal and vault details, and HR approves the submission into the employee register.
+import { ensureDefaultStaffAccess } from "../access";
 import { InvoiceError, isoToday, normaliseEmail } from "@finance-desk/core";
 import type {
   ApproveIntake,
@@ -97,10 +98,13 @@ function rowOut(r: InviteRow, tree: Tree, includeRestricted = false): IntakeInvi
   };
 }
 
-export async function listIntakeInvites(env: Env, tree: Tree, email: string) {
+export async function listIntakeInvites(env: Env, tree: Tree, email: string, unitId?: string) {
   const access = await hrAccess(env, tree, email);
-  const kept = [...access.keys()].filter((id) => keeps(access, id));
-  if (!kept.length) return { invites: [] as IntakeInvite[], canAdd: false };
+  const allKept = [...access.keys()].filter((id) => keeps(access, id));
+  if (!allKept.length) return { invites: [] as IntakeInvite[], canAdd: false };
+  const kept = unitId && tree.byId.has(unitId) && allKept.includes(unitId)
+    ? tree.subtree(unitId).map((u) => u.id).filter((id) => allKept.includes(id))
+    : allKept;
   const includeRestricted = (await reach(env, tree, email)) === "all";
   const placeholders = kept.map(() => "?").join(", ");
   const rows = await env.DB.prepare(
@@ -255,13 +259,17 @@ export async function approveIntakeInvite(env: Env, tree: Tree, actor: string, i
   if (row.status !== "submitted") throw new InvoiceError("Only submitted forms can be approved", 409);
 
   const submitted = (row.payload ? JSON.parse(row.payload) : {}) as Partial<SubmitIntake>;
+  const cleanEmail = row.email.trim().toLowerCase();
   const fullName = `${submitted.firstName || row.first_name} ${submitted.lastName || row.last_name}`.trim();
   const now = nowIso();
   await env.DB.prepare(
-    `INSERT INTO users (email_norm, email, name, active, created_at) VALUES (?, ?, ?, 1, ?)
-     ON CONFLICT (email_norm) DO NOTHING`,
+    `INSERT INTO users (email_norm, email, name, title, active, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)
+     ON CONFLICT (email_norm) DO UPDATE SET
+       name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE users.name END,
+       title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE users.title END,
+       active = 1, updated_at = excluded.updated_at`,
   )
-    .bind(row.email_norm, row.email, fullName, now)
+    .bind(row.email_norm, cleanEmail, fullName, input.jobTitle || row.job_title || "", now, now)
     .run();
 
   const employee = await addEmployee(env, tree, actor, {
@@ -269,7 +277,7 @@ export async function approveIntakeInvite(env: Env, tree: Tree, actor: string, i
     lastName: submitted.lastName || row.last_name,
     otherNames: submitted.otherNames || "",
     preferredName: submitted.preferredName || "",
-    email: row.email,
+    email: cleanEmail,
     workPhone: submitted.workPhone || "",
     joinedOn: input.joinedOn || row.joined_on,
     formerIds: [],
@@ -280,6 +288,14 @@ export async function approveIntakeInvite(env: Env, tree: Tree, actor: string, i
     jobTitle: input.jobTitle || row.job_title,
     category: input.category ?? (row.category as NonNullable<ApproveIntake["category"]>),
     workLocation: input.workLocation || "",
+  });
+
+  await ensureDefaultStaffAccess(env, tree, {
+    email: cleanEmail,
+    unitId: input.entityId,
+    name: fullName,
+    title: input.jobTitle || row.job_title || "",
+    grantedBy: actor,
   });
 
   // Store the personal / bank / ID / emergency fields in the restricted vault for this person.

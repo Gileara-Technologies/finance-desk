@@ -18,12 +18,13 @@ import type { Env } from "./env";
 import { signedIn } from "./gate";
 import { valid, type AppEnv } from "./hono";
 import { hr } from "./hr/routes";
+import { timesheetsApi } from "./hr/timesheets-routes";
 import { procurement } from "./procurement/routes";
 import { portalPublicRoutes } from "./procurement/portal";
 import { inventoryApi } from "./inventory";
 import { projectsApi } from "./projects/index";
 import { financeApi } from "./finance/routes";
-import { linkView, signByLink } from "./hr/contractdocs";
+import { linkView, publicAttachment, signByLink } from "./hr/contractdocs";
 import { publicCompanyIntakeLogo, publicCompanyIntakeView, publicIntakeView, submitPublicCompanyIntake, submitPublicIntake } from "./hr/intake";
 import { careersApply, careersPage, careersRole } from "./hr/hiring";
 import { CAREERS_EMBED } from "./hr/careers-embed";
@@ -219,6 +220,16 @@ app.use("/sign/api/*", async (c, next) => {
   await next();
 });
 app.get("/sign/api/:token", async (c) => json(await linkView(c.env, await Tree.load(c.env), c.req.param("token"))));
+app.get("/sign/api/:token/attachment", async (c) => {
+  const file = await publicAttachment(c.env, c.req.param("token"));
+  return new Response(file.bytes, {
+    headers: {
+      "Content-Type": file.type,
+      "Content-Disposition": `inline; filename="${file.name.replace(/"/g, "")}"`,
+      "Cache-Control": "private, no-store",
+    },
+  });
+});
 app.post("/sign/api/:token", async (c) => json(await signByLink(c.env, await Tree.load(c.env), c.req.param("token"), await valid(c.req.raw, SignContractDoc))));
 app.all("/sign/api/*", () => json({ error: "Not found" }, 404));
 
@@ -318,6 +329,9 @@ app.route("/api/inventory", inventoryApi);
 
 // Centra Projects (Package 6), on Hono.
 app.route("/api/projects", projectsApi);
+
+// Staff Timesheets & Cross-Subsidiary Internal Billing, on Hono.
+app.route("/api/timesheets", timesheetsApi);
 
 // Centra Finance & Centra shared routes, all on Hono (docs/UPGRADE-PLAN.md).
 app.route("/api", financeApi);

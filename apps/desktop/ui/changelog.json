@@ -1,5 +1,32 @@
 [
   {
+    "version": "1.0.1",
+    "date": "2026-12-13",
+    "title": "Module Access Matrix, Offline Sync, Timesheets Billing & Role-Based Contracts",
+    "items": [
+      {
+        "kind": "added",
+        "text": "5-module visual access matrix (FIN, HR, PROC, INV, PROJ) and module filter on People & Access, plus an Effective Module Access preview inside Manage Person."
+      },
+      {
+        "kind": "added",
+        "text": "Offline support with a branded 'You are not connected' screen, IndexedDB read cache, and automatic sync queue for safe offline actions when reconnected."
+      },
+      {
+        "kind": "added",
+        "text": "Staff weekly timesheets in HR and cross-subsidiary internal billing in Finance, calculating intercompany recharges automatically as a percentage of monthly salary."
+      },
+      {
+        "kind": "added",
+        "text": "Role-based HR contract templates with employee-fillable fields, NDAs/policies/agreements, PDF attachments, live signing links, and one-step upload of signed copies with date of signing."
+      },
+      {
+        "kind": "fixed",
+        "text": "Automatic Staff access for newly onboarded HR staff on any email domain, component assignment for subsidiary staff, HR directory sync and individual task assignment in Projects, HR unit switching, and defaulting the company picker to each person's HR-assigned company."
+      }
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-12-12",
     "title": "Centra 1.0 — Unified Finance, HR, Procurement, Inventory & Projects",

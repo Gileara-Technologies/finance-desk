@@ -3,7 +3,9 @@
 // lib/platform adds the server's address and the sign-in token (docs/UPGRADE-PLAN.md).
 import { endpoints, type Endpoint } from "@finance-desk/contracts";
 import type { z } from "zod";
+import { cacheRead, describeOfflineMutation, enqueueMutation, getCachedRead, isOfflineQueueable, isReadCacheable, type QueuedMutation } from "./offline";
 import { address, desktop, forgetSession, keepSession, requestInit, saveBlob } from "./platform";
+import { toast } from "./toast";
 
 type Spec<E extends Endpoint> = (typeof endpoints)[E];
 type Answer<E extends Endpoint> = z.infer<Spec<E>["response"]>;
@@ -39,19 +41,51 @@ export const rememberUnit = (id: string) => {
 };
 export const UNIT_EVENT = "centra:unit";
 
-async function send(method: string, path: string, body?: unknown, unitId = currentUnitId()): Promise<unknown> {
+async function send(
+  method: string,
+  path: string,
+  body?: unknown,
+  unitId = currentUnitId(),
+  extraHeaders?: Record<string, string>,
+  skipOfflineQueue = false,
+): Promise<unknown> {
+  const upperMethod = method.toUpperCase();
+  const cacheKey = `${unitId || "_"}:${path}`;
+
   let res: Response;
   try {
     res = await fetch(
       address(path),
       requestInit({
-        method,
-        headers: { "Content-Type": "application/json", ...(unitId ? { "X-Unit": unitId } : {}) },
+        method: upperMethod,
+        headers: {
+          "Content-Type": "application/json",
+          ...(unitId ? { "X-Unit": unitId } : {}),
+          ...extraHeaders,
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
       }),
     );
   } catch {
-    throw new ApiError("Can't reach the server. Check the connection and try again.", 0);
+    if (upperMethod === "GET") {
+      if (isReadCacheable(path)) {
+        const cached = await getCachedRead(cacheKey);
+        if (cached !== null) return cached;
+      }
+      throw new ApiError("You are not connected to the internet. Check your connection and try again.", 0, { offline: true });
+    }
+    if (!skipOfflineQueue && (upperMethod === "POST" || upperMethod === "PUT") && isOfflineQueueable(upperMethod, path)) {
+      const queued = await enqueueMutation({
+        method: upperMethod,
+        path,
+        body,
+        unit: unitId,
+        label: describeOfflineMutation(upperMethod, path),
+      });
+      toast("Saved offline — will sync automatically when you're back online");
+      return { queued: true, offline: true, id: queued.id };
+    }
+    throw new ApiError("You are not connected to the internet. This action requires an online connection.", 0, { offline: true });
   }
   const text = await res.text();
   let data: unknown = {};
@@ -64,7 +98,15 @@ async function send(method: string, path: string, body?: unknown, unitId = curre
     const d = (data || {}) as Record<string, unknown>;
     throw new ApiError(String(d.error || `The server answered ${res.status}`), res.status, d);
   }
+  if (upperMethod === "GET" && isReadCacheable(path)) {
+    void cacheRead(cacheKey, data);
+  }
   return data;
+}
+
+/** Replays a single queued offline mutation with its idempotency key. */
+export async function replayQueuedMutation(item: QueuedMutation): Promise<void> {
+  await send(item.method, item.path, item.body, item.unit, { "X-Idempotency-Key": item.idempotencyKey }, true);
 }
 
 type Params<E extends string> = E extends `${string}:${infer P}/${infer Rest}` ? { [K in P]: string } & Params<Rest> : E extends `${string}:${infer P}` ? { [K in P]: string } : {};
@@ -91,7 +133,7 @@ export async function api<E extends Endpoint>(endpoint: E, ...args: Args<E>): Pr
   const [method, template] = endpoint.split(" ") as [string, string];
   const opts = (args[0] ?? {}) as { params?: Record<string, string>; body?: unknown; query?: Record<string, string | undefined>; unit?: string };
   const data = await send(method, pathFor(template, opts.params, opts.query), opts.body, opts.unit ?? currentUnitId());
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV && !(typeof data === "object" && data !== null && (data as Record<string, unknown>).queued === true)) {
     const checked = endpoints[endpoint].response.safeParse(data);
     if (!checked.success) console.error(`${endpoint} answered outside its contract`, checked.error.issues);
   }

@@ -12,6 +12,7 @@ import { useCurrentUnit, useMe } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { checkForUpdates, VersionLine } from "./DesktopUpdate";
 import { NotificationsBell } from "./NotificationsBell";
+import { OfflineBanner } from "./OfflineScreen";
 import { UnitPicker } from "./UnitPicker";
 import { Toaster, toast } from "@/lib/toast";
 import { canSee, type FinancePage } from "@/lib/access";
@@ -45,6 +46,7 @@ function hrNav(keepsRecords: boolean): NavItem[] {
     { label: "HR approvals", icon: <Stamp className="h-4 w-4" />, to: "/hr/approvals", group: "Team" },
     { label: "Reviews and goals", icon: <Target className="h-4 w-4" />, to: "/hr/reviews", group: "Team" },
     { label: "Attendance", icon: <Clock3 className="h-4 w-4" />, to: "/hr/attendance", group: "Team" },
+    { label: "Timesheets", icon: <FileClock className="h-4 w-4" />, to: "/hr/timesheets", group: "Team" },
     { label: "Cases", icon: <ShieldAlert className="h-4 w-4" />, to: "/hr/cases", group: "Team" },
     { label: "Contract documents", icon: <FileSignature className="h-4 w-4" />, to: "/hr/documents", group: "Team" },
     { label: "Open roles", icon: <Megaphone className="h-4 w-4" />, to: "/hr/open-roles", group: "Hiring" },
@@ -88,6 +90,7 @@ function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
     { page: "suppliers", label: "Suppliers", icon: i(Truck), to: "/finance/payables", group: "Spending" },
     { page: "petty", label: "Petty cash", icon: i(Coins), to: "/finance/petty", group: "Spending" },
     { page: "payroll", label: "Payroll", icon: i(Banknote), to: "/finance/payroll", group: "Spending" },
+    { page: "payroll", label: "Internal billing", icon: i(ArrowLeftRight), to: "/finance/internal-billing", group: "Spending" },
     { page: "bank", label: "Bank", icon: i(Landmark), to: "/finance/bank", group: "Accounts" },
     { page: "tax", label: "Tax", icon: i(Calculator), to: "/finance/tax", group: "Accounts" },
     { page: "books", label: "Books", icon: i(BookOpen), to: "/finance/books", group: "Accounts" },
@@ -280,6 +283,7 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
           <span>SANDBOX ENVIRONMENT — Test data only (isolated from live production)</span>
         </div>
       )}
+      <OfflineBanner />
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <Toaster />
         <aside className="cx-sidebar hidden w-62 shrink-0 select-none flex-col border-r border-white/5 md:flex">

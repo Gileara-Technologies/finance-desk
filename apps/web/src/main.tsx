@@ -10,6 +10,12 @@ import "./styles.css";
 
 applyTheme();
 
+if (!desktop && typeof window !== "undefined" && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  });
+}
+
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: true } } });
 const routerDefaults = {
   routeTree,

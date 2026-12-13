@@ -144,7 +144,7 @@ export async function listPeople(env: Env, access: Map<string, Role>) {
     p.roles.push({ unitId: r.entity_id, role: r.role });
     people.set(r.email_norm, p);
   }
-  // People with only an HR or Procurement role here: listed with no Finance role, so an admin
+  // People with only an HR, Procurement, Inventory or Projects role here: listed with no Finance role, so an admin
   // can see, change and remove them.
   const { results: moduleOnly } = await env.DB.prepare(
     `SELECT DISTINCT u.email_norm, u.email, u.name, u.title, u.active FROM module_roles r JOIN users u ON u.email_norm = r.email_norm
@@ -152,7 +152,21 @@ export async function listPeople(env: Env, access: Map<string, Role>) {
   )
     .bind(...units)
     .all<Omit<MemberRow, "entity_id" | "role">>();
-  const extra = moduleOnly.filter((r) => !people.has(r.email_norm));
+  // Also include onboarded employees in these units (or unassigned users) so admins can assign roles to them right away.
+  const { results: hrUsers } = await env.DB.prepare(
+    `SELECT DISTINCT u.email_norm, u.email, u.name, u.title, u.active
+     FROM users u
+     JOIN employees e ON e.email_norm = u.email_norm
+     JOIN employment emp ON emp.employee_id = e.id
+     WHERE emp.entity_id IN (${units.map(() => "?").join(",")})`,
+  )
+    .bind(...units)
+    .all<Omit<MemberRow, "entity_id" | "role">>();
+  const extraMap = new Map<string, Omit<MemberRow, "entity_id" | "role">>();
+  for (const r of [...moduleOnly, ...hrUsers]) {
+    if (!people.has(r.email_norm) && !extraMap.has(r.email_norm)) extraMap.set(r.email_norm, r);
+  }
+  const extra = [...extraMap.values()];
   const lastExtra = await lastSignIns(env, extra.map((r) => r.email));
   for (const r of extra) people.set(r.email_norm, { email: r.email, name: r.name, title: r.title || "", active: Boolean(r.active), lastSignIn: lastExtra.get(r.email.toLowerCase()) ?? null, roles: [] });
   const sorted = [...people.values()].sort((a, b) => (a.name || a.email).toLowerCase().localeCompare((b.name || b.email).toLowerCase()));

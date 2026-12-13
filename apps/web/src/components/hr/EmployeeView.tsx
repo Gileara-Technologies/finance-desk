@@ -13,6 +13,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { day, hrKeys, today, useHrOptions } from "@/lib/hr";
+import { useMe } from "@/lib/session";
 import { JobFields } from "./JobFields";
 import { PersonLeave } from "./PersonLeave";
 import { PersonLifecycle } from "./PersonLifecycle";
@@ -55,6 +56,8 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 export function EmployeeView({ record }: { record: EmployeeRecord }) {
   const [editing, setEditing] = useState(false);
   const [changing, setChanging] = useState(false);
+  const me = useMe().data;
+  const isAdmin = (me?.units ?? []).some((u) => u.role === "admin");
   const cur = record.current;
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
@@ -94,13 +97,27 @@ export function EmployeeView({ record }: { record: EmployeeRecord }) {
               {record.formerIds.length > 0 && <Row label="Former staff IDs" value={record.formerIds.join(", ")} />}
             </dl>
             <p className="mt-3 text-xs text-muted">Date of birth, identification, bank and pay are kept in the restricted vault, not here.</p>
+            {isAdmin && (
+              <p className="mt-2 border-t border-border pt-2 text-xs text-muted">
+                <Link to="/people" className="text-accent hover:underline">
+                  Manage Centra roles &amp; module access
+                </Link>
+              </p>
+            )}
           </CardBody>
         </Card>
 
         <Card>
           <CardHeader>
             <CardTitle>Job today</CardTitle>
-            {cur && <Badge>{CATEGORY_LABEL[cur.category]}</Badge>}
+            <div className="flex items-center gap-2">
+              {cur && <Badge>{CATEGORY_LABEL[cur.category]}</Badge>}
+              {record.can.edit && cur && (
+                <Button size="sm" variant="secondary" onClick={() => setChanging(true)}>
+                  Assign component / change job
+                </Button>
+              )}
+            </div>
           </CardHeader>
           <CardBody>
             {cur ? (

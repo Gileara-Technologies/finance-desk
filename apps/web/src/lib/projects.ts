@@ -19,6 +19,7 @@ import {
 } from "@finance-desk/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
+import { useCurrentUnit } from "./session";
 
 export const pmKeys = {
   all: ["pm"] as const,
@@ -34,12 +35,14 @@ export const pmKeys = {
 
 // ---- Typed TanStack Query hooks ----
 
-export const usePmOptions = () =>
-  useQuery({
-    queryKey: pmKeys.options,
-    queryFn: () => api("GET /api/projects/options"),
-    staleTime: 5 * 60_000,
+export const usePmOptions = () => {
+  const unit = useCurrentUnit()?.id;
+  return useQuery({
+    queryKey: [...pmKeys.options, unit ?? ""],
+    queryFn: () => api("GET /api/projects/options", { unit }),
+    staleTime: 60_000,
   });
+};
 
 export const usePmDashboard = (entityId?: string) =>
   useQuery({

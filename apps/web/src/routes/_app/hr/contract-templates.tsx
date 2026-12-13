@@ -1,4 +1,4 @@
-import { CONTRACT_DOC_KIND_LABEL, CONTRACT_TYPE_LABEL, ContractDocKind, ContractType, type ContractTemplate, type ContractTemplates } from "@finance-desk/contracts";
+import { CONTRACT_DOC_KIND_LABEL, CONTRACT_TYPE_LABEL, ContractDocKind, ContractType, type ContractTemplate, type ContractTemplates, type FillableField } from "@finance-desk/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Plus } from "lucide-react";
@@ -56,7 +56,9 @@ function Templates() {
                       <p className="flex flex-wrap items-center gap-2">
                         <span className="font-medium">{t.title}</span>
                         {!t.active && <Badge>Not in use</Badge>}
+                        {t.roleType && <Badge tone="ok">{t.roleType}</Badge>}
                         {t.contractType && <Badge>{CONTRACT_TYPE_LABEL[t.contractType]}</Badge>}
+                        {(t.fillableFields?.length ?? 0) > 0 && <Badge>{t.fillableFields!.length} fillable</Badge>}
                       </p>
                       <p className="mt-0.5 text-muted">
                         {t.entityName} · signed by {data.offices.find((o) => o.kind === t.signatoryOffice)?.title ?? t.signatoryOffice}
@@ -93,15 +95,18 @@ function TemplateDialog({ data, template, onClose }: { data: ContractTemplates; 
     entityId: template?.entityId ?? (data.can.group ? "" : (data.units[0]?.id ?? "")),
     kind: template?.kind ?? ("new" as ContractDocKind),
     contractType: template?.contractType ?? "",
+    roleType: template?.roleType ?? "",
     title: template?.title ?? "",
     body: template?.body ?? "",
     signatoryOffice: template?.signatoryOffice ?? "company_md",
     active: template?.active ?? true,
   });
+  const [fillable, setFillable] = useState<FillableField[]>(template?.fillableFields ?? []);
+  const [newFieldLabel, setNewFieldLabel] = useState("");
   const qc = useQueryClient();
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...v, entityId: v.entityId || null, contractType: (v.contractType || null) as ContractType | null };
+      const body = { ...v, entityId: v.entityId || null, contractType: (v.contractType || null) as ContractType | null, fillableFields: fillable };
       return template ? api("PUT /api/hr/contract-templates/:id", { params: { id: template.id }, body }) : api("POST /api/hr/contract-templates", { body });
     },
     onSuccess: () => {
@@ -110,6 +115,14 @@ function TemplateDialog({ data, template, onClose }: { data: ContractTemplates; 
     },
   });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
+  const addFillable = () => {
+    const label = newFieldLabel.trim();
+    if (!label) return;
+    const key = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || `field_${fillable.length + 1}`;
+    if (fillable.some((f) => f.key === key)) return;
+    setFillable([...fillable, { key, label, required: true }]);
+    setNewFieldLabel("");
+  };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={template ? "Change the template" : "Add a template"}>
       <form
@@ -141,6 +154,9 @@ function TemplateDialog({ data, template, onClose }: { data: ContractTemplates; 
         <Field label="Title" htmlFor="t-title">
           <Input id="t-title" value={v.title} onChange={set("title")} />
         </Field>
+        <Field label="Role type (optional)" htmlFor="t-role" hint="e.g. Software Engineer, Finance Officer, Manager, Intern">
+          <Input id="t-role" value={v.roleType} onChange={set("roleType")} placeholder="Any role" />
+        </Field>
         <Field label="Only for one contract type" htmlFor="t-type">
           <Select id="t-type" value={v.contractType} onChange={set("contractType")}>
             <option value="">Any type</option>
@@ -166,6 +182,50 @@ function TemplateDialog({ data, template, onClose }: { data: ContractTemplates; 
         <Field label="Wording" htmlFor="t-body" hint="A blank line starts a new paragraph; a line starting “## ” is a heading." className="sm:col-span-2">
           <Textarea id="t-body" className="min-h-72 font-mono text-xs" value={v.body} onChange={set("body")} />
         </Field>
+        <div className="space-y-2 rounded-md border border-border p-3 sm:col-span-2">
+          <p className="text-sm font-medium">Fields the employee fills in before signing</p>
+          <p className="text-xs text-muted">Add fields like National ID / Ghana Card, Residential Address, or Start Date Confirmation.</p>
+          <div className="flex gap-2">
+            <Input
+              value={newFieldLabel}
+              onChange={(e) => setNewFieldLabel(e.target.value)}
+              placeholder="e.g. Residential Address"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addFillable();
+                }
+              }}
+            />
+            <Button variant="secondary" size="sm" onClick={addFillable}>
+              Add field
+            </Button>
+          </div>
+          {fillable.length > 0 && (
+            <ul className="space-y-1 pt-1 text-xs">
+              {fillable.map((f, idx) => (
+                <li key={f.key} className="flex items-center justify-between gap-2 rounded bg-surface-2 px-2.5 py-1.5">
+                  <span>
+                    <strong>{f.label}</strong> {f.required ? "(required)" : "(optional)"}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1">
+                      <input
+                        type="checkbox"
+                        checked={f.required}
+                        onChange={(e) => setFillable(fillable.map((x, i) => (i === idx ? { ...x, required: e.target.checked } : x)))}
+                      />
+                      Required
+                    </label>
+                    <button type="button" className="text-danger hover:underline" onClick={() => setFillable(fillable.filter((_, i) => i !== idx))}>
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <details className="text-xs text-muted sm:col-span-2">
           <summary className="cursor-pointer">Fields Centra fills in</summary>
           <ul className="mt-2 grid gap-1 sm:grid-cols-2">

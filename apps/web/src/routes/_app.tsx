@@ -1,7 +1,10 @@
-import { Outlet, createFileRoute, redirect, useRouterState } from "@tanstack/react-router";
+import { Outlet, createFileRoute, redirect, useRouter, useRouterState } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BootScreen, detectModuleFromLocation } from "@/components/BootScreen";
+import { OfflineScreen } from "@/components/OfflineScreen";
 import { api, ApiError } from "@/lib/api";
+import { useOnlineStatus } from "@/lib/offline";
 
 function PendingBoot() {
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -20,13 +23,43 @@ export const Route = createFileRoute("/_app")({
   },
   pendingComponent: PendingBoot,
   component: Layout,
-  errorComponent: ({ error }) => (
+  errorComponent: AppLoadError,
+});
+
+function AppLoadError({ error }: { error: unknown }) {
+  const router = useRouter();
+  const { online, checking, checkNow } = useOnlineStatus();
+  const isOfflineError = !online || (error instanceof ApiError && error.status === 0);
+
+  // Automatically reconnect when the browser regains connectivity while on the offline screen.
+  useEffect(() => {
+    if (!isOfflineError) return;
+    const onOnline = () => {
+      void router.invalidate();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [isOfflineError, router]);
+
+  if (isOfflineError) {
+    return (
+      <OfflineScreen
+        checking={checking}
+        onRetry={async () => {
+          const ok = await checkNow();
+          if (ok) void router.invalidate();
+        }}
+      />
+    );
+  }
+
+  return (
     <div className="mx-auto max-w-md p-10 text-center">
       <h1 className="text-xl font-semibold">Centra could not load</h1>
       <p className="mt-2 text-muted">{error instanceof Error ? error.message : String(error)}</p>
     </div>
-  ),
-});
+  );
+}
 
 /** The shell takes the colours and menu of the module the page belongs to. */
 function Layout() {

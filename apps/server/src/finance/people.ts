@@ -8,7 +8,7 @@ import { addStandIn, cancelStandIn, colleagues, listStandIns } from "../controls
 import type { Env } from "../env";
 import type { AppEnv } from "../hono";
 import { body, json } from "../http";
-import { MODULE_ROLE_GUIDE, moduleRoleChange, moduleRolesFor, setModule } from "../modules";
+import { MODULE_ROLE_GUIDE, moduleRoleChange, moduleRolesFor, modulesOf, setModule } from "../modules";
 import { notify } from "../notify";
 import { addUnit, listPeople, listUnits, photoOf, photosFor, putAsset, renameUnit, updatePerson } from "../people";
 import { endAllOfPerson, sessionsOfPerson } from "../sessions";
@@ -86,11 +86,18 @@ peopleApi.get("/people", async (c) => {
   const on = await factorsOf(env, emails);
   const mods = await moduleRolesFor(env, emails);
   const given = await accessOf(env, emails);
+  const allUnits = [...tree.byId.values()];
+  const resolvedModules = await Promise.all(allUnits.map((u) => modulesOf(env, tree, u.id)));
+  const unitModules: Record<string, { finance: boolean; hr: boolean; procurement: boolean; inventory: boolean; projects: boolean }> = {};
+  for (let i = 0; i < allUnits.length; i++) {
+    unitModules[allUnits[i]!.id] = resolvedModules[i]!;
+  }
   return json({
     ...listed,
     moduleRoles: MODULE_ROLE_GUIDE,
     access: ACCESS_GUIDE,
     canDeveloper: await realTopAdmin(env, tree, email),
+    unitModules,
     people: listed.people.map((p: { email: string }) => {
       const n = normaliseEmail(p.email);
       return { ...p, secondFactor: on.has(n), moduleRoles: mods.get(n) || [], access: given.access.get(n) || [], developer: given.developers.has(n) };

@@ -258,6 +258,31 @@ export async function giveAccess(env: Env, tree: Tree, access: Map<string, Role>
   return { granted: { email: person.email, name: person.name, title: person.title, unitId, role, teams, label: describe({ role, teams }) } };
 }
 
+/**
+ * Grant default Staff access on a company/unit when HR onboards or adds an employee,
+ * unless they already hold access covering that unit. Opens Centra sign-in for any valid email.
+ */
+export async function ensureDefaultStaffAccess(
+  env: Env,
+  tree: Tree,
+  opts: { email: string; unitId: string; name?: string; title?: string; grantedBy: string },
+): Promise<boolean> {
+  const email = String(opts.email || "").trim().toLowerCase();
+  if (!isApprovedFormat(email) || !tree.byId.has(opts.unitId)) return false;
+  const person = await ensurePerson(env, { email, name: opts.name || "", title: opts.title || "" });
+  const existing = await accessView(env, tree, person.email);
+  if (existing.has(opts.unitId)) return false;
+  await env.DB.prepare(
+    `INSERT INTO access_roles (email_norm, entity_id, role, finance_team, hr_team, procurement_team, inventory_team, projects_team, granted_by, granted_at)
+     VALUES (?, ?, 'staff', 0, 0, 0, 0, 0, ?, ?)
+     ON CONFLICT (email_norm, entity_id) DO NOTHING`,
+  )
+    .bind(person.norm, opts.unitId, opts.grantedBy, nowIso())
+    .run();
+  await applyAccess(env, tree, person.norm, opts.unitId);
+  return true;
+}
+
 /** Change only some teams (or raise the role) for a person on a unit, keeping the rest. */
 export async function adjustAccess(env: Env, tree: Tree, access: Map<string, Role>, caller: string, body: Record<string, unknown>, change: { atLeast?: AccessRole; teams?: Partial<Teams> }) {
   const unitId = String(body.unitId || "");
