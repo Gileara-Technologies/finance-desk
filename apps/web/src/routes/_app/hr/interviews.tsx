@@ -1,11 +1,11 @@
 import { PANEL_RECOMMENDATION_LABEL, PanelRecommendation, RATING_LABEL, ScoreInput, type Interview } from "@finance-desk/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { FileText } from "lucide-react";
+import { ClipboardCheck, FileText } from "lucide-react";
 import { useState } from "react";
+import { EmptyState, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
@@ -21,57 +21,68 @@ function Interviews() {
   const toDo = data?.interviews.filter((i) => !i.submittedAt) ?? [];
   const done = data?.interviews.filter((i) => i.submittedAt) ?? [];
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
-      <h1 className="text-2xl font-semibold">My interviews</h1>
-      <p className="mt-1 text-sm text-muted">Interviews HR has put you on the panel for. After each one, record a score and your notes; HR sees the panel's scores together.</p>
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-      {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
-      {data && (
-        <>
-          <List title="To score" rows={toDo} empty="No interviews waiting for your score." onScore={setScoring} />
-          {done.length > 0 && <List title="Scored" rows={done} empty="" onScore={setScoring} />}
-        </>
-      )}
-      {scoring && <ScoreDialog interview={scoring} onClose={() => setScoring(null)} />}
-    </div>
+    <PageShell>
+      <PageHeader
+        title="My interviews"
+        subtitle="Interviews HR has put you on the panel for. After each one, record a score and your notes; HR sees the panel's scores together."
+        badge={toDo.length > 0 ? <Badge tone="warn">{toDo.length} to score</Badge> : undefined}
+      />
+      <PageBody flush>
+        {isLoading && <EmptyState compact icon={<ClipboardCheck />} title="Loading interviews…" />}
+        {error && <p className="text-sm text-danger">{error.message}</p>}
+        {data && (
+          <>
+            <StatStrip cols={3}>
+              <MetricTile label="To score" value={toDo.length} tone={toDo.length ? "warn" : "ok"} />
+              <MetricTile label="Scored" value={done.length} tone="default" />
+              <MetricTile label="Total panels" value={data.interviews.length} tone="accent" />
+            </StatStrip>
+            <List title="To score" rows={toDo} empty="No interviews waiting for your score." onScore={setScoring} />
+            {done.length > 0 && <List title="Scored" rows={done} empty="" onScore={setScoring} />}
+          </>
+        )}
+        {scoring && <ScoreDialog interview={scoring} onClose={() => setScoring(null)} />}
+      </PageBody>
+    </PageShell>
   );
 }
 
 function List({ title, rows, empty, onScore }: { title: string; rows: Interview[]; empty: string; onScore: (i: Interview) => void }) {
   return (
-    <Card className="mt-6">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <span className="text-sm text-muted">{rows.length}</span>
-      </CardHeader>
-      {rows.length === 0 && <p className="px-5 pb-4 text-sm text-muted">{empty}</p>}
-      <ul>
-        {rows.map((i) => (
-          <li key={i.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-3 text-sm last:border-0">
-            <div>
-              <p className="font-medium">{i.candidate}</p>
-              <p className="text-muted">
-                {i.jobTitle}, {i.entityName}
-                {i.interviewOn && ` · ${day(i.interviewOn)}`}
-              </p>
-              {i.submittedAt && (
-                <p className="mt-1">
-                  <Badge>
-                    {i.score} of 5 · {i.recommendation && PANEL_RECOMMENDATION_LABEL[i.recommendation]}
-                  </Badge>
+    <FlatSection title={title} badge={<Badge>{rows.length}</Badge>}>
+      {rows.length === 0 ? (
+        <div className="py-4">
+          <EmptyState compact icon={<ClipboardCheck />} title={empty} />
+        </div>
+      ) : (
+        <ul className="divide-y divide-border">
+          {rows.map((i) => (
+            <li key={i.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
+              <div>
+                <p className="font-medium text-text">{i.candidate}</p>
+                <p className="text-muted">
+                  {i.jobTitle}, {i.entityName}
+                  {i.interviewOn && ` · ${day(i.interviewOn)}`}
                 </p>
-              )}
-              {i.hasCv && <Cv interview={i} />}
-            </div>
-            <div className="flex gap-2">
-              <Button size="sm" variant={i.submittedAt ? "secondary" : "primary"} onClick={() => onScore(i)}>
-                {i.submittedAt ? "Change" : "Score"}
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Card>
+                {i.submittedAt && (
+                  <p className="mt-1">
+                    <Badge>
+                      {i.score} of 5 · {i.recommendation && PANEL_RECOMMENDATION_LABEL[i.recommendation]}
+                    </Badge>
+                  </p>
+                )}
+                {i.hasCv && <Cv interview={i} />}
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" variant={i.submittedAt ? "secondary" : "primary"} onClick={() => onScore(i)}>
+                  {i.submittedAt ? "Change" : "Score"}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </FlatSection>
   );
 }
 
@@ -101,23 +112,44 @@ function ScoreDialog({ interview, onClose }: { interview: Interview; onClose: ()
       onClose();
     },
   });
+
+  const submit = () => {
+    const body = { score, recommendation: rec, notes };
+    const checked = ScoreInput.safeParse(body);
+    if (!checked.success) return setProblem(checked.error.issues[0].message);
+    setProblem("");
+    save.mutate(body);
+  };
+
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Your score for ${interview.candidate}`} description={`${interview.jobTitle}, ${interview.entityName}`}>
+    <Dialog
+      open
+      size="md"
+      onOpenChange={(o) => !o && onClose()}
+      title={`Your score for ${interview.candidate}`}
+      description={`${interview.jobTitle}, ${interview.entityName}`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={save.isPending}>
+            Cancel
+          </Button>
+          <Button loading={save.isPending} onClick={submit}>
+            Save score
+          </Button>
+        </>
+      }
+    >
       <form
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
-          const body = { score, recommendation: rec, notes };
-          const checked = ScoreInput.safeParse(body);
-          if (!checked.success) return setProblem(checked.error.issues[0].message);
-          setProblem("");
-          save.mutate(body);
+          submit();
         }}
       >
         {interview.requirements && (
-          <details className="text-sm">
-            <summary className="cursor-pointer text-muted">What the role needs</summary>
-            <p className="mt-2 whitespace-pre-line">{interview.requirements}</p>
+          <details className="rounded-md border border-border bg-surface-2/35 px-3 py-2 text-sm">
+            <summary className="cursor-pointer font-medium text-muted">What the role needs</summary>
+            <p className="mt-2 whitespace-pre-line text-text/90">{interview.requirements}</p>
           </details>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -145,14 +177,6 @@ function ScoreDialog({ interview, onClose }: { interview: Interview; onClose: ()
           <Textarea id="s-notes" rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
         {(problem || save.error) && <p className="text-sm text-danger">{problem || save.error?.message}</p>}
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={save.isPending}>
-            Save my score
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

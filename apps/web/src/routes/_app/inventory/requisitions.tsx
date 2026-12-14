@@ -10,14 +10,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Ban, CheckCircle2, ClipboardCheck, PackageCheck, Plus, Send, Trash2, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { rememberSignature, SignatureField, type SignatureValue } from "@/components/SignatureField";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FilterBar, PageBody, PageHeader, PageShell } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
-import { Toolbar } from "@/components/ui/toolbar";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { StepModal, type StepModalStep } from "@/components/ui/step-modal";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { api } from "../../../lib/api";
@@ -215,174 +217,217 @@ function InventoryRequisitionsPage() {
     return units[0]?.legalId ?? "";
   }, [options?.units, currentUnit]);
 
+  const columns = useMemo<DataGridColumn<InvRequisition>[]>(
+    () => [
+      {
+        key: "requisition",
+        header: "Requisition",
+        stickyLeft: true,
+        hideable: false,
+        sortable: true,
+        sortValue: (r) => r.reqNo,
+        minWidth: 230,
+        render: (r) => (
+          <div>
+            <div className="font-medium text-text">
+              <span className="font-mono text-xs text-muted">{r.reqNo}</span>{" "}
+              <span>{r.purpose}</span>
+            </div>
+            {r.unitId && <div className="mt-0.5 text-xs text-muted">{unitName(r.unitId)}</div>}
+          </div>
+        ),
+      },
+      {
+        key: "warehouse",
+        header: "Warehouse",
+        sortable: true,
+        sortValue: (r) => warehouseName(r),
+        width: 165,
+        minWidth: 120,
+        render: (r) => <span>{warehouseName(r)}</span>,
+      },
+      {
+        key: "requester",
+        header: "Requester",
+        sortable: true,
+        sortValue: (r) => personName(r.requestedBy),
+        width: 160,
+        minWidth: 120,
+        render: (r) => <span>{personName(r.requestedBy)}</span>,
+      },
+      {
+        key: "neededBy",
+        header: "Needed by",
+        sortable: true,
+        sortValue: (r) => r.neededBy || "",
+        width: 125,
+        minWidth: 105,
+        render: (r) => <span className="whitespace-nowrap tabular-nums text-muted">{formatDay(r.neededBy)}</span>,
+      },
+      {
+        key: "status",
+        header: "Status",
+        sortable: true,
+        sortValue: (r) => r.status,
+        width: 120,
+        minWidth: 100,
+        render: (r) => <Badge tone={STATUS_TONE[r.status]}>{INV_REQUISITION_STATUS_LABEL[r.status]}</Badge>,
+      },
+      {
+        key: "action",
+        header: "Action",
+        align: "right",
+        hideable: false,
+        width: 125,
+        minWidth: 100,
+        render: (r) => {
+          const isSelf = r.requestedBy.toLowerCase() === meEmail;
+          const actionLabel =
+            r.status === "submitted" && options?.canManage && !isSelf
+              ? "Review"
+              : r.status === "approved" && (options?.canOperate || options?.canManage)
+                ? "Issue"
+                : r.status === "issued" && isSelf
+                  ? "Acknowledge"
+                  : "Open";
+          return (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedId(r.id);
+              }}
+            >
+              {actionLabel}
+            </Button>
+          );
+        },
+      },
+    ],
+    [meEmail, options?.canManage, options?.canOperate, personName, unitName, warehouseName],
+  );
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8">
-      {/* Zone 1: Heading */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold">Stock Requisitions</h1>
-          <p className="mt-1 text-sm text-muted">
-            Request consumables and spare parts from a warehouse, approve departmental requests, issue stock, and confirm receipt.
-          </p>
-        </div>
-        <div className="cx-actions">
-          <Button onClick={() => setCreateOpen(true)}>
+    <PageShell>
+      <PageHeader
+        icon={<ClipboardCheck />}
+        title="Stock Requisitions"
+        subtitle="Request consumables and spare parts from a warehouse, approve departmental requests, issue stock, and confirm receipt."
+        badge={<Badge tone="neutral">{counts.all}</Badge>}
+        actions={
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" /> New requisition
           </Button>
-        </div>
-      </div>
-
-      {/* Zone 2: Sections */}
-      <div className="mt-5">
-        <SectionTabs<TabId>
-          label="Requisition views"
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: "mine", label: `My Requests (${counts.mine})` },
-            {
-              id: "approve",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  To Approve
-                  {counts.approve > 0 && <Badge tone="warn">{counts.approve}</Badge>}
-                </span>
-              ),
-            },
-            {
-              id: "issue",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  Ready to Issue
-                  {counts.issue > 0 && <Badge tone="warn">{counts.issue}</Badge>}
-                </span>
-              ),
-            },
-            { id: "all", label: `All (${counts.all})` },
-          ]}
-        />
-      </div>
-
-      {/* Zones 3 & 4: Fields & Actions */}
-      <Toolbar>
-        <Field label="Search" htmlFor="req-search" className="cx-wide min-w-[200px] flex-1">
-          <Input
-            id="req-search"
-            placeholder="Req no, purpose, requester, warehouse…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+        }
+        tabs={
+          <SectionTabs<TabId>
+            label="Requisition views"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { id: "mine", label: `My Requests (${counts.mine})` },
+              {
+                id: "approve",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    To Approve
+                    {counts.approve > 0 && <Badge tone="warn">{counts.approve}</Badge>}
+                  </span>
+                ),
+              },
+              {
+                id: "issue",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    Ready to Issue
+                    {counts.issue > 0 && <Badge tone="warn">{counts.issue}</Badge>}
+                  </span>
+                ),
+              },
+              { id: "all", label: `All (${counts.all})` },
+            ]}
           />
-        </Field>
-        <Field label="Warehouse" htmlFor="req-wh" className="min-w-[180px]">
-          <Select id="req-wh" value={warehouseFilter} onChange={(e) => setWarehouseFilter(e.target.value)}>
-            <option value="">All warehouses</option>
-            {(options?.warehouses ?? []).map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {tab === "all" && (
-          <Field label="Status" htmlFor="req-status" className="min-w-[170px]">
-            <Select id="req-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">All statuses</option>
-              {ALL_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {INV_REQUISITION_STATUS_LABEL[s]}
+        }
+      />
+
+      <PageBody flush>
+        <FilterBar>
+          <Field label="Search" htmlFor="req-search" className="min-w-[200px] flex-1">
+            <Input
+              id="req-search"
+              placeholder="Req no, purpose, requester, warehouse…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </Field>
+          <Field label="Warehouse" htmlFor="req-wh" className="min-w-[180px]">
+            <Select id="req-wh" value={warehouseFilter} onChange={(e) => setWarehouseFilter(e.target.value)}>
+              <option value="">All warehouses</option>
+              {(options?.warehouses ?? []).map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
                 </option>
               ))}
             </Select>
           </Field>
+          {tab === "all" && (
+            <Field label="Status" htmlFor="req-status" className="min-w-[170px]">
+              <Select id="req-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">All statuses</option>
+                {ALL_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {INV_REQUISITION_STATUS_LABEL[s]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+        </FilterBar>
+
+        {reqsQuery.error && (
+          <p role="alert" className="rounded-lg border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {reqsQuery.error.message}
+          </p>
         )}
-      </Toolbar>
 
-      {/* Zone 5: Records */}
-      {reqsQuery.error && (
-        <p role="alert" className="mt-4 rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {reqsQuery.error.message}
-        </p>
-      )}
-
-      <Card className="mt-4 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="stack-table w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
-              <th className="px-4 py-3 font-semibold">Requisition</th>
-              <th className="px-4 py-3 font-semibold">Warehouse</th>
-              <th className="px-4 py-3 font-semibold">Requester</th>
-              <th className="px-4 py-3 font-semibold">Needed by</th>
-              <th className="px-4 py-3 font-semibold">Status</th>
-              <th className="px-4 py-3 text-right font-semibold">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {reqsQuery.isLoading ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                  Loading requisitions…
-                </td>
-              </tr>
-            ) : filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                  No stock requisitions match this view.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((r) => {
-                const isSelf = r.requestedBy.toLowerCase() === meEmail;
-                const actionLabel =
-                  r.status === "submitted" && options?.canManage && !isSelf
-                    ? "Review"
-                    : r.status === "approved" && (options?.canOperate || options?.canManage)
-                      ? "Issue"
-                      : r.status === "issued" && isSelf
-                        ? "Acknowledge"
-                        : "Open";
-                return (
-                  <tr
-                    key={r.id}
-                    className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-surface-2/60"
-                    onClick={() => setSelectedId(r.id)}
-                  >
-                    <td data-stack-title="" className="px-4 py-3">
-                      <div className="font-medium text-text">
-                        <span className="font-mono text-xs text-muted">{r.reqNo}</span>{" "}
-                        <span>{r.purpose}</span>
-                      </div>
-                      {r.unitId && <div className="mt-0.5 text-xs text-muted">{unitName(r.unitId)}</div>}
-                    </td>
-                    <td data-label="Warehouse" className="px-4 py-3">
-                      {warehouseName(r)}
-                    </td>
-                    <td data-label="Requester" className="px-4 py-3">
-                      {personName(r.requestedBy)}
-                    </td>
-                    <td data-label="Needed by" className="px-4 py-3">
-                      {formatDay(r.neededBy)}
-                    </td>
-                    <td data-label="Status" className="px-4 py-3">
-                      <Badge tone={STATUS_TONE[r.status]}>{INV_REQUISITION_STATUS_LABEL[r.status]}</Badge>
-                    </td>
-                    <td
-                      data-actions=""
-                      className="px-4 py-3 text-right"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Button variant="secondary" size="sm" onClick={() => setSelectedId(r.id)}>
-                        {actionLabel}
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-        </div>
-      </Card>
+        {reqsQuery.isLoading ? (
+          <TableSkeleton rows={6} />
+        ) : !reqsQuery.error ? (
+          <DataGrid
+            flush
+            id="inventory-requisitions"
+            columns={columns}
+            rows={filtered}
+            rowKey={(r) => r.id}
+            onRowOpen={(r) => setSelectedId(r.id)}
+            toolbarLeft={
+              <span className="text-xs font-medium tabular-nums text-muted">
+                {filtered.length.toLocaleString("en-GB")} {filtered.length === 1 ? "requisition" : "requisitions"}
+              </span>
+            }
+            empty={
+              <EmptyState
+                compact
+                icon={<ClipboardCheck />}
+                title="No stock requisitions match this view"
+                description={
+                  search || warehouseFilter || statusFilter
+                    ? "Try clearing your search or filter criteria."
+                    : "Create a requisition to request consumables or spare parts from a warehouse."
+                }
+                action={
+                  !search && !warehouseFilter && !statusFilter ? (
+                    <Button size="sm" onClick={() => setCreateOpen(true)}>
+                      <Plus className="h-4 w-4" /> New requisition
+                    </Button>
+                  ) : undefined
+                }
+              />
+            }
+          />
+        ) : null}
+      </PageBody>
 
       {createOpen && options && (
         <CreateRequisitionDialog
@@ -411,7 +456,7 @@ function InventoryRequisitionsPage() {
           onChanged={() => invalidateAll()}
         />
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -455,7 +500,7 @@ function CreateRequisitionDialog({
   const [neededBy, setNeededBy] = useState("");
   const [purpose, setPurpose] = useState("");
   const [lines, setLines] = useState<DraftLine[]>([{ itemId: "", qtyRequested: "1", note: "" }]);
-  const [validationError, setValidationError] = useState("");
+  const [submitNow, setSubmitNow] = useState(true);
 
   const availableWarehouses = useMemo(
     () => options.warehouses.filter((w) => w.active && (!entityId || w.entityId === entityId || w.isShared)),
@@ -489,84 +534,94 @@ function CreateRequisitionDialog({
     onSuccess: (created) => onCreated(created),
   });
 
-  function handleSave(submit: boolean) {
-    setValidationError("");
-    if (!entityId) return setValidationError("Choose the company for this requisition.");
-    if (!warehouseId) return setValidationError("Choose the issuing warehouse.");
-    if (purpose.trim().length < 3) return setValidationError("Describe the purpose of this request (at least 3 characters).");
-    if (lines.length === 0) return setValidationError("Add at least one item line.");
-    for (let i = 0; i < lines.length; i++) {
-      if (!lines[i].itemId) return setValidationError(`Choose an item for line ${i + 1}.`);
-      const qty = Number(lines[i].qtyRequested);
-      if (!Number.isFinite(qty) || qty <= 0) return setValidationError(`Enter a positive quantity for line ${i + 1}.`);
-    }
-    create.mutate(submit);
-  }
+  const steps: StepModalStep[] = [
+    {
+      id: "details",
+      title: "Request details",
+      subtitle: "Choose the issuing warehouse, department, target date, and purpose.",
+      validate: () => {
+        if (!entityId) return "Choose the company for this requisition.";
+        if (!warehouseId) return "Choose the issuing warehouse.";
+        if (purpose.trim().length < 3) return "Describe the purpose of this request (at least 3 characters).";
+        return null;
+      },
+      content: (
+        <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Company" htmlFor="nr-entity">
+              <Select
+                id="nr-entity"
+                value={entityId}
+                onChange={(e) => {
+                  setEntityId(e.target.value);
+                  setWarehouseId("");
+                }}
+              >
+                {entities.map((ent) => (
+                  <option key={ent.id} value={ent.id}>
+                    {ent.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Issuing warehouse" htmlFor="nr-wh">
+              <Select id="nr-wh" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+                <option value="">Select warehouse…</option>
+                {availableWarehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.code})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Department / Unit" htmlFor="nr-unit">
+              <Select id="nr-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                <option value="">None specified</option>
+                {options.units.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Needed by" htmlFor="nr-needed">
+              <Input id="nr-needed" type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
+            </Field>
+          </div>
 
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title="New stock requisition"
-      description="Request consumable stock or spare parts from a warehouse for your department."
-    >
-      <div className="grid gap-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Company" htmlFor="nr-entity">
-            <Select
-              id="nr-entity"
-              value={entityId}
-              onChange={(e) => {
-                setEntityId(e.target.value);
-                setWarehouseId("");
-              }}
-            >
-              {entities.map((ent) => (
-                <option key={ent.id} value={ent.id}>
-                  {ent.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Issuing warehouse" htmlFor="nr-wh">
-            <Select id="nr-wh" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
-              <option value="">Select warehouse…</option>
-              {availableWarehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} ({w.code})
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Department / Unit" htmlFor="nr-unit">
-            <Select id="nr-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
-              <option value="">None specified</option>
-              {options.units.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Needed by" htmlFor="nr-needed">
-            <Input id="nr-needed" type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
+          <Field label="Purpose" htmlFor="nr-purpose">
+            <Textarea
+              id="nr-purpose"
+              className="min-h-20"
+              placeholder="e.g. Monthly office stationery restock for Operations"
+              value={purpose}
+              onChange={(e) => setPurpose(e.target.value)}
+            />
           </Field>
         </div>
-
-        <Field label="Purpose" htmlFor="nr-purpose">
-          <Textarea
-            id="nr-purpose"
-            className="min-h-20"
-            placeholder="e.g. Monthly office stationery restock for Operations"
-            value={purpose}
-            onChange={(e) => setPurpose(e.target.value)}
-          />
-        </Field>
-
-        <div className="grid gap-2">
+      ),
+    },
+    {
+      id: "items",
+      title: "Requested items",
+      subtitle: "Add the consumables or spare parts needed from the selected warehouse.",
+      validate: () => {
+        if (lines.length === 0) return "Add at least one item line.";
+        for (let i = 0; i < lines.length; i++) {
+          if (!lines[i].itemId) return `Choose an item for line ${i + 1}.`;
+          const qty = Number(lines[i].qtyRequested);
+          if (!Number.isFinite(qty) || qty <= 0) return `Enter a positive quantity for line ${i + 1}.`;
+        }
+        return null;
+      },
+      content: (
+        <div className="grid gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">Requested items</span>
+            <span className="text-xs font-medium text-muted tabular-nums">
+              {lines.length} {lines.length === 1 ? "line" : "lines"}
+            </span>
             <Button
+              type="button"
               variant="secondary"
               size="sm"
               onClick={() => setLines((prev) => [...prev, { itemId: "", qtyRequested: "1", note: "" }])}
@@ -575,7 +630,7 @@ function CreateRequisitionDialog({
             </Button>
           </div>
           {lines.map((line, idx) => (
-            <div key={idx} className="grid grid-cols-1 gap-2 rounded-md border border-border bg-surface-2 p-3 sm:grid-cols-12">
+            <div key={idx} className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-surface-2/40 p-3 sm:grid-cols-12">
               <div className="sm:col-span-6">
                 <Field label={`Item #${idx + 1}`} htmlFor={`nr-item-${idx}`}>
                   <Select
@@ -623,6 +678,7 @@ function CreateRequisitionDialog({
               </div>
               <div className="flex items-end justify-end sm:col-span-1">
                 <Button
+                  type="button"
                   variant="ghost"
                   size="icon"
                   aria-label={`Remove line ${idx + 1}`}
@@ -634,27 +690,36 @@ function CreateRequisitionDialog({
               </div>
             </div>
           ))}
-        </div>
 
-        {(validationError || create.error) && (
-          <p role="alert" className="text-sm text-danger">
-            {validationError || create.error?.message}
-          </p>
-        )}
+          <label className="flex items-center gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2.5 text-sm">
+            <input type="checkbox" checked={submitNow} onChange={(e) => setSubmitNow(e.target.checked)} />
+            <span>Submit for approval immediately (uncheck to save as draft)</span>
+          </label>
 
-        <div className="cx-actions flex flex-wrap justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="secondary" disabled={create.isPending} onClick={() => handleSave(false)}>
-            Save as draft
-          </Button>
-          <Button disabled={create.isPending} onClick={() => handleSave(true)}>
-            <Send className="h-4 w-4" /> Create &amp; submit
-          </Button>
+          {create.error && (
+            <p role="alert" className="text-sm text-danger">
+              {create.error.message}
+            </p>
+          )}
         </div>
-      </div>
-    </Dialog>
+      ),
+    },
+  ];
+
+  return (
+    <StepModal
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title="New stock requisition"
+      description="Request consumable stock or spare parts from a warehouse for your department."
+      size="lg"
+      steps={steps}
+      loading={create.isPending}
+      finishLabel={submitNow ? "Create & submit" : "Save as draft"}
+      onFinish={async () => {
+        await create.mutateAsync(submitNow).catch(() => undefined);
+      }}
+    />
   );
 }
 
@@ -789,8 +854,46 @@ function RequisitionDetailDialog({
       onOpenChange={(o) => !o && onClose()}
       title={req ? `${req.reqNo} — Stock requisition` : "Stock requisition"}
       description={req ? req.purpose : undefined}
+      size="lg"
+      footer={
+        <>
+          <div>
+            {req && canCancel && !confirmCancel ? (
+              <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(true)}>
+                <Ban className="h-4 w-4" /> Cancel requisition
+              </Button>
+            ) : req && confirmCancel ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-danger">Cancel this requisition?</span>
+                <Button variant="secondary" size="sm" onClick={() => setConfirmCancel(false)}>
+                  No
+                </Button>
+                <Button variant="danger" size="sm" loading={cancelMut.isPending} onClick={() => cancelMut.mutate()}>
+                  Yes, cancel
+                </Button>
+              </div>
+            ) : (
+              <Button variant="ghost" onClick={onClose}>
+                Close
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {req && canCancel && (
+              <Button variant="ghost" onClick={onClose}>
+                Close
+              </Button>
+            )}
+            {req && req.status === "draft" && (isRequester || options?.canManage) && (
+              <Button loading={submitMut.isPending} onClick={() => submitMut.mutate()}>
+                <Send className="h-4 w-4" /> Submit for approval
+              </Button>
+            )}
+          </div>
+        </>
+      }
     >
-      {detailQuery.isLoading && <p className="text-sm text-muted">Loading requisition details…</p>}
+      {detailQuery.isLoading && <TableSkeleton rows={4} />}
       {detailQuery.error && <p className="text-sm text-danger">{detailQuery.error.message}</p>}
 
       {req && (
@@ -1030,38 +1133,6 @@ function RequisitionDetailDialog({
               {anyError.message}
             </p>
           )}
-
-          {/* Footer actions */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-            <div>
-              {canCancel && !confirmCancel && (
-                <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(true)}>
-                  <Ban className="h-4 w-4" /> Cancel requisition
-                </Button>
-              )}
-              {confirmCancel && (
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-danger">Cancel this requisition?</span>
-                  <Button variant="secondary" size="sm" onClick={() => setConfirmCancel(false)}>
-                    No
-                  </Button>
-                  <Button variant="danger" size="sm" disabled={cancelMut.isPending} onClick={() => cancelMut.mutate()}>
-                    Yes, cancel
-                  </Button>
-                </div>
-              )}
-            </div>
-            <div className="cx-actions flex gap-2">
-              {req.status === "draft" && (isRequester || options?.canManage) && (
-                <Button disabled={submitMut.isPending} onClick={() => submitMut.mutate()}>
-                  <Send className="h-4 w-4" /> Submit for approval
-                </Button>
-              )}
-              <Button variant="secondary" onClick={onClose}>
-                Close
-              </Button>
-            </div>
-          </div>
         </div>
       )}
     </Dialog>

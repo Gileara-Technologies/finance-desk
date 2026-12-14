@@ -297,8 +297,11 @@ function ProfileDetailsCard({ me }: { me: Me }) {
           (saved.title ? `${saved.name}, ${saved.title}.` : `${saved.name}.`) +
           (saved.digest === "daily" ? " Emails come once a day." : ""),
       );
+      toast("Profile saved.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -367,7 +370,7 @@ function ProfileDetailsCard({ me }: { me: Me }) {
           </fieldset>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" loading={saving}>
               {saving ? "Saving…" : "Save"}
             </Button>
             {status && <p className="text-sm text-muted">{status}</p>}
@@ -409,8 +412,11 @@ function NoticePrefsCard({ me }: { me: Me }) {
       await api("PUT /api/me", { body: { noticePrefs: prefs }, unit: "" });
       await qc.invalidateQueries({ queryKey: ["me"] });
       setStatus("Saved.");
+      toast("Preferences saved.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -442,7 +448,7 @@ function NoticePrefsCard({ me }: { me: Me }) {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={() => void save()} disabled={saving}>
+          <Button type="button" onClick={() => void save()} loading={saving}>
             {saving ? "Saving…" : "Save choices"}
           </Button>
           {status && <p className="text-sm text-muted">{status}</p>}
@@ -519,8 +525,11 @@ function PrivateVaultCard() {
       for (const [k, v] of Object.entries(values)) body[k] = v.trim();
       const saved = await api("PUT /api/me/vault", { body, unit: "" });
       setStatus(saved.updatedAt ? `Saved (${String(saved.updatedAt).slice(0, 10)}).` : "Saved.");
+      toast("Private details saved.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -570,7 +579,7 @@ function PrivateVaultCard() {
               ))}
             </datalist>
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" loading={saving}>
                 {saving ? "Saving…" : "Save private details"}
               </Button>
               {status && <p className="text-sm text-muted">{status}</p>}
@@ -610,8 +619,11 @@ function SignatureCard() {
       qc.setQueryData(["me", "signature"], res.signature);
       setResetKey((k) => k + 1);
       setStatus("Saved. Your approvals are signed with it.");
+      toast("Signature saved.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -625,8 +637,11 @@ function SignatureCard() {
       qc.setQueryData(["me", "signature"], res.signature);
       setResetKey((k) => k + 1);
       setStatus("Removed. You will sign each approval by hand.");
+      toast("Signature removed.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -643,7 +658,7 @@ function SignatureCard() {
       <CardBody className="space-y-4">
         <SignatureField key={resetKey} onChange={onChange} />
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={() => void save()} disabled={saving}>
+          <Button type="button" onClick={() => void save()} loading={saving}>
             {saving ? "Saving…" : "Save signature"}
           </Button>
           {Boolean(saved) && (
@@ -693,10 +708,13 @@ function StandInsCard({ me }: { me: Me }) {
     try {
       const saved = await rawApi<StandIn>("POST", "/api/stand-ins", { standIn, startsOn, endsOn, note }, "");
       setStatus(`${saved.standInName || saved.standIn} will stand in for you from ${saved.startsOn} to ${saved.endsOn}. They have been told.`);
+      toast("Stand-in saved.");
       setNote("");
       await qc.invalidateQueries({ queryKey: ["stand-ins"] });
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -747,7 +765,7 @@ function StandInsCard({ me }: { me: Me }) {
             <Input id="away-note" maxLength={200} placeholder="Annual leave" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" loading={saving}>
               {saving ? "Saving…" : "Set stand-in"}
             </Button>
             {status && <p className="text-sm text-muted">{status}</p>}
@@ -1234,7 +1252,7 @@ function AuthenticatorCard() {
                 <Button type="button" variant="secondary" onClick={() => setSetupData(null)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={busy}>
+                <Button type="submit" loading={busy}>
                   {busy ? "Checking…" : "Turn it on"}
                 </Button>
               </div>
@@ -1260,7 +1278,7 @@ function AuthenticatorCard() {
               <Button type="button" variant="secondary" onClick={() => setRemoveOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="danger" disabled={busy}>
+              <Button type="submit" variant="danger" loading={busy}>
                 {busy ? "Removing…" : "Remove it"}
               </Button>
             </div>
@@ -1305,8 +1323,11 @@ function ReportsByEmailCard() {
     try {
       await rawApi("POST", "/api/reports/send", { report: r.report }, unit?.id);
       setStatus(`${r.label} sent to your email.`);
+      toast(`${r.label} sent to your email.`);
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSending(null);
     }
@@ -1339,7 +1360,7 @@ function ReportsByEmailCard() {
                     {r.lastSentAt ? ` (last sent ${String(r.lastSentAt).slice(0, 10)})` : ""}
                   </span>
                 </label>
-                <Button type="button" variant="secondary" size="sm" disabled={sending === r.report} onClick={() => void sendNow(r)}>
+                <Button type="button" variant="secondary" size="sm" loading={sending === r.report} onClick={() => void sendNow(r)}>
                   {sending === r.report ? "Sending…" : "Send me one now"}
                 </Button>
               </li>

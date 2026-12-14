@@ -6,15 +6,23 @@ import {
 } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { RotateCcw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Archive, RotateCcw, Search } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import {
+  EmptyState,
+  FilterBar,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  StatStrip,
+} from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
-import { Toolbar } from "@/components/ui/toolbar";
 import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { api } from "../../../lib/api";
@@ -138,191 +146,235 @@ function ProjectsArchivePage() {
       return api("POST /api/projects/tasks/:id/reopen", { params: { id: taskId } });
     },
     onSuccess: (task) => {
-      qc.invalidateQueries({ queryKey: ["projects"] });
+      void qc.invalidateQueries({ queryKey: ["projects"] });
       toast(`Reopened "${task.title}".`);
     },
     onSettled: () => setReopeningId(null),
   });
 
-  function taskSubline(task: PmTask): string {
-    const parts: string[] = [PM_TASK_CATEGORY_LABEL[task.category]];
-    const proj = task.projectName || (task.projectId ? projectNameById.get(task.projectId) : "");
-    const dept = task.departmentName || (task.departmentId ? departmentNameById.get(task.departmentId) : "");
-    if (proj) parts.push(proj);
-    if (dept) parts.push(dept);
-    return parts.join(" · ");
-  }
+  const taskSubline = useCallback(
+    (task: PmTask): string => {
+      const parts: string[] = [PM_TASK_CATEGORY_LABEL[task.category]];
+      const proj = task.projectName || (task.projectId ? projectNameById.get(task.projectId) : "");
+      const dept = task.departmentName || (task.departmentId ? departmentNameById.get(task.departmentId) : "");
+      if (proj) parts.push(proj);
+      if (dept) parts.push(dept);
+      return parts.join(" · ");
+    },
+    [projectNameById, departmentNameById],
+  );
+
+  const canManage = Boolean(options?.canManage);
+
+  const columns = useMemo<DataGridColumn<PmTask>[]>(
+    () => [
+      {
+        key: "task",
+        header: "Task",
+        sortable: true,
+        sortValue: (t) => t.title.toLowerCase(),
+        minWidth: 220,
+        render: (task) => (
+          <div>
+            <Link
+              to="/projects/tasks/$id"
+              params={{ id: task.id }}
+              className="font-medium text-text hover:text-accent hover:underline"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {task.title}
+            </Link>
+            <div className="mt-0.5 text-xs text-muted">{taskSubline(task)}</div>
+          </div>
+        ),
+      },
+      {
+        key: "status",
+        header: "Status",
+        sortable: true,
+        sortValue: (t) => t.status,
+        width: 130,
+        render: (task) => (
+          <Badge tone={task.status === "COMPLETED" ? "ok" : "neutral"}>
+            {PM_TASK_STATUS_LABEL[task.status]}
+          </Badge>
+        ),
+      },
+      {
+        key: "priority",
+        header: "Priority",
+        sortable: true,
+        sortValue: (t) => t.priority,
+        width: 100,
+        render: (task) => <Badge tone={priorityTone(task.priority)}>{task.priority}</Badge>,
+      },
+      {
+        key: "archivedAt",
+        header: "Completed / Closed",
+        sortable: true,
+        sortValue: (t) => (t.status === "CLOSED" ? t.closedAt || t.updatedAt : t.completedAt || t.updatedAt),
+        width: 155,
+        render: (task) => {
+          const archiveDate =
+            task.status === "CLOSED" ? task.closedAt || task.updatedAt : task.completedAt || task.updatedAt;
+          return <span className="whitespace-nowrap tabular-nums">{formatDateTime(archiveDate)}</span>;
+        },
+      },
+      {
+        key: "closureReason",
+        header: "Closure reason",
+        minWidth: 180,
+        render: (task) => <span className="line-clamp-2 text-muted">{task.closureReason || "—"}</span>,
+      },
+      {
+        key: "actions",
+        header: "Action",
+        align: "right",
+        width: canManage ? 185 : 95,
+        hideable: false,
+        render: (task) => (
+          <div
+            className="inline-flex flex-wrap items-center justify-end gap-2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {canManage && (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={reopeningId === task.id}
+                onClick={() => reopenMut.mutate(task.id)}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                {reopeningId === task.id ? "Reopening…" : "Reopen"}
+              </Button>
+            )}
+            <Link
+              to="/projects/tasks/$id"
+              params={{ id: task.id }}
+              className="inline-flex h-7 items-center justify-center rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-text transition-colors hover:bg-surface-2"
+            >
+              Open
+            </Link>
+          </div>
+        ),
+      },
+    ],
+    [canManage, reopeningId, reopenMut, taskSubline],
+  );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8">
-      {/* Zone 1: Heading */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold">Task Archive</h1>
-          <p className="mt-1 text-sm text-muted">
-            Review completed and cancelled tasks with completion dates, cancellation reasons, and reopen controls.
-          </p>
-        </div>
-      </div>
-
-      {/* Zone 2: Sections */}
-      <div className="mt-5">
-        <SectionTabs<ArchiveTab>
-          label="Archive views"
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: "all", label: `All Archived (${counts.all})` },
-            { id: "COMPLETED", label: `Completed (${counts.completed})` },
-            { id: "CLOSED", label: `Cancelled (${counts.closed})` },
-          ]}
-        />
-      </div>
-
-      {/* Zones 3 & 4: Filters */}
-      <Toolbar>
-        <Field label="Search" htmlFor="arch-search" className="cx-wide min-w-[200px] flex-1">
-          <Input
-            id="arch-search"
-            placeholder="Title, closure reason, project, assignee…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+    <PageShell>
+      <PageHeader
+        icon={<Archive />}
+        title="Task Archive"
+        subtitle="Review completed and cancelled tasks with completion dates, cancellation reasons, and reopen controls."
+        badge={<Badge tone="neutral">{counts.all}</Badge>}
+        tabs={
+          <SectionTabs<ArchiveTab>
+            label="Archive views"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { id: "all", label: `All Archived (${counts.all})` },
+              { id: "COMPLETED", label: `Completed (${counts.completed})` },
+              { id: "CLOSED", label: `Cancelled (${counts.closed})` },
+            ]}
           />
-        </Field>
-        {tab === "all" && (
-          <Field label="Status" htmlFor="arch-status" className="min-w-[150px]">
-            <Select id="arch-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="">All statuses</option>
-              <option value="COMPLETED">{PM_TASK_STATUS_LABEL.COMPLETED}</option>
-              <option value="CLOSED">{PM_TASK_STATUS_LABEL.CLOSED}</option>
+        }
+      />
+
+      <PageBody flush>
+        <StatStrip cols={3}>
+          <MetricTile label="All archived" value={counts.all} tone="accent" hint="Completed & cancelled tasks" />
+          <MetricTile label="Completed" value={counts.completed} tone="ok" hint="Finished deliverables" />
+          <MetricTile
+            label="Cancelled"
+            value={counts.closed}
+            tone={counts.closed > 0 ? "warn" : "default"}
+            hint="Closed without completion"
+          />
+        </StatStrip>
+
+        <FilterBar>
+          <div className="cx-wide relative min-w-[220px] flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+              aria-hidden
+            />
+            <Input
+              id="arch-search"
+              type="search"
+              aria-label="Search archived tasks"
+              placeholder="Title, closure reason, project, assignee…"
+              className="pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          {tab === "all" && (
+            <Field label="Status" htmlFor="arch-status" className="min-w-[150px]">
+              <Select id="arch-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                <option value="">All statuses</option>
+                <option value="COMPLETED">{PM_TASK_STATUS_LABEL.COMPLETED}</option>
+                <option value="CLOSED">{PM_TASK_STATUS_LABEL.CLOSED}</option>
+              </Select>
+            </Field>
+          )}
+          <Field label="Project" htmlFor="arch-project" className="min-w-[170px]">
+            <Select id="arch-project" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}>
+              <option value="">All projects</option>
+              {(options?.projects ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
             </Select>
           </Field>
+          <Field label="Department" htmlFor="arch-dept" className="min-w-[170px]">
+            <Select id="arch-dept" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
+              <option value="">All departments</option>
+              {(options?.departments ?? []).map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </FilterBar>
+
+        {(tasksQuery.error || reopenMut.error) && (
+          <p role="alert" className="rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {(tasksQuery.error || reopenMut.error)?.message}
+          </p>
         )}
-        <Field label="Project" htmlFor="arch-project" className="min-w-[170px]">
-          <Select id="arch-project" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}>
-            <option value="">All projects</option>
-            {(options?.projects ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Department" htmlFor="arch-dept" className="min-w-[170px]">
-          <Select id="arch-dept" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
-            <option value="">All departments</option>
-            {(options?.departments ?? []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </Toolbar>
 
-      {(tasksQuery.error || reopenMut.error) && (
-        <p role="alert" className="mt-4 rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {(tasksQuery.error || reopenMut.error)?.message}
-        </p>
-      )}
-
-      {/* Zone 5: Records */}
-      <Card className="mt-4 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="stack-table w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
-                <th className="px-4 py-3 font-semibold">Task</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Priority</th>
-                <th className="px-4 py-3 font-semibold">Completed / Closed</th>
-                <th className="px-4 py-3 font-semibold">Closure reason</th>
-                <th className="px-4 py-3 text-right font-semibold">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasksQuery.isLoading ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                    Loading archived tasks…
-                  </td>
-                </tr>
-              ) : filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                    No archived tasks match this view.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((task) => {
-                  const archiveDate = task.status === "CLOSED" ? task.closedAt || task.updatedAt : task.completedAt || task.updatedAt;
-                  return (
-                    <tr
-                      key={task.id}
-                      className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-surface-2/60"
-                      onClick={() => navigate({ to: "/projects/tasks/$id", params: { id: task.id } })}
-                    >
-                      <td data-stack-title="" className="px-4 py-3">
-                        <div className="font-medium text-text">
-                          <Link
-                            to="/projects/tasks/$id"
-                            params={{ id: task.id }}
-                            className="hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {task.title}
-                          </Link>
-                        </div>
-                        <div className="mt-0.5 text-xs text-muted">{taskSubline(task)}</div>
-                      </td>
-                      <td data-label="Status" className="px-4 py-3">
-                        <Badge tone={task.status === "COMPLETED" ? "ok" : "neutral"}>
-                          {PM_TASK_STATUS_LABEL[task.status]}
-                        </Badge>
-                      </td>
-                      <td data-label="Priority" className="px-4 py-3">
-                        <Badge tone={priorityTone(task.priority)}>{task.priority}</Badge>
-                      </td>
-                      <td data-label="Completed / Closed" className="px-4 py-3">
-                        {formatDateTime(archiveDate)}
-                      </td>
-                      <td data-label="Closure reason" className="max-w-xs px-4 py-3 text-muted">
-                        <span className="line-clamp-2">{task.closureReason || "—"}</span>
-                      </td>
-                      <td
-                        data-actions=""
-                        className="px-4 py-3 text-right"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                          {options?.canManage && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              disabled={reopeningId === task.id}
-                              onClick={() => reopenMut.mutate(task.id)}
-                            >
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              {reopeningId === task.id ? "Reopening…" : "Reopen"}
-                            </Button>
-                          )}
-                          <Link
-                            to="/projects/tasks/$id"
-                            params={{ id: task.id }}
-                            className="inline-flex h-8 items-center justify-center rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text transition-colors hover:bg-surface-2"
-                          >
-                            Open
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-    </div>
+        {tasksQuery.isLoading ? (
+          <EmptyState
+            icon={<Archive className="h-5 w-5" />}
+            title="Loading archived tasks…"
+            description="Retrieving completed and cancelled task history."
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<Archive className="h-5 w-5" />}
+            title="No archived tasks match this view"
+            description={
+              search || statusFilter || projectFilter || departmentFilter
+                ? "Try adjusting or clearing your filters."
+                : "Completed and cancelled tasks will appear here."
+            }
+          />
+        ) : (
+          <DataGrid
+            flush
+            id="projects-archive"
+            columns={columns}
+            rows={filtered}
+            rowKey={(t) => t.id}
+            onRowOpen={(task) => void navigate({ to: "/projects/tasks/$id", params: { id: task.id } })}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }

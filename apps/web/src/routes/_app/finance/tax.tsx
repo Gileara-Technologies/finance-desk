@@ -1,11 +1,26 @@
-import type { VatPositionView, VatReturn, WhtReturn } from "@finance-desk/contracts";
+import type { VatReturn, WhtReturn } from "@finance-desk/contracts";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, ExternalLink, Printer } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { Download, ExternalLink, Landmark, Printer } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import {
+  EmptyState,
+  FilterBar,
+  FlatSection,
+  InspectorRail,
+  InspectorRow,
+  InspectorSection,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  SplitCanvas,
+  StatStrip,
+} from "@/components/layout";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -30,9 +45,18 @@ function accraToday(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
 }
 
-const fmt = (v: string | number | undefined) => Number(v || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const niceDate = (iso: string) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "");
-const monthName = (m: string) => (m ? new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : "");
+const fmt = (v: string | number | undefined) =>
+  Number(v || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const niceDate = (iso: string) =>
+  iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+const monthName = (m: string) =>
+  m ? new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : "";
+
+type VatSaleRow = VatReturn["sales"][number];
+type VatCreditRow = VatReturn["credits"][number];
+type VatPurchaseRow = VatReturn["purchases"][number];
+type WhtRateRow = WhtReturn["byRate"][number];
+type WhtScheduleRow = WhtReturn["schedule"][number];
 
 /** VAT return worksheet, year-to-date VAT position, and WHT return by month for the unit's legal company. */
 function TaxPage() {
@@ -64,13 +88,96 @@ function TaxPage() {
     enabled: Boolean(unit && isFinance),
   });
 
+  const vatSalesCols = useMemo<DataGridColumn<VatSaleRow>[]>(
+    () => [
+      { key: "issuedOn", header: "Issued", minWidth: 96, sortable: true, render: (s) => <span className="whitespace-nowrap">{s.issuedOn}</span> },
+      { key: "number", header: "Invoice", minWidth: 110, sortable: true, render: (s) => <span className="whitespace-nowrap font-medium">{s.number}</span> },
+      { key: "client", header: "Client", minWidth: 140, sortable: true, render: (s) => <span>{s.client}</span> },
+      {
+        key: "clientTin",
+        header: "Client TIN",
+        minWidth: 100,
+        render: (s) => (
+          <span className={cn("whitespace-nowrap", !s.clientTin && s.vatCharged && "text-warn")}>
+            {s.clientTin || (s.vatCharged ? "Missing" : "—")}
+          </span>
+        ),
+      },
+      { key: "taxable", header: "Taxable", align: "right", minWidth: 95, sortable: true, sortValue: (s) => Number(s.taxable), render: (s) => fmt(s.taxable) },
+      { key: "nhil", header: "NHIL", align: "right", minWidth: 80, sortable: true, sortValue: (s) => Number(s.nhil), render: (s) => fmt(s.nhil) },
+      { key: "getfund", header: "GETFund", align: "right", minWidth: 85, sortable: true, sortValue: (s) => Number(s.getfund), render: (s) => fmt(s.getfund) },
+      { key: "vat", header: "VAT", align: "right", minWidth: 85, sortable: true, sortValue: (s) => Number(s.vat), render: (s) => fmt(s.vat) },
+    ],
+    [],
+  );
+
+  const vatCreditsCols = useMemo<DataGridColumn<VatCreditRow>[]>(
+    () => [
+      { key: "issuedOn", header: "Date", minWidth: 96, render: (c) => <span className="whitespace-nowrap">{c.issuedOn}</span> },
+      { key: "number", header: "Credit note", minWidth: 110, render: (c) => <span className="whitespace-nowrap font-medium">{c.number}</span> },
+      { key: "invoiceNumber", header: "On invoice", minWidth: 100, render: (c) => <span className="whitespace-nowrap">{c.invoiceNumber}</span> },
+      { key: "client", header: "Client", minWidth: 130, render: (c) => <span>{c.client}</span> },
+      { key: "taxable", header: "Taxable", align: "right", minWidth: 90, render: (c) => fmt(c.taxable) },
+      { key: "nhil", header: "NHIL", align: "right", minWidth: 80, render: (c) => fmt(c.nhil) },
+      { key: "getfund", header: "GETFund", align: "right", minWidth: 85, render: (c) => fmt(c.getfund) },
+      { key: "vat", header: "VAT", align: "right", minWidth: 85, render: (c) => fmt(c.vat) },
+    ],
+    [],
+  );
+
+  const vatPurchasesCols = useMemo<DataGridColumn<VatPurchaseRow>[]>(
+    () => [
+      { key: "paidOn", header: "Paid", minWidth: 96, sortable: true, render: (p) => <span className="whitespace-nowrap">{p.paidOn}</span> },
+      { key: "number", header: "Request", minWidth: 110, sortable: true, render: (p) => <span className="whitespace-nowrap font-medium">{p.number}</span> },
+      { key: "supplier", header: "Supplier", minWidth: 160, sortable: true, render: (p) => <span>{p.supplier}</span> },
+      {
+        key: "supplierTin",
+        header: "Supplier TIN",
+        minWidth: 110,
+        render: (p) => <span className={cn("whitespace-nowrap", !p.supplierTin && "text-warn")}>{p.supplierTin || "Missing"}</span>,
+      },
+      { key: "gross", header: "Amount paid", align: "right", minWidth: 110, sortable: true, sortValue: (p) => Number(p.gross), render: (p) => fmt(p.gross) },
+      { key: "inputVat", header: "Input VAT", align: "right", minWidth: 105, sortable: true, sortValue: (p) => Number(p.inputVat), render: (p) => fmt(p.inputVat) },
+    ],
+    [],
+  );
+
+  const whtRateCols = useMemo<DataGridColumn<WhtRateRow>[]>(
+    () => [
+      { key: "label", header: "Type", minWidth: 180, sortable: true, render: (r) => <span className="font-medium">{r.label}</span> },
+      { key: "payments", header: "Payments", align: "right", minWidth: 90, sortable: true, sortValue: (r) => r.payments, render: (r) => r.payments },
+      { key: "gross", header: "Gross paid", align: "right", minWidth: 110, sortable: true, sortValue: (r) => Number(r.gross), render: (r) => fmt(r.gross) },
+      { key: "withheld", header: "Withheld", align: "right", minWidth: 110, sortable: true, sortValue: (r) => Number(r.withheld), render: (r) => fmt(r.withheld) },
+    ],
+    [],
+  );
+
+  const whtScheduleCols = useMemo<DataGridColumn<WhtScheduleRow>[]>(
+    () => [
+      { key: "paidOn", header: "Paid", minWidth: 96, sortable: true, render: (s) => <span className="whitespace-nowrap">{s.paidOn}</span> },
+      { key: "certificateNumber", header: "Certificate", minWidth: 115, sortable: true, render: (s) => <span className="whitespace-nowrap font-medium">{s.certificateNumber}</span> },
+      { key: "supplier", header: "Supplier", minWidth: 140, sortable: true, render: (s) => <span>{s.supplier}</span> },
+      {
+        key: "supplierTin",
+        header: "TIN",
+        minWidth: 100,
+        render: (s) => <span className={cn("whitespace-nowrap", !s.supplierTin && "text-warn")}>{s.supplierTin || "Missing"}</span>,
+      },
+      { key: "gross", header: "Gross", align: "right", minWidth: 95, sortable: true, sortValue: (s) => Number(s.gross), render: (s) => fmt(s.gross) },
+      { key: "rate", header: "Rate", align: "right", minWidth: 70, sortable: true, sortValue: (s) => Number(s.rate), render: (s) => `${Number(s.rate)}%` },
+      { key: "withheld", header: "Withheld", align: "right", minWidth: 95, sortable: true, sortValue: (s) => Number(s.withheld), render: (s) => fmt(s.withheld) },
+    ],
+    [],
+  );
+
   if (unit && !isFinance) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted">Tax</p>
-        <h1 className="text-2xl font-semibold">Tax</h1>
-        <p className="mt-2 text-sm text-muted">This needs the finance role on this unit.</p>
-      </div>
+      <PageShell>
+        <PageHeader icon={<Landmark />} title="Tax returns" />
+        <PageBody maxWidth="3xl" className="py-12">
+          <EmptyState icon={<Landmark />} title="Finance access required" description="This needs the finance role on this unit." />
+        </PageBody>
+      </PageShell>
     );
   }
 
@@ -113,458 +220,397 @@ function TaxPage() {
     }
   };
 
+  const vatPayable = vat ? Number(vat.summary.payable) : 0;
+  const vatMonthPaid = vat ? vat.remitted.reduce((s, r) => s + Number(r.amount), 0) : 0;
+  const whtLeft = wht ? Number(wht.totals.left) : 0;
+  const vatPayments = vatPos?.payments ?? [];
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">{vat ? `Tax · ${vat.company}` : "Tax"}</p>
-          <h1 className="text-2xl font-semibold">Tax returns</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            The figures for the month&apos;s VAT return on the GRA portal: VAT, NHIL and GETFund on invoices issued that month, less input VAT recorded on supplier payments. Centra prepares the figures; filing happens on the portal.
-          </p>
-        </div>
-        <div className="cx-actions cx-panel flex flex-wrap items-center gap-2 print:hidden">
-          {exportChoices.length > 0 && (
-            <Menu.Root>
-              <Menu.Trigger className="inline-flex h-9 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm hover:bg-surface-2">
-                <Download className="h-4 w-4" aria-hidden /> Export CSV
-              </Menu.Trigger>
-              <Menu.Portal>
-                <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
-                  {exportChoices.map(([label, name, headers, rows]) => (
-                    <Menu.Item key={label} onSelect={() => void runExport(name, headers, rows)} className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2">
-                      {label}
-                    </Menu.Item>
-                  ))}
-                </Menu.Content>
-              </Menu.Portal>
-            </Menu.Root>
+    <PageShell>
+      <PageHeader
+        icon={<Landmark />}
+        title="Tax returns"
+        badge={vat?.company ? <Badge tone="neutral">{vat.company}</Badge> : undefined}
+        subtitle="Monthly VAT, NHIL, GETFund and withholding tax worksheets prepared for the GRA portal."
+        actions={
+          <>
+            {exportChoices.length > 0 && (
+              <Menu.Root>
+                <Menu.Trigger className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium hover:bg-surface-2">
+                  <Download className="h-3.5 w-3.5" aria-hidden /> Export CSV
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
+                    {exportChoices.map(([label, name, headers, rows]) => (
+                      <Menu.Item
+                        key={label}
+                        onSelect={() => void runExport(name, headers, rows)}
+                        className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2"
+                      >
+                        {label}
+                      </Menu.Item>
+                    ))}
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu.Root>
+            )}
+            <Button variant="secondary" size="sm" onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" aria-hidden /> Print / PDF
+            </Button>
+          </>
+        }
+      />
+
+      <PageBody flush>
+        {/* Top flush VAT/NHIL/GETFund/WHT StatStrip */}
+        <StatStrip aria-label="Tax summary" cols={4}>
+          <MetricTile
+            label="Output tax"
+            value={vat ? cedis(vat.summary.output) : "—"}
+            hint={vat ? `VAT ${fmt(vat.summary.vat)} · NHIL ${fmt(vat.summary.nhil)} · GETFund ${fmt(vat.summary.getfund)}` : "Loading VAT return…"}
+            tone="accent"
+          />
+          <MetricTile
+            label="Input VAT"
+            value={vat ? cedis(vat.summary.input) : "—"}
+            hint={vat ? `${vat.purchases.length} supplier payment${vat.purchases.length === 1 ? "" : "s"}` : "Supplier input tax"}
+          />
+          <MetricTile
+            label={vatPayable >= 0 ? "VAT to pay GRA" : "VAT credit"}
+            value={vat ? cedis(Math.abs(vatPayable)) : "—"}
+            hint={vat ? `Due ${niceDate(vat.dueOn)} · Paid ${cedis(vatMonthPaid)}` : "Monthly net payable"}
+            tone={vat ? (vatPayable > 0 ? "warn" : "ok") : "default"}
+          />
+          <MetricTile
+            label="WHT withheld"
+            value={wht ? cedis(wht.totals.withheld) : "—"}
+            hint={
+              wht
+                ? whtLeft > 0
+                  ? `${cedis(whtLeft)} left · Due ${niceDate(wht.dueOn)}`
+                  : `Settled · ${wht.schedule.length} payee${wht.schedule.length === 1 ? "" : "s"}`
+                : "Monthly withholding"
+            }
+            tone={wht ? (wht.overdue ? "danger" : whtLeft > 0 ? "warn" : "ok") : "default"}
+          />
+        </StatStrip>
+
+        {/* Flush FilterBar for months & payment recording */}
+        <FilterBar
+          actions={
+            <>
+              {canRecordVat && vat && (
+                <Button variant="secondary" size="sm" onClick={() => setVatPayOpen(true)}>
+                  Record VAT payment
+                </Button>
+              )}
+              {wht && whtLeft > 0 && (
+                <Button size="sm" onClick={() => setWhtPayOpen(true)}>
+                  Record WHT payment
+                </Button>
+              )}
+            </>
+          }
+        >
+          <div className="flex items-center gap-2">
+            <label htmlFor="vat-month" className="text-xs font-medium text-muted">
+              VAT month
+            </label>
+            <Input
+              id="vat-month"
+              type="month"
+              value={vatMonth}
+              onChange={(e) => setVatMonth(e.target.value)}
+              className="h-8 w-36 text-xs"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="wht-month" className="text-xs font-medium text-muted">
+              WHT month
+            </label>
+            <Input
+              id="wht-month"
+              type="month"
+              value={whtMonth}
+              onChange={(e) => setWhtMonth(e.target.value)}
+              className="h-8 w-36 text-xs"
+            />
+          </div>
+        </FilterBar>
+
+        <SplitCanvas
+          rail={
+            <InspectorRail className="lg:w-[300px]">
+              <InspectorSection
+                title="GRA filing deadlines"
+                action={
+                  vatPos?.portal ? (
+                    <a
+                      href={vatPos.portal}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-accent hover:underline"
+                    >
+                      Portal <ExternalLink className="h-3 w-3" aria-hidden />
+                    </a>
+                  ) : undefined
+                }
+              >
+                <InspectorRow label="VAT period" value={vat ? monthName(vat.month) : monthName(vatMonth)} />
+                <InspectorRow label="VAT due by" value={vat ? niceDate(vat.dueOn) : "—"} />
+                <InspectorRow label="WHT period" value={wht ? monthName(wht.month) : monthName(whtMonth)} />
+                <InspectorRow
+                  label="WHT due by"
+                  value={
+                    wht ? (
+                      <span className={cn(wht.overdue && "text-danger")}>{niceDate(wht.dueOn)}</span>
+                    ) : (
+                      "—"
+                    )
+                  }
+                />
+                {vat && vat.missingTin > 0 && (
+                  <p className="mt-2 text-xs text-warn">
+                    {vat.missingTin} VAT line{vat.missingTin === 1 ? " has" : "s have"} no TIN; add before filing.
+                  </p>
+                )}
+                {wht && wht.missingTin > 0 && (
+                  <p className="mt-1.5 text-xs text-warn">
+                    {wht.missingTin} WHT payee{wht.missingTin === 1 ? " has" : "s have"} no TIN; update on Suppliers.
+                  </p>
+                )}
+                {wht?.overdue && (
+                  <p className="mt-1.5 text-xs font-medium text-danger">WHT return for {monthName(wht.month)} is overdue.</p>
+                )}
+              </InspectorSection>
+
+              {vatPos?.enabled && (
+                <InspectorSection
+                  title={`VAT position (${vatPos.year})`}
+                  action={
+                    <Button variant="ghost" size="sm" onClick={() => setVatPayOpen(true)}>
+                      Record
+                    </Button>
+                  }
+                >
+                  <InspectorRow label="Collected YTD" value={cedis(vatPos.collected ?? 0)} />
+                  <InspectorRow label="Remitted to GRA" value={cedis(vatPos.remitted ?? 0)} />
+                  <InspectorRow
+                    label="Balance"
+                    value={
+                      <span className={cn(Number(vatPos.balance ?? 0) > 0 && "text-warn")}>
+                        {cedis(vatPos.balance ?? 0)}
+                      </span>
+                    }
+                  />
+                </InspectorSection>
+              )}
+
+              <InspectorSection title="GRA payment history">
+                {vatPayments.length === 0 && (wht?.remittances.length ?? 0) === 0 ? (
+                  <p className="text-xs text-muted">No GRA remittances recorded yet.</p>
+                ) : (
+                  <div className="divide-y divide-border/70">
+                    {vatPayments.map((p) => (
+                      <div key={`vat-${p.id}`} className="flex items-start justify-between gap-2 py-2 first:pt-0 last:pb-0">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <Badge tone="neutral">VAT</Badge>
+                            <span className="truncate text-xs font-medium text-text">{p.reference}</span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-muted">
+                            {p.paid_on} · {p.recorded_by}
+                          </div>
+                        </div>
+                        <span className="shrink-0 text-xs font-medium tabular-nums text-text">{cedis(p.amount)}</span>
+                      </div>
+                    ))}
+                    {(wht?.remittances ?? []).map((r, i) => (
+                      <div key={`wht-${r.reference}-${i}`} className="flex items-start justify-between gap-2 py-2 first:pt-0 last:pb-0">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <Badge tone="ok">WHT</Badge>
+                            <span className="truncate text-xs font-medium text-text">{r.reference}</span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-muted">{monthName(wht!.month)}</div>
+                        </div>
+                        <span className="shrink-0 text-xs font-medium tabular-nums text-text">{cedis(r.amount)}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </InspectorSection>
+            </InspectorRail>
+          }
+        >
+          {/* Left Primary Canvas — Tax Schedules */}
+          {vatQuery.error && (
+            <div className="border-b border-border bg-danger/5 px-5 py-2.5 text-sm text-danger md:px-6">
+              {(vatQuery.error as Error).message}
+            </div>
           )}
-          <Button variant="secondary" size="sm" onClick={() => window.print()}>
-            <Printer className="h-4 w-4" aria-hidden /> Print / PDF
-          </Button>
-        </div>
-      </div>
 
-      {/* VAT return worksheet */}
-      <Card className="mt-6">
-        <CardHeader className="flex-wrap gap-3">
-          <div className="min-w-0">
-            <h2 className="font-semibold">VAT return worksheet</h2>
-            {vat && <p className="mt-0.5 text-sm text-muted">{vatLead(vat)}</p>}
-          </div>
-          <div className="cx-actions flex flex-wrap items-center gap-2 print:hidden">
-            <div className="cx-field cx-wide">
-              <label htmlFor="vat-month">Month</label>
-              <Input id="vat-month" type="month" value={vatMonth} onChange={(e) => setVatMonth(e.target.value)} className="h-9 w-40" />
+          <FlatSection
+            title="Output tax — invoices issued"
+            badge={vat ? <Badge tone="neutral">{monthName(vat.month)}</Badge> : undefined}
+          >
+            {vatQuery.isLoading ? (
+              <div className="px-5 py-6 text-sm text-muted md:px-6">Loading VAT worksheet…</div>
+            ) : vat ? (
+              <>
+                <DataGrid
+                  id="finance-tax-vat-sales"
+                  flush
+                  columns={vatSalesCols}
+                  rows={vat.sales}
+                  rowKey={(s) => s.id}
+                  toolbarLeft={
+                    <span className="text-xs text-muted">
+                      {vatLead(vat)}
+                    </span>
+                  }
+                  empty={<p className="text-center text-sm text-muted">No invoices were issued this month.</p>}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-2/40 px-5 py-2 text-xs font-medium md:px-6">
+                  <span>{vat.credits.length > 0 ? "Net of credit notes" : "Total output tax"}</span>
+                  <div className="flex flex-wrap items-center gap-4 tabular-nums">
+                    <span>Taxable {fmt(vat.summary.standardSales)}</span>
+                    <span>NHIL {fmt(vat.summary.nhil)}</span>
+                    <span>GETFund {fmt(vat.summary.getfund)}</span>
+                    <span className="font-semibold text-text">VAT {fmt(vat.summary.vat)}</span>
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </FlatSection>
+
+          {vat && vat.credits.length > 0 && (
+            <FlatSection title="Less: credit notes dated this month" badge={<Badge tone="neutral">{vat.credits.length}</Badge>}>
+              <DataGrid
+                id="finance-tax-vat-credits"
+                flush
+                columns={vatCreditsCols}
+                rows={vat.credits}
+                rowKey={(c) => c.id}
+              />
+            </FlatSection>
+          )}
+
+          <FlatSection
+            title="Input VAT — supplier payments"
+            badge={vat ? <Badge tone="neutral">{vat.purchases.length}</Badge> : undefined}
+          >
+            {vat ? (
+              <>
+                <DataGrid
+                  id="finance-tax-vat-input"
+                  flush
+                  columns={vatPurchasesCols}
+                  rows={vat.purchases}
+                  rowKey={(p) => p.id}
+                  empty={
+                    <p className="text-center text-sm text-muted">
+                      No input VAT was recorded on payments this month. Finance enters it when paying a VAT-registered supplier.
+                    </p>
+                  }
+                />
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-2/40 px-5 py-2 text-xs font-medium md:px-6">
+                  <span>Total input VAT</span>
+                  <span className="font-semibold tabular-nums text-text">GHS {fmt(vat.summary.input)}</span>
+                </div>
+                <p className="px-5 py-2.5 text-xs text-muted md:px-6">
+                  Prepared from Centra&apos;s register: invoices by the date they were issued, input VAT as finance recorded it when paying suppliers. Keep suppliers&apos; VAT invoices with this worksheet.
+                </p>
+              </>
+            ) : null}
+          </FlatSection>
+
+          {whtQuery.error && (
+            <div className="border-b border-border bg-danger/5 px-5 py-2.5 text-sm text-danger md:px-6">
+              {(whtQuery.error as Error).message}
             </div>
-            {canRecordVat && vat && (
-              <Button variant="secondary" size="sm" onClick={() => setVatPayOpen(true)}>
-                Record payment to the GRA
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardBody className="grid gap-6">
-          {vatQuery.error && <p className="text-sm text-danger">{(vatQuery.error as Error).message}</p>}
-          {vatQuery.isLoading && <p className="text-sm text-muted">Loading…</p>}
-          {vat && <VatReturnBody d={vat} />}
-        </CardBody>
-      </Card>
+          )}
 
-      {/* Year-to-date VAT position */}
-      {vatPos?.enabled && (
-        <VatPositionCard vatPos={vatPos} onRecord={() => setVatPayOpen(true)} />
-      )}
+          <FlatSection
+            title="Withholding tax — by rate"
+            badge={wht ? <Badge tone={wht.overdue ? "danger" : "neutral"}>{monthName(wht.month)}</Badge> : undefined}
+          >
+            {whtQuery.isLoading ? (
+              <div className="px-5 py-6 text-sm text-muted md:px-6">Loading withholding tax return…</div>
+            ) : wht ? (
+              <>
+                <DataGrid
+                  id="finance-tax-wht-rates"
+                  flush
+                  columns={whtRateCols}
+                  rows={wht.byRate}
+                  rowKey={(r) => String(r.rate)}
+                  empty={<p className="text-center text-sm text-muted">Nothing was withheld this month.</p>}
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface-2/40 px-5 py-2 text-xs font-medium md:px-6">
+                  <span>Total ({wht.schedule.length} payment{wht.schedule.length === 1 ? "" : "s"})</span>
+                  <div className="flex items-center gap-4 tabular-nums">
+                    <span>Gross {fmt(wht.totals.gross)}</span>
+                    <span className="font-semibold text-text">Withheld {fmt(wht.totals.withheld)}</span>
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </FlatSection>
 
-      {/* Withholding tax return */}
-      <Card className="mt-6">
-        <CardHeader className="flex-wrap gap-3">
-          <div className="min-w-0">
-            <h2 className="font-semibold">Withholding tax return</h2>
-            <p className={cn("mt-0.5 text-sm", wht?.overdue ? "text-danger" : "text-muted")}>
-              {wht
-                ? `${monthName(wht.month)}: file and pay by ${niceDate(wht.dueOn)}.${wht.overdue ? " This is now late." : ""}${wht.missingTin ? ` ${wht.missingTin} payee${wht.missingTin === 1 ? " has" : "s have"} no TIN; add them on Suppliers before filing.` : ""}`
-                : "Tax withheld from supplier payments in the month, by rate, with the schedule of payees for the GRA portal. Due by the 15th of the next month."}
-            </p>
-          </div>
-          <div className="cx-actions flex flex-wrap items-center gap-2 print:hidden">
-            <div className="cx-field cx-wide">
-              <label htmlFor="wht-month">Month</label>
-              <Input id="wht-month" type="month" value={whtMonth} onChange={(e) => setWhtMonth(e.target.value)} className="h-9 w-40" />
-            </div>
-            {wht && Number(wht.totals.left) > 0 && (
-              <Button variant="secondary" size="sm" onClick={() => setWhtPayOpen(true)}>
-                Record payment to the GRA
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardBody className="grid gap-6">
-          {whtQuery.error && <p className="text-sm text-danger">{(whtQuery.error as Error).message}</p>}
-          {whtQuery.isLoading && <p className="text-sm text-muted">Loading…</p>}
-          {wht && <WhtReturnBody d={wht} />}
-        </CardBody>
-      </Card>
+          <FlatSection
+            title="Withholding tax — schedule of payees"
+            badge={wht ? <Badge tone="neutral">{wht.schedule.length}</Badge> : undefined}
+          >
+            {wht ? (
+              <DataGrid
+                id="finance-tax-wht-schedule"
+                flush
+                columns={whtScheduleCols}
+                rows={wht.schedule}
+                rowKey={(s) => s.expenseId}
+                empty={<p className="text-center text-sm text-muted">No payees with withholding this month.</p>}
+              />
+            ) : null}
+          </FlatSection>
+        </SplitCanvas>
 
-      {vat && unit && (
-        <RecordVatPaymentDialog
-          open={vatPayOpen}
-          onOpenChange={setVatPayOpen}
-          month={vat.month}
-          defaultAmount={Math.max(0, Number(vat.summary.payable)).toFixed(2)}
-          unitId={unit.id}
-          onSaved={() => {
-            void qc.invalidateQueries({ queryKey: ["tax-vat-return"] });
-            void qc.invalidateQueries({ queryKey: ["tax-vat-position"] });
-            void qc.invalidateQueries({ queryKey: ["finance-home"] });
-          }}
-        />
-      )}
+        {vat && unit && (
+          <RecordVatPaymentDialog
+            open={vatPayOpen}
+            onOpenChange={setVatPayOpen}
+            month={vat.month}
+            defaultAmount={Math.max(0, Number(vat.summary.payable)).toFixed(2)}
+            unitId={unit.id}
+            onSaved={() => {
+              void qc.invalidateQueries({ queryKey: ["tax-vat-return"] });
+              void qc.invalidateQueries({ queryKey: ["tax-vat-position"] });
+              void qc.invalidateQueries({ queryKey: ["finance-home"] });
+            }}
+          />
+        )}
 
-      {wht && unit && (
-        <RecordWhtPaymentDialog
-          open={whtPayOpen}
-          onOpenChange={setWhtPayOpen}
-          month={wht.month}
-          left={wht.totals.left}
-          unitId={unit.id}
-          onSaved={() => {
-            void qc.invalidateQueries({ queryKey: ["tax-wht-return"] });
-          }}
-        />
-      )}
-    </div>
+        {wht && unit && (
+          <RecordWhtPaymentDialog
+            open={whtPayOpen}
+            onOpenChange={setWhtPayOpen}
+            month={wht.month}
+            left={wht.totals.left}
+            unitId={unit.id}
+            onSaved={() => {
+              void qc.invalidateQueries({ queryKey: ["tax-wht-return"] });
+            }}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
 function vatLead(d: VatReturn): string {
-  const missing = d.missingTin ? ` ${d.missingTin} line${d.missingTin === 1 ? " has" : "s have"} no TIN; add them before filing.` : "";
-  const other = d.summary.otherSales !== "0.00" ? ` GHS ${fmt(d.summary.otherSales)} of invoices carried no VAT.` : "";
-  return `${monthName(d.month)}: file and pay by ${niceDate(d.dueOn)}.${missing}${other}`;
-}
-
-function Kpi({ label, value, detail, tone }: { label: string; value: string; detail: string; tone?: "warn" }) {
-  return (
-    <div className={cn("rounded-lg border bg-surface p-4", tone === "warn" ? "border-warn/60" : "border-border")}>
-      <span className="text-xs font-medium uppercase tracking-wide text-muted">{label}</span>
-      <strong className="mt-1 block text-xl font-semibold tabular-nums">{value}</strong>
-      <span className={cn("text-xs", tone === "warn" ? "text-warn" : "text-muted")}>{detail}</span>
-    </div>
-  );
-}
-
-function VatReturnBody({ d }: { d: VatReturn }) {
-  const paid = d.remitted.reduce((s, r) => s + Number(r.amount), 0);
-  const payable = Number(d.summary.payable);
-
-  return (
-    <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi label="Output tax" value={cedis(d.summary.output)} detail={`VAT ${fmt(d.summary.vat)} · NHIL ${fmt(d.summary.nhil)} · GETFund ${fmt(d.summary.getfund)}`} />
-        <Kpi label="Input VAT" value={cedis(d.summary.input)} detail={`${d.purchases.length} supplier payment${d.purchases.length === 1 ? "" : "s"}`} />
-        <Kpi label={payable >= 0 ? "To pay the GRA" : "Credit to carry forward"} value={cedis(Math.abs(payable))} detail={`Due ${niceDate(d.dueOn)}`} tone={payable > 0 ? "warn" : undefined} />
-        <Kpi label="Paid for this month" value={cedis(paid)} detail={d.remitted.length ? d.remitted.map((r) => r.reference).join(", ") : "Nothing recorded yet"} />
-      </div>
-
-      <div>
-        <h3 className="mb-2 text-sm font-semibold">Output tax: invoices issued</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted">
-                <th className="py-2 pr-3 font-medium">Issued</th>
-                <th className="py-2 pr-3 font-medium">Invoice</th>
-                <th className="py-2 pr-3 font-medium">Client</th>
-                <th className="py-2 pr-3 font-medium">Client TIN</th>
-                <th className="py-2 pr-3 text-right font-medium">Taxable</th>
-                <th className="py-2 pr-3 text-right font-medium">NHIL</th>
-                <th className="py-2 pr-3 text-right font-medium">GETFund</th>
-                <th className="py-2 text-right font-medium">VAT</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.sales.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-3 text-muted">
-                    No invoices were issued this month.
-                  </td>
-                </tr>
-              ) : (
-                d.sales.map((s) => (
-                  <tr key={s.id} className="border-b border-border last:border-0">
-                    <td className="whitespace-nowrap py-2 pr-3">{s.issuedOn}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 font-medium">{s.number}</td>
-                    <td className="py-2 pr-3">{s.client}</td>
-                    <td className={cn("whitespace-nowrap py-2 pr-3", !s.clientTin && s.vatCharged && "text-warn")}>
-                      {s.clientTin || (s.vatCharged ? "Missing" : "")}
-                    </td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(s.taxable)}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(s.nhil)}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(s.getfund)}</td>
-                    <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(s.vat)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-border-strong font-medium">
-                <td colSpan={4} className="py-2 pr-3">
-                  {d.credits.length > 0 ? "Net of credit notes" : "Total"}
-                </td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(d.summary.standardSales)}</td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(d.summary.nhil)}</td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(d.summary.getfund)}</td>
-                <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(d.summary.vat)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </div>
-
-      {d.credits.length > 0 && (
-        <div>
-          <h3 className="mb-2 text-sm font-semibold">Less: credit notes dated this month</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted">
-                  <th className="py-2 pr-3 font-medium">Date</th>
-                  <th className="py-2 pr-3 font-medium">Credit note</th>
-                  <th className="py-2 pr-3 font-medium">On invoice</th>
-                  <th className="py-2 pr-3 font-medium">Client</th>
-                  <th className="py-2 pr-3 text-right font-medium">Taxable</th>
-                  <th className="py-2 pr-3 text-right font-medium">NHIL</th>
-                  <th className="py-2 pr-3 text-right font-medium">GETFund</th>
-                  <th className="py-2 text-right font-medium">VAT</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.credits.map((c) => (
-                  <tr key={c.id} className="border-b border-border last:border-0">
-                    <td className="whitespace-nowrap py-2 pr-3">{c.issuedOn}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 font-medium">{c.number}</td>
-                    <td className="whitespace-nowrap py-2 pr-3">{c.invoiceNumber}</td>
-                    <td className="py-2 pr-3">{c.client}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(c.taxable)}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(c.nhil)}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(c.getfund)}</td>
-                    <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(c.vat)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      <div>
-        <h3 className="mb-2 text-sm font-semibold">Input VAT: supplier payments</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted">
-                <th className="py-2 pr-3 font-medium">Paid</th>
-                <th className="py-2 pr-3 font-medium">Request</th>
-                <th className="py-2 pr-3 font-medium">Supplier</th>
-                <th className="py-2 pr-3 font-medium">Supplier TIN</th>
-                <th className="py-2 pr-3 text-right font-medium">Amount paid</th>
-                <th className="py-2 text-right font-medium">Input VAT</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.purchases.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-3 text-muted">
-                    No input VAT was recorded on payments this month. Finance enters it when paying a VAT-registered supplier.
-                  </td>
-                </tr>
-              ) : (
-                d.purchases.map((p) => (
-                  <tr key={p.id} className="border-b border-border last:border-0">
-                    <td className="whitespace-nowrap py-2 pr-3">{p.paidOn}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 font-medium">{p.number}</td>
-                    <td className="py-2 pr-3">{p.supplier}</td>
-                    <td className={cn("whitespace-nowrap py-2 pr-3", !p.supplierTin && "text-warn")}>{p.supplierTin || "Missing"}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(p.gross)}</td>
-                    <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(p.inputVat)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-border-strong font-medium">
-                <td colSpan={5} className="py-2 pr-3">
-                  Total
-                </td>
-                <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(d.summary.input)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </div>
-
-      <p className="text-xs text-muted">
-        Prepared from Centra&apos;s register: invoices by the date they were issued, input VAT as finance recorded it when paying suppliers. Check what input tax may be claimed under the GRA&apos;s current rules, and keep the suppliers&apos; VAT invoices with this worksheet.
-      </p>
-    </>
-  );
-}
-
-function VatPositionCard({ vatPos, onRecord }: { vatPos: VatPositionView; onRecord: () => void }) {
-  const payments = vatPos.payments ?? [];
-  return (
-    <Card className="mt-6">
-      <CardHeader className="flex-wrap gap-3">
-        <div>
-          <h2 className="font-semibold">VAT position ({vatPos.year})</h2>
-          <p className="mt-0.5 text-sm text-muted">
-            VAT, NHIL and GETFund collected on issued invoices this year for {vatPos.legalName}, less payments recorded to the GRA.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <Button variant="secondary" size="sm" onClick={onRecord}>
-            Record VAT payment
-          </Button>
-          {vatPos.portal && (
-            <a href={vatPos.portal} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-sm hover:bg-surface-2">
-              Open GRA portal <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-            </a>
-          )}
-        </div>
-      </CardHeader>
-      <CardBody className="grid gap-4">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Kpi label="Collected this year" value={cedis(vatPos.collected ?? 0)} detail="Output tax on issued invoices" />
-          <Kpi label="Remitted to the GRA" value={cedis(vatPos.remitted ?? 0)} detail={`${payments.length} payment${payments.length === 1 ? "" : "s"} recorded`} />
-          <Kpi label="Balance" value={cedis(vatPos.balance ?? 0)} detail="Collected less remitted" tone={Number(vatPos.balance ?? 0) > 0 ? "warn" : undefined} />
-        </div>
-        {payments.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted">
-                  <th className="py-2 pr-3 font-medium">Paid on</th>
-                  <th className="py-2 pr-3 font-medium">Portal reference</th>
-                  <th className="py-2 pr-3 font-medium">Recorded by</th>
-                  <th className="py-2 text-right font-medium">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payments.map((p) => (
-                  <tr key={p.id} className="border-b border-border last:border-0">
-                    <td className="whitespace-nowrap py-2 pr-3">{p.paid_on}</td>
-                    <td className="py-2 pr-3 font-medium">{p.reference}</td>
-                    <td className="py-2 pr-3 text-muted">{p.recorded_by}</td>
-                    <td className="whitespace-nowrap py-2 text-right tabular-nums">{cedis(p.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CardBody>
-    </Card>
-  );
-}
-
-function WhtReturnBody({ d }: { d: WhtReturn }) {
-  return (
-    <>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Kpi label="Withheld" value={cedis(d.totals.withheld)} detail={`from ${d.schedule.length} payment${d.schedule.length === 1 ? "" : "s"}`} />
-        <Kpi label="Paid to the GRA" value={cedis(d.totals.remitted)} detail={d.remittances.map((r) => r.reference).join(", ") || "nothing yet"} />
-        <Kpi
-          label="Left to pay"
-          value={cedis(d.totals.left)}
-          detail={Number(d.totals.left) > 0 ? `by ${niceDate(d.dueOn)}` : "settled"}
-          tone={Number(d.totals.left) > 0 ? "warn" : undefined}
-        />
-      </div>
-
-      <div>
-        <h3 className="mb-2 text-sm font-semibold">By type</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted">
-                <th className="py-2 pr-3 font-medium">Type</th>
-                <th className="py-2 pr-3 text-right font-medium">Payments</th>
-                <th className="py-2 pr-3 text-right font-medium">Gross paid</th>
-                <th className="py-2 text-right font-medium">Withheld</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.byRate.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="py-3 text-muted">
-                    Nothing was withheld this month.
-                  </td>
-                </tr>
-              ) : (
-                d.byRate.map((r) => (
-                  <tr key={r.rate} className="border-b border-border last:border-0">
-                    <td className="py-2 pr-3">{r.label}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{r.payments}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(r.gross)}</td>
-                    <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(r.withheld)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-border-strong font-medium">
-                <td className="py-2 pr-3">Total</td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{d.schedule.length}</td>
-                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(d.totals.gross)}</td>
-                <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(d.totals.withheld)}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </div>
-
-      <div>
-        <h3 className="mb-2 text-sm font-semibold">Schedule of payees</h3>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted">
-                <th className="py-2 pr-3 font-medium">Paid</th>
-                <th className="py-2 pr-3 font-medium">Certificate</th>
-                <th className="py-2 pr-3 font-medium">Supplier</th>
-                <th className="py-2 pr-3 font-medium">TIN</th>
-                <th className="py-2 pr-3 text-right font-medium">Gross</th>
-                <th className="py-2 pr-3 text-right font-medium">Rate</th>
-                <th className="py-2 text-right font-medium">Withheld</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.schedule.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-3 text-muted">
-                    No payees with withholding this month.
-                  </td>
-                </tr>
-              ) : (
-                d.schedule.map((s) => (
-                  <tr key={s.expenseId} className="border-b border-border last:border-0">
-                    <td className="whitespace-nowrap py-2 pr-3">{s.paidOn}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 font-medium">{s.certificateNumber}</td>
-                    <td className="py-2 pr-3">{s.supplier}</td>
-                    <td className={cn("whitespace-nowrap py-2 pr-3", !s.supplierTin && "text-warn")}>{s.supplierTin || "Missing"}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(s.gross)}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{Number(s.rate)}%</td>
-                    <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(s.withheld)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </>
-  );
+  const missing = d.missingTin ? ` ${d.missingTin} line${d.missingTin === 1 ? " has" : "s have"} no TIN.` : "";
+  const other = d.summary.otherSales !== "0.00" ? ` GHS ${fmt(d.summary.otherSales)} carried no VAT.` : "";
+  return `${monthName(d.month)} · Due ${niceDate(d.dueOn)}.${missing}${other}`;
 }
 
 function RecordVatPaymentDialog({
@@ -619,10 +665,21 @@ function RecordVatPaymentDialog({
     <Dialog
       open={open}
       onOpenChange={handleOpenChange}
-      title={`Record the VAT payment for ${monthName(month)}`}
+      size="sm"
+      title={`Record VAT payment (${monthName(month)})`}
       description="After paying on the GRA portal, record it here so the worksheet shows it as paid."
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="record-vat-pay-form" loading={mutation.isPending}>
+            Record payment
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={submit} className="grid gap-4">
+      <form id="record-vat-pay-form" onSubmit={submit} className="grid gap-4">
         <Field label="Date paid" htmlFor="vat-paid-on">
           <Input id="vat-paid-on" type="date" required value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
         </Field>
@@ -632,7 +689,6 @@ function RecordVatPaymentDialog({
         <Field label="Payment reference from the portal" htmlFor="vat-ref">
           <Input id="vat-ref" required maxLength={80} autoFocus value={reference} onChange={(e) => setReference(e.target.value)} />
         </Field>
-        <DialogActions pending={mutation.isPending} label="Record payment" onCancel={() => onOpenChange(false)} />
       </form>
     </Dialog>
   );
@@ -690,10 +746,21 @@ function RecordWhtPaymentDialog({
     <Dialog
       open={open}
       onOpenChange={handleOpenChange}
-      title="Record withholding paid to the GRA"
-      description={`For ${monthName(month)}. GHS ${fmt(left)} is left to pay. It is posted to the books as withholding paid out of cash.`}
+      size="sm"
+      title="Record withholding paid to GRA"
+      description={`For ${monthName(month)}. GHS ${fmt(left)} is left to pay. Posted to the books as withholding paid out of cash.`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="record-wht-pay-form" loading={mutation.isPending}>
+            Record payment
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={submit} className="grid gap-4">
+      <form id="record-wht-pay-form" onSubmit={submit} className="grid gap-4">
         <Field label="Date paid" htmlFor="wht-paid-on">
           <Input id="wht-paid-on" type="date" required value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
         </Field>
@@ -703,21 +770,7 @@ function RecordWhtPaymentDialog({
         <Field label="GRA payment reference" htmlFor="wht-ref">
           <Input id="wht-ref" required maxLength={80} autoFocus value={reference} onChange={(e) => setReference(e.target.value)} />
         </Field>
-        <DialogActions pending={mutation.isPending} label="Record payment" onCancel={() => onOpenChange(false)} />
       </form>
     </Dialog>
-  );
-}
-
-function DialogActions({ pending, label, onCancel }: { pending: boolean; label: string; onCancel: () => void; extra?: ReactNode }) {
-  return (
-    <div className="cx-actions mt-2 flex justify-end gap-2">
-      <Button variant="secondary" onClick={onCancel} disabled={pending}>
-        Cancel
-      </Button>
-      <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : label}
-      </Button>
-    </div>
   );
 }

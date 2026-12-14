@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { Award } from "lucide-react";
 import { GoalList, ReviewItem } from "@/components/hr/ReviewParts";
+import { EmptyState, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { useMyReviews } from "@/lib/hr";
 
 export const Route = createFileRoute("/_app/hr/reviews")({ component: MyReviewsPage });
@@ -12,45 +13,53 @@ function MyReviewsPage() {
   const goalPeople = data ? [...(data.employeeId ? [{ id: data.employeeId, name: "Me" }] : []), ...data.team] : [];
   const waiting = data?.toReview.filter((r) => r.can.manager).length ?? 0;
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
-      <h1 className="text-2xl font-semibold">Reviews and goals</h1>
-      <p className="mt-1 text-sm text-muted">Each review goes from the employee to the reviewer and back for acknowledgement. Probation reviews start with the reviewer.</p>
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-      {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
-      {data && (
-        <>
-          {data.toReview.length > 0 && (
-            <Card className="mt-6">
-              <CardHeader>
-                <CardTitle>Reviews you write</CardTitle>
-                <Badge tone={waiting ? "warn" : "ok"}>{waiting} ready for you</Badge>
-              </CardHeader>
-              <ul>
-                {data.toReview.map((r) => (
-                  <ReviewItem key={r.id} review={r} showPerson />
-                ))}
-              </ul>
-            </Card>
-          )}
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Your reviews</CardTitle>
-            </CardHeader>
-            {data.mine.length === 0 && <p className="px-5 pb-4 text-sm text-muted">No reviews yet.</p>}
-            <ul>
-              {data.mine.map((r) => (
-                <ReviewItem key={r.id} review={r} />
-              ))}
-            </ul>
-          </Card>
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Goals</CardTitle>
-            </CardHeader>
-            <GoalList goals={data.goals} people={goalPeople} showPerson={data.team.length > 0} />
-          </Card>
-        </>
-      )}
-    </div>
+    <PageShell>
+      <PageHeader
+        title="Reviews and goals"
+        subtitle="Each review goes from the employee to the reviewer and back for acknowledgement. Probation reviews start with the reviewer."
+        badge={waiting > 0 ? <Badge tone="warn">{waiting} ready</Badge> : undefined}
+      />
+      <PageBody flush>
+        {isLoading && <EmptyState compact icon={<Award />} title="Loading reviews and goals…" />}
+        {error && <p className="text-sm text-danger">{error.message}</p>}
+        {data && (
+          <>
+            <StatStrip cols={3}>
+              <MetricTile label="Ready to write" value={waiting} tone={waiting ? "warn" : "ok"} />
+              <MetricTile label="Your reviews" value={data.mine.length} tone="accent" />
+              <MetricTile label="Goals" value={data.goals.length} tone="default" />
+            </StatStrip>
+
+            {data.toReview.length > 0 && (
+              <FlatSection title="Reviews you write" badge={<Badge tone={waiting ? "warn" : "ok"}>{waiting} ready for you</Badge>}>
+                <ul>
+                  {data.toReview.map((r) => (
+                    <ReviewItem key={r.id} review={r} showPerson />
+                  ))}
+                </ul>
+              </FlatSection>
+            )}
+
+            <FlatSection title="Your reviews" badge={<Badge>{data.mine.length}</Badge>}>
+              {data.mine.length === 0 ? (
+                <div className="py-4">
+                  <EmptyState compact icon={<Award />} title="No reviews yet." />
+                </div>
+              ) : (
+                <ul>
+                  {data.mine.map((r) => (
+                    <ReviewItem key={r.id} review={r} />
+                  ))}
+                </ul>
+              )}
+            </FlatSection>
+
+            <FlatSection title="Goals" badge={<Badge>{data.goals.length}</Badge>}>
+              <GoalList goals={data.goals} people={goalPeople} showPerson={data.team.length > 0} />
+            </FlatSection>
+          </>
+        )}
+      </PageBody>
+    </PageShell>
   );
 }

@@ -1,17 +1,40 @@
 import type { ActivityItem, FinanceHome, TrackerItem } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ExternalLink, Sparkles } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import {
+  ChevronRight,
+  ExternalLink,
+  FileText,
+  Inbox,
+  LineChart,
+  Plus,
+  ReceiptText,
+  Wallet,
+} from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { DonutChart, MiniBarChart } from "@/components/charts";
+import {
+  EmptyState,
+  FlatSection,
+  InspectorRail,
+  InspectorRow,
+  InspectorSection,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  SplitCanvas,
+  StatStrip,
+} from "@/components/layout";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { canSee } from "@/lib/access";
+import { StatStripSkeleton, TableSkeleton } from "@/components/ui/skeleton";
 import { api, rememberUnit } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { cedis } from "@/lib/hr";
-import { appVersion, compareVersions, lastSeen, useReleases } from "@/lib/news";
 import { pageLink } from "@/lib/platform";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -20,311 +43,555 @@ export const Route = createFileRoute("/_app/finance/")({ component: FinanceHomeP
 
 const RANK: Record<string, number> = { viewer: 1, staff: 2, approver: 3, finance: 4, admin: 5 };
 
-/** A link to a page: router links for pages in the new app, plain links to the old ones still to move. */
-type Go = { to: "/finance/tracker" | "/finance/insights" | "/finance/expenditure" | "/finance/invoices" | "/finance/group" | "/finance/budget" } | { href: string };
-const TRACKER: Go = { to: "/finance/tracker" };
-const INSIGHTS: Go = { to: "/finance/insights" };
-const EXPENDITURE: Go = { to: "/finance/expenditure" };
-const INVOICES: Go = { to: "/finance/invoices" };
-const GROUP: Go = { to: "/finance/group" };
-const BUDGET: Go = { to: "/finance/budget" };
+type Stat = {
+  title: string;
+  value: string;
+  detail: string;
+  to: "/finance/tracker" | "/finance/insights" | "/finance/expenditure" | "/finance/invoices" | "/finance/group" | "/finance/budget";
+};
 
-function GoLink({ go, className, children }: { go: Go; className?: string; children: ReactNode }) {
-  return "to" in go ? (
-    <Link to={go.to} className={className}>
-      {children}
-    </Link>
-  ) : (
-    <a href={go.href} className={className}>
-      {children}
-    </a>
-  );
-}
-
-type Stat = { title: string; value: string; detail: string; go: Go };
-
-/** Each role sees the numbers for its own work first (the old home page's cards). */
+/** Each role sees the numbers for its own work first. */
 function statsFor(h: FinanceHome, rank: number): Stat[] {
   const w = h.waiting.count;
   if (rank >= 4)
     return [
-      { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", go: GROUP },
-      { title: "Invoices", value: String(h.invoices), detail: "In this unit", go: INVOICES },
-      { title: "Expenditure", value: String(h.moving), detail: "Still moving through approval", go: EXPENDITURE },
-      { title: "Your step", value: String(w), detail: w ? "Requests waiting for you, in every unit" : "Nothing waiting on you", go: TRACKER },
+      { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", to: "/finance/group" },
+      { title: "Invoices", value: String(h.invoices), detail: "In this unit", to: "/finance/invoices" },
+      { title: "Expenditure", value: String(h.moving), detail: "Still moving through approval", to: "/finance/expenditure" },
+      { title: "Your step", value: String(w), detail: w ? "Requests waiting for you, in every unit" : "Nothing waiting on you", to: "/finance/tracker" },
     ];
   if (rank === 3)
     return [
-      { title: "Your step", value: String(w), detail: w ? "Requests waiting for your approval" : "Nothing waiting on you", go: TRACKER },
-      { title: "Moving", value: String(h.moving), detail: "Requests in approval in this unit", go: EXPENDITURE },
-      { title: "Your requests", value: String(h.mine.open), detail: "Open requests you raised", go: TRACKER },
-      { title: "Budget", value: "View", detail: "How spending compares with the budget", go: BUDGET },
+      { title: "Your step", value: String(w), detail: w ? "Requests waiting for your approval" : "Nothing waiting on you", to: "/finance/tracker" },
+      { title: "Moving", value: String(h.moving), detail: "Requests in approval in this unit", to: "/finance/expenditure" },
+      { title: "Your requests", value: String(h.mine.open), detail: "Open requests you raised", to: "/finance/tracker" },
+      { title: "Budget", value: "View", detail: "How spending compares with the budget", to: "/finance/budget" },
     ];
   if (rank === 2)
     return [
-      { title: "Your requests", value: String(h.mine.open), detail: h.mine.open ? "Open requests you raised" : "None open", go: TRACKER },
-      { title: "Back with you", value: String(h.mine.returned), detail: h.mine.returned ? "Sent back to correct" : "Nothing to correct", go: EXPENDITURE },
-      { title: "Drafts", value: String(h.mine.drafts), detail: "Not submitted yet", go: EXPENDITURE },
-      { title: "Paid this year", value: String(h.mine.paid), detail: "Your requests that were paid", go: TRACKER },
+      { title: "Your requests", value: String(h.mine.open), detail: h.mine.open ? "Open requests you raised" : "None open", to: "/finance/tracker" },
+      { title: "Back with you", value: String(h.mine.returned), detail: h.mine.returned ? "Sent back to correct" : "Nothing to correct", to: "/finance/expenditure" },
+      { title: "Drafts", value: String(h.mine.drafts), detail: "Not submitted yet", to: "/finance/expenditure" },
+      { title: "Paid this year", value: String(h.mine.paid), detail: "Your requests that were paid", to: "/finance/tracker" },
     ];
   return [
-    { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", go: INVOICES },
-    { title: "Invoices", value: String(h.invoices), detail: "In this unit", go: INVOICES },
-    { title: "Expenditure", value: String(h.moving), detail: "In approval", go: INSIGHTS },
-    { title: "Insights", value: "Open", detail: "Income, spending and trends", go: INSIGHTS },
+    { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", to: "/finance/invoices" },
+    { title: "Invoices", value: String(h.invoices), detail: "In this unit", to: "/finance/invoices" },
+    { title: "Expenditure", value: String(h.moving), detail: "In approval", to: "/finance/insights" },
+    { title: "Insights", value: "Open", detail: "Income, spending and trends", to: "/finance/insights" },
   ];
 }
 
-/** Your day in Finance: the numbers for your role, what is waiting on you, and what changed recently. */
+function formatAge(days: number): string {
+  if (days <= 0) return "Today";
+  if (days === 1) return "1d";
+  return `${days}d`;
+}
+
+function formatActivityTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) {
+    return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(d);
+  }
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(d);
+}
+
+/** Your day in Finance: CFO cockpit with flush KPIs, waiting queue, chronological activity ledger, and inspector rail. */
 function FinanceHomePage() {
   const me = useMe().data;
   const unit = useCurrentUnit();
+  const navigate = useNavigate();
+  const [vatOpen, setVatOpen] = useState(false);
+
   const { data: home, isLoading, error } = useQuery({
     queryKey: ["finance-home", unit?.id],
     queryFn: () => api("GET /api/finance/home", { unit: unit!.id }),
     enabled: Boolean(unit),
     refetchInterval: 60_000,
   });
+
   const rank = RANK[home?.role ?? unit?.role ?? ""] ?? 0;
   const today = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
 
-  if (me && !unit)
+  if (me && !unit) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="text-2xl font-semibold">No units assigned</h1>
-        <p className="mt-2 text-muted">Ask an admin to give your account a role.</p>
-      </div>
+      <PageShell>
+        <PageBody maxWidth="3xl" className="py-12">
+          <EmptyState icon={<Wallet />} title="No units assigned" description="Ask an admin to give your account a role." />
+        </PageBody>
+      </PageShell>
     );
+  }
 
-  // Quick actions for the work this role does (Finance-only).
-  const actions: [string, string][] = [];
-  if (rank >= 2) actions.push(["next/finance/expenditure?new=1", "New expenditure request"], ["next/finance/request", "Ask finance for an invoice"]);
-  if (rank >= 4) actions.push(["next/finance/invoices", "New invoice"], ["next/finance/quotes", "New quote"]);
-  if (rank === 1 || rank === 3) actions.push(["next/finance/insights", "See the numbers"]);
+  const primaryAction =
+    rank >= 2
+      ? { label: "New expenditure", to: "/finance/expenditure" as const }
+      : rank === 1
+        ? { label: "View insights", to: "/finance/insights" as const }
+        : null;
+
+  const subtitleText = [
+    today,
+    home?.unit.legalName && home.unit.legalName !== home.unit.name ? home.unit.legalName : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const quickActions = [
+    ...(rank >= 4
+      ? [
+          { label: "New invoice", to: "/finance/invoices" as const, icon: ReceiptText },
+          { label: "New quote", to: "/finance/quotes" as const, icon: FileText },
+        ]
+      : []),
+    ...(rank >= 2 ? [{ label: "Invoice ticket", to: "/finance/request" as const, icon: Inbox }] : []),
+    { label: "Finance insights", to: "/finance/insights" as const, icon: LineChart },
+  ];
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-7 md:px-8">
-      <header className="grid gap-1">
-        <p className="text-xs font-semibold uppercase tracking-[0.06em] text-accent">{today}</p>
-        <h1 className="text-2xl font-bold tracking-[-0.02em] text-text">{unit?.name ?? "Finance"}</h1>
-        <p className="max-w-[70ch] text-sm text-muted">
-          {home?.unit.legalName && home.unit.legalName !== home.unit.name ? `A service of ${home.unit.legalName}` : "What needs you today."}
-        </p>
-      </header>
+    <PageShell>
+      <PageHeader
+        icon={<Wallet />}
+        title={unit?.name ?? "Finance"}
+        subtitle={subtitleText}
+        actions={
+          primaryAction ? (
+            <Button size="sm" onClick={() => void navigate({ to: primaryAction.to })}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {primaryAction.label}
+            </Button>
+          ) : undefined
+        }
+      />
 
-      {actions.length > 0 && (
-        <nav aria-label="Quick actions" className="mt-5 grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-          {actions.map(([page, label], n) => (
-            <a
-              key={page}
-              href={pageLink(`/${page}`)}
-              className={cn(
-                "inline-flex h-11 items-center justify-center rounded-lg px-4 text-sm font-semibold shadow-xs transition-colors sm:h-9 sm:justify-start",
-                n === 0 ? "bg-primary text-white hover:bg-primary-hover" : "border border-border-strong bg-surface text-text hover:bg-surface-2",
-              )}
-            >
-              {label}
-            </a>
-          ))}
-        </nav>
-      )}
+      <PageBody flush>
+        {error && <p className="text-sm text-danger">{(error as Error).message}</p>}
+        {isLoading && (
+          <div className="space-y-5">
+            <StatStripSkeleton cols={4} />
+            <TableSkeleton rows={5} />
+          </div>
+        )}
 
-      {error && <p className="mt-6 text-sm text-danger">{(error as Error).message}</p>}
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
+        {home && (
+          <SplitCanvas
+            rail={
+              <InspectorRail>
+                <InspectorSection title="Quick actions">
+                  <nav aria-label="Quick actions" className="-mx-2 flex flex-col">
+                    {quickActions.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <Link
+                          key={item.to}
+                          to={item.to}
+                          className="group flex items-center justify-between gap-2 rounded-md px-2 py-2 text-[13px] font-medium text-text transition-colors hover:bg-surface-2 hover:text-accent"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <Icon className="h-3.5 w-3.5 shrink-0 text-muted transition-colors group-hover:text-accent" aria-hidden="true" />
+                            <span className="truncate">{item.label}</span>
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted/70 transition-transform group-hover:translate-x-0.5 group-hover:text-accent" aria-hidden="true" />
+                        </Link>
+                      );
+                    })}
+                  </nav>
+                </InspectorSection>
 
-      {home && (
-        <div className="mt-6 grid gap-5">
-          <section aria-label="Today" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {statsFor(home, rank).map((s) => (
-              <GoLink
-                key={s.title}
-                go={s.go}
-                className="grid gap-1 rounded-xl border border-border bg-surface px-5 py-4 shadow-xs transition-all hover:border-accent hover:shadow-sm"
-              >
-                <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">{s.title}</span>
-                <strong className="text-2xl font-bold tracking-tight tabular-nums text-text">{s.value}</strong>
-                <span className="text-xs text-muted">{s.detail}</span>
-              </GoLink>
-            ))}
-          </section>
+                {rank >= 4 && (
+                  <InspectorSection
+                    title="Tax & GRA compliance"
+                    action={
+                      <Link to="/finance/settings" className="text-[11.5px] font-medium text-accent hover:underline">
+                        Unit details →
+                      </Link>
+                    }
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                        <span className="inline-flex items-center gap-1.5 font-medium text-text">
+                          <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
+                          GRA Registered
+                        </span>
+                        <span className="text-[11.5px] text-muted">
+                          {home.vat ? "Online VAT on" : "E-VAT pending"}
+                        </span>
+                      </div>
 
-          {rank !== 1 && <Waiting home={home} />}
+                      {home.vat ? (
+                        <div className="pt-1">
+                          <InspectorRow label="VAT collected" value={cedis(home.vat.collected)} />
+                          <InspectorRow label="Remitted" value={cedis(home.vat.remitted)} />
+                          <InspectorRow
+                            label="Balance to remit"
+                            value={
+                              <span className={cn(Number(home.vat.balance) > 0 && "text-warn")}>
+                                {cedis(home.vat.balance)}
+                              </span>
+                            }
+                          />
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="mt-3 w-full"
+                            onClick={() => setVatOpen(true)}
+                          >
+                            Record VAT payment
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="text-[12px] leading-relaxed text-muted">
+                          Turn on online VAT payment in Unit details to track remittances here.
+                        </p>
+                      )}
+                    </div>
+                  </InspectorSection>
+                )}
 
-          <Activity items={home.activity} />
+                <InspectorSection title="Your requests">
+                  <div>
+                    <InspectorRow label="Open" value={home.mine.open} />
+                    <InspectorRow
+                      label="Returned"
+                      value={
+                        <span className={cn(home.mine.returned > 0 && "text-warn")}>
+                          {home.mine.returned}
+                        </span>
+                      }
+                    />
+                    <InspectorRow label="Drafts" value={home.mine.drafts} />
+                    <InspectorRow label="Paid this year" value={home.mine.paid} />
+                  </div>
+                </InspectorSection>
+              </InspectorRail>
+            }
+          >
+            <StatStrip aria-label="Today" cols={4}>
+              {statsFor(home, rank).map((s) => (
+                <MetricTile
+                  key={s.title}
+                  label={s.title}
+                  value={s.value}
+                  hint={s.detail}
+                  to={s.to}
+                  tone={s.title === "Your step" && home.waiting.count > 0 ? "accent" : "default"}
+                />
+              ))}
+            </StatStrip>
 
-          <LatestNews />
+            <FinanceInsightsBand home={home} />
 
-          {rank >= 4 && (
-            <>
-              {home.vat && <VatPanel vat={home.vat} unitId={home.unit.id} />}
-              <aside aria-label="Tax status" className="rounded-xl border border-border border-l-[3px] border-l-accent bg-surface px-6 py-5 shadow-xs">
-                <h2 className="text-[15px] font-semibold text-text">GRA</h2>
-                <p className="mt-1.5 text-sm text-muted">
-                  Registered with the GRA. Online VAT payment can be turned on in Unit details. Invoice clearance with GRA comes later. This is not a certified E-VAT invoice.
-                </p>
-              </aside>
-            </>
-          )}
-        </div>
-      )}
-    </div>
+            {rank !== 1 && <WaitingTable home={home} />}
+
+            <ActivityLedger items={home.activity} currentUnitId={home.unit.id} />
+          </SplitCanvas>
+        )}
+
+        {home?.vat && (
+          <RecordVatDialog
+            open={vatOpen}
+            onOpenChange={setVatOpen}
+            vat={home.vat}
+            unitId={home.unit.id}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
-function Waiting({ home }: { home: FinanceHome }) {
+function FinanceInsightsBand({ home }: { home: FinanceHome }) {
+  const topPending = [...home.waiting.items]
+    .sort((a, b) => (Number(b.amount) || 0) - (Number(a.amount) || 0))
+    .slice(0, 5);
+
+  const barItems =
+    topPending.length > 0
+      ? topPending.map((item) => ({
+          label: item.title || item.number || "Draft",
+          value: Number(item.amount) || 0,
+          formatted: cedis(item.amount),
+          tone: item.type === "expense" ? ("warn" as const) : ("accent" as const),
+        }))
+      : [
+          { label: "Paid this year", value: home.mine.paid, tone: "ok" as const },
+          { label: "Open requests", value: home.mine.open, tone: "accent" as const },
+          { label: "Drafts", value: home.mine.drafts, tone: "neutral" as const },
+          { label: "Returned", value: home.mine.returned, tone: "warn" as const },
+        ];
+
+  return (
+    <FlatSection
+      title="Overview insights"
+      padded
+      action={
+        <Link to="/finance/insights" className="text-xs font-medium text-accent hover:underline">
+          Full insights →
+        </Link>
+      }
+    >
+      <div className="grid gap-6 md:grid-cols-2 md:divide-x md:divide-border">
+        <DonutChart
+          title="Request pipeline"
+          totalLabel="Requests"
+          segments={[
+            { label: "Waiting on you", value: home.waiting.count, tone: "warn" },
+            { label: "In approval", value: home.moving, tone: "accent" },
+            { label: "Your open", value: home.mine.open, tone: "info" },
+            { label: "Paid (YTD)", value: home.mine.paid, tone: "ok" },
+          ]}
+        />
+        <div className="md:pl-6">
+          <MiniBarChart
+            title={topPending.length > 0 ? "Pending queue by amount" : "Your request mix"}
+            items={barItems}
+          />
+        </div>
+      </div>
+    </FlatSection>
+  );
+}
+
+function WaitingTable({ home }: { home: FinanceHome }) {
   const open = (i: TrackerItem) => {
     rememberUnit(i.unitId);
     location.href = pageLink(i.link || "/next/finance/expenditure");
   };
+
   return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-semibold">Waiting on you</h2>
-      </CardHeader>
-      <CardBody>
-        {home.waiting.items.length === 0 ? (
-          <p className="text-sm text-muted">Nothing is waiting on you.</p>
-        ) : (
-          <ul className="divide-y divide-border">
-            {home.waiting.items.map((i) => (
-              <li key={`${i.type}:${i.id}`}>
-                <button type="button" onClick={() => open(i)} className="flex w-full items-baseline justify-between gap-3 py-2 text-left text-sm hover:text-accent">
-                  <span className="min-w-0">
-                    <span className="font-medium">{i.number || "Draft"}</span> · {i.title || "No payee"}
-                    <span className="block text-xs text-muted">
-                      {i.unitName} · {i.nextStep || i.statusLabel}
-                    </span>
-                  </span>
-                  <span className="whitespace-nowrap tabular-nums text-muted">{cedis(i.amount)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {home.waiting.count > home.waiting.items.length && (
-          <Link to="/finance/tracker" className="mt-3 inline-block text-sm text-accent hover:underline">
-            See all {home.waiting.count} in the Tracker
-          </Link>
-        )}
-      </CardBody>
-    </Card>
+    <FlatSection
+      title="Waiting on you"
+      badge={
+        <Badge tone={home.waiting.count > 0 ? "info" : "neutral"} className="tabular-nums">
+          {home.waiting.count}
+        </Badge>
+      }
+      action={
+        <Link to="/finance/tracker" className="text-xs font-medium text-accent hover:underline">
+          Open Tracker →
+        </Link>
+      }
+    >
+      {home.waiting.items.length === 0 ? (
+        <div className="py-8">
+          <EmptyState compact title="All caught up" description="Nothing is waiting on you right now." />
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-[13px] sm:table-fixed">
+            <thead>
+              <tr className="border-b border-border bg-surface-2/35 text-[11px] font-medium uppercase tracking-[0.04em] text-muted">
+                <th className="w-[108px] py-2.5 pl-1 pr-3 font-medium">Type</th>
+                <th className="py-2.5 pr-3 font-medium">Request</th>
+                <th className="w-[128px] py-2.5 pl-2 pr-1 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {home.waiting.items.map((i) => {
+                const nextStepText = i.nextStep || i.statusLabel;
+                return (
+                  <tr
+                    key={`${i.type}:${i.id}`}
+                    onClick={() => open(i)}
+                    className="group cursor-pointer transition-colors hover:bg-surface-2/60"
+                  >
+                    <td className="whitespace-nowrap py-3 pl-1 pr-3 align-top">
+                      <Badge tone={i.type === "expense" ? "warn" : "ok"}>
+                        {i.type === "expense" ? "Expenditure" : "Invoice"}
+                      </Badge>
+                    </td>
+                    <td className="min-w-0 py-2.5 pr-3 align-top">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          open(i);
+                        }}
+                        className="flex w-full min-w-0 items-baseline gap-1.5 text-left"
+                      >
+                        <span className="shrink-0 font-mono text-[12px] font-semibold text-text group-hover:text-accent">
+                          {i.number || "Draft"}
+                        </span>
+                        <span className="shrink-0 text-muted/70" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className="min-w-0 truncate text-text/90" title={i.title || "No payee"}>
+                          {i.title || "No payee"}
+                        </span>
+                      </button>
+                      <p
+                        className="mt-0.5 truncate text-xs text-muted"
+                        title={`${i.unitName} · ${nextStepText}`}
+                      >
+                        {nextStepText}
+                      </p>
+                    </td>
+                    <td className="whitespace-nowrap py-2.5 pl-2 pr-1 text-right align-top tabular-nums">
+                      <div className="font-medium text-text">{cedis(i.amount)}</div>
+                      <div
+                        className={cn(
+                          "mt-0.5 text-[11.5px]",
+                          i.daysWaiting > 3 ? "font-medium text-warn" : "text-muted",
+                        )}
+                      >
+                        {formatAge(i.daysWaiting)}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </FlatSection>
   );
 }
 
-const ago = (iso: string) => {
-  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  const rtf = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
-  if (s < 60) return "just now";
-  if (s < 3600) return rtf.format(-Math.round(s / 60), "minute");
-  if (s < 86400) return rtf.format(-Math.round(s / 3600), "hour");
-  if (s < 30 * 86400) return rtf.format(-Math.round(s / 86400), "day");
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
-};
-
-/** Who did what in this unit and the units beneath it, most recent first. */
-function Activity({ items }: { items: ActivityItem[] }) {
+function ActivityLedger({ items, currentUnitId }: { items: ActivityItem[]; currentUnitId: string }) {
   return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-semibold">Recent activity</h2>
-      </CardHeader>
-      <CardBody>
-        {items.length === 0 ? (
-          <p className="text-sm text-muted">Nothing has happened here yet.</p>
-        ) : (
-          <ul className="grid gap-3">
-            {items.map((a) => {
-              const who = a.actorName || a.actor;
-              return (
-                <li key={a.id} className="flex items-start gap-3 text-sm">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white" aria-hidden>
-                    {who.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="min-w-0">
-                    <strong className="font-medium">{who}</strong> {a.summary.charAt(0).toLowerCase() + a.summary.slice(1)}
-                    <span className="block text-xs text-muted">{[a.unitName, ago(a.at)].filter(Boolean).join(" · ")}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </CardBody>
-    </Card>
+    <FlatSection
+      title="Recent financial activity"
+      badge={
+        items.length > 0 ? (
+          <span className="text-xs font-normal tabular-nums text-muted">{items.length}</span>
+        ) : undefined
+      }
+    >
+      {items.length === 0 ? (
+        <div className="py-8">
+          <EmptyState compact title="No recent activity" description="New invoices, approvals, and payments will appear here." />
+        </div>
+      ) : (
+        <ul className="divide-y divide-border">
+          {items.map((a) => (
+            <li
+              key={a.id}
+              className="flex items-center justify-between gap-4 px-1 py-3 text-[13px] transition-colors hover:bg-surface-2/40"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70" aria-hidden="true" />
+                <span className="min-w-0 truncate text-text" title={a.summary}>
+                  {a.summary}
+                </span>
+                <span className="hidden shrink-0 text-xs text-muted sm:inline">
+                  {a.actorName || a.actor}
+                  {a.unitId && a.unitId !== currentUnitId && a.unitName ? ` · ${a.unitName}` : ""}
+                </span>
+              </div>
+              <time
+                dateTime={a.at}
+                title={new Date(a.at).toLocaleString("en-GB")}
+                className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted"
+              >
+                {formatActivityTime(a.at)}
+              </time>
+            </li>
+          ))}
+        </ul>
+      )}
+    </FlatSection>
   );
 }
 
-/** A short card for a release the person has not read yet. */
-function LatestNews() {
-  const email = useMe().data?.email ?? "";
-  const { data: releases } = useReleases();
-  const latest = releases?.[0];
-  if (!email || !latest || latest.version !== appVersion()) return null;
-  const seen = lastSeen(email);
-  if (seen && compareVersions(latest.version, seen) <= 0) return null;
-  return (
-    <Link to="/changes" className="mt-6 flex items-center gap-3 rounded-lg border border-accent/40 bg-surface p-4 text-sm hover:border-accent">
-      <Sparkles className="h-5 w-5 shrink-0 text-accent" aria-hidden />
-      <span>
-        <strong className="font-medium">New in Centra {latest.version}:</strong> {latest.title || "see what changed"}. <span className="text-accent">Read what's new</span>
-      </span>
-    </Link>
-  );
-}
-
-/** VAT collected and remitted this year, and recording a payment made on the GRA portal. */
-function VatPanel({ vat, unitId }: { vat: NonNullable<FinanceHome["vat"]>; unitId: string }) {
+/** Discord-style modal for recording a VAT remittance made on the GRA portal. */
+function RecordVatDialog({
+  open,
+  onOpenChange,
+  vat,
+  unitId,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  vat: NonNullable<FinanceHome["vat"]>;
+  unitId: string;
+}) {
   const qc = useQueryClient();
   const [amount, setAmount] = useState("");
   const [paidOn, setPaidOn] = useState(() => new Date().toISOString().slice(0, 10));
   const [reference, setReference] = useState("");
+
   const record = useMutation({
-    mutationFn: () => api("POST /api/vat/payments", { body: { amount: amount.replaceAll(",", "").trim(), paidOn, reference: reference.trim() }, unit: unitId }),
+    mutationFn: () =>
+      api("POST /api/vat/payments", {
+        body: { amount: amount.replaceAll(",", "").trim(), paidOn, reference: reference.trim() },
+        unit: unitId,
+      }),
     onSuccess: () => {
       toast("Payment recorded. It was not sent to GRA.");
       setAmount("");
       setReference("");
       void qc.invalidateQueries({ queryKey: ["finance-home"] });
+      onOpenChange(false);
     },
     onError: (e) => toast((e as Error).message, "warn"),
   });
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!record.isPending) record.mutate();
   };
+
   return (
-    <Card className="border-l-[3px] border-l-accent">
-      <CardHeader>
-        <h2 className="font-semibold">VAT to remit</h2>
-      </CardHeader>
-      <CardBody className="grid gap-4">
-        <p className="text-sm">
-          Collected {cedis(vat.collected)}. Remitted {cedis(vat.remitted)}. Still to pay <strong>{cedis(vat.balance)}</strong>.
-        </p>
-        <form onSubmit={submit} className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*]:col-span-auto">
-          <div className="min-w-[140px] flex-1">
-            <Field label="Amount paid" htmlFor="vat-amount">
-              <Input id="vat-amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} />
-            </Field>
-          </div>
-          <div className="min-w-[140px] flex-1">
-            <Field label="Date" htmlFor="vat-date">
-              <Input id="vat-date" type="date" required value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
-            </Field>
-          </div>
-          <div className="min-w-[160px] flex-1">
-            <Field label="Portal reference" htmlFor="vat-ref">
-              <Input id="vat-ref" required maxLength={80} value={reference} onChange={(e) => setReference(e.target.value)} />
-            </Field>
-          </div>
-          <Button type="submit" disabled={record.isPending}>
-            {record.isPending ? "Recording…" : "Record payment"}
-          </Button>
-          <a href="https://taxpayersportal.com/" target="_blank" rel="noopener" className="inline-flex h-10 items-center gap-2 rounded-md border border-border-strong bg-surface px-4 text-sm font-medium hover:bg-surface-2">
-            Open GRA portal <ExternalLink className="h-4 w-4" aria-hidden />
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="sm"
+      title="Record VAT payment"
+      description={`Balance to remit: ${cedis(vat.balance)} (collected ${cedis(vat.collected)}, remitted ${cedis(vat.remitted)}).`}
+      footer={
+        <>
+          <a
+            href="https://taxpayersportal.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+          >
+            GRA portal <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
-        </form>
-      </CardBody>
-    </Card>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" type="button" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" type="submit" form="vat-payment-form" loading={record.isPending}>
+              {record.isPending ? "Recording…" : "Record payment"}
+            </Button>
+          </div>
+        </>
+      }
+    >
+      <form id="vat-payment-form" onSubmit={submit} className="grid gap-4">
+        <Field label="Amount paid (GHS)" htmlFor="vat-amount">
+          <Input
+            id="vat-amount"
+            inputMode="decimal"
+            placeholder={vat.balance}
+            required
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+          />
+        </Field>
+        <Field label="Date paid" htmlFor="vat-date">
+          <Input id="vat-date" type="date" required value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+        </Field>
+        <Field label="Portal reference" htmlFor="vat-ref">
+          <Input
+            id="vat-ref"
+            required
+            maxLength={80}
+            placeholder="GRA receipt or reference"
+            value={reference}
+            onChange={(e) => setReference(e.target.value)}
+          />
+        </Field>
+        {record.error && <p className="text-sm text-danger">{(record.error as Error).message}</p>}
+      </form>
+    </Dialog>
   );
 }

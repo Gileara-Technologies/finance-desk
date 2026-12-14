@@ -5,15 +5,16 @@ import {
 } from "@finance-desk/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertTriangle, Download } from "lucide-react";
+import { AlertTriangle, BarChart3, Download } from "lucide-react";
 import { useMemo, useState } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FilterBar, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
-import { Toolbar } from "@/components/ui/toolbar";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { ApiError, currentUnitId } from "@/lib/api";
 import { address, requestInit, saveBlob } from "@/lib/platform";
 import { cedis, day, today } from "@/lib/procurement";
@@ -25,6 +26,11 @@ export const Route = createFileRoute("/_app/procurement/reports")({
 });
 
 type ReportTab = "summary" | "direct" | "suppliers" | "risks";
+type DirectPurchaseRow = ProcQuarterlyReport["directPurchases"][number];
+type SupplierPerfRow = ProcQuarterlyReport["supplierPerformance"][number];
+type ExpiringFrameworkRow = ProcQuarterlyReport["expiringFrameworks"][number];
+type ExpiringClearanceRow = ProcQuarterlyReport["expiringClearances"][number];
+type OverdueDeliveryRow = ProcQuarterlyReport["overdueDeliveries"][number];
 
 function currentQuarterKey(): string {
   const now = new Date();
@@ -112,13 +118,6 @@ async function fetchQuarterlyReport(
   return data as ProcQuarterlyReport;
 }
 
-/**
- * Quarterly Procurement Report:
- * 1. Heading with Export CSV primary CTA
- * 2. SectionTabs: Quarterly Summary, Direct Purchases, Supplier Performance, Reminders & Risks
- * 3. Toolbar with quarter / custom date range selector
- * 4. stack-table records
- */
 function ProcurementReportsPage() {
   const unit = useCurrentUnit();
   const quarters = useMemo(() => quarterOptions(), []);
@@ -134,7 +133,15 @@ function ProcurementReportsPage() {
   const customValid = quarter !== "custom" || (Boolean(from) && Boolean(to) && from <= to);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["proc", "reports", "quarterly", unit?.id ?? "", quarter, quarter === "custom" ? from : "", quarter === "custom" ? to : ""],
+    queryKey: [
+      "proc",
+      "reports",
+      "quarterly",
+      unit?.id ?? "",
+      quarter,
+      quarter === "custom" ? from : "",
+      quarter === "custom" ? to : "",
+    ],
     queryFn: () => fetchQuarterlyReport(quarter, from, to),
     enabled: customValid,
   });
@@ -187,567 +194,619 @@ function ProcurementReportsPage() {
   const competedShare = data ? Math.max(0, 100 - data.totals.directSharePercent) : 0;
   const competedCount = data ? Math.max(0, data.totals.awardedCount - data.totals.directCount) : 0;
 
+  const directColumns = useMemo<DataGridColumn<DirectPurchaseRow>[]>(
+    () => [
+      {
+        key: "number",
+        header: "Reference",
+        sortable: true,
+        sortValue: (item) => item.number,
+        width: 130,
+        render: (item) => (
+          <Link
+            to="/procurement/sourcing/$id"
+            params={{ id: item.eventId }}
+            className="font-mono text-xs text-accent hover:underline"
+          >
+            {item.number}
+          </Link>
+        ),
+      },
+      {
+        key: "title",
+        header: "Title & evidence",
+        sortable: true,
+        sortValue: (item) => item.title.toLowerCase(),
+        render: (item) => (
+          <div className="min-w-0">
+            <p className="font-medium text-text">{item.title}</p>
+            {item.evidence && <p className="mt-0.5 line-clamp-2 text-xs text-muted">{item.evidence}</p>}
+          </div>
+        ),
+      },
+      {
+        key: "supplier",
+        header: "Supplier",
+        sortable: true,
+        sortValue: (item) => item.supplierName.toLowerCase(),
+        render: (item) => item.supplierName,
+      },
+      {
+        key: "ground",
+        header: "Ground",
+        render: (item) => (
+          <Badge tone="warn">
+            {item.groundLabel || (item.ground ? DIRECT_GROUND_LABEL[item.ground] : "Not specified")}
+          </Badge>
+        ),
+      },
+      {
+        key: "awardedAt",
+        header: "Awarded",
+        sortable: true,
+        sortValue: (item) => item.awardedAt,
+        width: 120,
+        render: (item) => <span className="whitespace-nowrap tabular-nums text-muted">{day(item.awardedAt)}</span>,
+      },
+      {
+        key: "amount",
+        header: "Value (GHS)",
+        align: "right",
+        sortable: true,
+        sortValue: (item) => Number(item.amount || 0),
+        width: 140,
+        render: (item) => <span className="whitespace-nowrap font-medium tabular-nums">{cedis(item.amount)}</span>,
+      },
+    ],
+    [],
+  );
+
+  const supplierColumns = useMemo<DataGridColumn<SupplierPerfRow>[]>(
+    () => [
+      {
+        key: "supplierName",
+        header: "Supplier",
+        sortable: true,
+        sortValue: (s) => s.supplierName.toLowerCase(),
+        render: (s) => <span className="font-medium text-text">{s.supplierName}</span>,
+      },
+      {
+        key: "ordersCount",
+        header: "Orders",
+        align: "right",
+        sortable: true,
+        sortValue: (s) => s.ordersCount,
+        width: 90,
+        render: (s) => <span className="tabular-nums">{s.ordersCount}</span>,
+      },
+      {
+        key: "totalSpend",
+        header: "Total spend (GHS)",
+        align: "right",
+        sortable: true,
+        sortValue: (s) => Number(s.totalSpend || 0),
+        width: 150,
+        render: (s) => <span className="whitespace-nowrap tabular-nums">{cedis(s.totalSpend)}</span>,
+      },
+      {
+        key: "avgQuality",
+        header: "Quality",
+        align: "right",
+        sortable: true,
+        sortValue: (s) => s.avgQuality ?? -1,
+        width: 90,
+        render: (s) => <span className="tabular-nums">{s.avgQuality != null ? s.avgQuality.toFixed(1) : "—"}</span>,
+      },
+      {
+        key: "avgTimeliness",
+        header: "Timeliness",
+        align: "right",
+        sortable: true,
+        sortValue: (s) => s.avgTimeliness ?? -1,
+        width: 100,
+        render: (s) => (
+          <span className="tabular-nums">{s.avgTimeliness != null ? s.avgTimeliness.toFixed(1) : "—"}</span>
+        ),
+      },
+      {
+        key: "avgService",
+        header: "Service",
+        align: "right",
+        sortable: true,
+        sortValue: (s) => s.avgService ?? -1,
+        width: 90,
+        render: (s) => <span className="tabular-nums">{s.avgService != null ? s.avgService.toFixed(1) : "—"}</span>,
+      },
+      {
+        key: "avgOverall",
+        header: "Overall",
+        align: "right",
+        sortable: true,
+        sortValue: (s) => s.avgOverall ?? -1,
+        width: 130,
+        render: (s) =>
+          s.avgOverall != null ? (
+            <Badge tone={s.avgOverall >= 4 ? "ok" : s.avgOverall >= 3 ? "warn" : "danger"}>
+              {s.avgOverall.toFixed(1)} / 5 ({s.ratingCount})
+            </Badge>
+          ) : (
+            <span className="text-muted">Unrated</span>
+          ),
+      },
+    ],
+    [],
+  );
+
+  const frameworkRiskColumns = useMemo<DataGridColumn<ExpiringFrameworkRow>[]>(
+    () => [
+      {
+        key: "title",
+        header: "Framework",
+        render: (fw) => (
+          <span>
+            <span className="font-mono text-xs text-muted">{fw.number}</span>{" "}
+            <span className="font-medium text-text">{fw.title}</span>
+          </span>
+        ),
+      },
+      {
+        key: "supplierName",
+        header: "Supplier",
+        render: (fw) => fw.supplierName,
+      },
+      {
+        key: "endsOn",
+        header: "Ends",
+        width: 120,
+        render: (fw) => <span className="whitespace-nowrap tabular-nums">{day(fw.endsOn)}</span>,
+      },
+      {
+        key: "daysRemaining",
+        header: "Time left",
+        width: 120,
+        render: (fw) => (
+          <Badge tone={fw.daysRemaining <= 14 ? "danger" : fw.daysRemaining <= 60 ? "warn" : "neutral"}>
+            {fw.daysRemaining <= 0 ? "Expired" : `${fw.daysRemaining}d left`}
+          </Badge>
+        ),
+      },
+      {
+        key: "usedPercent",
+        header: "Ceiling used",
+        align: "right",
+        render: (fw) => (
+          <span className="whitespace-nowrap tabular-nums">
+            <Badge tone={fw.usedPercent >= 90 ? "danger" : fw.usedPercent >= 80 ? "warn" : "neutral"}>
+              {fw.usedPercent.toFixed(0)}%
+            </Badge>{" "}
+            <span className="text-xs text-muted">
+              ({cedis((fw.usedPesewas / 100).toFixed(2))} / {cedis((fw.ceilingPesewas / 100).toFixed(2))})
+            </span>
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const clearanceRiskColumns = useMemo<DataGridColumn<ExpiringClearanceRow>[]>(
+    () => [
+      {
+        key: "supplierName",
+        header: "Supplier",
+        render: (cl) => (
+          <Link to="/procurement/suppliers" className="font-medium text-accent hover:underline">
+            {cl.supplierName}
+          </Link>
+        ),
+      },
+      {
+        key: "check",
+        header: "Clearance",
+        render: (cl) => cl.checkLabel || CHECK_LABEL[cl.check],
+      },
+      {
+        key: "expiresOn",
+        header: "Expires",
+        width: 120,
+        render: (cl) => <span className="whitespace-nowrap tabular-nums">{day(cl.expiresOn)}</span>,
+      },
+      {
+        key: "status",
+        header: "Status",
+        align: "right",
+        width: 160,
+        render: (cl) => (
+          <Badge tone={cl.lapsed ? "danger" : "warn"}>
+            {cl.lapsed ? `Lapsed (${Math.abs(cl.daysRemaining)}d ago)` : `Expires in ${cl.daysRemaining}d`}
+          </Badge>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const overdueColumns = useMemo<DataGridColumn<OverdueDeliveryRow>[]>(
+    () => [
+      {
+        key: "poNumber",
+        header: "Purchase order",
+        width: 140,
+        render: (po) => (
+          <Link
+            to="/procurement/orders"
+            search={{ open: po.poId }}
+            className="font-mono text-xs text-accent hover:underline"
+          >
+            {po.poNumber || po.poId}
+          </Link>
+        ),
+      },
+      {
+        key: "supplierName",
+        header: "Supplier",
+        render: (po) => <span className="font-medium text-text">{po.supplierName}</span>,
+      },
+      {
+        key: "neededBy",
+        header: "Needed by",
+        width: 120,
+        render: (po) => <span className="whitespace-nowrap tabular-nums">{day(po.neededBy)}</span>,
+      },
+      {
+        key: "daysOverdue",
+        header: "Overdue",
+        width: 120,
+        render: (po) => <Badge tone="danger">{po.daysOverdue}d overdue</Badge>,
+      },
+      {
+        key: "received",
+        header: "Received / Total",
+        align: "right",
+        render: (po) => (
+          <span className="whitespace-nowrap tabular-nums">
+            {cedis(po.received)} / {cedis(po.total)}
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        header: "Status",
+        align: "right",
+        width: 110,
+        render: (po) => <Badge tone="warn">{po.status}</Badge>,
+      },
+    ],
+    [],
+  );
+
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 md:px-8">
-      {/* Zone 1: Heading with single primary CTA */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Procurement reports</h1>
-          <p className="mt-1 text-sm text-muted">
-            Quarterly spend by method, direct purchases, supplier ratings, and compliance risks.
-          </p>
-        </div>
-        <div className="cx-actions">
+    <PageShell>
+      <PageHeader
+        title="Procurement reports"
+        subtitle="Quarterly spend by method, direct purchases, supplier ratings, and compliance risks."
+        icon={<BarChart3 />}
+        actions={
           <Button
+            size="sm"
             variant="primary"
             disabled={exporting || !customValid || isLoading}
+            loading={exporting}
             onClick={() => void handleExportCsv()}
           >
-            <Download className="h-4 w-4" />
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
             {exporting ? "Exporting…" : "Export CSV"}
           </Button>
-        </div>
-      </div>
+        }
+        tabs={
+          <SectionTabs<ReportTab>
+            label="Procurement report sections"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { id: "summary", label: "Quarterly Summary" },
+              {
+                id: "direct",
+                label: (
+                  <>
+                    Direct Purchases
+                    {data && data.directPurchases.length > 0 && (
+                      <Badge tone="warn">{data.directPurchases.length}</Badge>
+                    )}
+                  </>
+                ),
+              },
+              {
+                id: "suppliers",
+                label: (
+                  <>
+                    Supplier Performance
+                    {data && data.supplierPerformance.length > 0 && (
+                      <Badge>{data.supplierPerformance.length}</Badge>
+                    )}
+                  </>
+                ),
+              },
+              {
+                id: "risks",
+                label: (
+                  <>
+                    Reminders & Risks
+                    {risksCount > 0 && <Badge tone="danger">{risksCount}</Badge>}
+                  </>
+                ),
+              },
+            ]}
+          />
+        }
+      />
 
-      {/* Zone 2: SectionTabs */}
-      <div className="mt-6">
-        <SectionTabs<ReportTab>
-          label="Procurement report sections"
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: "summary", label: "Quarterly Summary" },
-            {
-              id: "direct",
-              label: (
-                <>
-                  Direct Purchases
-                  {data && data.directPurchases.length > 0 && (
-                    <Badge tone="warn">{data.directPurchases.length}</Badge>
-                  )}
-                </>
-              ),
-            },
-            {
-              id: "suppliers",
-              label: (
-                <>
-                  Supplier Performance
-                  {data && data.supplierPerformance.length > 0 && (
-                    <Badge>{data.supplierPerformance.length}</Badge>
-                  )}
-                </>
-              ),
-            },
-            {
-              id: "risks",
-              label: (
-                <>
-                  Reminders & Risks
-                  {risksCount > 0 && <Badge tone="danger">{risksCount}</Badge>}
-                </>
-              ),
-            },
-          ]}
-        />
-      </div>
+      <PageBody flush>
+        <FilterBar
+          actions={
+            data ? (
+              <span className="text-xs text-muted">
+                <span className="font-medium text-text">{data.entityName}</span> · {day(data.from)} to {day(data.to)}
+              </span>
+            ) : undefined
+          }
+        >
+          <Field label="Period" htmlFor="pr-quarter">
+            <Select
+              id="pr-quarter"
+              value={quarter}
+              onChange={(e) => handleQuarterChange(e.target.value)}
+              className="h-8 w-full sm:w-48"
+            >
+              {quarters.map((q) => (
+                <option key={q.value} value={q.value}>
+                  {q.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {quarter === "custom" && (
+            <>
+              <Field label="From" htmlFor="pr-from">
+                <Input
+                  id="pr-from"
+                  type="date"
+                  value={from}
+                  onChange={(e) => setFrom(e.target.value)}
+                  className="h-8 w-full sm:w-40"
+                />
+              </Field>
+              <Field label="To" htmlFor="pr-to">
+                <Input
+                  id="pr-to"
+                  type="date"
+                  value={to}
+                  onChange={(e) => setTo(e.target.value)}
+                  className="h-8 w-full sm:w-40"
+                />
+              </Field>
+            </>
+          )}
+        </FilterBar>
 
-      {/* Zone 3: Toolbar with quarter / date selector */}
-      <Toolbar>
-        <Field label="Period" htmlFor="pr-quarter">
-          <Select
-            id="pr-quarter"
-            value={quarter}
-            onChange={(e) => handleQuarterChange(e.target.value)}
-            className="w-full sm:w-48"
-          >
-            {quarters.map((q) => (
-              <option key={q.value} value={q.value}>
-                {q.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {quarter === "custom" && (
+        {!customValid && (
+          <p role="alert" className="rounded-lg border border-warn/30 bg-warn-bg px-4 py-3 text-sm text-warn">
+            Choose a valid date range where the start date is on or before the end date.
+          </p>
+        )}
+
+        {isLoading && <TableSkeleton rows={5} />}
+        {error && (
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {error instanceof Error ? error.message : "Could not load procurement report."}
+          </p>
+        )}
+
+        {data && !isLoading && (
           <>
-            <Field label="From" htmlFor="pr-from">
-              <Input
-                id="pr-from"
-                type="date"
-                value={from}
-                onChange={(e) => setFrom(e.target.value)}
-                className="w-full sm:w-40"
-              />
-            </Field>
-            <Field label="To" htmlFor="pr-to">
-              <Input
-                id="pr-to"
-                type="date"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                className="w-full sm:w-40"
-              />
-            </Field>
+            {tab === "summary" && (
+              <>
+                <StatStrip cols={4}>
+                  <MetricTile
+                    label="Total spend"
+                    value={cedis(data.totals.awarded)}
+                    hint={`${data.totals.awardedCount} ${data.totals.awardedCount === 1 ? "award" : "awards"}`}
+                    tone="accent"
+                  />
+                  <MetricTile
+                    label="Savings vs estimate"
+                    value={cedis(data.totals.savings)}
+                    hint={`${data.totals.savingsPercent.toFixed(1)}% vs ${cedis(data.totals.estimate)} est.`}
+                    tone="ok"
+                  />
+                  <MetricTile
+                    label="Competed spend"
+                    value={data.totals.awardedCount > 0 ? `${competedShare.toFixed(1)}%` : "0.0%"}
+                    hint={`${competedCount} ${competedCount === 1 ? "competed award" : "competed awards"}`}
+                  />
+                  <MetricTile
+                    label="Direct / single source"
+                    value={`${data.totals.directSharePercent.toFixed(1)}%`}
+                    hint={`${cedis(data.totals.direct)} (${data.totals.directCount})`}
+                    tone={data.totals.directSharePercent > 20 ? "warn" : "default"}
+                  />
+                </StatStrip>
+
+                <FlatSection
+                  title="Spend by method"
+                  badge={<Badge>{data.spendByMethod.length} methods</Badge>}
+                >
+                  {data.spendByMethod.length === 0 ? (
+                    <div className="py-6">
+                      <EmptyState compact icon={<BarChart3 />} title="No awards recorded in this period." />
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b border-border text-left text-xs text-muted">
+                            <th className="py-2.5 pr-4 font-medium">Method</th>
+                            <th className="px-4 py-2.5 text-right font-medium">Awards</th>
+                            <th className="px-4 py-2.5 text-right font-medium">Total spend (GHS)</th>
+                            <th className="py-2.5 pl-4 text-right font-medium">Share</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                          {data.spendByMethod.map((row) => (
+                            <tr key={row.method} className="transition-colors hover:bg-surface-2/30">
+                              <td className="py-3 pr-4 font-medium text-text">{row.label}</td>
+                              <td className="px-4 py-3 text-right tabular-nums">{row.count}</td>
+                              <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{cedis(row.total)}</td>
+                              <td className="whitespace-nowrap py-3 pl-4 text-right tabular-nums">
+                                {row.sharePercent.toFixed(1)}%
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot>
+                          <tr className="border-t border-border bg-surface-2/50 font-semibold">
+                            <td className="py-3 pr-4">Total</td>
+                            <td className="px-4 py-3 text-right tabular-nums">{data.totals.awardedCount}</td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                              {cedis(data.totals.awarded)}
+                            </td>
+                            <td className="whitespace-nowrap py-3 pl-4 text-right tabular-nums">100.0%</td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </FlatSection>
+              </>
+            )}
+
+            {tab === "direct" && (
+              <FlatSection
+                title="Direct & single-source purchases"
+                badge={
+                  <Badge tone={data.directPurchases.length ? "warn" : "neutral"}>
+                    {data.directPurchases.length} awards · {cedis(data.totals.direct)}
+                  </Badge>
+                }
+              >
+                <DataGrid
+                  id="proc-reports-direct"
+                  flush
+                  columns={directColumns}
+                  rows={data.directPurchases}
+                  rowKey={(item) => item.eventId}
+                  empty={
+                    <EmptyState
+                      compact
+                      icon={<BarChart3 />}
+                      title="No direct or single-source awards in this period."
+                    />
+                  }
+                />
+              </FlatSection>
+            )}
+
+            {tab === "suppliers" && (
+              <FlatSection
+                title="Supplier performance"
+                badge={<Badge>{data.supplierPerformance.length} suppliers</Badge>}
+              >
+                <DataGrid
+                  id="proc-reports-suppliers"
+                  flush
+                  columns={supplierColumns}
+                  rows={data.supplierPerformance}
+                  rowKey={(sup) => sup.supplierId}
+                  empty={
+                    <EmptyState
+                      compact
+                      icon={<BarChart3 />}
+                      title="No supplier orders or ratings recorded in this period."
+                    />
+                  }
+                />
+              </FlatSection>
+            )}
+
+            {tab === "risks" && (
+              <div className="flex flex-col gap-6">
+                <FlatSection
+                  title="Expiring framework agreements"
+                  icon={<AlertTriangle className="text-warn" />}
+                  badge={
+                    <Badge tone={data.expiringFrameworks.length ? "warn" : "neutral"}>
+                      {data.expiringFrameworks.length}
+                    </Badge>
+                  }
+                  action={
+                    <span className="text-xs text-muted">Within 60 days or ≥ 80% ceiling used</span>
+                  }
+                >
+                  <DataGrid
+                    id="proc-reports-risk-frameworks"
+                    flush
+                    columns={frameworkRiskColumns}
+                    rows={data.expiringFrameworks}
+                    rowKey={(fw) => fw.id}
+                    empty={
+                      <EmptyState
+                        compact
+                        title="No framework agreements near expiry or ceiling."
+                      />
+                    }
+                  />
+                </FlatSection>
+
+                <FlatSection
+                  title="Expiring GRA & SSNIT clearances"
+                  icon={<AlertTriangle className="text-warn" />}
+                  badge={
+                    <Badge tone={data.expiringClearances.length ? "warn" : "neutral"}>
+                      {data.expiringClearances.length}
+                    </Badge>
+                  }
+                  action={<span className="text-xs text-muted">Expiring within 30 days or lapsed</span>}
+                >
+                  <DataGrid
+                    id="proc-reports-risk-clearances"
+                    flush
+                    columns={clearanceRiskColumns}
+                    rows={data.expiringClearances}
+                    rowKey={(cl) => `${cl.supplierId}-${cl.check}-${cl.expiresOn}`}
+                    empty={
+                      <EmptyState
+                        compact
+                        title="No supplier clearances expiring soon or lapsed."
+                      />
+                    }
+                  />
+                </FlatSection>
+
+                <FlatSection
+                  title="Overdue purchase order deliveries"
+                  icon={<AlertTriangle className="text-danger" />}
+                  badge={
+                    <Badge tone={data.overdueDeliveries.length ? "danger" : "neutral"}>
+                      {data.overdueDeliveries.length} overdue
+                    </Badge>
+                  }
+                >
+                  <DataGrid
+                    id="proc-reports-risk-overdue"
+                    flush
+                    columns={overdueColumns}
+                    rows={data.overdueDeliveries}
+                    rowKey={(po) => po.poId}
+                    empty={
+                      <EmptyState compact title="No overdue purchase order deliveries." />
+                    }
+                  />
+                </FlatSection>
+              </div>
+            )}
           </>
         )}
-      </Toolbar>
-
-      {!customValid && (
-        <p className="mt-4 rounded-lg bg-warn-bg px-4 py-3 text-sm text-warn">
-          Choose a valid date range where the start date is on or before the end date.
-        </p>
-      )}
-
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading procurement report…</p>}
-      {error && (
-        <p className="mt-6 rounded-lg bg-danger-bg px-4 py-3 text-sm text-danger">
-          {error instanceof Error ? error.message : "Could not load procurement report."}
-        </p>
-      )}
-
-      {/* Zone 5: Records */}
-      {data && !isLoading && (
-        <div className="mt-6 grid gap-6">
-          {tab === "summary" && (
-            <>
-              <Card>
-                <CardHeader>
-                  <CardTitle>
-                    {data.entityName} · {data.quarter || `${day(data.from)} – ${day(data.to)}`}
-                  </CardTitle>
-                  <span className="text-xs text-muted">
-                    {day(data.from)} to {day(data.to)}
-                  </span>
-                </CardHeader>
-                <dl className="grid gap-4 px-5 py-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                  <div>
-                    <dt className="text-muted">Total spend</dt>
-                    <dd className="mt-1 text-xl font-semibold tabular-nums">
-                      {cedis(data.totals.awarded)}
-                    </dd>
-                    <dd className="text-xs text-muted">
-                      {data.totals.awardedCount} {data.totals.awardedCount === 1 ? "award" : "awards"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">Savings vs estimate</dt>
-                    <dd className="mt-1 text-xl font-semibold tabular-nums">
-                      {cedis(data.totals.savings)}
-                    </dd>
-                    <dd className="text-xs text-muted">
-                      {data.totals.savingsPercent.toFixed(1)}% vs {cedis(data.totals.estimate)} est.
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">Competed spend</dt>
-                    <dd className="mt-1 text-xl font-semibold tabular-nums">
-                      {data.totals.awardedCount > 0 ? `${competedShare.toFixed(1)}%` : "0.0%"}
-                    </dd>
-                    <dd className="text-xs text-muted">
-                      {competedCount} {competedCount === 1 ? "competed award" : "competed awards"}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">Direct / single source</dt>
-                    <dd className="mt-1 text-xl font-semibold tabular-nums">
-                      {data.totals.directSharePercent.toFixed(1)}%
-                    </dd>
-                    <dd className="text-xs text-muted">
-                      {cedis(data.totals.direct)} ({data.totals.directCount})
-                    </dd>
-                  </div>
-                </dl>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Spend by method</CardTitle>
-                  <span className="text-xs text-muted">{data.spendByMethod.length} methods</span>
-                </CardHeader>
-                <div className="overflow-x-auto">
-                  <table className="stack-table w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted">
-                        <th className="px-4 py-2.5 font-medium first:pl-5">Method</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Awards</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Total spend (GHS)</th>
-                        <th className="px-4 py-2.5 text-right font-medium last:pr-5">Share</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.spendByMethod.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} className="px-5 py-6 text-center text-muted">
-                            No awards recorded in this period.
-                          </td>
-                        </tr>
-                      ) : (
-                        data.spendByMethod.map((row) => (
-                          <tr key={row.method} className="border-b border-border last:border-0">
-                            <td className="px-4 py-3 font-medium first:pl-5">{row.label}</td>
-                            <td className="px-4 py-3 text-right tabular-nums">{row.count}</td>
-                            <td className="px-4 py-3 text-right tabular-nums">{cedis(row.total)}</td>
-                            <td className="px-4 py-3 text-right tabular-nums last:pr-5">
-                              {row.sharePercent.toFixed(1)}%
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                    {data.spendByMethod.length > 0 && (
-                      <tfoot>
-                        <tr className="border-t border-border bg-surface-2/60 font-semibold">
-                          <td className="px-4 py-3 first:pl-5">Total</td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {data.totals.awardedCount}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {cedis(data.totals.awarded)}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums last:pr-5">100.0%</td>
-                        </tr>
-                      </tfoot>
-                    )}
-                  </table>
-                </div>
-              </Card>
-            </>
-          )}
-
-          {tab === "direct" && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Direct & single-source purchases</CardTitle>
-                <span className="text-xs text-muted">
-                  {data.directPurchases.length} awards · {cedis(data.totals.direct)}
-                </span>
-              </CardHeader>
-              <div className="overflow-x-auto">
-                <table className="stack-table w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted">
-                      <th className="px-4 py-2.5 font-medium first:pl-5">Reference</th>
-                      <th className="px-4 py-2.5 font-medium">Title & evidence</th>
-                      <th className="px-4 py-2.5 font-medium">Supplier</th>
-                      <th className="px-4 py-2.5 font-medium">Ground</th>
-                      <th className="px-4 py-2.5 font-medium">Awarded</th>
-                      <th className="px-4 py-2.5 text-right font-medium last:pr-5">Value (GHS)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.directPurchases.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="px-5 py-6 text-center text-muted">
-                          No direct or single-source awards in this period.
-                        </td>
-                      </tr>
-                    ) : (
-                      data.directPurchases.map((item) => (
-                        <tr key={item.eventId} className="border-b border-border last:border-0">
-                          <td className="px-4 py-3 font-mono text-xs first:pl-5">
-                            <Link
-                              to="/procurement/sourcing/$id"
-                              params={{ id: item.eventId }}
-                              className="text-accent hover:underline"
-                            >
-                              {item.number}
-                            </Link>
-                          </td>
-                          <td className="px-4 py-3">
-                            <p className="font-medium">{item.title}</p>
-                            {item.evidence && (
-                              <p className="mt-0.5 line-clamp-2 text-xs text-muted">
-                                {item.evidence}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">{item.supplierName}</td>
-                          <td className="px-4 py-3">
-                            <Badge tone="warn">
-                              {item.groundLabel ||
-                                (item.ground ? DIRECT_GROUND_LABEL[item.ground] : "Not specified")}
-                            </Badge>
-                          </td>
-                          <td className="px-4 py-3 tabular-nums text-muted">
-                            {day(item.awardedAt)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-medium tabular-nums last:pr-5">
-                            {cedis(item.amount)}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          )}
-
-          {tab === "suppliers" && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Supplier performance</CardTitle>
-                <span className="text-xs text-muted">
-                  {data.supplierPerformance.length} suppliers
-                </span>
-              </CardHeader>
-              <div className="overflow-x-auto">
-                <table className="stack-table w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted">
-                      <th className="px-4 py-2.5 font-medium first:pl-5">Supplier</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Orders</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Total spend (GHS)</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Quality</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Timeliness</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Service</th>
-                      <th className="px-4 py-2.5 text-right font-medium last:pr-5">Overall</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.supplierPerformance.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="px-5 py-6 text-center text-muted">
-                          No supplier orders or ratings recorded in this period.
-                        </td>
-                      </tr>
-                    ) : (
-                      data.supplierPerformance.map((sup) => (
-                        <tr key={sup.supplierId} className="border-b border-border last:border-0">
-                          <td className="px-4 py-3 font-medium first:pl-5">{sup.supplierName}</td>
-                          <td className="px-4 py-3 text-right tabular-nums">{sup.ordersCount}</td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {cedis(sup.totalSpend)}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {sup.avgQuality != null ? sup.avgQuality.toFixed(1) : "—"}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {sup.avgTimeliness != null ? sup.avgTimeliness.toFixed(1) : "—"}
-                          </td>
-                          <td className="px-4 py-3 text-right tabular-nums">
-                            {sup.avgService != null ? sup.avgService.toFixed(1) : "—"}
-                          </td>
-                          <td className="px-4 py-3 text-right last:pr-5">
-                            {sup.avgOverall != null ? (
-                              <Badge
-                                tone={
-                                  sup.avgOverall >= 4
-                                    ? "ok"
-                                    : sup.avgOverall >= 3
-                                      ? "warn"
-                                      : "danger"
-                                }
-                              >
-                                {sup.avgOverall.toFixed(1)} / 5 ({sup.ratingCount})
-                              </Badge>
-                            ) : (
-                              <span className="text-muted">Unrated</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          )}
-
-          {tab === "risks" && (
-            <>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4 text-warn" />
-                    Expiring framework agreements
-                  </CardTitle>
-                  <span className="text-xs text-muted">
-                    Within 60 days or ≥ 80% ceiling used ({data.expiringFrameworks.length})
-                  </span>
-                </CardHeader>
-                <div className="overflow-x-auto">
-                  <table className="stack-table w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted">
-                        <th className="px-4 py-2.5 font-medium first:pl-5">Framework</th>
-                        <th className="px-4 py-2.5 font-medium">Supplier</th>
-                        <th className="px-4 py-2.5 font-medium">Ends</th>
-                        <th className="px-4 py-2.5 font-medium">Time left</th>
-                        <th className="px-4 py-2.5 text-right font-medium last:pr-5">
-                          Ceiling used
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.expiringFrameworks.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="px-5 py-6 text-center text-muted">
-                            No framework agreements near expiry or ceiling.
-                          </td>
-                        </tr>
-                      ) : (
-                        data.expiringFrameworks.map((fw) => (
-                          <tr key={fw.id} className="border-b border-border last:border-0">
-                            <td className="px-4 py-3 first:pl-5">
-                              <span className="font-mono text-xs text-muted">{fw.number}</span>{" "}
-                              <span className="font-medium">{fw.title}</span>
-                            </td>
-                            <td className="px-4 py-3">{fw.supplierName}</td>
-                            <td className="px-4 py-3 tabular-nums">{day(fw.endsOn)}</td>
-                            <td className="px-4 py-3">
-                              <Badge
-                                tone={
-                                  fw.daysRemaining <= 14
-                                    ? "danger"
-                                    : fw.daysRemaining <= 60
-                                      ? "warn"
-                                      : "neutral"
-                                }
-                              >
-                                {fw.daysRemaining <= 0
-                                  ? "Expired"
-                                  : `${fw.daysRemaining}d left`}
-                              </Badge>
-                            </td>
-                            <td className="px-4 py-3 text-right tabular-nums last:pr-5">
-                              <Badge tone={fw.usedPercent >= 90 ? "danger" : fw.usedPercent >= 80 ? "warn" : "neutral"}>
-                                {fw.usedPercent.toFixed(0)}%
-                              </Badge>{" "}
-                              <span className="text-xs text-muted">
-                                ({cedis((fw.usedPesewas / 100).toFixed(2))} /{" "}
-                                {cedis((fw.ceilingPesewas / 100).toFixed(2))})
-                              </span>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4 text-warn" />
-                    Expiring GRA & SSNIT clearances
-                  </CardTitle>
-                  <span className="text-xs text-muted">
-                    Expiring within 30 days or lapsed ({data.expiringClearances.length})
-                  </span>
-                </CardHeader>
-                <div className="overflow-x-auto">
-                  <table className="stack-table w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted">
-                        <th className="px-4 py-2.5 font-medium first:pl-5">Supplier</th>
-                        <th className="px-4 py-2.5 font-medium">Clearance</th>
-                        <th className="px-4 py-2.5 font-medium">Expires</th>
-                        <th className="px-4 py-2.5 text-right font-medium last:pr-5">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.expiringClearances.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} className="px-5 py-6 text-center text-muted">
-                            No supplier clearances expiring soon or lapsed.
-                          </td>
-                        </tr>
-                      ) : (
-                        data.expiringClearances.map((cl, idx) => (
-                          <tr
-                            key={`${cl.supplierId}-${cl.check}-${idx}`}
-                            className="border-b border-border last:border-0"
-                          >
-                            <td className="px-4 py-3 font-medium first:pl-5">
-                              <Link
-                                to="/procurement/suppliers"
-                                className="text-accent hover:underline"
-                              >
-                                {cl.supplierName}
-                              </Link>
-                            </td>
-                            <td className="px-4 py-3">
-                              {cl.checkLabel || CHECK_LABEL[cl.check]}
-                            </td>
-                            <td className="px-4 py-3 tabular-nums">{day(cl.expiresOn)}</td>
-                            <td className="px-4 py-3 text-right last:pr-5">
-                              <Badge tone={cl.lapsed ? "danger" : "warn"}>
-                                {cl.lapsed
-                                  ? `Lapsed (${Math.abs(cl.daysRemaining)}d ago)`
-                                  : `Expires in ${cl.daysRemaining}d`}
-                              </Badge>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <AlertTriangle className="h-4 w-4 text-danger" />
-                    Overdue purchase order deliveries
-                  </CardTitle>
-                  <span className="text-xs text-muted">{data.overdueDeliveries.length} overdue</span>
-                </CardHeader>
-                <div className="overflow-x-auto">
-                  <table className="stack-table w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted">
-                        <th className="px-4 py-2.5 font-medium first:pl-5">Purchase order</th>
-                        <th className="px-4 py-2.5 font-medium">Supplier</th>
-                        <th className="px-4 py-2.5 font-medium">Needed by</th>
-                        <th className="px-4 py-2.5 font-medium">Overdue</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Received / Total</th>
-                        <th className="px-4 py-2.5 text-right font-medium last:pr-5">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.overdueDeliveries.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="px-5 py-6 text-center text-muted">
-                            No overdue purchase order deliveries.
-                          </td>
-                        </tr>
-                      ) : (
-                        data.overdueDeliveries.map((po) => (
-                          <tr key={po.poId} className="border-b border-border last:border-0">
-                            <td className="px-4 py-3 font-mono text-xs first:pl-5">
-                              <Link
-                                to="/procurement/orders"
-                                search={{ open: po.poId }}
-                                className="text-accent hover:underline"
-                              >
-                                {po.poNumber || po.poId}
-                              </Link>
-                            </td>
-                            <td className="px-4 py-3 font-medium">{po.supplierName}</td>
-                            <td className="px-4 py-3 tabular-nums">{day(po.neededBy)}</td>
-                            <td className="px-4 py-3">
-                              <Badge tone="danger">{po.daysOverdue}d overdue</Badge>
-                            </td>
-                            <td className="px-4 py-3 text-right tabular-nums">
-                              {cedis(po.received)} / {cedis(po.total)}
-                            </td>
-                            <td className="px-4 py-3 text-right last:pr-5">
-                              <Badge tone="warn">{po.status}</Badge>
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </Card>
-            </>
-          )}
-        </div>
-      )}
-    </div>
+      </PageBody>
+    </PageShell>
   );
 }

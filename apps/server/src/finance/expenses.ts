@@ -7,6 +7,7 @@ import { logActivity } from "../activity";
 import { Expenses } from "../expenditure";
 import { valid, type AppEnv, type Ctx } from "../hono";
 import { json } from "../http";
+import { ctxWaitUntil, dispatchIntegrationEvent } from "../integrations";
 import { requireRole, type Role } from "../units";
 import { expenseNotices } from "./notices";
 
@@ -70,6 +71,26 @@ expensesApi.post("/expenses/:id/submit", async (c) => {
   const saved = await b.expenses.submit(id, { opsRequired: Boolean((await valid(c.req.raw, ExpenseSubmit)).opsRequired) });
   await logActivity(b.env, { unitId: b.unitId, kind: "expense", recordId: id, action: "submit", summary: `Submitted ${saved.number}`, actor: b.email });
   await expenseNotices(b.env, b.tree, b.unitId, saved, b.email);
+  const companyName = b.tree.byId.get(b.unitId)?.name ?? b.unitId;
+  const purpose = saved.items.find((i) => i.description)?.description || "Expenditure request";
+  await dispatchIntegrationEvent(
+    b.env,
+    {
+      entityId: b.unitId,
+      event: "expense.submitted",
+      title: `Expense ${saved.number} submitted`,
+      description: `**${b.email}** submitted an expenditure request for **GHS ${saved.totals.requested}** (${purpose}).`,
+      fields: [
+        { name: "Request #", value: String(saved.number || id), inline: true },
+        { name: "Payee", value: saved.payee || "—", inline: true },
+        { name: "Amount", value: `GHS ${saved.totals.requested}`, inline: true },
+        { name: "Company", value: companyName, inline: true },
+        { name: "Requested by", value: b.email, inline: true },
+      ],
+      url: `/next/finance/expenditure?open=${encodeURIComponent(id)}`,
+    },
+    ctxWaitUntil(c),
+  );
   return json(saved);
 });
 
@@ -89,6 +110,29 @@ expensesApi.post("/expenses/:id/act", async (c) => {
   const summary = payload.action === "signOff" ? `Signed off (${String(payload.tier || "")})` : SAID[payload.action] || "Updated";
   await logActivity(b.env, { unitId: b.unitId, kind: "expense", recordId: id, action: payload.action, summary: `${summary} ${saved.number || "a draft"}`, actor: b.email });
   if (!["addEvidence", "fileEvidence", "retire"].includes(payload.action)) await expenseNotices(b.env, b.tree, b.unitId, saved, b.email);
+  if (payload.action === "authorise" && saved.status === "payment") {
+    const companyName = b.tree.byId.get(b.unitId)?.name ?? b.unitId;
+    const purpose = saved.items.find((i) => i.description)?.description || "Expenditure request";
+    await dispatchIntegrationEvent(
+      b.env,
+      {
+        entityId: b.unitId,
+        event: "expense.approved",
+        title: `Expense ${saved.number} approved`,
+        description: `Final approval granted for **${saved.number}** (**GHS ${saved.totals.requested}**) — ready for payment.`,
+        fields: [
+          { name: "Request #", value: String(saved.number || id), inline: true },
+          { name: "Payee", value: saved.payee || "—", inline: true },
+          { name: "Amount", value: `GHS ${saved.totals.requested}`, inline: true },
+          { name: "Company", value: companyName, inline: true },
+          { name: "Purpose", value: purpose.slice(0, 200), inline: false },
+          { name: "Approved by", value: b.email, inline: true },
+        ],
+        url: `/next/finance/expenditure?open=${encodeURIComponent(id)}`,
+      },
+      ctxWaitUntil(c),
+    );
+  }
   return json(saved);
 });
 

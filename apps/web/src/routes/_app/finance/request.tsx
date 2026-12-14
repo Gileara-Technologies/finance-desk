@@ -1,15 +1,16 @@
 import type { Unit } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Check, Download, Plus, Trash2 } from "lucide-react";
+import { Check, Download, FileCheck2, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { EmptyState, FlatSection, PageBody, PageHeader, PageShell } from "@/components/layout";
 import { SavedViews } from "@/components/SavedViews";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
+import { StepModal, type StepModalStep } from "@/components/ui/step-modal";
 import { atLeast, canSee } from "@/lib/access";
 import { api, ApiError, pathFor } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -351,43 +352,47 @@ function RequestPage() {
   }, [current]);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Finance</p>
-          <h1 className="text-2xl font-semibold">Invoice tickets</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            Raise a ticket with what was agreed and attach the supporting documents. Finance drafts and issues the invoice, and the ticket follows it through payment and delivery.
-          </p>
-        </div>
-        <div className="cx-actions cx-panel flex flex-wrap items-center gap-2">
-          <Button type="button" variant="secondary" onClick={() => void handleExport()} disabled={!requests.length}>
-            <Download className="h-4 w-4" aria-hidden /> Export
-          </Button>
-          {canRaise && (
-            <Button type="button" disabled={busy || !unitId} onClick={() => void startNewTicket()}>
-              <Plus className="h-4 w-4" aria-hidden /> New invoice ticket
+    <PageShell>
+      <PageHeader
+        icon={<FileCheck2 />}
+        title="Invoice tickets"
+        subtitle="Raise a ticket with what was agreed and attach the supporting documents. Finance drafts and issues the invoice, and the ticket follows it through payment and delivery."
+        actions={
+          <>
+            <Button type="button" variant="secondary" size="sm" onClick={() => void handleExport()} disabled={!requests.length}>
+              <Download className="h-3.5 w-3.5" aria-hidden /> Export
             </Button>
-          )}
-        </div>
-      </div>
+            {canRaise && (
+              <Button type="button" size="sm" disabled={busy || !unitId} onClick={() => void startNewTicket()}>
+                <Plus className="h-3.5 w-3.5" aria-hidden /> New invoice ticket
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {!unit && <p className="mt-6 text-sm text-muted">Choose a unit to see its invoice tickets.</p>}
-      {list.error && <p className="mt-6 text-sm text-danger">{(list.error as Error).message}</p>}
+      <PageBody flush>
+        {!unit && (
+          <div className="p-6">
+            <EmptyState icon={<FileCheck2 />} title="No unit selected" description="Choose a unit to see its invoice tickets." />
+          </div>
+        )}
+        {list.error && <p className="border-b border-border px-5 py-3 text-sm text-danger md:px-6">{(list.error as Error).message}</p>}
 
-      {unit && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)] lg:items-start">
+        {unit && (
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           {/* Left rail: search, filters, saved views, ticket list */}
-          <Card>
-            <CardBody className="grid gap-3">
+          <aside className="flex w-full shrink-0 flex-col border-b border-border bg-surface lg:w-[320px] lg:border-b-0 lg:border-r">
+            <div className="grid gap-2.5 border-b border-border bg-surface-2/40 p-4">
               <Input
                 type="search"
                 aria-label="Find a ticket"
                 placeholder="Find by number, client or work"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
+                className="h-8 text-xs"
               />
-              <Select aria-label="Where it is" value={stage} onChange={(e) => setStage(e.target.value)}>
+              <Select aria-label="Where it is" value={stage} onChange={(e) => setStage(e.target.value)} className="h-8 text-xs">
                 <option value="">Every ticket</option>
                 <option value="mine">Raised by me</option>
                 <option value="finance">With finance</option>
@@ -396,185 +401,120 @@ function RequestPage() {
                 <option value="closed">Closed or declined</option>
               </Select>
               <SavedViews list="tickets" values={{ q, stage }} apply={applyView} />
+            </div>
 
-              {list.isLoading ? (
-                <p className="py-4 text-sm text-muted">Loading tickets…</p>
-              ) : (
-                <div role="list" className="grid max-h-[65vh] gap-2 overflow-y-auto pr-0.5">
-                  {filtered.map((t) => {
-                    const active = current?.id === t.id;
-                    const stageLabel = t.stage >= 0 ? stages[t.stage] : STATUS_SAID[t.status];
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="listitem"
-                        aria-current={active ? "true" : undefined}
-                        onClick={() => setOpenId(t.id)}
-                        className={cn(
-                          "grid gap-1 rounded-lg border p-3 text-left transition-colors",
-                          active ? "border-accent bg-surface-2" : "border-border bg-surface hover:bg-surface-2",
-                        )}
-                      >
-                        <span className="flex items-baseline justify-between gap-2">
-                          <strong className="truncate text-sm font-medium">{t.clientName || "No client yet"}</strong>
-                          <span className="shrink-0 text-xs text-muted">{t.number || "Draft"}</span>
-                        </span>
-                        <span className="line-clamp-2 text-xs text-muted">{t.description || "Nothing written yet"}</span>
-                        <span className="mt-1">
-                          <Badge tone={statusTone(t.status)}>{stageLabel || STATUS_SAID[t.status] || t.status}</Badge>
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {!filtered.length && (
-                    <p className="py-4 text-sm text-muted">{requests.length ? "No ticket matches." : "No tickets yet."}</p>
-                  )}
-                </div>
-              )}
-            </CardBody>
-          </Card>
+            {list.isLoading ? (
+              <p className="p-4 text-sm text-muted">Loading tickets…</p>
+            ) : (
+              <div role="list" className="divide-y divide-border overflow-y-auto lg:max-h-[calc(100vh-14rem)]">
+                {filtered.map((t) => {
+                  const active = current?.id === t.id;
+                  const stageLabel = t.stage >= 0 ? stages[t.stage] : STATUS_SAID[t.status];
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="listitem"
+                      aria-current={active ? "true" : undefined}
+                      onClick={() => setOpenId(t.id)}
+                      className={cn(
+                        "grid w-full gap-1 border-l-2 border-l-transparent px-4 py-3 text-left transition-colors hover:bg-surface-2/60",
+                        active && "border-l-accent bg-surface-2/80",
+                      )}
+                    >
+                      <span className="flex items-baseline justify-between gap-2">
+                        <strong className="truncate text-sm font-medium text-text">{t.clientName || "No client yet"}</strong>
+                        <span className="shrink-0 font-mono text-[11px] text-muted">{t.number || "Draft"}</span>
+                      </span>
+                      <span className="line-clamp-2 text-xs text-muted">{t.description || "Nothing written yet"}</span>
+                      <span className="mt-1">
+                        <Badge tone={statusTone(t.status)}>{stageLabel || STATUS_SAID[t.status] || t.status}</Badge>
+                      </span>
+                    </button>
+                  );
+                })}
+                {!filtered.length && (
+                  <p className="p-4 text-sm text-muted">{requests.length ? "No ticket matches." : "No tickets yet."}</p>
+                )}
+              </div>
+            )}
+          </aside>
 
-          {/* Right desk: empty state or open ticket */}
-          <div className="grid gap-6">
+          {/* Right desk: flat hairline canvas */}
+          <div className="flex min-w-0 flex-1 flex-col bg-surface">
             {!current ? (
-              <Card>
-                <CardBody className="py-12 text-center">
-                  <h2 className="text-lg font-semibold">Ask finance for an invoice</h2>
-                  <p className="mx-auto mt-2 max-w-md text-sm text-muted">
-                    Raise a ticket with what was agreed and attach the supporting documents: terms of reference, the proposal, or the contract. Finance drafts the invoice from it, issues it, and the ticket follows it through payment and delivery.
-                  </p>
-                  {canRaise && (
-                    <Button type="button" className="mt-5" disabled={busy} onClick={() => void startNewTicket()}>
-                      New invoice ticket
-                    </Button>
-                  )}
-                </CardBody>
-              </Card>
+              <div className="flex flex-1 items-center justify-center p-8">
+                <EmptyState
+                  icon={<FileCheck2 />}
+                  title="Ask finance for an invoice"
+                  description="Raise a ticket with what was agreed and attach the supporting documents: terms of reference, the proposal, or the contract. Finance drafts the invoice from it, issues it, and the ticket follows it through payment and delivery."
+                  action={
+                    canRaise ? (
+                      <Button type="button" size="sm" disabled={busy} onClick={() => void startNewTicket()}>
+                        <Plus className="h-3.5 w-3.5" aria-hidden /> New invoice ticket
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              </div>
             ) : (
               <>
-                <Card>
-                  <CardBody className="grid gap-5">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div>
-                        <p className="text-xs font-medium uppercase tracking-wide text-muted">
-                          {[current.number || "Draft ticket", STATUS_SAID[current.status] || current.status].filter(Boolean).join(" · ")}
-                        </p>
-                        <h2 className="mt-0.5 text-xl font-semibold">{current.clientName || "No client yet"}</h2>
-                        <p className="mt-1 text-sm text-muted">
-                          Raised by {isMine(current) ? "you" : current.requestedBy} on {day(current.createdAt)}
-                          {current.neededBy ? ` · needed by ${day(current.neededBy)}` : ""}
-                        </p>
-                      </div>
+                <section className="grid gap-4 border-b border-border px-5 py-4 md:px-6">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">
+                        {[current.number || "Draft ticket", STATUS_SAID[current.status] || current.status].filter(Boolean).join(" · ")}
+                      </p>
+                      <h2 className="mt-0.5 text-lg font-semibold tracking-[-0.02em] text-text">{current.clientName || "No client yet"}</h2>
+                      <p className="mt-0.5 text-xs text-muted">
+                        Raised by {isMine(current) ? "you" : current.requestedBy} on {day(current.createdAt)}
+                        {current.neededBy ? ` · needed by ${day(current.neededBy)}` : ""}
+                      </p>
+                    </div>
 
-                      <div className="cx-actions flex flex-wrap gap-2">
-                        {(current.status === "draft" || current.status === "returned") && (isMine(current) || isFinance) && (
-                          <>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => {
-                                setWizardIsNew(false);
-                                setWizardTicket(current);
-                              }}
-                            >
-                              Edit
-                            </Button>
-                            <Button type="button" size="sm" disabled={busy} onClick={() => void runSubmit(current)}>
-                              Send to finance
-                            </Button>
-                          </>
-                        )}
-                        {isFinance && current.status === "waiting" && (
-                          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void runAct(current, "accept")}>
-                            Accept
-                          </Button>
-                        )}
-                        {isFinance && (current.status === "waiting" || current.status === "accepted") && (
-                          <>
-                            <Button
-                              type="button"
-                              size="sm"
-                              disabled={busy}
-                              onClick={async () => {
-                                const saved = await runAct(current, "draftInvoice");
-                                if (saved) {
-                                  toast("The draft invoice is ready. Check it and issue it on the Invoices page.");
-                                  if (saved.invoiceId) {
-                                    void navigate({ to: "/finance/invoices", search: { open: saved.invoiceId } as never });
-                                  }
-                                }
-                              }}
-                            >
-                              Draft the invoice
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() =>
-                                setNoteDialog({
-                                  title: "Send the ticket back",
-                                  lead: "Say what the requester should add or correct. They are told by email.",
-                                  label: "Send back",
-                                  action: "return",
-                                  required: true,
-                                })
-                              }
-                            >
-                              Send back
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="danger"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() =>
-                                setNoteDialog({
-                                  title: "Decline this ticket",
-                                  lead: "Say why no invoice will be raised.",
-                                  label: "Decline",
-                                  action: "decline",
-                                  required: true,
-                                  danger: true,
-                                })
-                              }
-                            >
-                              Decline
-                            </Button>
-                          </>
-                        )}
-                        {current.status === "invoiced" && current.invoiceStatus === "issued" && (isMine(current) || isFinance) && (
-                          <Button type="button" size="sm" disabled={busy} onClick={() => setDeliverDialog(true)}>
-                            Mark the work delivered
-                          </Button>
-                        )}
-                        {isFinance && (current.status === "delivered" || (current.status === "invoiced" && current.invoiceStatus === "issued")) && (
+                    <div className="cx-actions flex flex-wrap gap-2">
+                      {(current.status === "draft" || current.status === "returned") && (isMine(current) || isFinance) && (
+                        <>
                           <Button
                             type="button"
-                            variant={current.status === "delivered" ? "primary" : "secondary"}
+                            variant="secondary"
                             size="sm"
                             disabled={busy}
-                            onClick={() =>
-                              setNoteDialog({
-                                title: "Close this ticket",
-                                lead:
-                                  current.payment === "paid"
-                                    ? "The invoice is paid."
-                                    : "The invoice is not fully paid yet; close only if nothing more is expected.",
-                                label: "Close",
-                                action: "close",
-                                required: false,
-                              })
-                            }
+                            onClick={() => {
+                              setWizardIsNew(false);
+                              setWizardTicket(current);
+                            }}
                           >
-                            Close the ticket
+                            Edit
                           </Button>
-                        )}
-                        {isFinance && (current.status === "closed" || current.status === "declined") && (
+                          <Button type="button" size="sm" disabled={busy} onClick={() => void runSubmit(current)}>
+                            Send to finance
+                          </Button>
+                        </>
+                      )}
+                      {isFinance && current.status === "waiting" && (
+                        <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void runAct(current, "accept")}>
+                          Accept
+                        </Button>
+                      )}
+                      {isFinance && (current.status === "waiting" || current.status === "accepted") && (
+                        <>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={busy}
+                            onClick={async () => {
+                              const saved = await runAct(current, "draftInvoice");
+                              if (saved) {
+                                toast("The draft invoice is ready. Check it and issue it on the Invoices page.");
+                                if (saved.invoiceId) {
+                                  void navigate({ to: "/finance/invoices", search: { open: saved.invoiceId } as never });
+                                }
+                              }
+                            }}
+                          >
+                            Draft the invoice
+                          </Button>
                           <Button
                             type="button"
                             variant="secondary"
@@ -582,67 +522,128 @@ function RequestPage() {
                             disabled={busy}
                             onClick={() =>
                               setNoteDialog({
-                                title: "Reopen this ticket",
-                                lead: "",
-                                label: "Reopen",
-                                action: "reopen",
-                                required: false,
+                                title: "Send the ticket back",
+                                lead: "Say what the requester should add or correct. They are told by email.",
+                                label: "Send back",
+                                action: "return",
+                                required: true,
                               })
                             }
                           >
-                            Reopen
+                            Send back
                           </Button>
-                        )}
-                      </div>
+                          <Button
+                            type="button"
+                            variant="danger"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() =>
+                              setNoteDialog({
+                                title: "Decline this ticket",
+                                lead: "Say why no invoice will be raised.",
+                                label: "Decline",
+                                action: "decline",
+                                required: true,
+                                danger: true,
+                              })
+                            }
+                          >
+                            Decline
+                          </Button>
+                        </>
+                      )}
+                      {current.status === "invoiced" && current.invoiceStatus === "issued" && (isMine(current) || isFinance) && (
+                        <Button type="button" size="sm" disabled={busy} onClick={() => setDeliverDialog(true)}>
+                          Mark the work delivered
+                        </Button>
+                      )}
+                      {isFinance && (current.status === "delivered" || (current.status === "invoiced" && current.invoiceStatus === "issued")) && (
+                        <Button
+                          type="button"
+                          variant={current.status === "delivered" ? "primary" : "secondary"}
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            setNoteDialog({
+                              title: "Close this ticket",
+                              lead:
+                                current.payment === "paid"
+                                  ? "The invoice is paid."
+                                  : "The invoice is not fully paid yet; close only if nothing more is expected.",
+                              label: "Close",
+                              action: "close",
+                              required: false,
+                            })
+                          }
+                        >
+                          Close the ticket
+                        </Button>
+                      )}
+                      {isFinance && (current.status === "closed" || current.status === "declined") && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() =>
+                            setNoteDialog({
+                              title: "Reopen this ticket",
+                              lead: "",
+                              label: "Reopen",
+                              action: "reopen",
+                              required: false,
+                            })
+                          }
+                        >
+                          Reopen
+                        </Button>
+                      )}
                     </div>
+                  </div>
 
-                    {/* 7-stage pipeline */}
-                    <ol aria-label="Where this ticket is" className={cn("grid grid-cols-2 gap-2 sm:grid-cols-7", current.stage < 0 && "opacity-50")}>
-                      {(current.stages?.length ? current.stages : stages).map((name, i) => {
-                        const done = i < current.stage;
-                        const now = i === current.stage;
-                        const label = i === 4 ? (current.payment === "part" ? "Part paid" : "Paid") : name;
-                        return (
-                          <li
-                            key={name}
+                  {/* 7-stage pipeline */}
+                  <ol aria-label="Where this ticket is" className={cn("grid grid-cols-2 gap-1.5 sm:grid-cols-7", current.stage < 0 && "opacity-50")}>
+                    {(current.stages?.length ? current.stages : stages).map((name, i) => {
+                      const done = i < current.stage;
+                      const now = i === current.stage;
+                      const label = i === 4 ? (current.payment === "part" ? "Part paid" : "Paid") : name;
+                      return (
+                        <li
+                          key={name}
+                          className={cn(
+                            "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs",
+                            now
+                              ? "border-accent bg-surface-2 font-semibold text-text"
+                              : done
+                                ? "border-border bg-surface text-text"
+                                : "border-border bg-surface text-muted",
+                          )}
+                        >
+                          <span
                             className={cn(
-                              "flex items-center gap-2 rounded-md border px-2.5 py-2 text-xs",
-                              now
-                                ? "border-accent bg-surface-2 font-semibold text-text"
-                                : done
-                                  ? "border-border bg-surface text-text"
-                                  : "border-border bg-surface text-muted",
+                              "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px]",
+                              now ? "bg-accent text-white" : done ? "bg-success text-white" : "bg-surface-2 text-muted",
                             )}
                           >
-                            <span
-                              className={cn(
-                                "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px]",
-                                now ? "bg-accent text-white" : done ? "bg-success text-white" : "bg-surface-2 text-muted",
-                              )}
-                            >
-                              {done ? <Check className="h-3 w-3" aria-hidden /> : i + 1}
-                            </span>
-                            <span className="truncate">{label}</span>
-                          </li>
-                        );
-                      })}
-                    </ol>
+                            {done ? <Check className="h-3 w-3" aria-hidden /> : i + 1}
+                          </span>
+                          <span className="truncate">{label}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
 
-                    {lastFinanceNote && (
-                      <div className={cn("rounded-md border px-3.5 py-2.5 text-sm", current.status === "declined" ? "border-danger/40 bg-danger-bg text-danger" : "border-warn/40 bg-warn-bg text-warn")}>
-                        <strong>{current.status === "returned" ? "Finance asks" : "Declined"}:</strong> {lastFinanceNote.note}
-                      </div>
-                    )}
-                  </CardBody>
-                </Card>
+                  {lastFinanceNote && (
+                    <div className={cn("rounded-md border px-3.5 py-2.5 text-sm", current.status === "declined" ? "border-danger/40 bg-danger-bg text-danger" : "border-warn/40 bg-warn-bg text-warn")}>
+                      <strong>{current.status === "returned" ? "Finance asks" : "Declined"}:</strong> {lastFinanceNote.note}
+                    </div>
+                  )}
+                </section>
 
                 {/* What the invoice is for + The invoice */}
-                <div className="grid gap-6 md:grid-cols-2">
-                  <Card>
-                    <CardHeader>
-                      <h3 className="font-semibold">What the invoice is for</h3>
-                    </CardHeader>
-                    <CardBody className="grid gap-4">
+                <div className="grid border-b border-border md:grid-cols-2 md:divide-x md:divide-border">
+                  <FlatSection title="What the invoice is for" padded className="border-b md:border-b-0">
+                    <div className="grid gap-4">
                       <p className="whitespace-pre-line text-sm">{current.description || "Nothing written yet."}</p>
                       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
                         {(
@@ -688,14 +689,11 @@ function RequestPage() {
                           </table>
                         </div>
                       )}
-                    </CardBody>
-                  </Card>
+                    </div>
+                  </FlatSection>
 
-                  <Card>
-                    <CardHeader>
-                      <h3 className="font-semibold">The invoice</h3>
-                    </CardHeader>
-                    <CardBody className="grid gap-4">
+                  <FlatSection title="The invoice" padded className="border-b-0">
+                    <div className="grid gap-4">
                       {!current.invoiceId && !current.invoiceNumber ? (
                         <p className="text-sm text-muted">
                           {current.status === "waiting" || current.status === "accepted"
@@ -755,8 +753,8 @@ function RequestPage() {
                           )}
                         </>
                       )}
-                    </CardBody>
-                  </Card>
+                    </div>
+                  </FlatSection>
                 </div>
 
                 {/* Supporting documents */}
@@ -766,34 +764,29 @@ function RequestPage() {
                 <CommentsPanel recordId={current.id} unitId={unit.id} email={email} />
 
                 {/* History */}
-                <Card>
-                  <CardHeader>
-                    <h3 className="font-semibold">History</h3>
-                  </CardHeader>
-                  <CardBody>
-                    <ol className="grid gap-3">
-                      {current.steps.map((s, idx) => (
-                        <li key={idx} className="text-sm">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-surface-2 text-xs font-medium">
-                              {initials(s.by)}
-                            </span>
-                            <strong>{STEP_SAID[s.step] || s.step}</strong>
-                            <span className="text-xs text-muted">
-                              {day(s.on)} · {s.by}
-                            </span>
-                          </div>
-                          {s.note && <p className="mt-1 pl-9 text-xs text-muted">{s.note}</p>}
-                        </li>
-                      ))}
-                      {!current.steps.length && (
-                        <li className="text-sm text-muted">
-                          {current.legacy ? "Raised before tickets; its history was not kept." : "Nothing yet. Send it to finance when it is ready."}
-                        </li>
-                      )}
-                    </ol>
-                  </CardBody>
-                </Card>
+                <FlatSection title="History" padded>
+                  <ol className="grid gap-3">
+                    {current.steps.map((s, idx) => (
+                      <li key={idx} className="text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-surface-2 text-xs font-medium">
+                            {initials(s.by)}
+                          </span>
+                          <strong>{STEP_SAID[s.step] || s.step}</strong>
+                          <span className="text-xs text-muted">
+                            {day(s.on)} · {s.by}
+                          </span>
+                        </div>
+                        {s.note && <p className="mt-1 pl-9 text-xs text-muted">{s.note}</p>}
+                      </li>
+                    ))}
+                    {!current.steps.length && (
+                      <li className="text-sm text-muted">
+                        {current.legacy ? "Raised before tickets; its history was not kept." : "Nothing yet. Send it to finance when it is ready."}
+                      </li>
+                    )}
+                  </ol>
+                </FlatSection>
               </>
             )}
           </div>
@@ -856,7 +849,8 @@ function RequestPage() {
           }}
         />
       )}
-    </div>
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -894,8 +888,24 @@ function NoteActionDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title={title} description={lead || undefined}>
-      <form className="grid gap-4" onSubmit={(e) => void handleSubmit(e)}>
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(next) => !next && onClose()}
+      title={title}
+      description={lead || undefined}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form="ticket-note-action-form" variant={danger ? "danger" : "primary"} loading={saving}>
+            {label}
+          </Button>
+        </>
+      }
+    >
+      <form id="ticket-note-action-form" className="grid gap-4" onSubmit={(e) => void handleSubmit(e)}>
         <Field label={required ? "Reason" : "Note (optional)"} htmlFor="ticket-decision">
           <Textarea
             id="ticket-decision"
@@ -907,14 +917,6 @@ function NoteActionDialog({
             onChange={(e) => setDecision(e.target.value)}
           />
         </Field>
-        <div className="cx-actions flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant={danger ? "danger" : "primary"} disabled={saving}>
-            {saving ? "Saving…" : label}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -942,8 +944,24 @@ function DeliveredDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title="Mark the work delivered" description="Finance closes the ticket once the invoice is paid.">
-      <form className="grid gap-4" onSubmit={(e) => void handleSubmit(e)}>
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(next) => !next && onClose()}
+      title="Mark the work delivered"
+      description="Finance closes the ticket once the invoice is paid."
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form="ticket-deliver-form" loading={saving}>
+            Mark delivered
+          </Button>
+        </>
+      }
+    >
+      <form id="ticket-deliver-form" className="grid gap-4" onSubmit={(e) => void handleSubmit(e)}>
         <Field label="Delivered on" htmlFor="deliver-date">
           <Input id="deliver-date" type="date" required value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
@@ -956,23 +974,14 @@ function DeliveredDialog({
             onChange={(e) => setNote(e.target.value)}
           />
         </Field>
-        <div className="cx-actions flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : "Mark delivered"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
 }
 
-// ---- Guided ticket wizard ----
+// ---- Guided ticket wizard (3-step StepModal) ----
 
 type WizLine = { key: string; description: string; qty: string; unitPrice: string };
-const WIZ_STEPS = ["Client", "The work", "Documents", "Review"] as const;
 
 function TicketWizardDialog({
   ticket,
@@ -993,7 +1002,6 @@ function TicketWizardDialog({
   centres: CostCentre[];
   onClose: (saved: Ticket | null, sent: boolean) => void | Promise<void>;
 }) {
-  const [step, setStep] = useState(0);
   const [clientId, setClientId] = useState(ticket.clientId || "");
   const [clientName, setClientName] = useState(ticket.clientName || "");
   const [clientEmail, setClientEmail] = useState(ticket.clientEmail || "");
@@ -1038,29 +1046,8 @@ function TicketWizardDialog({
     );
   };
 
-  const handleNext = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSubmitTicket = async () => {
     setProblem("");
-    if (step === 0) {
-      if (!clientName.trim()) {
-        setProblem("Enter the client's name.");
-        return;
-      }
-      setStep(1);
-      return;
-    }
-    if (step === 1) {
-      if (!description.trim()) {
-        setProblem("Say what the invoice should cover.");
-        return;
-      }
-      setStep(2);
-      return;
-    }
-    if (step === 2) {
-      setStep(3);
-      return;
-    }
     setSaving(true);
     try {
       await saveDraft();
@@ -1088,169 +1075,162 @@ function TicketWizardDialog({
 
   const estimate = linesTotal(lines.map((l) => ({ quantity: l.qty, unitPrice: l.unitPrice })));
 
-  return (
-    <Dialog
-      open
-      onOpenChange={(next) => !next && void onClose(null, false)}
-      title={isNew ? "New invoice ticket" : `Change ${ticket.number || "the ticket"}`}
-      description={
-        step === 0
-          ? "Who is the invoice for?"
-          : step === 1
-            ? "Describe what was agreed. Amounts help finance, but they can price it from the documents."
-            : step === 2
-              ? "Terms of reference, the proposal, the contract, or a delivery note: whatever finance needs to raise the invoice."
-              : "Finance is told as soon as you send it. You can follow it here, and on the Tracker."
-      }
-    >
-      <ol className="mb-4 flex flex-wrap gap-2 text-xs">
-        {WIZ_STEPS.map((label, i) => (
-          <li
-            key={label}
-            className={cn(
-              "rounded-full px-2.5 py-1",
-              i === step ? "bg-primary font-medium text-white" : i < step ? "bg-surface-2 text-text" : "bg-surface-2 text-muted",
-            )}
-          >
-            {i + 1}. {label}
-          </li>
-        ))}
-      </ol>
-
-      <form className="grid gap-4" onSubmit={(e) => void handleNext(e)}>
-        {step === 0 && (
-          <>
-            <Field label="Client name" htmlFor="wiz-client-name">
+  const steps: StepModalStep[] = [
+    {
+      id: "client",
+      title: "Client & Project",
+      subtitle: "Who is the invoice for, and which project or cost centre does it belong to?",
+      validate: () => (!clientName.trim() ? "Enter the client's name." : null),
+      content: (
+        <div className="grid gap-4">
+          <Field label="Client name" htmlFor="wiz-client-name">
+            <Input
+              id="wiz-client-name"
+              maxLength={160}
+              list="t-client-list"
+              autoComplete="off"
+              autoFocus
+              value={clientName}
+              onChange={(e) => {
+                const v = e.target.value;
+                setClientName(v);
+                const c = clients.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
+                setClientId(c ? c.id : "");
+                if (c?.email && !clientEmail) setClientEmail(c.email);
+              }}
+            />
+            <datalist id="t-client-list">
+              {clients.map((c) => (
+                <option key={c.id} value={c.name} />
+              ))}
+            </datalist>
+          </Field>
+          <Field label="Client's email (for sending the invoice)" htmlFor="wiz-client-email">
+            <Input id="wiz-client-email" type="email" maxLength={160} value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Cost centre or project" htmlFor="wiz-centre">
               <Input
-                id="wiz-client-name"
-                maxLength={160}
-                list="t-client-list"
-                autoComplete="off"
-                autoFocus
-                value={clientName}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setClientName(v);
-                  const c = clients.find((x) => x.name.toLowerCase() === v.trim().toLowerCase());
-                  setClientId(c ? c.id : "");
-                  if (c?.email && !clientEmail) setClientEmail(c.email);
-                }}
+                id="wiz-centre"
+                list="t-centre-list"
+                maxLength={100}
+                placeholder="e.g. GIL-MKT"
+                value={costCentre}
+                onChange={(e) => setCostCentre(e.target.value)}
               />
-              <datalist id="t-client-list">
-                {clients.map((c) => (
-                  <option key={c.id} value={c.name} />
+              <datalist id="t-centre-list">
+                {centres.map((c) => (
+                  <option key={c.id} value={c.code}>
+                    {c.name}
+                  </option>
                 ))}
               </datalist>
             </Field>
-            <Field label="Client's email (for sending the invoice)" htmlFor="wiz-client-email">
-              <Input id="wiz-client-email" type="email" maxLength={160} value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} />
+            <Field label="Needed by (optional)" htmlFor="wiz-needed">
+              <Input id="wiz-needed" type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
             </Field>
-          </>
-        )}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "work",
+      title: "Work & Amount",
+      subtitle: "Describe what was agreed. Amounts help finance, though they can price it from the supporting documents.",
+      validate: () => (!description.trim() ? "Say what the invoice should cover." : null),
+      content: (
+        <div className="grid gap-4">
+          <Field label="What was agreed or delivered" htmlFor="wiz-desc">
+            <Textarea
+              id="wiz-desc"
+              rows={4}
+              maxLength={2000}
+              placeholder="e.g. Social media management for December, as in the signed proposal"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </Field>
 
-        {step === 1 && (
-          <>
-            <Field label="What was agreed or delivered" htmlFor="wiz-desc">
-              <Textarea
-                id="wiz-desc"
-                rows={4}
-                maxLength={2000}
-                placeholder="e.g. Social media management for December, as in the signed proposal"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Needed by (optional)" htmlFor="wiz-needed">
-                <Input id="wiz-needed" type="date" value={neededBy} onChange={(e) => setNeededBy(e.target.value)} />
-              </Field>
-              <Field label="Cost centre or project" htmlFor="wiz-centre">
-                <Input
-                  id="wiz-centre"
-                  list="t-centre-list"
-                  maxLength={100}
-                  placeholder="e.g. GIL-MKT"
-                  value={costCentre}
-                  onChange={(e) => setCostCentre(e.target.value)}
-                />
-                <datalist id="t-centre-list">
-                  {centres.map((c) => (
-                    <option key={c.id} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </datalist>
-              </Field>
-            </div>
-            <Field label="Notes (optional)" htmlFor="wiz-notes">
-              <Textarea id="wiz-notes" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
-            </Field>
-
-            <div className="grid gap-2">
-              <p className="text-sm font-medium">Amounts, if you know them</p>
-              {lines.map((l, i) => (
-                <div key={l.key} className="grid gap-2 sm:grid-cols-[1fr_4.5rem_6.5rem_2.25rem]">
-                  <Input
-                    aria-label={`Line ${i + 1} description`}
-                    placeholder="Description"
-                    maxLength={300}
-                    value={l.description}
-                    onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, description: e.target.value } : x)))}
-                  />
-                  <Input
-                    aria-label="Quantity"
-                    placeholder="Qty"
-                    inputMode="decimal"
-                    value={l.qty}
-                    onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, qty: e.target.value } : x)))}
-                  />
-                  <Input
-                    aria-label="Unit price (GHS)"
-                    placeholder="Price"
-                    inputMode="decimal"
-                    value={l.unitPrice}
-                    onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, unitPrice: e.target.value } : x)))}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`Remove line ${i + 1}`}
-                    onClick={() => setLines(lines.filter((x) => x.key !== l.key))}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden />
-                  </Button>
-                </div>
-              ))}
-              {!lines.length && <p className="text-xs text-muted">No amounts yet: finance prices it from the documents.</p>}
-              {lines.length < 40 && (
-                <div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setLines([...lines, { key: crypto.randomUUID(), description: "", qty: "1", unitPrice: "" }])}
-                  >
-                    Add a line
-                  </Button>
-                </div>
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-medium text-text">Amounts, if you know them</p>
+              {lines.length > 0 && (
+                <span className="text-xs font-medium tabular-nums text-muted">
+                  Estimate: GHS {gh(estimate)}
+                </span>
               )}
             </div>
-          </>
-        )}
+            {lines.map((l, i) => (
+              <div key={l.key} className="grid gap-2 sm:grid-cols-[1fr_4.5rem_6.5rem_2.25rem]">
+                <Input
+                  aria-label={`Line ${i + 1} description`}
+                  placeholder="Description"
+                  maxLength={300}
+                  value={l.description}
+                  onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, description: e.target.value } : x)))}
+                />
+                <Input
+                  aria-label="Quantity"
+                  placeholder="Qty"
+                  inputMode="decimal"
+                  value={l.qty}
+                  onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, qty: e.target.value } : x)))}
+                />
+                <Input
+                  aria-label="Unit price (GHS)"
+                  placeholder="Price"
+                  inputMode="decimal"
+                  value={l.unitPrice}
+                  onChange={(e) => setLines(lines.map((x) => (x.key === l.key ? { ...x, unitPrice: e.target.value } : x)))}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove line ${i + 1}`}
+                  onClick={() => setLines(lines.filter((x) => x.key !== l.key))}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                </Button>
+              </div>
+            ))}
+            {!lines.length && <p className="text-xs text-muted">No amounts yet: finance prices it from the documents.</p>}
+            {lines.length < 40 && (
+              <div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setLines([...lines, { key: crypto.randomUUID(), description: "", qty: "1", unitPrice: "" }])}
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden /> Add a line
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "notes",
+      title: "Notes & Submit",
+      subtitle: "Add notes, attach supporting documents (TOR, proposal, contract), and send to finance.",
+      content: (
+        <div className="grid gap-4">
+          <Field label="Notes for finance (optional)" htmlFor="wiz-notes">
+            <Textarea id="wiz-notes" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          </Field>
 
-        {step === 2 && <FilesPanel recordId={ticket.id} unit={unit} email={email} finance={finance} embedded />}
+          <FilesPanel recordId={ticket.id} unit={unit} email={email} finance={finance} embedded />
 
-        {step === 3 && (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-2/50 p-4 text-sm">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border border-border bg-surface-2/40 p-3.5 text-sm">
             {(
               [
                 ["Client", clientName],
                 ["Client email", clientEmail],
-                ["The work", description],
-                ["Needed by", day(neededBy)],
                 ["Cost centre", costCentre],
-                ["Notes", notes],
+                ["Needed by", day(neededBy)],
+                ["The work", description],
                 ["Estimate", lines.length ? `GHS ${gh(estimate)} before tax` : "To be priced by finance"],
               ] as const
             )
@@ -1262,31 +1242,36 @@ function TicketWizardDialog({
                 </span>
               ))}
           </dl>
-        )}
 
-        {problem && (
-          <p role="alert" className="text-sm text-danger">
-            {problem}
-          </p>
-        )}
+          {problem && (
+            <p role="alert" className="text-sm text-danger">
+              {problem}
+            </p>
+          )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-          <Button type="button" variant="ghost" disabled={saving} onClick={() => void handleSaveAsDraft()}>
-            Save as a draft
-          </Button>
-          <div className="cx-actions flex gap-2">
-            {step > 0 && (
-              <Button type="button" variant="secondary" disabled={saving} onClick={() => setStep(step - 1)}>
-                Back
-              </Button>
-            )}
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : step === 3 ? "Send to finance" : "Continue"}
+          <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
+            <span>Not ready to send yet?</span>
+            <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={() => void handleSaveAsDraft()}>
+              Save as a draft
             </Button>
           </div>
         </div>
-      </form>
-    </Dialog>
+      ),
+    },
+  ];
+
+  return (
+    <StepModal
+      open
+      onOpenChange={(next) => !next && void onClose(null, false)}
+      title={isNew ? "New invoice ticket" : `Edit ${ticket.number || "draft ticket"}`}
+      description="Finance is notified as soon as you submit. You can follow progress here and on the Tracker."
+      size="lg"
+      steps={steps}
+      onFinish={handleSubmitTicket}
+      finishLabel="Send to finance"
+      loading={saving}
+    />
   );
 }
 
@@ -1408,63 +1393,44 @@ function FilesPanel({
     await refetch();
   };
 
-  return (
-    <section
-      aria-label="Supporting documents"
-      className={cn("rounded-lg border border-border bg-surface p-4", !embedded && "shadow-xs", dragging && "border-accent bg-surface-2")}
-      onDragOver={(e) => {
-        if (!canAdd) return;
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        setDragging(false);
-        if (!canAdd) return;
-        e.preventDefault();
-        void upload([...e.dataTransfer.files]);
-      }}
-    >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-sm font-semibold">Supporting documents</h3>
-          <p className="text-xs text-muted">Terms of reference, proposals, contracts or delivery notes. PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
-        </div>
-        {canAdd && (
-          <div className="flex gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={() => camera.current?.click()}>
-              Take a photo
-            </Button>
-            <Button type="button" variant="secondary" size="sm" onClick={() => picker.current?.click()}>
-              Add files
-            </Button>
-          </div>
-        )}
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          accept={ACCEPT}
-          hidden
-          onChange={(e) => {
-            const files = [...(e.target.files || [])];
-            e.target.value = "";
-            void upload(files);
-          }}
-        />
-        <input
-          ref={camera}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void shrinkPhoto(file).then((small) => upload([small])).catch((err: Error) => setNote(err.message));
-          }}
-        />
-      </div>
+  const fileActions = canAdd ? (
+    <div className="flex gap-2">
+      <Button type="button" variant="secondary" size="sm" onClick={() => camera.current?.click()}>
+        Take a photo
+      </Button>
+      <Button type="button" variant="secondary" size="sm" onClick={() => picker.current?.click()}>
+        Add files
+      </Button>
+    </div>
+  ) : undefined;
+
+  const fileBody = (
+    <>
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        accept={ACCEPT}
+        hidden
+        onChange={(e) => {
+          const files = [...(e.target.files || [])];
+          e.target.value = "";
+          void upload(files);
+        }}
+      />
+      <input
+        ref={camera}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) void shrinkPhoto(file).then((small) => upload([small])).catch((err: Error) => setNote(err.message));
+        }}
+      />
+      <p className="text-xs text-muted">Terms of reference, proposals, contracts or delivery notes. PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
 
       <ul className="mt-3 grid gap-2">
         {(data?.attachments ?? []).map((file) => {
@@ -1511,35 +1477,91 @@ function FilesPanel({
       {dropping && (
         <Dialog
           open
+          size="sm"
           onOpenChange={(next) => !next && setDropping(null)}
           title="Remove this file?"
           description={`${dropping.name} leaves this ticket's list. It is kept, with who removed it, in case it is needed later.`}
+          footer={
+            <>
+              <Button type="button" variant="ghost" onClick={() => setDropping(null)} disabled={removing}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={removing}
+                onClick={() => {
+                  setRemoving(true);
+                  void api("POST /api/attachments/:id/remove", { params: { id: dropping.id }, unit: unit.id })
+                    .then(() => {
+                      setNote(`Removed ${dropping.name}.`);
+                      setDropping(null);
+                      return refetch();
+                    })
+                    .catch((err: Error) => setNote(err.message))
+                    .finally(() => setRemoving(false));
+                }}
+              >
+                Remove file
+              </Button>
+            </>
+          }
         >
-          <div className="cx-actions flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setDropping(null)}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              disabled={removing}
-              onClick={() => {
-                setRemoving(true);
-                void api("POST /api/attachments/:id/remove", { params: { id: dropping.id }, unit: unit.id })
-                  .then(() => {
-                    setNote(`Removed ${dropping.name}.`);
-                    setDropping(null);
-                    return refetch();
-                  })
-                  .catch((err: Error) => setNote(err.message))
-                  .finally(() => setRemoving(false));
-              }}
-            >
-              {removing ? "Removing…" : "Remove file"}
-            </Button>
-          </div>
+          <p className="text-sm text-muted">This removes the file from the active ticket view while retaining an audit trail.</p>
         </Dialog>
       )}
-    </section>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <section
+        aria-label="Supporting documents"
+        className={cn("rounded-lg border border-border bg-surface-2/30 p-3.5", dragging && "border-accent bg-surface-2")}
+        onDragOver={(e) => {
+          if (!canAdd) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          setDragging(false);
+          if (!canAdd) return;
+          e.preventDefault();
+          void upload([...e.dataTransfer.files]);
+        }}
+      >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-text">Supporting documents</h3>
+          {fileActions}
+        </div>
+        {fileBody}
+      </section>
+    );
+  }
+
+  return (
+    <FlatSection
+      aria-label="Supporting documents"
+      title="Supporting documents"
+      action={fileActions}
+      padded
+      className={cn(dragging && "bg-surface-2/60")}
+      onDragOver={(e) => {
+        if (!canAdd) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        setDragging(false);
+        if (!canAdd) return;
+        e.preventDefault();
+        void upload([...e.dataTransfer.files]);
+      }}
+    >
+      {fileBody}
+    </FlatSection>
   );
 }
 
@@ -1589,9 +1611,8 @@ function CommentsPanel({ recordId, unitId, email }: { recordId: string; unitId: 
   };
 
   return (
-    <section aria-label="Comments on this ticket" className="rounded-lg border border-border bg-surface p-4 shadow-xs">
-      <h3 className="text-sm font-semibold">Comments</h3>
-      <ol className="mt-3 grid gap-3">
+    <FlatSection aria-label="Comments on this ticket" title="Comments" padded>
+      <ol className="grid gap-3">
         {(comments.data?.comments ?? []).map((c) => (
           <li key={c.id} className={cn("text-sm", c.removed && "text-muted")}>
             <div className="flex flex-wrap items-center gap-2">
@@ -1700,6 +1721,6 @@ function CommentsPanel({ recordId, unitId, email }: { recordId: string; unitId: 
           {note}
         </p>
       )}
-    </section>
+    </FlatSection>
   );
 }

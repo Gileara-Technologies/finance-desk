@@ -18,14 +18,14 @@
         "minWidth": 960,
         "minHeight": 640,
         "resizable": true,
-        "maximized": true,
+        "maximized": false,
         "center": true,
         "zoomHotkeysEnabled": false,
         "url": "next/index.html"
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost https://storage.gileara.org https://centra.gileara.org; font-src 'self' data:; object-src 'none'; frame-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost https://storage.gileara.org https://centra.gileara.org https://finance-desk-sandbox.gileara.workers.dev; font-src 'self' data:; object-src 'none'; frame-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'"
     }
   },
   "bundle": {

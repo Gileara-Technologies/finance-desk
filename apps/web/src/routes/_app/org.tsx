@@ -1,4 +1,3 @@
-import { SectionTabs } from "@/components/ui/section-tabs";
 import type {
   ApprovalChain,
   ApprovalChainConditions,
@@ -15,15 +14,18 @@ import type {
 } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Building, Crown, Download, GitBranch, Layers, Lock, Network, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { PageBody, PageHeader, PageShell } from "@/components/layout";
+import { SettingsLayout, type SettingsNavGroup } from "@/components/layout/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { exportCsv } from "@/lib/export";
@@ -146,44 +148,62 @@ function OrganisationPage() {
 
   const refreshOrg = () => qc.invalidateQueries({ queryKey: ["org"] });
 
-  const tabItems: [OrgTab, string][] = [
-    ["chart", "Org chart"],
-    ["offices", "Offices"],
-    ["lines", "Reporting lines"],
-    ["units", "Org units"],
-    ["chains", "Approval chains"],
-    ...(hasVault ? ([["vault", "Restricted records"]] as [OrgTab, string][]) : []),
-  ];
+  const navGroups = useMemo<SettingsNavGroup[]>(() => {
+    const securityItems: SettingsNavGroup["items"] = [
+      { id: "chains", label: "Approval chains", icon: <ShieldCheck /> },
+    ];
+    if (hasVault) {
+      securityItems.push({ id: "vault", label: "Restricted records", icon: <Lock /> });
+    }
+    return [
+      {
+        heading: "Organisation",
+        items: [
+          { id: "chart", label: "Org chart", icon: <Network /> },
+          { id: "offices", label: "Offices", icon: <Crown /> },
+          { id: "lines", label: "Reporting lines", icon: <GitBranch /> },
+          { id: "units", label: "Org units", icon: <Layers /> },
+        ],
+      },
+      {
+        heading: "Access & Security",
+        items: securityItems,
+      },
+    ];
+  }, [hasVault]);
 
   const currentTab: OrgTab = tab ?? "chart";
   const activeTab: OrgTab = currentTab === "vault" && !hasVault ? "chart" : currentTab;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">The group</p>
-      <h1 className="text-2xl font-semibold">Organisation</h1>
-      <p className="mt-1 max-w-3xl text-sm text-muted">
-        How the AFH group is organised: its companies, group functions and independent offices, who holds each leadership office, who reports to whom, and the approval chains that follow from it. Approvals name an office or a reporting line, so when someone changes role, only this page changes.
-      </p>
+    <PageShell>
+      <PageHeader
+        icon={<Building />}
+        title="Organisation"
+        subtitle="Companies, leadership offices, reporting lines, and approval chains."
+      />
+      <PageBody>
+        {error && <p className="text-sm text-danger">{(error as Error).message}</p>}
+        {isLoading && <TableSkeleton rows={6} />}
 
-      <div className="mt-5">
-        <SectionTabs label="Organisation sections" items={tabItems.map(([id, label]) => ({ id, label }))} value={activeTab} onChange={switchTab} />
-      </div>
-
-      {error && <p className="mt-6 text-sm text-danger">{(error as Error).message}</p>}
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-
-      {org && (
-        <div className="mt-6">
-          {activeTab === "chart" && <OrgChartTab org={org} />}
-          {activeTab === "offices" && <OfficesTab org={org} onChanged={refreshOrg} />}
-          {activeTab === "lines" && <LinesTab org={org} onChanged={refreshOrg} />}
-          {activeTab === "units" && <UnitsTab org={org} onChanged={refreshOrg} />}
-          {activeTab === "chains" && <ChainsTab org={org} unitId={unit?.id || ""} unitName={unit?.name || ""} />}
-          {activeTab === "vault" && hasVault && <VaultTab org={org} vault={vault} unit={unit} />}
-        </div>
-      )}
-    </div>
+        {org && (
+          <SettingsLayout
+            title="Organisation sections"
+            groups={navGroups}
+            activeId={activeTab}
+            onSelect={(id) => switchTab(id as OrgTab)}
+            wide
+          >
+            {activeTab === "chart" && <OrgChartTab org={org} />}
+            {activeTab === "offices" && <OfficesTab org={org} onChanged={refreshOrg} />}
+            {activeTab === "lines" && <LinesTab org={org} onChanged={refreshOrg} />}
+            {activeTab === "units" && <UnitsTab org={org} onChanged={refreshOrg} />}
+            {activeTab === "chains" && <ChainsTab org={org} unitId={unit?.id || ""} unitName={unit?.name || ""} />}
+            {activeTab === "vault" && hasVault && <VaultTab org={org} vault={vault} unit={unit} />}
+          </SettingsLayout>
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 

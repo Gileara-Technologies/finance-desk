@@ -1,15 +1,27 @@
 import type { LinePerson, ManagerRef, Position, PositionInput } from "@finance-desk/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowRightLeft, Pencil, Plus, UserCog, X } from "lucide-react";
+import { ArrowRightLeft, Network, Pencil, Plus, UserCog, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ActingDialog, ActingList, LineDialog, Managers, PersonLink, RequestList, useLinesSaved } from "@/components/hr/LineParts";
+import {
+  EmptyState,
+  FlatSection,
+  InspectorRail,
+  InspectorSection,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  SplitCanvas,
+  StatStrip,
+} from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
+import { Skeleton, StatStripSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { today, useHrOptions, useLines } from "@/lib/hr";
 
@@ -30,132 +42,165 @@ function Lines() {
   const waiting = data?.requests.filter((r) => r.status === "pending") ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold">Reporting lines</h1>
-          <p className="mt-1 text-sm text-muted">Who each person reports to, from staff records. Changes keep their history; the person and both managers are told.</p>
-        </div>
-        {data && data.companies.length > 1 && (
-          <Select aria-label="Company" className="w-full sm:w-auto sm:min-w-64" value={data.entityId} onChange={(e) => setEntity(e.target.value)}>
-            {data.companies.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
+    <PageShell>
+      <PageHeader
+        icon={<Network />}
+        title="Reporting lines"
+        subtitle="Who each person reports to, from staff records. Changes keep their history; the person and both managers are told."
+        actions={
+          data ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {data.companies.length > 1 && (
+                <Select aria-label="Company" className="w-full sm:w-auto sm:min-w-52" value={data.entityId} onChange={(e) => setEntity(e.target.value)}>
+                  {data.companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              <Button size="sm" variant="primary" onClick={() => setPosition("new")}>
+                <Plus className="h-3.5 w-3.5" /> Add position
+              </Button>
+            </div>
+          ) : undefined
+        }
+      />
+      <PageBody flush>
+        {isLoading && (
+          <div className="space-y-6" role="status" aria-label="Loading reporting lines">
+            <StatStripSkeleton cols={4} />
+            <Skeleton className="h-56 w-full" />
+          </div>
         )}
-      </div>
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-      {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
+        {error && <p className="text-sm text-danger">{error.message}</p>}
 
-      {data && (
-        <>
-          {data.requests.length > 0 && (
-            <Card className="mt-6">
-              <CardHeader>
-                <CardTitle>Changes managers asked for</CardTitle>
-                <Badge tone={waiting.length ? "warn" : "ok"}>{waiting.length} waiting</Badge>
-              </CardHeader>
-              <RequestList rows={data.requests} empty="" />
-            </Card>
-          )}
+        {data && (
+          <>
+            <StatStrip cols={4}>
+              <MetricTile label="People" value={people.length} tone="accent" />
+              <MetricTile label="No line manager" value={loose.length} tone={loose.length ? "warn" : "ok"} />
+              <MetricTile label="Pending changes" value={waiting.length} tone={waiting.length ? "warn" : "default"} />
+              <MetricTile label="Positions" value={data.positions.length} tone="default" />
+            </StatStrip>
 
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>No line manager</CardTitle>
-              <Badge tone={loose.length ? "warn" : "ok"}>{loose.length}</Badge>
-            </CardHeader>
-            {loose.length ? (
-              <ul>
-                {loose.map((p) => (
-                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3 text-sm last:border-0">
-                    <span>
-                      <PersonLink id={p.id} name={p.name} /> <span className="text-muted">· {p.jobTitle}</span>
-                    </span>
-                    <Button size="sm" variant="secondary" onClick={() => setChanging(p)}>
-                      Set line manager
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="px-5 py-4 text-sm text-muted">Everyone has a line manager.</p>
-            )}
-          </Card>
+            <SplitCanvas
+              rail={
+                <InspectorRail>
+                  <InspectorSection
+                    title="No line manager"
+                    action={<Badge tone={loose.length ? "warn" : "ok"}>{loose.length}</Badge>}
+                  >
+                    {loose.length ? (
+                      <ul className="divide-y divide-border">
+                        {loose.map((p) => (
+                          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm first:pt-0 last:pb-0">
+                            <div className="min-w-0">
+                              <PersonLink id={p.id} name={p.name} />
+                              <p className="truncate text-xs text-muted">{p.jobTitle}</p>
+                            </div>
+                            <Button size="sm" variant="secondary" onClick={() => setChanging(p)}>
+                              Set manager
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-muted">Everyone has a line manager.</p>
+                    )}
+                  </InspectorSection>
 
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Org chart</CardTitle>
-              <span className="text-xs text-muted">{people.length} people</span>
-            </CardHeader>
-            {people.length ? (
-              <ul className="py-2">
-                {chart.map((n) => (
-                  <ChartRow key={n.p.id} node={n} depth={0} onChange={setChanging} onMove={setMoving} onEnd={(p, m) => setEnding({ p, m })} />
-                ))}
-              </ul>
-            ) : (
-              <p className="px-5 py-4 text-sm text-muted">Nobody works here yet.</p>
-            )}
-          </Card>
+                  <InspectorSection
+                    title="Acting managers"
+                    action={
+                      <Button size="sm" variant="secondary" onClick={() => setActing(true)}>
+                        <UserCog className="h-3.5 w-3.5" /> Name one
+                      </Button>
+                    }
+                  >
+                    <ActingList rows={data.acting} empty="Nobody is standing in for anyone." />
+                  </InspectorSection>
+                </InspectorRail>
+              }
+            >
+              {data.requests.length > 0 && (
+                <FlatSection
+                  title="Changes managers asked for"
+                  badge={<Badge tone={waiting.length ? "warn" : "ok"}>{waiting.length} waiting</Badge>}
+                >
+                  <RequestList rows={data.requests} empty="" />
+                </FlatSection>
+              )}
 
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Acting managers</CardTitle>
-              <Button size="sm" variant="secondary" onClick={() => setActing(true)}>
-                <UserCog className="h-4 w-4" /> Name one
-              </Button>
-            </CardHeader>
-            <ActingList rows={data.acting} empty="Nobody is standing in for anyone." />
-          </Card>
+              <FlatSection
+                title="Org chart"
+                badge={<span className="text-xs text-muted tabular-nums">{people.length} people</span>}
+              >
+                {people.length ? (
+                  <ul className="divide-y divide-border/60 py-1">
+                    {chart.map((n) => (
+                      <ChartRow key={n.p.id} node={n} depth={0} onChange={setChanging} onMove={setMoving} onEnd={(p, m) => setEnding({ p, m })} />
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="py-4">
+                    <EmptyState compact title="Nobody works here yet." />
+                  </div>
+                )}
+              </FlatSection>
 
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Positions</CardTitle>
-              <Button size="sm" variant="secondary" onClick={() => setPosition("new")}>
-                <Plus className="h-4 w-4" /> Add a position
-              </Button>
-            </CardHeader>
-            {data.positions.length ? (
-              <ul>
-                {data.positions.map((p) => (
-                  <li key={p.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-3 text-sm last:border-0">
-                    <div className="min-w-0">
-                      <p>
-                        <strong>{p.title}</strong>
-                        {p.grade && <span className="text-muted"> · {p.grade}</span>}
-                        {!p.active && (
-                          <>
-                            {" "}
-                            <Badge>Closed</Badge>
-                          </>
-                        )}
-                      </p>
-                      <p className="text-muted">
-                        {[p.departmentName, p.orgUnitName, p.reportsToTitle ? `reports to ${p.reportsToTitle}` : null, p.entityName].filter(Boolean).join(" · ")}
-                      </p>
-                      <p className="text-muted">{p.holders.length ? `Held by ${p.holders.map((h) => h.name).join(", ")}` : "Vacant"}</p>
-                    </div>
-                    <Button size="sm" variant="ghost" onClick={() => setPosition(p)} aria-label={`Edit ${p.title}`}>
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="px-5 py-4 text-sm text-muted">No positions yet. Add the jobs this company has; job entries and vacancies can then name one.</p>
-            )}
-          </Card>
+              <FlatSection
+                title="Positions"
+                badge={<Badge>{data.positions.length}</Badge>}
+                action={
+                  <Button size="sm" variant="secondary" onClick={() => setPosition("new")}>
+                    <Plus className="h-3.5 w-3.5" /> Add position
+                  </Button>
+                }
+              >
+                {data.positions.length ? (
+                  <ul className="divide-y divide-border">
+                    {data.positions.map((p) => (
+                      <li key={p.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm transition-colors hover:bg-surface-2/40">
+                        <div className="min-w-0">
+                          <p>
+                            <strong className="font-medium text-text">{p.title}</strong>
+                            {p.grade && <span className="text-muted"> · {p.grade}</span>}
+                            {!p.active && (
+                              <>
+                                {" "}
+                                <Badge>Closed</Badge>
+                              </>
+                            )}
+                          </p>
+                          <p className="text-xs text-muted">
+                            {[p.departmentName, p.orgUnitName, p.reportsToTitle ? `reports to ${p.reportsToTitle}` : null, p.entityName].filter(Boolean).join(" · ")}
+                          </p>
+                          <p className="text-xs text-muted">{p.holders.length ? `Held by ${p.holders.map((h) => h.name).join(", ")}` : "Vacant"}</p>
+                        </div>
+                        <Button size="sm" variant="ghost" onClick={() => setPosition(p)} aria-label={`Edit ${p.title}`}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="py-4">
+                    <EmptyState compact title="No positions yet" description="Add the jobs this company has; job entries and vacancies can then name one." />
+                  </div>
+                )}
+              </FlatSection>
+            </SplitCanvas>
 
-          <LineDialog person={changing} choices={people} mode="set" onClose={() => setChanging(null)} />
-          <MoveTeamDialog from={moving} people={people} onClose={() => setMoving(null)} />
-          <EndLineDialog target={ending} onClose={() => setEnding(null)} />
-          <ActingDialog open={acting} choices={people} onClose={() => setActing(false)} />
-          {position && <PositionDialog position={position === "new" ? null : position} entityId={data.entityId} positions={data.positions} onClose={() => setPosition(null)} />}
-        </>
-      )}
-    </div>
+            <LineDialog person={changing} choices={people} mode="set" onClose={() => setChanging(null)} />
+            <MoveTeamDialog from={moving} people={people} onClose={() => setMoving(null)} />
+            <EndLineDialog target={ending} onClose={() => setEnding(null)} />
+            <ActingDialog open={acting} choices={people} onClose={() => setActing(false)} />
+            {position && <PositionDialog position={position === "new" ? null : position} entityId={data.entityId} positions={data.positions} onClose={() => setPosition(null)} />}
+          </>
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -183,7 +228,7 @@ function ChartRow({ node, depth, onChange, onMove, onEnd }: { node: Node; depth:
   const { p } = node;
   return (
     <>
-      <li className="flex flex-wrap items-center justify-between gap-2 px-5 py-2 hover:bg-surface-2" style={{ paddingLeft: `${1.25 + depth * 1.5}rem` }}>
+      <li className="flex flex-wrap items-center justify-between gap-2 py-2.5 transition-colors hover:bg-surface-2/40" style={{ paddingLeft: `${depth * 1.5}rem` }}>
         <div className="min-w-0">
           <p className="text-sm">
             {depth > 0 && <span className="text-muted">└ </span>}
@@ -206,7 +251,7 @@ function ChartRow({ node, depth, onChange, onMove, onEnd }: { node: Node; depth:
         <div className="flex gap-1">
           {node.reports.length > 0 && (
             <Button size="sm" variant="ghost" onClick={() => onMove(p)}>
-              <ArrowRightLeft className="h-4 w-4" /> Move team
+              <ArrowRightLeft className="h-3.5 w-3.5" /> Move team
             </Button>
           )}
           <Button size="sm" variant="ghost" onClick={() => onChange(p)}>
@@ -244,7 +289,32 @@ function MoveTeamDialog({ from, people, onClose }: { from: LinePerson | null; pe
   });
   const team = people.filter((p) => p.lineManager?.employeeId === from?.id);
   return (
-    <Dialog open={!!from} onOpenChange={(o) => !o && close()} title={`Move ${from?.name ?? ""}'s team`} description={`${team.map((p) => p.name).join(", ")} will report to the new manager from the date you give.`}>
+    <Dialog
+      open={!!from}
+      onOpenChange={(o) => !o && close()}
+      size="md"
+      title={`Move ${from?.name ?? ""}'s team`}
+      description={`${team.map((p) => p.name).join(", ")} will report to the new manager from the date you give.`}
+      footer={
+        result ? (
+          <>
+            <span />
+            <Button type="button" onClick={close}>
+              Done
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button type="button" variant="ghost" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" form="move-team-form" loading={move.isPending} disabled={!to || !reason.trim()}>
+              Move {team.length === 1 ? "1 person" : `${team.length} people`}
+            </Button>
+          </>
+        )
+      }
+    >
       {result ? (
         <div className="grid gap-3 text-sm">
           <p>Moved: {result.moved.join(", ") || "nobody"}.</p>
@@ -254,12 +324,10 @@ function MoveTeamDialog({ from, people, onClose }: { from: LinePerson | null; pe
               <li key={s}>{s}</li>
             ))}
           </ul>
-          <div className="flex justify-end">
-            <Button onClick={close}>Done</Button>
-          </div>
         </div>
       ) : (
         <form
+          id="move-team-form"
           onSubmit={(e) => {
             e.preventDefault();
             move.mutate();
@@ -287,14 +355,6 @@ function MoveTeamDialog({ from, people, onClose }: { from: LinePerson | null; pe
             </Field>
           </div>
           {move.error && <p className="text-sm text-danger">{move.error.message}</p>}
-          <div className="cx-actions flex justify-end gap-2">
-            <Button variant="secondary" onClick={close}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={move.isPending || !to || !reason.trim()}>
-              Move {team.length === 1 ? "1 person" : `${team.length} people`}
-            </Button>
-          </div>
         </form>
       )}
     </Dialog>
@@ -318,8 +378,25 @@ function EndLineDialog({ target, onClose }: { target: { p: LinePerson; m: Manage
     },
   });
   return (
-    <Dialog open={!!target} onOpenChange={(o) => !o && close()} title="End a functional line" description={target ? `${target.p.name} stops reporting to ${target.m.name}${target.m.functionName ? ` for ${target.m.functionName}` : ""}.` : undefined}>
+    <Dialog
+      open={!!target}
+      onOpenChange={(o) => !o && close()}
+      size="sm"
+      title="End a functional line"
+      description={target ? `${target.p.name} stops reporting to ${target.m.name}${target.m.functionName ? ` for ${target.m.functionName}` : ""}.` : undefined}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" form="end-line-form" variant="danger" loading={end.isPending} disabled={!reason.trim()}>
+            End the line
+          </Button>
+        </>
+      }
+    >
       <form
+        id="end-line-form"
         onSubmit={(e) => {
           e.preventDefault();
           end.mutate();
@@ -333,14 +410,6 @@ function EndLineDialog({ target, onClose }: { target: { p: LinePerson; m: Manage
           <Input id="end-reason" required value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {end.error && <p className="text-sm text-danger sm:col-span-2">{end.error.message}</p>}
-        <div className="flex justify-end gap-2 sm:col-span-2">
-          <Button variant="secondary" onClick={close}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="danger" disabled={end.isPending || !reason.trim()}>
-            End the line
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -370,8 +439,25 @@ function PositionDialog({ position, entityId, positions, onClose }: { position: 
   const companies = options?.units.filter((u) => u.canAdd) ?? [];
   const orgUnits = options?.orgUnits.filter((o) => o.entityId === v.entityId) ?? [];
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={position ? `Edit ${position.title}` : "Add a position"} description="A job this company has. Job entries and vacancies can name it.">
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      size="lg"
+      title={position ? `Edit ${position.title}` : "Add a position"}
+      description="A job this company has. Job entries and vacancies can name it."
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="position-form" loading={save.isPending} disabled={!v.title.trim()}>
+            Save position
+          </Button>
+        </>
+      }
+    >
       <form
+        id="position-form"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
@@ -434,14 +520,6 @@ function PositionDialog({ position, entityId, positions, onClose }: { position: 
           </label>
         )}
         {save.error && <p className="text-sm text-danger sm:col-span-2">{save.error.message}</p>}
-        <div className="flex justify-end gap-2 sm:col-span-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={save.isPending || !v.title.trim()}>
-            Save
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

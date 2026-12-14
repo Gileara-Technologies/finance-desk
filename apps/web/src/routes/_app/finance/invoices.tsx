@@ -2,22 +2,26 @@ import * as Menu from "@radix-ui/react-dropdown-menu";
 import { endpoints, type Unit } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft, Download, MoreHorizontal, X } from "lucide-react";
+import { ArrowLeft, Download, FileText, MoreHorizontal, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { renderDocPdf } from "@finance-desk/core/docpdf";
 import { renderInvoicePdf } from "@finance-desk/core/pdf";
+import { EmptyState } from "@/components/layout";
 import { SavedViews } from "@/components/SavedViews";
+import { AlertBanner } from "@/components/ui/alert-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
+import { StepModal, type StepModalStep } from "@/components/ui/step-modal";
 import { atLeast } from "@/lib/access";
 import { api, ApiError, currentUnitId, pathFor } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { exportCsv, folderFor } from "@/lib/export";
 import { cedis } from "@/lib/hr";
+import { useListKeyboardNav } from "@/lib/keyboard";
 import { address, appLink, desktop, requestInit, saveBlob } from "@/lib/platform";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -640,6 +644,12 @@ function InvoicesPage() {
     && (!status || item.status === status)
     && (!from || String(item.issuedOn || item.supplyDate || "") >= from)
     && (!to || String(item.issuedOn || item.supplyDate || "") <= to));
+
+  const { rowProps: invoiceRowProps } = useListKeyboardNav({
+    items: shown,
+    onOpen: (item) => openInvoice(item.id),
+    enabled: Boolean(unit && list.data && !wizard),
+  });
   const invoice = detail.data?.id === openId ? detail.data : null;
   const year = new Date().getFullYear();
 
@@ -736,10 +746,11 @@ function InvoicesPage() {
           {list.isLoading && <p className="p-4 text-sm text-muted">Loading invoices…</p>}
           {list.error && <p className="p-4 text-sm text-danger">{(list.error as Error).message}</p>}
           {boot.error && <p className="p-4 text-sm text-danger">{(boot.error as Error).message}</p>}
-          {unit && list.data && shown.map((item) => (
+          {unit && list.data && shown.map((item, idx) => (
             <button
               key={item.id}
               type="button"
+              {...invoiceRowProps(idx)}
               onClick={() => openInvoice(item.id)}
               className={cn(
                 "grid w-full gap-1 border-l-3 border-l-transparent px-4 py-3 text-left transition-colors hover:bg-surface-2",
@@ -763,7 +774,9 @@ function InvoicesPage() {
             </button>
           ))}
           {unit && list.data && !shown.length && (
-            <p className="p-4 text-sm text-muted">{rows.length ? "No invoice matches." : "No invoices yet."}</p>
+            <div className="p-3">
+              <EmptyState compact title={rows.length ? "No invoice matches" : "No invoices yet"} description={rows.length ? "Try adjusting your search or filters." : "Create a new invoice to get started."} />
+            </div>
           )}
           {page.more && (
             <div className="p-3">
@@ -779,14 +792,19 @@ function InvoicesPage() {
       <div className={cn("min-h-0 flex-1 flex-col overflow-hidden bg-bg lg:flex", openId ? "flex" : "hidden")}>
         {unit && !openId && !wizard && list.data && (
           <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
-            <div className="mx-auto mt-10 max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xs">
-              <h2 className="text-lg font-semibold text-text">No invoice open</h2>
-              <p className="mt-1.5 text-sm text-muted">Pick an invoice from the list, or start a new draft. A number is assigned only when you issue.</p>
-              {canWrite && (
-                <Button type="button" className="mt-5" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>
-                  New invoice
-                </Button>
-              )}
+            <div className="mx-auto mt-10 max-w-md">
+              <EmptyState
+                icon={<FileText />}
+                title="No invoice open"
+                description="Pick an invoice from the list, or start a new draft. A number is assigned only when you issue."
+                action={
+                  canWrite ? (
+                    <Button type="button" size="sm" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>
+                      New invoice
+                    </Button>
+                  ) : undefined
+                }
+              />
             </div>
           </div>
         )}
@@ -1203,13 +1221,13 @@ function Editor({
         </div>
 
         {/* Invoice sheet body */}
-        <div className="mx-auto grid max-w-4xl gap-5">
-      {/* Main invoice paper sheet */}
-      <div className="rounded-xl border border-border bg-surface p-5 shadow-sm md:p-8">
-        <div className="grid gap-6">
+        <div className="mx-auto grid w-full max-w-4xl gap-5">
           <Warnings form={form} settings={issuer} />
 
-          {/* Document Header: Issuer & Contact */}
+          {/* Main invoice paper sheet */}
+          <div className="rounded-xl border border-border bg-surface p-5 shadow-sm md:p-8">
+            <div className="grid gap-6">
+              {/* Document Header: Issuer & Contact */}
           <div className="border-b border-border pb-5">
             <Parties settings={issuer} />
           </div>
@@ -1272,7 +1290,7 @@ function Editor({
 
             <div className="grid min-w-0 content-start gap-3 rounded-lg border border-border bg-surface-2/50 p-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Invoice details</h3>
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-3 [&>*]:min-w-0">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
                 <Field label="Supply date" htmlFor="inv-supply">
                   <Input id="inv-supply" type="date" required disabled={locked} value={form.supplyDate} onChange={(e) => {
                     const supplyDate = e.target.value;
@@ -1296,7 +1314,7 @@ function Editor({
                 <Field label="Discount %" htmlFor="inv-discount">
                   <Input id="inv-discount" inputMode="decimal" disabled={locked} value={form.discount} onChange={(e) => patch({ discount: e.target.value })} />
                 </Field>
-                <Field label="Currency" htmlFor="inv-currency" className="col-span-full">
+                <Field label="Currency" htmlFor="inv-currency">
                   <Select id="inv-currency" disabled={locked} value={form.currency} onChange={(e) => patch({ currency: e.target.value, fxRate: e.target.value === "GHS" ? "" : form.fxRate })}>
                     <option value="GHS">GHS, Ghana cedis</option>
                     <option value="USD">USD, US dollars</option>
@@ -1482,7 +1500,19 @@ function Warnings({ form, settings }: { form: FormState; settings: Settings }) {
   if (!form.clientTin.trim() && form.clientName.trim()) warnings.push("Buyer TIN is blank. A sale to another business needs their TIN on the invoice.");
   if (!settings.bankAccountNumber && !settings.momoNumber) warnings.push("There is no bank account or mobile-money number on this invoice yet.");
   if (!warnings.length) return null;
-  return <div className="grid gap-1">{warnings.map((text) => <p key={text} className="text-sm text-warn">{text}</p>)}</div>;
+  return (
+    <AlertBanner tone="warn" title={warnings.length === 1 ? "Tax & invoice notice" : "Tax & invoice notices"}>
+      {warnings.length === 1 ? (
+        warnings[0]
+      ) : (
+        <ul className="list-disc space-y-0.5 pl-4">
+          {warnings.map((text) => (
+            <li key={text}>{text}</li>
+          ))}
+        </ul>
+      )}
+    </AlertBanner>
+  );
 }
 
 function Parties({ settings }: { settings: Settings }) {
@@ -1536,51 +1566,137 @@ function PayBlock({ settings }: { settings: Settings }) {
 function Lines({ form, locked, code, quoted, catalogue, onChange, onRemove }: { form: FormState; locked: boolean; code: string; quoted: QuoteResult | null; catalogue: CatalogueItem[]; onChange: (key: string, next: Partial<DraftLine>) => void; onRemove: (key: string) => void }) {
   const amounts = new Map((quoted?.lines ?? []).map((l) => [l.id, l.amount || ""]));
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[540px] text-sm">
-        <thead>
-          <tr className="border-b border-border text-left text-xs text-muted">
-            <th className="py-2 pr-3 font-medium">Description</th>
-            <th className="w-24 py-2 pr-3 text-right font-medium">Qty</th>
-            <th className="w-24 py-2 pr-3 font-medium">Unit</th>
-            <th className="w-32 py-2 pr-3 text-right font-medium">Unit price</th>
-            <th className="w-32 py-2 pr-3 text-right font-medium">Amount</th>
-            <th className="w-20 py-2" />
-          </tr>
-        </thead>
-        <tbody>
-          {form.lines.map((l, i) => {
-            const item = catalogue.find((entry) => entry.id === l.catalogueId);
-            const amount = amounts.get(l.id) || lineExtension(l.quantity, l.unitPrice);
-            const showPrepaid = Boolean(item && item.annualDiscount && l.unitPrice === item.unitPrice && !l.description.includes("12 months prepaid"));
-            return (
-              <tr key={l.key} className="border-b border-border align-top last:border-0">
-                <td className="py-2 pr-3">
-                  <Textarea aria-label="Description" rows={2} disabled={locked} value={l.description} onChange={(e) => onChange(l.key, { description: e.target.value })} />
-                  {!l.catalogueId && !locked && (
-                    <Select aria-label="Section" className="mt-1" value={l.group} onChange={(e) => onChange(l.key, { group: e.target.value as Group })}>
-                      {GROUPS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </Select>
-                  )}
-                  {showPrepaid && item && (
-                    <Button type="button" variant="ghost" size="sm" className="mt-1" onClick={() => {
+    <div className="divide-y divide-border bg-surface">
+      {form.lines.map((l, i) => {
+        const item = catalogue.find((entry) => entry.id === l.catalogueId);
+        const amount = amounts.get(l.id) || lineExtension(l.quantity, l.unitPrice);
+        const showPrepaid = Boolean(item && item.annualDiscount && l.unitPrice === item.unitPrice && !l.description.includes("12 months prepaid"));
+        const showSection = !l.catalogueId && !locked;
+        return (
+          <div key={l.key} className="grid gap-3 p-3.5 sm:p-4">
+            {/* Top row: Full-width description */}
+            <div className="grid gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor={`line-desc-${l.key}`} className="text-xs font-medium text-muted">
+                  Line {i + 1} · Description
+                </label>
+                {showPrepaid && item && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-accent"
+                    onClick={() => {
                       const kept = 100 - Number(item.annualDiscount);
                       const pesewas = Math.round(Number(item.unitPrice) * 100);
                       const next = (Math.round(pesewas * kept / 100) / 100).toFixed(2);
                       onChange(l.key, { description: `${item.description}, 12 months prepaid (${item.annualDiscount}% off the monthly rate)`, quantity: "12", unitPrice: next });
-                    }}>{`Apply 12-month prepay (${item.annualDiscount}% off the monthly rate)`}</Button>
-                  )}
-                </td>
-                <td className="py-2 pr-3"><Input aria-label="Quantity" inputMode="decimal" className="text-right" disabled={locked} value={l.quantity} onChange={(e) => onChange(l.key, { quantity: e.target.value })} /></td>
-                <td className="py-2 pr-3"><Input aria-label="Unit" disabled={locked} value={l.unit} onChange={(e) => onChange(l.key, { unit: e.target.value })} /></td>
-                <td className="py-2 pr-3"><Input aria-label="Unit price" inputMode="decimal" className="text-right" disabled={locked} value={l.unitPrice} onChange={(e) => onChange(l.key, { unitPrice: e.target.value })} /></td>
-                <td className="py-2 pr-3 text-right tabular-nums">{amount ? money(amount, code) : "—"}</td>
-                <td className="py-2 text-right">{!locked && <Button type="button" variant="ghost" size="sm" onClick={() => onRemove(l.key)} aria-label={`Remove line ${i + 1}`}>Remove</Button>}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                    }}
+                  >
+                    {`Apply 12-month prepay (${item.annualDiscount}% off)`}
+                  </Button>
+                )}
+              </div>
+              <Textarea
+                id={`line-desc-${l.key}`}
+                aria-label="Description"
+                rows={2}
+                placeholder="Describe the item or service…"
+                className="min-h-[64px] w-full resize-y"
+                disabled={locked}
+                value={l.description}
+                onChange={(e) => onChange(l.key, { description: e.target.value })}
+              />
+            </div>
+
+            {/* Bottom row: Structured aligned grid for Category/Type, Qty, Unit, Unit price, Amount, Remove */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-12 sm:items-end [&>*]:min-w-0">
+              {showSection && (
+                <div className="col-span-2 grid gap-1 sm:col-span-3">
+                  <label htmlFor={`line-section-${l.key}`} className="text-[11px] font-medium text-muted">
+                    Category
+                  </label>
+                  <Select
+                    id={`line-section-${l.key}`}
+                    aria-label="Section"
+                    value={l.group}
+                    onChange={(e) => onChange(l.key, { group: e.target.value as Group })}
+                  >
+                    {GROUPS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </Select>
+                </div>
+              )}
+
+              <div className={cn("grid gap-1", showSection ? "sm:col-span-2" : "sm:col-span-2")}>
+                <label htmlFor={`line-qty-${l.key}`} className="text-[11px] font-medium text-muted">
+                  Qty
+                </label>
+                <Input
+                  id={`line-qty-${l.key}`}
+                  aria-label="Quantity"
+                  inputMode="decimal"
+                  className="text-right tabular-nums"
+                  disabled={locked}
+                  value={l.quantity}
+                  onChange={(e) => onChange(l.key, { quantity: e.target.value })}
+                />
+              </div>
+
+              <div className={cn("grid gap-1", showSection ? "sm:col-span-2" : "sm:col-span-3")}>
+                <label htmlFor={`line-unit-${l.key}`} className="text-[11px] font-medium text-muted">
+                  Unit
+                </label>
+                <Input
+                  id={`line-unit-${l.key}`}
+                  aria-label="Unit"
+                  disabled={locked}
+                  value={l.unit}
+                  onChange={(e) => onChange(l.key, { unit: e.target.value })}
+                />
+              </div>
+
+              <div className={cn("grid gap-1", showSection ? "sm:col-span-2" : "sm:col-span-3")}>
+                <label htmlFor={`line-price-${l.key}`} className="text-[11px] font-medium text-muted">
+                  Unit price
+                </label>
+                <Input
+                  id={`line-price-${l.key}`}
+                  aria-label="Unit price"
+                  inputMode="decimal"
+                  className="text-right tabular-nums"
+                  disabled={locked}
+                  value={l.unitPrice}
+                  onChange={(e) => onChange(l.key, { unitPrice: e.target.value })}
+                />
+              </div>
+
+              <div className={cn("grid gap-1", showSection ? "sm:col-span-2" : locked ? "col-span-2 sm:col-span-4" : "sm:col-span-3")}>
+                <span className="text-[11px] font-medium text-muted sm:text-right">Amount</span>
+                <div className="flex h-10 items-center justify-end rounded-md border border-border/70 bg-surface-2/60 px-3 text-sm font-semibold tabular-nums text-text">
+                  {amount ? money(amount, code) : "—"}
+                </div>
+              </div>
+
+              {!locked && (
+                <div className="col-span-2 flex justify-end sm:col-span-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-10 w-full text-muted hover:bg-danger-bg hover:text-danger sm:w-10 sm:px-0"
+                    onClick={() => onRemove(l.key)}
+                    aria-label={`Remove line ${i + 1}`}
+                    title={`Remove line ${i + 1}`}
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                    <span className="sm:hidden">Remove line</span>
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -1780,12 +1896,20 @@ function Confirm({ text, lead, accept, onClose, onAccept }: { text: string; lead
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title={text} description={lead}>
-      {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-      <div className="cx-actions mt-4 flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button type="button" variant="danger" disabled={busy} onClick={() => { setBusy(true); void onAccept().then(onClose).catch((e: Error) => { setProblem(e.message); setBusy(false); }); }}>{busy ? "Saving…" : accept}</Button>
-      </div>
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(next) => !next && onClose()}
+      title={text}
+      description={lead}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="button" variant="danger" loading={busy} onClick={() => { setBusy(true); void onAccept().then(onClose).catch((e: Error) => { setProblem(e.message); setBusy(false); }); }}>{accept}</Button>
+        </>
+      }
+    >
+      {problem ? <p role="alert" className="text-sm text-danger">{problem}</p> : <p className="text-sm text-muted">This action cannot be undone.</p>}
     </Dialog>
   );
 }
@@ -1796,18 +1920,25 @@ function IssueDialog({ invoice, totals, code, nextNumber, settings, unitId, onCl
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title="Issue this invoice?">
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(next) => !next && onClose()}
+      title="Issue this invoice?"
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="button" loading={busy} onClick={() => {
+            setBusy(true);
+            void desk<Invoice>("POST /api/invoices/:id/issue", { params: { id: invoice.id }, unit: unitId })
+              .then(onDone)
+              .catch((e: Error) => { setProblem(e.message.startsWith("Can't reach the server") ? "Can't reach the server. The invoice was not issued." : e.message); setBusy(false); });
+          }}>Issue invoice</Button>
+        </>
+      }
+    >
       <p className="whitespace-pre-line text-sm text-muted">{`${invoice.client.name || ""}\nAmount payable ${money(totals.gross, code)}\n\nThe server assigns the next number now (likely ${nextNumber}; someone else may issue first). It cannot be reused, even if you void the invoice.${warning ? `\n\n${warning}. You can still issue it, but do not send it like this.` : ""}`}</p>
-      {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-      <div className="cx-actions mt-4 flex justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button type="button" disabled={busy} onClick={() => {
-          setBusy(true);
-          void desk<Invoice>("POST /api/invoices/:id/issue", { params: { id: invoice.id }, unit: unitId })
-            .then(onDone)
-            .catch((e: Error) => { setProblem(e.message.startsWith("Can't reach the server") ? "Can't reach the server. The invoice was not issued." : e.message); setBusy(false); });
-        }}>{busy ? "Issuing…" : "Issue invoice"}</Button>
-      </div>
+      {problem && <p role="alert" className="mt-3 text-sm text-danger">{problem}</p>}
     </Dialog>
   );
 }
@@ -1828,8 +1959,20 @@ function PaymentDialog({ invoice, settle, rates, unitId, onClose, onDone }: { in
       .catch((err: Error) => { setProblem(err.message); setBusy(false); });
   };
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title={settle ? `Mark ${invoice.number} paid` : `Record a payment on ${invoice.number}`} description={settle ? `Records the balance of ${money(balance, code)} as the last payment. The invoice becomes paid on that date.` : `${invoice.client.name || "The client"} still owes ${money(balance, code)}. This records money you have received; it does not collect it.`}>
-      <form onSubmit={submit} className="grid gap-3">
+    <Dialog
+      open
+      size="md"
+      onOpenChange={(next) => !next && onClose()}
+      title={settle ? `Mark ${invoice.number} paid` : `Record a payment on ${invoice.number}`}
+      description={settle ? `Records the balance of ${money(balance, code)} as the last payment. The invoice becomes paid on that date.` : `${invoice.client.name || "The client"} still owes ${money(balance, code)}. This records money you have received; it does not collect it.`}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" form="inv-payment-form" loading={busy}>{settle ? "Mark paid" : "Record payment"}</Button>
+        </>
+      }
+    >
+      <form id="inv-payment-form" onSubmit={submit} className="grid gap-3">
         <Field label="Date received" htmlFor="pay-date"><Input id="pay-date" type="date" required max={todayLocal()} value={values.receivedOn} onChange={(e) => setValues({ ...values, receivedOn: e.target.value })} /></Field>
         <Field label={`Amount (${code})`} htmlFor="pay-amount"><Input id="pay-amount" inputMode="decimal" required readOnly={settle} autoFocus={!settle} value={values.amount} onChange={(e) => setValues({ ...values, amount: e.target.value })} /></Field>
         {code !== "GHS" && <Field label={`Cedis for 1 ${code} on the day it arrived`} htmlFor="pay-rate" hint={`The invoice was issued at ${invoice.fx ? invoice.fx.rate : "its rate"}. The difference is an exchange gain or loss in the books.`}><Input id="pay-rate" inputMode="decimal" required value={values.rate} onChange={(e) => setValues({ ...values, rate: e.target.value })} /></Field>}
@@ -1837,7 +1980,6 @@ function PaymentDialog({ invoice, settle, rates, unitId, onClose, onDone }: { in
         <Field label="Reference" htmlFor="pay-ref" hint="So the payment can be found on the statement later."><Input id="pay-ref" maxLength={80} placeholder="Bank or MoMo transaction ID, cheque number" value={values.reference} onChange={(e) => setValues({ ...values, reference: e.target.value })} /></Field>
         <Field label="Note (optional)" htmlFor="pay-note"><Input id="pay-note" maxLength={200} value={values.note} onChange={(e) => setValues({ ...values, note: e.target.value })} /></Field>
         {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Saving…" : settle ? "Mark paid" : "Record payment"}</Button></div>
       </form>
     </Dialog>
   );
@@ -1848,11 +1990,22 @@ function ReverseDialog({ invoice, receipt, unitId, onClose, onDone }: { invoice:
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title="Reverse this payment?" description={`${money(receipt.amount, invoice.currency || "GHS")} on ${longDate(receipt.receivedOn)} by ${receipt.methodLabel.toLowerCase()}. It stays in the list, marked reversed, and the balance goes back up.`}>
-      <form onSubmit={(e) => { e.preventDefault(); setBusy(true); void desk<Invoice>("POST /api/invoices/:id/payments/:receiptId/reverse", { params: { id: invoice.id, receiptId: receipt.id }, body: { reason: reason.trim() }, unit: unitId }).then(onDone).catch((err: Error) => { setProblem(err.message); setBusy(false); }); }} className="grid gap-3">
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(next) => !next && onClose()}
+      title="Reverse this payment?"
+      description={`${money(receipt.amount, invoice.currency || "GHS")} on ${longDate(receipt.receivedOn)} by ${receipt.methodLabel.toLowerCase()}. It stays in the list, marked reversed, and the balance goes back up.`}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" form="inv-reverse-form" variant="danger" loading={busy}>Reverse payment</Button>
+        </>
+      }
+    >
+      <form id="inv-reverse-form" onSubmit={(e) => { e.preventDefault(); setBusy(true); void desk<Invoice>("POST /api/invoices/:id/payments/:receiptId/reverse", { params: { id: invoice.id, receiptId: receipt.id }, body: { reason: reason.trim() }, unit: unitId }).then(onDone).catch((err: Error) => { setProblem(err.message); setBusy(false); }); }} className="grid gap-3">
         <Field label="Why" htmlFor="rev-why"><Textarea id="rev-why" required maxLength={200} placeholder="Cheque bounced, recorded on the wrong invoice…" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Reverse payment"}</Button></div>
       </form>
     </Dialog>
   );
@@ -1865,7 +2018,35 @@ function PayLinkDialog({ invoice, unitId, onClose }: { invoice: Invoice; unitId:
   const [busy, setBusy] = useState(false);
   const active = status.data?.active && !url.startsWith("Withdrawn");
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title={`Pay ${invoice.number} online`} description="Send this link to the client by email or WhatsApp. They pay the balance due with mobile money or a card, and the payment is recorded here by itself. Making a new link stops the old one working.">
+    <Dialog
+      open
+      size="md"
+      onOpenChange={(next) => !next && onClose()}
+      title={`Pay ${invoice.number} online`}
+      description="Send this link to the client by email or WhatsApp. They pay the balance due with mobile money or a card, and the payment is recorded here by itself. Making a new link stops the old one working."
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {(active || status.data?.active) && !url.startsWith("Withdrawn") && (
+              <Button type="button" variant="secondary" onClick={() => void desk("POST /api/invoices/:id/pay-link/revoke", { params: { id: invoice.id }, body: {}, unit: unitId }).then(() => { setUrl("Withdrawn. The link no longer works."); setNote(""); }).catch((e: Error) => setNote(e.message))}>
+                Withdraw link
+              </Button>
+            )}
+            {!url.startsWith("http") && (
+              <Button type="button" loading={busy} onClick={() => { setBusy(true); void desk<{ url: string }>("POST /api/invoices/:id/pay-link", { params: { id: invoice.id }, body: {}, unit: unitId }).then((made) => { setUrl(made.url); setNote("Link ready. Copy it and send it to the client."); }).catch((e: Error) => setNote(e.message)).finally(() => setBusy(false)); }}>
+                {status.data?.active ? "Make a new link" : "Make link"}
+              </Button>
+            )}
+            {url.startsWith("http") && (
+              <Button type="button" onClick={() => void navigator.clipboard.writeText(url).then(() => setNote("Copied.")).catch(() => setNote("Select the link and copy it."))}>
+                Copy link
+              </Button>
+            )}
+          </div>
+        </>
+      }
+    >
       <Input readOnly value={url || (status.data?.active ? "A link was made earlier. Make a new one to copy it again." : "No link yet.")} />
       {note && <p role="status" className="mt-2 text-sm text-muted">{note}</p>}
       {status.data && status.data.attempts.length > 0 && (
@@ -1874,12 +2055,6 @@ function PayLinkDialog({ invoice, unitId, onClose }: { invoice: Invoice; unitId:
           <ul className="mt-1 text-sm text-muted">{status.data.attempts.map((a) => <li key={`${a.at}-${a.amount}`}>{`${String(a.at).slice(0, 16).replace("T", " ")} · GHS ${Number(a.amount).toFixed(2)} · ${a.status}${a.channel ? ` (${a.channel.replace("_", " ")})` : ""}${a.note ? ` · ${a.note}` : ""}`}</li>)}</ul>
         </div>
       )}
-      <div className="cx-actions mt-4 flex flex-wrap justify-end gap-2">
-        <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
-        {(active || status.data?.active) && !url.startsWith("Withdrawn") && <Button type="button" variant="secondary" onClick={() => void desk("POST /api/invoices/:id/pay-link/revoke", { params: { id: invoice.id }, body: {}, unit: unitId }).then(() => { setUrl("Withdrawn. The link no longer works."); setNote(""); }).catch((e: Error) => setNote(e.message))}>Withdraw link</Button>}
-        {!url.startsWith("http") && <Button type="button" disabled={busy} onClick={() => { setBusy(true); void desk<{ url: string }>("POST /api/invoices/:id/pay-link", { params: { id: invoice.id }, body: {}, unit: unitId }).then((made) => { setUrl(made.url); setNote("Link ready. Copy it and send it to the client."); }).catch((e: Error) => setNote(e.message)).finally(() => setBusy(false)); }}>{status.data?.active ? "Make a new link" : "Make link"}</Button>}
-        {url.startsWith("http") && <Button type="button" onClick={() => void navigator.clipboard.writeText(url).then(() => setNote("Copied.")).catch(() => setNote("Select the link and copy it."))}>Copy link</Button>}
-      </div>
     </Dialog>
   );
 }
@@ -1899,11 +2074,23 @@ function EmailDialog({ invoice, unitId, pdf, onClose, onSent }: { invoice: Invoi
   }, [draft.data]);
   const d = draft.data?.draft;
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title={d ? `Email ${d.number} to the client` : "Email to client"} description={d ? `Replies go to ${d.replyTo || "the company's email address in Settings"}. The invoice PDF is attached.` : undefined}>
+    <Dialog
+      open
+      size="lg"
+      onOpenChange={(next) => !next && onClose()}
+      title={d ? `Email ${d.number} to the client` : "Email to client"}
+      description={d ? `Replies go to ${d.replyTo || "the company's email address in Settings"}. The invoice PDF is attached.` : undefined}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" form="inv-email-form" loading={busy} disabled={!d || !to.trim()}>Send</Button>
+        </>
+      }
+    >
       {draft.isLoading && <p className="text-sm text-muted">Loading…</p>}
       {draft.error && <p className="text-sm text-danger">{(draft.error as Error).message}</p>}
       {d && (
-        <form className="grid gap-3" onSubmit={(e) => {
+        <form id="inv-email-form" className="grid gap-3" onSubmit={(e) => {
           e.preventDefault();
           setBusy(true);
           setProblem("Sending…");
@@ -1927,7 +2114,6 @@ function EmailDialog({ invoice, unitId, pdf, onClose, onSent }: { invoice: Invoi
             </div>
           )}
           {problem && <p role="status" className="text-sm text-muted">{problem}</p>}
-          <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Sending…" : "Send"}</Button></div>
         </form>
       )}
     </Dialog>
@@ -1946,9 +2132,21 @@ function CreditDialog({ invoice, unitId, onClose, onDone }: { invoice: Invoice; 
   const [problem, setProblem] = useState("");
   const code = invoice.currency || "GHS";
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title="Raise a credit note" description={data.data ? `Takes back all or part of ${invoice.number} with its own number, instead of voiding it. Up to ${money(data.data.creditable, code)} can be credited; the client still owes ${money(data.data.outstanding, code)}. Anything credited above what they owe is refunded to them.` : "Loading…"}>
+    <Dialog
+      open
+      size="md"
+      onOpenChange={(next) => !next && onClose()}
+      title="Raise a credit note"
+      description={data.data ? `Takes back all or part of ${invoice.number} with its own number, instead of voiding it. Up to ${money(data.data.creditable, code)} can be credited; the client still owes ${money(data.data.outstanding, code)}. Anything credited above what they owe is refunded to them.` : "Loading…"}
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" form="inv-credit-form" loading={busy} disabled={!data.data}>Raise credit note</Button>
+        </>
+      }
+    >
       {data.data && (
-        <form className="grid gap-3" onSubmit={(e) => {
+        <form id="inv-credit-form" className="grid gap-3" onSubmit={(e) => {
           e.preventDefault();
           setBusy(true);
           void desk<Credit>("POST /api/invoices/:id/credit-notes", { params: { id: invoice.id }, body: { full, amount: amount.trim().replace(/,/g, ""), reason: reason.trim(), date, refundMethod, refundReference: refundReference.trim() }, unit: unitId })
@@ -1966,7 +2164,6 @@ function CreditDialog({ invoice, unitId, onClose, onDone }: { invoice: Invoice; 
           <Field label="How the refund was paid back" htmlFor="cn-method"><Select id="cn-method" value={refundMethod} onChange={(e) => setRefundMethod(e.target.value)}><option value="">Not refunded yet / nothing to refund</option>{PAY_METHODS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}</Select></Field>
           <Field label="Refund reference" htmlFor="cn-ref"><Input id="cn-ref" maxLength={80} value={refundReference} onChange={(e) => setRefundReference(e.target.value)} /></Field>
           {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-          <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Raise credit note"}</Button></div>
         </form>
       )}
     </Dialog>
@@ -1994,8 +2191,20 @@ function RepeatDialog({ invoice, unitId, onClose }: { invoice: Invoice; unitId: 
   }, [found, invoice.number, onClose]);
   if (!existing.data || found) return null;
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title={`Repeat ${invoice.number}`} description="A new invoice with the same client, lines and terms is made on each date, dated that day. Finance is told each time.">
-      <form className="grid gap-3" onSubmit={(e) => {
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(next) => !next && onClose()}
+      title={`Repeat ${invoice.number}`}
+      description="A new invoice with the same client, lines and terms is made on each date, dated that day. Finance is told each time."
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" form="inv-repeat-form" loading={busy}>Repeat it</Button>
+        </>
+      }
+    >
+      <form id="inv-repeat-form" className="grid gap-3" onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
         void desk<{ everyLabel: string; startsOn: string; autoIssue: boolean }>("POST /api/recurring", { body: { every, startOn, endsOn, autoIssue, sourceInvoiceId: invoice.id }, unit: unitId })
@@ -2007,7 +2216,6 @@ function RepeatDialog({ invoice, unitId, onClose }: { invoice: Invoice; unitId: 
         <Field label="Last date (optional)" htmlFor="rp-end"><Input id="rp-end" type="date" value={endsOn} onChange={(e) => setEndsOn(e.target.value)} /></Field>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={autoIssue} onChange={(e) => setAutoIssue(e.target.checked)} /> Issue it straight away (otherwise it waits as a draft for you to check)</label>
         {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Repeat it"}</Button></div>
       </form>
     </Dialog>
   );
@@ -2017,10 +2225,35 @@ function CopyLinesDialog({ earlier, unitId, onClose, onCopied }: { earlier: Invo
   const [id, setId] = useState(earlier[0]?.id || "");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
-  if (!earlier.length) return <Dialog open onOpenChange={(next) => !next && onClose()} title="Copy lines from an earlier invoice" description="There is no earlier invoice to copy from yet."><Button type="button" onClick={onClose}>Close</Button></Dialog>;
+  if (!earlier.length) {
+    return (
+      <Dialog
+        open
+        size="sm"
+        onOpenChange={(next) => !next && onClose()}
+        title="Copy lines from an earlier invoice"
+        description="There is no earlier invoice to copy from yet."
+        footer={<Button type="button" variant="secondary" onClick={onClose}>Close</Button>}
+      >
+        <p className="text-sm text-muted">Create and save an invoice first before copying lines.</p>
+      </Dialog>
+    );
+  }
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title="Copy lines from an earlier invoice" description="Its lines are added after the ones you have. Prices come across as they were; change them if they moved.">
-      <form className="grid gap-3" onSubmit={(e) => {
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(next) => !next && onClose()}
+      title="Copy lines from an earlier invoice"
+      description="Its lines are added after the ones you have. Prices come across as they were; change them if they moved."
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button type="submit" form="inv-copy-lines-form" loading={busy}>Copy lines</Button>
+        </>
+      }
+    >
+      <form id="inv-copy-lines-form" className="grid gap-3" onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
         void desk<Invoice>("GET /api/invoices/:id", { params: { id }, unit: unitId }).then((inv) => {
@@ -2031,7 +2264,6 @@ function CopyLinesDialog({ earlier, unitId, onClose, onCopied }: { earlier: Invo
       }}>
         <Field label="Invoice" htmlFor="copy-id"><Select id="copy-id" value={id} onChange={(e) => setId(e.target.value)}>{earlier.map((x) => <option key={x.id} value={x.id}>{`${x.number || "Draft"} · ${x.clientName || "no client"} · ${money(x.gross, x.currency || "GHS")}`}</option>)}</Select></Field>
         {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy ? "Copying…" : "Copy lines"}</Button></div>
       </form>
     </Dialog>
   );
@@ -2049,7 +2281,14 @@ function CatalogueDialog({ catalogue, source, code, onClose, onAdd }: { catalogu
     return catalogue.find((other) => other.group === "retainer" && other.package === item.package && other.description.startsWith(`${head} —`)) || null;
   };
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title="Add from the catalogue" description={source || "Premium work and quotes are a custom line."}>
+    <Dialog
+      open
+      size="md"
+      onOpenChange={(next) => !next && onClose()}
+      title="Add from the catalogue"
+      description={source || "Premium work and quotes are a custom line."}
+      footer={<Button type="button" variant="secondary" onClick={onClose}>Close</Button>}
+    >
       <Field label="Search" htmlFor="cat-search"><Input id="cat-search" type="search" autoFocus placeholder="Retainer, branch, WhatsApp" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} /></Field>
       <div className="mt-3 grid max-h-80 gap-2 overflow-y-auto">
         {rows.map((item) => {
@@ -2068,13 +2307,11 @@ function CatalogueDialog({ catalogue, source, code, onClose, onAdd }: { catalogu
         })}
         {!rows.length && <p className="text-sm text-muted">Nothing in the catalogue matches that.</p>}
       </div>
-      <div className="mt-3 flex justify-end"><Button type="button" variant="secondary" onClick={onClose}>Close</Button></div>
     </Dialog>
   );
 }
 
 function Wizard({ unitId, clients, catalogue, terms, invoices, onClose, onSkip, onDone }: { unitId: string; clients: KnownClient[]; catalogue: CatalogueItem[]; terms: string; invoices: InvoiceRow[]; onClose: () => void; onSkip: () => void; onDone: (invoice: Invoice, clients?: KnownClient[]) => void }) {
-  const [step, setStep] = useState(0);
   const [clientId, setClientId] = useState("");
   const [client, setClient] = useState({ name: "", address: "", tin: "", phone: "", email: "" });
   const [saveClient, setSaveClient] = useState(false);
@@ -2088,156 +2325,207 @@ function Wizard({ unitId, clients, catalogue, terms, invoices, onClose, onSkip, 
   const [copy, setCopy] = useState(false);
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
-  const titles = ["Who is this invoice for?", "What are you billing for?", "When, and on what terms?", "Check it over"];
-  const leads = ["Pick a saved client, or type a new one.", "Add work from the catalogue, or a line of your own.", "", "Taxes and the final total are worked out on the next screen, where you can still change anything before you issue it."];
+
   const subtotal = lines.reduce((t, l) => {
     const q = Number(String(l.qty || "").replace(/,/g, ""));
     const u = Number(String(l.unitPrice || "").replace(/,/g, ""));
     return t + (Number.isFinite(q) && Number.isFinite(u) ? Math.round(q * u * 100) / 100 : 0);
   }, 0);
-  const check = () => {
-    if (step === 0 && !client.name.trim()) throw new Error("Enter the client's name.");
-    if (step === 1) {
-      const good = lines.filter((l) => l.description.trim() && Number(String(l.unitPrice).replace(/,/g, "")) > 0 && Number(String(l.qty).replace(/,/g, "")) > 0);
-      if (!good.length) throw new Error("Add at least one line with a description, quantity and price.");
-    }
-    if (step === 2) {
-      if (!supplyDate) throw new Error("Enter the date of supply.");
-      if (!/^\d{1,3}$/.test(String(termDays).trim())) throw new Error("Payment terms are a number of days, e.g. 14.");
-      const d = Number(discount || 0);
-      if (!Number.isFinite(d) || d < 0 || d >= 100) throw new Error("The discount is a percentage between 0 and 100.");
-    }
-  };
+
   const finish = async () => {
-    const blank = await desk<Invoice>("POST /api/invoices", { unit: unitId });
-    const keptLines = lines.filter((l) => l.description.trim() || l.unitPrice);
-    const payload = {
-      expectedUpdatedAt: blank.updatedAt,
-      id: blank.id,
-      client: { ...client, name: client.name.trim() },
-      lines: keptLines.map((l) => ({ id: crypto.randomUUID(), catalogueId: l.catalogueId || null, description: l.description.trim(), quantity: String(l.qty).replace(/,/g, "") || "1", unit: l.unit || "each", unitPrice: String(l.unitPrice).replace(/,/g, ""), includes: l.includes || [], group: l.group || "" })),
-      discountRate: String(discount || "0"),
-      amountReceived: "0",
-      withholdingAgent: withholding,
-      supplyDate,
-      supplyTime: "09:00",
-      dueDate: isoPlusDays(supplyDate, Number(termDays)),
-      paymentTermsDays: Number(termDays),
-      notes: notes.trim(),
-    };
-    const saved = await desk<Invoice>("PUT /api/invoices/:id", { params: { id: blank.id }, body: payload, unit: unitId });
-    let nextClients: KnownClient[] | undefined;
-    if (saveClient && !clientId) {
-      const kept = await desk<{ clients: KnownClient[] }>("PUT /api/clients", { body: { ...payload.client, withholdingAgent: withholding }, unit: unitId }).catch(() => null);
-      if (kept) nextClients = kept.clients;
+    setProblem("");
+    setBusy(true);
+    try {
+      const blank = await desk<Invoice>("POST /api/invoices", { unit: unitId });
+      const keptLines = lines.filter((l) => l.description.trim() || l.unitPrice);
+      const payload = {
+        expectedUpdatedAt: blank.updatedAt,
+        id: blank.id,
+        client: { ...client, name: client.name.trim() },
+        lines: keptLines.map((l) => ({ id: crypto.randomUUID(), catalogueId: l.catalogueId || null, description: l.description.trim(), quantity: String(l.qty).replace(/,/g, "") || "1", unit: l.unit || "each", unitPrice: String(l.unitPrice).replace(/,/g, ""), includes: l.includes || [], group: l.group || "" })),
+        discountRate: String(discount || "0"),
+        amountReceived: "0",
+        withholdingAgent: withholding,
+        supplyDate,
+        supplyTime: "09:00",
+        dueDate: isoPlusDays(supplyDate, Number(termDays)),
+        paymentTermsDays: Number(termDays),
+        notes: notes.trim(),
+      };
+      const saved = await desk<Invoice>("PUT /api/invoices/:id", { params: { id: blank.id }, body: payload, unit: unitId });
+      let nextClients: KnownClient[] | undefined;
+      if (saveClient && !clientId) {
+        const kept = await desk<{ clients: KnownClient[] }>("PUT /api/clients", { body: { ...payload.client, withholdingAgent: withholding }, unit: unitId }).catch(() => null);
+        if (kept) nextClients = kept.clients;
+      }
+      onDone(saved, nextClients);
+    } catch (err) {
+      setProblem((err as Error).message);
+    } finally {
+      setBusy(false);
     }
-    onDone(saved, nextClients);
   };
-  return (
-    <Dialog open onOpenChange={(next) => !next && onClose()} title="New invoice" description={titles[step]}>
-      <p className="text-xs text-muted">{["Client", "Work", "Dates", "Review"][step]} · {leads[step]}</p>
-      <form className="mt-3 grid gap-3" onSubmit={(e) => {
-        e.preventDefault();
-        try {
-          check();
-          setProblem("");
-          if (step < 3) setStep(step + 1);
-          else { setBusy(true); void finish().catch((err: Error) => { setProblem(err.message); setBusy(false); }); }
-        } catch (err) {
-          setProblem((err as Error).message);
-        }
-      }}>
-        {step === 0 && (
-          <>
-            {clients.length > 0 && (
-              <Field label="Saved client" htmlFor="wiz-client">
-                <Select id="wiz-client" value={clientId} onChange={(e) => {
-                  const id = e.target.value;
-                  setClientId(id);
-                  const c = clients.find((x) => x.id === id);
-                  setClient(c ? { name: c.name || "", address: c.address || "", tin: c.tin || "", phone: c.phone || "", email: c.email || "" } : { name: "", address: "", tin: "", phone: "", email: "" });
-                  setWithholding(Boolean(c?.withholdingAgent));
-                }}>
-                  <option value="">A new client</option>
-                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </Select>
-              </Field>
-            )}
-            <Field label="Client name" htmlFor="wiz-name"><Input id="wiz-name" required maxLength={160} autoComplete="organization" value={client.name} onChange={(e) => setClient({ ...client, name: e.target.value })} /></Field>
-            <Field label="Address" htmlFor="wiz-address"><Textarea id="wiz-address" rows={2} value={client.address} onChange={(e) => setClient({ ...client, address: e.target.value })} /></Field>
-            <Field label="TIN" htmlFor="wiz-tin" hint="Needed for a client that claims VAT or withholds tax."><Input id="wiz-tin" value={client.tin} onChange={(e) => setClient({ ...client, tin: e.target.value })} /></Field>
+
+  const steps: StepModalStep[] = [
+    {
+      id: "client",
+      title: "Client",
+      subtitle: "Who is this invoice for? Pick a saved client, or type a new one.",
+      validate: () => (!client.name.trim() ? "Enter the client's name." : null),
+      content: (
+        <div className="grid gap-3">
+          {clients.length > 0 && (
+            <Field label="Saved client" htmlFor="wiz-client">
+              <Select id="wiz-client" value={clientId} onChange={(e) => {
+                const id = e.target.value;
+                setClientId(id);
+                const c = clients.find((x) => x.id === id);
+                setClient(c ? { name: c.name || "", address: c.address || "", tin: c.tin || "", phone: c.phone || "", email: c.email || "" } : { name: "", address: "", tin: "", phone: "", email: "" });
+                setWithholding(Boolean(c?.withholdingAgent));
+              }}>
+                <option value="">A new client</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+          )}
+          <Field label="Client name" htmlFor="wiz-name"><Input id="wiz-name" required maxLength={160} autoComplete="organization" autoFocus value={client.name} onChange={(e) => setClient({ ...client, name: e.target.value })} /></Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="TIN" htmlFor="wiz-tin" hint="Needed if the client claims VAT or withholds tax."><Input id="wiz-tin" value={client.tin} onChange={(e) => setClient({ ...client, tin: e.target.value })} /></Field>
             <Field label="Phone" htmlFor="wiz-phone"><Input id="wiz-phone" type="tel" value={client.phone} onChange={(e) => setClient({ ...client, phone: e.target.value })} /></Field>
-            <Field label="Email" htmlFor="wiz-email"><Input id="wiz-email" type="email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} /></Field>
-            <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={withholding} onChange={(e) => setWithholding(e.target.checked)} /> This client is a withholding agent (shows the 7.5% settlement split).</label>
-            {!clientId && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={saveClient} onChange={(e) => setSaveClient(e.target.checked)} /> Save this client for next time.</label>}
-          </>
-        )}
-        {step === 1 && (
-          <>
-            {lines.map((l, i) => (
-              <div key={l.key} className="grid gap-2 sm:grid-cols-[1fr_5rem_6rem_2rem]">
-                <Input aria-label={`Line ${i + 1} description`} value={l.description} onChange={(e) => setLines(lines.map((x) => x.key === l.key ? { ...x, description: e.target.value } : x))} />
-                <Input aria-label="Quantity" inputMode="decimal" value={l.qty} onChange={(e) => setLines(lines.map((x) => x.key === l.key ? { ...x, qty: e.target.value } : x))} />
-                <Input aria-label="Unit price" inputMode="decimal" value={l.unitPrice} onChange={(e) => setLines(lines.map((x) => x.key === l.key ? { ...x, unitPrice: e.target.value } : x))} />
-                <Button type="button" variant="ghost" size="sm" onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>×</Button>
-              </div>
-            ))}
-            {!lines.length && <p className="text-sm text-muted">Nothing yet. Pick from the catalogue below, or add a line.</p>}
+          </div>
+          <Field label="Email" htmlFor="wiz-email"><Input id="wiz-email" type="email" value={client.email} onChange={(e) => setClient({ ...client, email: e.target.value })} /></Field>
+          <Field label="Address" htmlFor="wiz-address"><Textarea id="wiz-address" rows={2} value={client.address} onChange={(e) => setClient({ ...client, address: e.target.value })} /></Field>
+          <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5" checked={withholding} onChange={(e) => setWithholding(e.target.checked)} /> This client is a withholding agent (shows the 7.5% settlement split).</label>
+          {!clientId && <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5" checked={saveClient} onChange={(e) => setSaveClient(e.target.checked)} /> Save this client for next time.</label>}
+          <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
+            <span>Prefer to edit directly on the sheet?</span>
+            <Button type="button" variant="ghost" size="sm" onClick={onSkip}>Use the full form instead</Button>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: "work",
+      title: "Work",
+      subtitle: "What are you billing for? Add work from the catalogue, or a line of your own.",
+      validate: () => {
+        const good = lines.filter((l) => l.description.trim() && Number(String(l.unitPrice).replace(/,/g, "")) > 0 && Number(String(l.qty).replace(/,/g, "")) > 0);
+        return !good.length ? "Add at least one line with a description, quantity and price." : null;
+      },
+      content: (
+        <div className="grid gap-3">
+          {lines.map((l, i) => (
+            <div key={l.key} className="grid gap-2 sm:grid-cols-[1fr_5rem_6rem_2rem]">
+              <Input aria-label={`Line ${i + 1} description`} placeholder="Description" value={l.description} onChange={(e) => setLines(lines.map((x) => x.key === l.key ? { ...x, description: e.target.value } : x))} />
+              <Input aria-label="Quantity" placeholder="Qty" inputMode="decimal" value={l.qty} onChange={(e) => setLines(lines.map((x) => x.key === l.key ? { ...x, qty: e.target.value } : x))} />
+              <Input aria-label="Unit price" placeholder="Price" inputMode="decimal" value={l.unitPrice} onChange={(e) => setLines(lines.map((x) => x.key === l.key ? { ...x, unitPrice: e.target.value } : x))} />
+              <Button type="button" variant="ghost" size="sm" aria-label={`Remove line ${i + 1}`} onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>×</Button>
+            </div>
+          ))}
+          {!lines.length && <p className="text-sm text-muted">Nothing yet. Pick from the catalogue below, or add a line.</p>}
+          <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" size="sm" onClick={() => setLines([...lines, { key: crypto.randomUUID(), description: "", qty: "1", unitPrice: "", unit: "each" }])}>Add a line</Button>
             {invoices.length > 0 && <Button type="button" variant="secondary" size="sm" onClick={() => setCopy(true)}>Copy lines from an earlier invoice</Button>}
-            {catalogue.length > 0 && (
-              <div>
-                <p className="text-sm font-medium">From the catalogue</p>
-                <Input aria-label="Search the catalogue" type="search" placeholder="Search the catalogue" value={catQ} onChange={(e) => setCatQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
-                <div className="mt-2 grid max-h-40 gap-1 overflow-y-auto">
-                  {catalogue.filter((item) => !catQ.trim() || `${item.package} ${item.name} ${item.description}`.toLowerCase().includes(catQ.trim().toLowerCase())).map((item) => (
-                    <button key={item.id} type="button" className="flex justify-between gap-2 rounded px-2 py-1 text-left text-sm hover:bg-surface-2" onClick={() => setLines([...lines, { key: crypto.randomUUID(), description: item.description, qty: "1", unitPrice: item.unitPrice, unit: item.unit, catalogueId: item.id, includes: item.includes, group: item.group }])}>
-                      <span>{item.name}</span><span className="text-muted">{`${money(item.unitPrice)} / ${item.unit}`}</span>
-                    </button>
-                  ))}
-                </div>
+          </div>
+          {catalogue.length > 0 && (
+            <div className="grid gap-2 border-t border-border pt-3">
+              <p className="text-sm font-medium">From the catalogue</p>
+              <Input aria-label="Search the catalogue" type="search" placeholder="Search the catalogue" value={catQ} onChange={(e) => setCatQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} />
+              <div className="grid max-h-40 gap-1 overflow-y-auto">
+                {catalogue.filter((item) => !catQ.trim() || `${item.package} ${item.name} ${item.description}`.toLowerCase().includes(catQ.trim().toLowerCase())).map((item) => (
+                  <button key={item.id} type="button" className="flex justify-between gap-2 rounded px-2 py-1 text-left text-sm hover:bg-surface-2" onClick={() => setLines([...lines, { key: crypto.randomUUID(), description: item.description, qty: "1", unitPrice: item.unitPrice, unit: item.unit, catalogueId: item.id, includes: item.includes, group: item.group }])}>
+                    <span>{item.name}</span><span className="tabular-nums text-muted">{`${money(item.unitPrice)} / ${item.unit}`}</span>
+                  </button>
+                ))}
               </div>
-            )}
-          </>
-        )}
-        {step === 2 && (
-          <>
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      id: "dates",
+      title: "Dates & Terms",
+      subtitle: "When, and on what terms?",
+      validate: () => {
+        if (!supplyDate) return "Enter the date of supply.";
+        if (!/^\d{1,3}$/.test(String(termDays).trim())) return "Payment terms are a number of days, e.g. 14.";
+        const d = Number(discount || 0);
+        if (!Number.isFinite(d) || d < 0 || d >= 100) return "The discount is a percentage between 0 and 100.";
+        return null;
+      },
+      content: (
+        <div className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Date of supply" htmlFor="wiz-supply"><Input id="wiz-supply" type="date" value={supplyDate} onChange={(e) => setSupplyDate(e.target.value)} /></Field>
             <Field label="Payment terms (days)" htmlFor="wiz-terms"><Input id="wiz-terms" inputMode="numeric" value={termDays} onChange={(e) => setTermDays(e.target.value)} /></Field>
             <Field label="Discount %" htmlFor="wiz-discount" hint="Leave 0 for none."><Input id="wiz-discount" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
-            {supplyDate && <p className="text-sm text-muted">{`Due on ${longDate(isoPlusDays(supplyDate, Number(termDays) || 0))}.`}</p>}
-            <Field label="Notes for the client (optional)" htmlFor="wiz-notes"><Textarea id="wiz-notes" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-          </>
-        )}
-        {step === 3 && (
-          <>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-              {[["Client", client.name], ["TIN", client.tin], ["Email", client.email], ["Date of supply", longDate(supplyDate)], ["Due", longDate(isoPlusDays(supplyDate, Number(termDays) || 0))], ["Discount", Number(discount) ? `${discount}%` : ""], ["Withholding agent", withholding ? "Yes" : ""]].filter(([, v]) => v).map(([k, v]) => <span key={k} className="contents"><dt className="text-muted">{k}</dt><dd>{v}</dd></span>)}
-            </dl>
-            <table className="w-full text-sm">
-              <thead><tr>{["Work", "Qty", "Unit", "Amount"].map((h) => <th key={h} className="py-1 text-left text-xs text-muted">{h}</th>)}</tr></thead>
-              <tbody>
-                {lines.filter((l) => l.description.trim() || l.unitPrice).map((l) => {
-                  const qn = Number(String(l.qty).replace(/,/g, ""));
-                  const un = Number(String(l.unitPrice).replace(/,/g, ""));
-                  return <tr key={l.key}><td>{l.description}</td><td>{l.qty}</td><td className="tabular-nums">{money(un || 0)}</td><td className="tabular-nums">{money(Math.round(qn * un * 100) / 100 || 0)}</td></tr>;
-                })}
-                <tr className="font-medium"><td>Before tax and discount</td><td /><td /><td className="tabular-nums">{money(subtotal)}</td></tr>
-              </tbody>
-            </table>
-          </>
-        )}
-        {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
-        <div className="flex flex-wrap justify-between gap-2">
-          <Button type="button" variant="ghost" onClick={onSkip}>Use the full form instead</Button>
-          <div className="flex gap-2">
-            {step > 0 && <Button type="button" variant="secondary" onClick={() => setStep(step - 1)}>Back</Button>}
-            <Button type="submit" disabled={busy}>{busy ? "Saving…" : step === 3 ? "Finish" : "Continue"}</Button>
           </div>
+          {supplyDate && <p className="text-sm text-muted">{`Due on ${longDate(isoPlusDays(supplyDate, Number(termDays) || 0))}.`}</p>}
+          <Field label="Notes for the client (optional)" htmlFor="wiz-notes"><Textarea id="wiz-notes" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         </div>
-      </form>
+      ),
+    },
+    {
+      id: "review",
+      title: "Review",
+      subtitle: "Taxes and the final total are worked out on the next screen, where you can still change anything before you issue it.",
+      content: (
+        <div className="grid gap-4">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg border border-border bg-surface-2/40 p-3.5 text-sm">
+            {[["Client", client.name], ["TIN", client.tin], ["Email", client.email], ["Date of supply", longDate(supplyDate)], ["Due", longDate(isoPlusDays(supplyDate, Number(termDays) || 0))], ["Discount", Number(discount) ? `${discount}%` : ""], ["Withholding agent", withholding ? "Yes" : ""]].filter(([, v]) => v).map(([k, v]) => <span key={k} className="contents"><dt className="text-muted">{k}</dt><dd>{v}</dd></span>)}
+          </dl>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted">
+                <th className="py-1.5 pr-2 font-medium">Work</th>
+                <th className="py-1.5 pr-2 text-right font-medium">Qty</th>
+                <th className="py-1.5 pr-2 text-right font-medium">Unit</th>
+                <th className="py-1.5 text-right font-medium">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lines.filter((l) => l.description.trim() || l.unitPrice).map((l) => {
+                const qn = Number(String(l.qty).replace(/,/g, ""));
+                const un = Number(String(l.unitPrice).replace(/,/g, ""));
+                return (
+                  <tr key={l.key} className="border-b border-border">
+                    <td className="py-1.5 pr-2">{l.description}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{l.qty}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{money(un || 0)}</td>
+                    <td className="py-1.5 text-right tabular-nums">{money(Math.round(qn * un * 100) / 100 || 0)}</td>
+                  </tr>
+                );
+              })}
+              <tr className="font-semibold">
+                <td className="py-2 pr-2">Before tax and discount</td>
+                <td />
+                <td />
+                <td className="py-2 text-right tabular-nums">{money(subtotal)}</td>
+              </tr>
+            </tbody>
+          </table>
+          {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <StepModal
+        open
+        onOpenChange={(next) => !next && onClose()}
+        title="New invoice"
+        description="Create a draft invoice in four quick steps."
+        size="lg"
+        steps={steps}
+        onFinish={finish}
+        finishLabel="Create draft"
+        loading={busy}
+      />
       {copy && <CopyLinesDialog earlier={invoices.slice(0, 50)} unitId={unitId} onClose={() => setCopy(false)} onCopied={(got) => { setLines([...lines, ...got.map((l) => ({ key: crypto.randomUUID(), description: l.description || "", qty: l.quantity || "1", unitPrice: l.unitPrice || "", unit: l.unit || "each", catalogueId: l.catalogueId, includes: l.includes, group: l.group }))]); setCopy(false); }} />}
-    </Dialog>
+    </>
   );
 }
 
@@ -2350,11 +2638,20 @@ function FilesPanel({ recordId, unit, email, finance }: { recordId: string; unit
       </ul>
       <p role="status" className="mt-2 text-sm text-muted">{note || (error ? (error as Error).message : !data ? "" : data.storage ? (data.closed ? "This record is closed, so its files cannot change." : "") : "File storage is not set up on the server yet, so files cannot be added.")}</p>
       {dropping && (
-        <Dialog open onOpenChange={(next) => !next && setDropping(null)} title="Remove this file?" description={`${dropping.name} leaves this invoice's list. It is kept, with who removed it, in case it is needed later.`}>
-          <div className="cx-actions flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setDropping(null)}>Cancel</Button>
-            <Button type="button" disabled={removing} onClick={() => { setRemoving(true); void desk("POST /api/attachments/:id/remove", { params: { id: dropping.id }, unit: unit.id }).then(() => { setNote(`Removed ${dropping.name}.`); setDropping(null); return refetch(); }).catch((err: Error) => setNote(err.message)).finally(() => setRemoving(false)); }}>{removing ? "Removing…" : "Remove file"}</Button>
-          </div>
+        <Dialog
+          open
+          size="sm"
+          onOpenChange={(next) => !next && setDropping(null)}
+          title="Remove this file?"
+          description={`${dropping.name} leaves this invoice's list. It is kept, with who removed it, in case it is needed later.`}
+          footer={
+            <>
+              <Button type="button" variant="ghost" onClick={() => setDropping(null)} disabled={removing}>Cancel</Button>
+              <Button type="button" variant="danger" loading={removing} onClick={() => { setRemoving(true); void desk("POST /api/attachments/:id/remove", { params: { id: dropping.id }, unit: unit.id }).then(() => { setNote(`Removed ${dropping.name}.`); setDropping(null); return refetch(); }).catch((err: Error) => setNote(err.message)).finally(() => setRemoving(false)); }}>Remove file</Button>
+            </>
+          }
+        >
+          <p className="text-sm text-muted">This removes the file from the active invoice view while keeping an audit record.</p>
         </Dialog>
       )}
     </section>

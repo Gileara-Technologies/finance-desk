@@ -1,19 +1,19 @@
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FilterBar, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { Input, Textarea } from "@/components/ui/input";
 import type { ClientStatement, OverdueReminder } from "@finance-desk/contracts";
 import { renderDocPdf } from "@finance-desk/core/docpdf";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, FileDown, Printer } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
-import { Field } from "@/components/ui/field";
-import { Input, Textarea } from "@/components/ui/input";
+import { Download, FileDown, FileText, Printer, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { atLeast } from "@/lib/access";
 import { api, ApiError } from "@/lib/api";
-import { cn } from "@/lib/cn";
 import { exportCsv, folderFor, type Cell } from "@/lib/export";
 import { address, desktop, requestInit, saveBlob } from "@/lib/platform";
 import { useCurrentUnit } from "@/lib/session";
@@ -299,20 +299,303 @@ function StatementsPage() {
     }
   };
 
+  const totals = useMemo(() => {
+    return clients.reduce(
+      (acc, c) => ({
+        invoiced: acc.invoiced + Number(c.invoiced || 0),
+        received: acc.received + Number(c.received || 0),
+        owed: acc.owed + Number(c.owed || 0),
+        overdue: acc.overdue + Number(c.overdue || 0),
+      }),
+      { invoiced: 0, received: 0, owed: 0, overdue: 0 },
+    );
+  }, [clients]);
+
+  const clientColumns = useMemo<DataGridColumn<(typeof clients)[number]>[]>(
+    () => [
+      {
+        key: "name",
+        header: "Client",
+        minWidth: 180,
+        sortable: true,
+        sortValue: (c) => c.name,
+        render: (c) => <span className="font-medium text-text">{c.name}</span>,
+      },
+      {
+        key: "invoiced",
+        header: "Invoiced",
+        align: "right",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (c) => Number(c.invoiced || 0),
+        render: (c) => <span className="whitespace-nowrap tabular-nums">{amt(c.invoiced)}</span>,
+      },
+      {
+        key: "received",
+        header: "Received",
+        align: "right",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (c) => Number(c.received || 0),
+        render: (c) => <span className="whitespace-nowrap tabular-nums">{amt(c.received)}</span>,
+      },
+      {
+        key: "owed",
+        header: "Owed",
+        align: "right",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (c) => Number(c.owed || 0),
+        render: (c) => <span className="whitespace-nowrap font-medium tabular-nums">{amt(c.owed)}</span>,
+      },
+      {
+        key: "overdue",
+        header: "Overdue",
+        align: "right",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (c) => Number(c.overdue || 0),
+        render: (c) =>
+          Number(c.overdue) > 0 ? <Badge tone="danger">{amt(c.overdue)}</Badge> : <span className="text-muted">-</span>,
+      },
+      {
+        key: "action",
+        header: "",
+        align: "right",
+        minWidth: 100,
+        hideable: false,
+        render: (c) => (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              openStatement(c.name);
+            }}
+          >
+            Statement
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const overdueColumns = useMemo<DataGridColumn<OverdueReminder>[]>(
+    () => [
+      {
+        key: "number",
+        header: "Invoice",
+        minWidth: 120,
+        sortable: true,
+        sortValue: (r) => r.number || "",
+        render: (r) => <span className="whitespace-nowrap font-mono text-xs">{r.number || "—"}</span>,
+      },
+      {
+        key: "client",
+        header: "Client",
+        minWidth: 180,
+        sortable: true,
+        sortValue: (r) => r.client,
+        render: (r) => (
+          <span>
+            {r.client}
+            {!r.email && <span className="text-muted"> (no email on the invoice)</span>}
+          </span>
+        ),
+      },
+      {
+        key: "daysLate",
+        header: "Days late",
+        align: "right",
+        minWidth: 90,
+        sortable: true,
+        sortValue: (r) => r.daysLate,
+        render: (r) => <span className="whitespace-nowrap tabular-nums">{r.daysLate}</span>,
+      },
+      {
+        key: "balance",
+        header: "Owed",
+        align: "right",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (r) => Number(r.balance || 0),
+        render: (r) => <span className="whitespace-nowrap font-medium tabular-nums">{amt(r.balance)}</span>,
+      },
+      {
+        key: "lastSentAt",
+        header: "Last emailed",
+        minWidth: 130,
+        render: (r) => (
+          <span className="whitespace-nowrap text-muted">
+            {r.lastSentAt ? `${ago(r.lastSentAt)}${r.lastOpenedAt ? ", opened" : ""}` : "Never"}
+          </span>
+        ),
+      },
+      {
+        key: "action",
+        header: "",
+        align: "right",
+        minWidth: 90,
+        hideable: false,
+        render: (r) => (
+          <Button variant="secondary" size="sm" onClick={() => setReminding(r)}>
+            Remind
+          </Button>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const recurringColumns = useMemo<DataGridColumn<RecurringSchedule>[]>(
+    () => [
+      {
+        key: "sourceNumber",
+        header: "Pattern",
+        minWidth: 110,
+        render: (r) => <span className="whitespace-nowrap font-mono text-xs">{r.sourceNumber || "—"}</span>,
+      },
+      {
+        key: "client",
+        header: "Client",
+        minWidth: 150,
+        render: (r) => <span>{r.client || ""}</span>,
+      },
+      {
+        key: "how",
+        header: "How often",
+        minWidth: 170,
+        render: (r) => (
+          <span>{`${r.everyLabel}${r.autoIssue ? ", issued" : ", as drafts"}${r.endsOn ? ` until ${longDay(r.endsOn)}` : ""}`}</span>
+        ),
+      },
+      {
+        key: "nextOn",
+        header: "Next",
+        minWidth: 110,
+        render: (r) => <span className="whitespace-nowrap">{r.active ? longDay(r.nextOn) : "Stopped"}</span>,
+      },
+      {
+        key: "lastRunOn",
+        header: "Last made",
+        minWidth: 150,
+        render: (r) => (
+          <span className="text-muted">
+            {r.lastRunOn ? `${r.lastNumber || ""} on ${longDay(r.lastRunOn)}${r.lastError ? ` (${r.lastError})` : ""}` : "Not yet"}
+          </span>
+        ),
+      },
+      {
+        key: "amount",
+        header: "Amount",
+        align: "right",
+        minWidth: 110,
+        render: (r) => <span className="whitespace-nowrap tabular-nums">{amt(r.amount)}</span>,
+      },
+      {
+        key: "actions",
+        header: "",
+        align: "right",
+        minWidth: 170,
+        hideable: false,
+        render: (r) => {
+          const canRestart = finance && !r.active && (!r.endsOn || r.endsOn >= new Date().toISOString().slice(0, 10));
+          return (
+            <div className="inline-flex gap-2">
+              {finance && r.active && (
+                <>
+                  <Button variant="secondary" size="sm" disabled={runRecurring.isPending} onClick={() => runRecurring.mutate(r.id)}>
+                    Make it now
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={toggleRecurring.isPending}
+                    onClick={() => toggleRecurring.mutate({ id: r.id, active: false, sourceNumber: r.sourceNumber })}
+                  >
+                    Stop
+                  </Button>
+                </>
+              )}
+              {canRestart && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={toggleRecurring.isPending}
+                  onClick={() => toggleRecurring.mutate({ id: r.id, active: true, sourceNumber: r.sourceNumber })}
+                >
+                  Start again
+                </Button>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [finance, runRecurring, toggleRecurring],
+  );
+
+  const creditColumns = useMemo<DataGridColumn<CreditNoteRow>[]>(
+    () => [
+      {
+        key: "number",
+        header: "Credit note",
+        minWidth: 120,
+        render: (c) => <span className="whitespace-nowrap font-mono text-xs">{c.number}</span>,
+      },
+      {
+        key: "issuedOn",
+        header: "Date",
+        minWidth: 110,
+        render: (c) => <span className="whitespace-nowrap">{longDay(c.issuedOn)}</span>,
+      },
+      {
+        key: "invoiceNumber",
+        header: "Invoice",
+        minWidth: 120,
+        render: (c) => <span className="whitespace-nowrap font-mono text-xs">{c.invoiceNumber}</span>,
+      },
+      {
+        key: "client",
+        header: "Client",
+        minWidth: 160,
+        render: (c) => <span>{c.client}</span>,
+      },
+      {
+        key: "reason",
+        header: "Reason",
+        minWidth: 180,
+        render: (c) => <span className="text-muted">{c.reason}</span>,
+      },
+      {
+        key: "amount",
+        header: "Amount",
+        align: "right",
+        minWidth: 110,
+        render: (c) => <span className="whitespace-nowrap tabular-nums">{amt(c.amount)}</span>,
+      },
+      {
+        key: "refund",
+        header: "Refunded",
+        align: "right",
+        minWidth: 110,
+        render: (c) => <span className="whitespace-nowrap tabular-nums">{Number(c.refund) ? amt(c.refund) : "-"}</span>,
+      },
+    ],
+    [],
+  );
+
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-start justify-between gap-4 print:hidden">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Receivables</p>
-          <h1 className="text-2xl font-semibold">Client statements</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            What each client was invoiced, what they paid and what they owe, from this unit's issued invoices. Save a statement as a PDF to send to the client.
-          </p>
-        </div>
-        <div className="cx-actions">
+    <PageShell>
+      <PageHeader
+        icon={<FileText />}
+        title="Client statements"
+        className="print:hidden"
+        actions={
           <Menu.Root>
-            <Menu.Trigger className="inline-flex h-9 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm hover:bg-surface-2">
-              <Download className="h-4 w-4" aria-hidden /> Export
+            <Menu.Trigger className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium hover:bg-surface-2">
+              <Download className="h-3.5 w-3.5" aria-hidden /> Export
             </Menu.Trigger>
             <Menu.Portal>
               <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
@@ -376,415 +659,266 @@ function StatementsPage() {
               </Menu.Content>
             </Menu.Portal>
           </Menu.Root>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Client balances */}
-      <Card className="mt-6 print:hidden">
-        <CardHeader className="flex-wrap gap-3">
+      <PageBody flush>
+        <StatStrip cols={4} className="print:hidden">
+          <MetricTile label="Invoiced" value={`GHS ${amt(totals.invoiced)}`} hint={`${clients.length} clients`} tone="accent" />
+          <MetricTile label="Received" value={`GHS ${amt(totals.received)}`} hint="Collected to date" tone="ok" />
+          <MetricTile label="Owed" value={`GHS ${amt(totals.owed)}`} hint="Open balance" tone={totals.owed > 0 ? "warn" : "default"} />
+          <MetricTile label="Overdue" value={`GHS ${amt(totals.overdue)}`} hint="Past due date" tone={totals.overdue > 0 ? "danger" : "default"} />
+        </StatStrip>
+
+        <FilterBar className="print:hidden">
           <Input
             type="search"
             aria-label="Find a client"
             placeholder="Find a client"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="max-w-xs"
+            className="h-8 w-64 text-xs"
           />
-        </CardHeader>
-        <CardBody>
-          {balancesQ.error && <p className="text-sm text-danger">{(balancesQ.error as Error).message}</p>}
-          {balancesQ.isLoading && <p className="text-sm text-muted">Loading…</p>}
-          {!balancesQ.isLoading && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="py-2 pr-3 font-medium">Client</th>
-                    <th className="py-2 pr-3 text-right font-medium">Invoiced</th>
-                    <th className="py-2 pr-3 text-right font-medium">Received</th>
-                    <th className="py-2 pr-3 text-right font-medium">Owed</th>
-                    <th className="py-2 pr-3 text-right font-medium">Overdue</th>
-                    <th className="py-2 font-medium" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredClients.map((c) => (
-                    <tr
-                      key={c.name}
-                      className={cn("border-b border-border last:border-0", selectedClient === c.name && "bg-surface-2/60")}
-                    >
-                      <td className="py-2.5 pr-3 font-medium">{c.name}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(c.invoiced)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(c.received)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(c.owed)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">
-                        {Number(c.overdue) > 0 ? <Badge tone="danger">{amt(c.overdue)}</Badge> : "-"}
-                      </td>
-                      <td className="whitespace-nowrap py-2.5 text-right">
-                        <Button variant="secondary" size="sm" onClick={() => openStatement(c.name)}>
-                          Statement
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!filteredClients.length && (
-                    <tr>
-                      <td colSpan={6} className="py-4 text-sm text-muted">
-                        {q ? "No client matches that." : "No issued invoices on this unit yet."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+        </FilterBar>
+
+        {/* Client balances */}
+        <div className="print:hidden">
+          {balancesQ.error && <p className="border-b border-border px-5 py-3 text-sm text-danger md:px-6">{(balancesQ.error as Error).message}</p>}
+          {balancesQ.isLoading ? (
+            <p className="border-b border-border px-5 py-6 text-sm text-muted md:px-6">Loading client balances…</p>
+          ) : (
+            <DataGrid
+              id="finance-statements-clients"
+              flush
+              columns={clientColumns}
+              rows={filteredClients}
+              rowKey={(c) => c.name}
+              onRowOpen={(c) => openStatement(c.name)}
+              rowClassName={(c) => (selectedClient === c.name ? "bg-surface-2/70" : "")}
+              empty={
+                <EmptyState
+                  compact
+                  title={q ? "No client matches that" : "No issued invoices on this unit yet"}
+                  description={q ? "Try a different client name." : "Client balances will appear here once invoices are issued."}
+                />
+              }
+            />
           )}
-        </CardBody>
-      </Card>
+        </div>
 
-      {/* Overdue invoices to chase (finance+) */}
-      {finance && (
-        <Card className="mt-6 print:hidden">
-          <CardHeader className="block">
-            <h2 className="font-semibold">Overdue invoices to chase</h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Issued invoices past their due date with something still owed. Nothing is sent until you press Remind and then Send.
-            </p>
-          </CardHeader>
-          <CardBody>
-            {remindersQ.error && <p className="text-sm text-danger">{(remindersQ.error as Error).message}</p>}
-            {remindersQ.isLoading && <p className="text-sm text-muted">Loading…</p>}
-            {remindersQ.data && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted">
-                      <th className="py-2 pr-3 font-medium">Invoice</th>
-                      <th className="py-2 pr-3 font-medium">Client</th>
-                      <th className="py-2 pr-3 text-right font-medium">Days late</th>
-                      <th className="py-2 pr-3 text-right font-medium">Owed</th>
-                      <th className="py-2 pr-3 font-medium">Last emailed</th>
-                      <th className="py-2 font-medium" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {remindersQ.data.invoices.map((r) => (
-                      <tr key={r.id} className="border-b border-border last:border-0">
-                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-xs">{r.number || "—"}</td>
-                        <td className="py-2.5 pr-3">
-                          {r.client}
-                          {!r.email && <span className="text-muted"> (no email on the invoice)</span>}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{r.daysLate}</td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(r.balance)}</td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-muted">
-                          {r.lastSentAt ? `${ago(r.lastSentAt)}${r.lastOpenedAt ? ", opened" : ""}` : "Never"}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 text-right">
-                          <Button variant="secondary" size="sm" onClick={() => setReminding(r)}>
-                            Remind
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                    {!remindersQ.data.invoices.length && (
-                      <tr>
-                        <td colSpan={6} className="py-4 text-sm text-muted">
-                          Nothing is overdue.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardBody>
-        </Card>
-      )}
-
-      {/* Recurring invoices */}
-      {(schedules.length > 0 || finance) && (
-        <Card className="mt-6 print:hidden">
-          <CardHeader className="block">
-            <h2 className="font-semibold">Recurring invoices</h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Invoices that repeat: retainers and subscriptions. Set one up from an issued invoice with Repeat. Centra makes each new invoice early in the morning of its date and tells finance.
-            </p>
-          </CardHeader>
-          <CardBody>
-            {recurringQ.error && <p className="text-sm text-danger">{(recurringQ.error as Error).message}</p>}
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="py-2 pr-3 font-medium">Pattern</th>
-                    <th className="py-2 pr-3 font-medium">Client</th>
-                    <th className="py-2 pr-3 font-medium">How often</th>
-                    <th className="py-2 pr-3 font-medium">Next</th>
-                    <th className="py-2 pr-3 font-medium">Last made</th>
-                    <th className="py-2 pr-3 text-right font-medium">Amount</th>
-                    <th className="py-2 font-medium" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {schedules.map((r) => {
-                    const how = `${r.everyLabel}${r.autoIssue ? ", issued" : ", as drafts"}${r.endsOn ? ` until ${longDay(r.endsOn)}` : ""}`;
-                    const last = r.lastRunOn ? `${r.lastNumber || ""} on ${longDay(r.lastRunOn)}${r.lastError ? ` (${r.lastError})` : ""}` : "Not yet";
-                    const canRestart = finance && !r.active && (!r.endsOn || r.endsOn >= new Date().toISOString().slice(0, 10));
-                    return (
-                      <tr key={r.id} className="border-b border-border last:border-0">
-                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-xs">{r.sourceNumber || "—"}</td>
-                        <td className="py-2.5 pr-3">{r.client || ""}</td>
-                        <td className="py-2.5 pr-3">{how}</td>
-                        <td className="whitespace-nowrap py-2.5 pr-3">{r.active ? longDay(r.nextOn) : "Stopped"}</td>
-                        <td className="py-2.5 pr-3 text-muted">{last}</td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(r.amount)}</td>
-                        <td className="whitespace-nowrap py-2.5 text-right">
-                          <div className="inline-flex gap-2">
-                            {finance && r.active && (
-                              <>
-                                <Button variant="secondary" size="sm" disabled={runRecurring.isPending} onClick={() => runRecurring.mutate(r.id)}>
-                                  Make it now
-                                </Button>
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  disabled={toggleRecurring.isPending}
-                                  onClick={() => toggleRecurring.mutate({ id: r.id, active: false, sourceNumber: r.sourceNumber })}
-                                >
-                                  Stop
-                                </Button>
-                              </>
-                            )}
-                            {canRestart && (
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                disabled={toggleRecurring.isPending}
-                                onClick={() => toggleRecurring.mutate({ id: r.id, active: true, sourceNumber: r.sourceNumber })}
-                              >
-                                Start again
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {!schedules.length && (
-                    <tr>
-                      <td colSpan={7} className="py-4 text-sm text-muted">
-                        No invoices repeat yet. Open an issued invoice and press Repeat.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </CardBody>
-        </Card>
-      )}
-
-      {/* Credit notes this year */}
-      {creditNotes.length > 0 && (
-        <Card className="mt-6 print:hidden">
-          <CardHeader className="block">
-            <h2 className="font-semibold">Credit notes this year</h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Raised from an issued invoice with Credit note. Each takes its tax off the VAT return of the month it is dated in.
-            </p>
-          </CardHeader>
-          <CardBody>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="py-2 pr-3 font-medium">Credit note</th>
-                    <th className="py-2 pr-3 font-medium">Date</th>
-                    <th className="py-2 pr-3 font-medium">Invoice</th>
-                    <th className="py-2 pr-3 font-medium">Client</th>
-                    <th className="py-2 pr-3 font-medium">Reason</th>
-                    <th className="py-2 pr-3 text-right font-medium">Amount</th>
-                    <th className="py-2 text-right font-medium">Refunded</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {creditNotes.map((c) => (
-                    <tr key={c.id} className="border-b border-border last:border-0">
-                      <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-xs">{c.number}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3">{longDay(c.issuedOn)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-xs">{c.invoiceNumber}</td>
-                      <td className="py-2.5 pr-3">{c.client}</td>
-                      <td className="py-2.5 pr-3 text-muted">{c.reason}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(c.amount)}</td>
-                      <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{Number(c.refund) ? amt(c.refund) : "-"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </CardBody>
-        </Card>
-      )}
-
-      {/* Selected client statement */}
-      {selectedClient && (
-        <div ref={statementRef} className="mt-6">
-          <Card>
-            <CardHeader className="flex-wrap gap-3">
-              <div>
-                <h2 className="text-lg font-semibold">{statement?.client || selectedClient}</h2>
-                <p className="text-xs text-muted">{statement ? `${longDay(statement.from)} to ${longDay(statement.to)}` : "Loading statement…"}</p>
-              </div>
-              <div className="cx-actions flex flex-wrap items-end gap-2 print:hidden">
-                <div className="cx-field">
-                  <label htmlFor="statement-from">From</label>
-                  <Input id="statement-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 w-full sm:w-40" />
+        {/* Selected client statement */}
+        {selectedClient && (
+          <div ref={statementRef}>
+            <FlatSection
+              title={
+                <span>
+                  {statement?.client || selectedClient}
+                  <span className="ml-2 font-normal text-muted">
+                    · {statement ? `${longDay(statement.from)} to ${longDay(statement.to)}` : "Loading statement…"}
+                  </span>
+                </span>
+              }
+              action={
+                <div className="cx-actions flex flex-wrap items-center gap-2 print:hidden">
+                  <Input id="statement-from" aria-label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 w-36 text-xs" />
+                  <Input id="statement-to" aria-label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-36 text-xs" />
+                  <Button variant="secondary" size="sm" onClick={() => window.print()}>
+                    <Printer className="h-3.5 w-3.5" aria-hidden /> Print
+                  </Button>
+                  <Button size="sm" disabled={!statement || pdfBusy} onClick={() => statement && void savePdf(statement)}>
+                    <FileDown className="h-3.5 w-3.5" aria-hidden /> {pdfBusy ? "Preparing…" : "Save as PDF"}
+                  </Button>
+                  <Button variant="ghost" size="sm" aria-label="Close statement" onClick={() => setSelectedClient("")}>
+                    <X className="h-3.5 w-3.5" aria-hidden />
+                  </Button>
                 </div>
-                <div className="cx-field">
-                  <label htmlFor="statement-to">To</label>
-                  <Input id="statement-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 w-full sm:w-40" />
-                </div>
-                <Button variant="secondary" size="sm" onClick={() => window.print()}>
-                  <Printer className="h-4 w-4" aria-hidden /> Print
-                </Button>
-                <Button size="sm" disabled={!statement || pdfBusy} onClick={() => statement && void savePdf(statement)}>
-                  <FileDown className="h-4 w-4" aria-hidden /> {pdfBusy ? "Preparing…" : "Save as PDF"}
-                </Button>
-              </div>
-            </CardHeader>
-            <CardBody>
-              {statementQ.error && <p className="text-sm text-danger">{(statementQ.error as Error).message}</p>}
+              }
+            >
+              {statementQ.error && <p className="px-5 py-3 text-sm text-danger md:px-6">{(statementQ.error as Error).message}</p>}
               {statement && (
                 <>
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    {[
-                      ["Opening balance", statement.opening, `On ${longDay(statement.from)}`],
-                      ["Invoiced", statement.invoiced, "In this period"],
-                      ["Paid", statement.paid, "In this period"],
-                      ["Owed at the end", statement.closing, `On ${longDay(statement.to)}`],
-                    ].map(([label, value, sub]) => (
-                      <div key={label} className="rounded-lg border border-border bg-surface-2/40 p-3.5">
-                        <span className="text-xs font-medium uppercase tracking-wide text-muted">{label}</span>
-                        <strong className="mt-1 block text-xl font-semibold tabular-nums">GHS {amt(value)}</strong>
-                        <span className="text-xs text-muted">{sub}</span>
-                      </div>
-                    ))}
-                  </div>
+                  <StatStrip cols={4}>
+                    <MetricTile label="Opening balance" value={`GHS ${amt(statement.opening)}`} hint={`On ${longDay(statement.from)}`} />
+                    <MetricTile label="Invoiced" value={`GHS ${amt(statement.invoiced)}`} hint="In this period" tone="accent" />
+                    <MetricTile label="Paid" value={`GHS ${amt(statement.paid)}`} hint="In this period" tone="ok" />
+                    <MetricTile label="Owed at the end" value={`GHS ${amt(statement.closing)}`} hint={`On ${longDay(statement.to)}`} tone={Number(statement.closing) > 0 ? "warn" : "default"} />
+                  </StatStrip>
 
-                  <div className="mt-5 overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-border text-left text-xs text-muted">
-                          <th className="py-2 pr-3 font-medium">Date</th>
-                          <th className="py-2 pr-3 font-medium">Details</th>
-                          <th className="py-2 pr-3 font-medium">Invoice</th>
-                          <th className="py-2 pr-3 text-right font-medium">Invoiced</th>
-                          <th className="py-2 pr-3 text-right font-medium">Paid</th>
-                          <th className="py-2 text-right font-medium">Balance</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr className="border-b border-border">
-                          <td className="whitespace-nowrap py-2.5 pr-3">{longDay(statement.from)}</td>
-                          <td className="py-2.5 pr-3 font-medium">Opening balance</td>
-                          <td className="py-2.5 pr-3" />
-                          <td className="py-2.5 pr-3 text-right tabular-nums" />
-                          <td className="py-2.5 pr-3 text-right tabular-nums" />
-                          <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{amt(statement.opening)}</td>
-                        </tr>
-                        {statement.lines.map((l, i) => (
-                          <tr key={`${l.date}-${l.reference}-${i}`} className="border-b border-border last:border-0">
-                            <td className="whitespace-nowrap py-2.5 pr-3">{longDay(l.date)}</td>
-                            <td className="py-2.5 pr-3">
-                              {l.kind === "invoice" ? `Invoice${l.detail ? ` · ${l.detail}` : ""}` : `Payment · ${l.detail}`}
-                            </td>
-                            <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-xs">{l.reference}</td>
-                            <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(l.debit)}</td>
-                            <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(l.credit)}</td>
-                            <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{amt(l.balance)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Ageing breakdown */}
-                  <div className="mt-6">
-                    <h3 className="mb-2 text-sm font-semibold">What is owed, by age</h3>
+                  <div className="grid gap-6 px-5 py-5 md:px-6">
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
-                          <tr className="border-b border-border text-right text-xs text-muted">
-                            <th className="py-2 pr-3 font-medium">Not yet due</th>
-                            <th className="py-2 pr-3 font-medium">1–30 days late</th>
-                            <th className="py-2 pr-3 font-medium">31–60 days</th>
-                            <th className="py-2 pr-3 font-medium">61–90 days</th>
-                            <th className="py-2 pr-3 font-medium">Over 90 days</th>
-                            <th className="py-2 font-medium">Total owed</th>
+                          <tr className="border-b border-border text-left text-xs text-muted">
+                            <th className="py-2 pr-3 font-medium">Date</th>
+                            <th className="py-2 pr-3 font-medium">Details</th>
+                            <th className="py-2 pr-3 font-medium">Invoice</th>
+                            <th className="py-2 pr-3 text-right font-medium">Invoiced</th>
+                            <th className="py-2 pr-3 text-right font-medium">Paid</th>
+                            <th className="py-2 text-right font-medium">Balance</th>
                           </tr>
                         </thead>
                         <tbody>
-                          <tr>
-                            <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.current)}</td>
-                            <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.d30)}</td>
-                            <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.d60)}</td>
-                            <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.d90)}</td>
-                            <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.older)}</td>
-                            <td className="whitespace-nowrap py-2 text-right font-semibold tabular-nums">{amt(statement.closing)}</td>
+                          <tr className="border-b border-border">
+                            <td className="whitespace-nowrap py-2.5 pr-3">{longDay(statement.from)}</td>
+                            <td className="py-2.5 pr-3 font-medium">Opening balance</td>
+                            <td className="py-2.5 pr-3" />
+                            <td className="py-2.5 pr-3 text-right tabular-nums" />
+                            <td className="py-2.5 pr-3 text-right tabular-nums" />
+                            <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{amt(statement.opening)}</td>
                           </tr>
+                          {statement.lines.map((l, i) => (
+                            <tr key={`${l.date}-${l.reference}-${i}`} className="border-b border-border last:border-0">
+                              <td className="whitespace-nowrap py-2.5 pr-3">{longDay(l.date)}</td>
+                              <td className="py-2.5 pr-3">
+                                {l.kind === "invoice" ? `Invoice${l.detail ? ` · ${l.detail}` : ""}` : `Payment · ${l.detail}`}
+                              </td>
+                              <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-xs">{l.reference}</td>
+                              <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(l.debit)}</td>
+                              <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{amt(l.credit)}</td>
+                              <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{amt(l.balance)}</td>
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                     </div>
-                  </div>
 
-                  {statement.open.length > 0 && (
-                    <div className="mt-6">
-                      <h3 className="mb-2 text-sm font-semibold">Open invoices</h3>
+                    {/* Ageing breakdown */}
+                    <div>
+                      <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.05em] text-text/65">What is owed, by age</h3>
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                           <thead>
-                            <tr className="border-b border-border text-left text-xs text-muted">
-                              <th className="py-2 pr-3 font-medium">Invoice</th>
-                              <th className="py-2 pr-3 font-medium">Issued</th>
-                              <th className="py-2 pr-3 font-medium">Due</th>
-                              <th className="py-2 pr-3 text-right font-medium">Days late</th>
-                              <th className="py-2 text-right font-medium">Owed (GHS)</th>
+                            <tr className="border-b border-border text-right text-xs text-muted">
+                              <th className="py-2 pr-3 font-medium">Not yet due</th>
+                              <th className="py-2 pr-3 font-medium">1–30 days late</th>
+                              <th className="py-2 pr-3 font-medium">31–60 days</th>
+                              <th className="py-2 pr-3 font-medium">61–90 days</th>
+                              <th className="py-2 pr-3 font-medium">Over 90 days</th>
+                              <th className="py-2 font-medium">Total owed</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {statement.open.map((o) => (
-                              <tr key={o.number} className="border-b border-border last:border-0">
-                                <td className="whitespace-nowrap py-2 pr-3 font-mono text-xs">{o.number}</td>
-                                <td className="whitespace-nowrap py-2 pr-3">{longDay(o.issuedOn)}</td>
-                                <td className="whitespace-nowrap py-2 pr-3">{longDay(o.dueDate)}</td>
-                                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{o.daysOverdue ? String(o.daysOverdue) : "-"}</td>
-                                <td className="whitespace-nowrap py-2 text-right tabular-nums">{amt(o.owed)}</td>
-                              </tr>
-                            ))}
+                            <tr>
+                              <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.current)}</td>
+                              <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.d30)}</td>
+                              <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.d60)}</td>
+                              <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.d90)}</td>
+                              <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{amt(statement.ageing.older)}</td>
+                              <td className="whitespace-nowrap py-2 text-right font-semibold tabular-nums">{amt(statement.closing)}</td>
+                            </tr>
                           </tbody>
                         </table>
                       </div>
                     </div>
-                  )}
+
+                    {statement.open.length > 0 && (
+                      <div>
+                        <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.05em] text-text/65">Open invoices</h3>
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-sm">
+                            <thead>
+                              <tr className="border-b border-border text-left text-xs text-muted">
+                                <th className="py-2 pr-3 font-medium">Invoice</th>
+                                <th className="py-2 pr-3 font-medium">Issued</th>
+                                <th className="py-2 pr-3 font-medium">Due</th>
+                                <th className="py-2 pr-3 text-right font-medium">Days late</th>
+                                <th className="py-2 text-right font-medium">Owed (GHS)</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {statement.open.map((o) => (
+                                <tr key={o.number} className="border-b border-border last:border-0">
+                                  <td className="whitespace-nowrap py-2 pr-3 font-mono text-xs">{o.number}</td>
+                                  <td className="whitespace-nowrap py-2 pr-3">{longDay(o.issuedOn)}</td>
+                                  <td className="whitespace-nowrap py-2 pr-3">{longDay(o.dueDate)}</td>
+                                  <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{o.daysOverdue ? String(o.daysOverdue) : "-"}</td>
+                                  <td className="whitespace-nowrap py-2 text-right tabular-nums">{amt(o.owed)}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
-            </CardBody>
-          </Card>
-        </div>
-      )}
+            </FlatSection>
+          </div>
+        )}
 
-      {reminding && (
-        <ReminderEmailDialog
-          reminder={reminding}
-          unitId={unitId}
-          onClose={() => setReminding(null)}
-          onSent={(sent) => {
-            toast(`Reminder about ${sent.number || reminding.number || "the invoice"} sent to ${sent.to}.`);
-            void qc.invalidateQueries({ queryKey: ["reminders", unitId] });
-          }}
-        />
-      )}
-    </div>
+        {/* Overdue invoices to chase (finance+) */}
+        {finance && (
+          <FlatSection title="Overdue invoices to chase" className="print:hidden">
+            {remindersQ.error && <p className="px-5 py-3 text-sm text-danger md:px-6">{(remindersQ.error as Error).message}</p>}
+            {remindersQ.isLoading ? (
+              <p className="px-5 py-4 text-sm text-muted md:px-6">Loading…</p>
+            ) : (
+              <DataGrid
+                id="finance-statements-overdue"
+                flush
+                columns={overdueColumns}
+                rows={remindersQ.data?.invoices ?? []}
+                rowKey={(r) => r.id}
+                empty={
+                  <EmptyState
+                    compact
+                    title="Nothing is overdue"
+                    description="Issued invoices past their due date with an open balance will appear here."
+                  />
+                }
+              />
+            )}
+          </FlatSection>
+        )}
+
+        {/* Recurring invoices */}
+        {(schedules.length > 0 || finance) && (
+          <FlatSection title="Recurring invoices" className="print:hidden">
+            {recurringQ.error && <p className="px-5 py-3 text-sm text-danger md:px-6">{(recurringQ.error as Error).message}</p>}
+            <DataGrid
+              id="finance-statements-recurring"
+              flush
+              columns={recurringColumns}
+              rows={schedules}
+              rowKey={(r) => r.id}
+              empty={
+                <EmptyState
+                  compact
+                  title="No invoices repeat yet"
+                  description="Open an issued invoice and choose Repeat to schedule retainers or subscriptions."
+                />
+              }
+            />
+          </FlatSection>
+        )}
+
+        {/* Credit notes this year */}
+        {creditNotes.length > 0 && (
+          <FlatSection title="Credit notes this year" className="print:hidden">
+            <DataGrid
+              id="finance-statements-credits"
+              flush
+              columns={creditColumns}
+              rows={creditNotes}
+              rowKey={(c) => c.id}
+            />
+          </FlatSection>
+        )}
+
+        {reminding && (
+          <ReminderEmailDialog
+            reminder={reminding}
+            unitId={unitId}
+            onClose={() => setReminding(null)}
+            onSent={(sent) => {
+              toast(`Reminder about ${sent.number || reminding.number || "the invoice"} sent to ${sent.to}.`);
+              void qc.invalidateQueries({ queryKey: ["reminders", unitId] });
+            }}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -833,14 +967,26 @@ function ReminderEmailDialog({
   return (
     <Dialog
       open
+      size="lg"
       onOpenChange={(open) => !open && onClose()}
       title={`Send reminder for ${reminder.number || "invoice"}`}
       description={d?.replyTo ? `Replies go to ${d.replyTo}.` : "Check the message before sending."}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={send.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="stmt-reminder-form" loading={send.isPending} disabled={!d || !to.trim()}>
+            Send
+          </Button>
+        </>
+      }
     >
       {draftQ.isLoading && <p className="text-sm text-muted">Preparing message…</p>}
       {draftQ.error && <p className="text-sm text-danger">{(draftQ.error as Error).message}</p>}
       {d && (
         <form
+          id="stmt-reminder-form"
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
@@ -880,14 +1026,6 @@ function ReminderEmailDialog({
             </div>
           )}
           {send.error && <p className="text-sm text-danger">{(send.error as Error).message}</p>}
-          <div className="cx-actions flex justify-end gap-2">
-            <Button variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={send.isPending || !to.trim()}>
-              {send.isPending ? "Sending…" : "Send"}
-            </Button>
-          </div>
         </form>
       )}
     </Dialog>

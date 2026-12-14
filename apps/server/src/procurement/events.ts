@@ -16,6 +16,7 @@ import { logActivity } from "../activity";
 import { procBids, procDeclarations, procEvents, procFlows, procFrameworks } from "../db/procurement";
 import type { Env } from "../env";
 import { nowIso } from "../http";
+import { dispatchIntegrationEvent } from "../integrations";
 import { notify } from "../notify";
 import { companyUnits, getSupplier } from "../payables";
 import type { Tree } from "../units";
@@ -284,6 +285,23 @@ async function raiseOrder(env: Env, tree: Tree, r: Row, supplierId: string, amou
   )
     .bind(id, r.entityId, prefix, year, supplierId, JSON.stringify(data), amountPesewas, approvedBy, now, r.createdBy, r.requisitionId, r.id, frameworkId)
     .run();
+  const createdPo = await env.DB.prepare("SELECT number FROM purchase_orders WHERE id = ?").bind(id).first<{ number: string | null }>();
+  const supplier = await getSupplier(env, tree, tree.legalUnit(r.entityId).id, supplierId).catch(() => null);
+  const companyName = tree.byId.get(r.entityId)?.name ?? r.entityId;
+  await dispatchIntegrationEvent(env, {
+    entityId: r.entityId,
+    event: "procurement.po_issued",
+    title: `Purchase order ${createdPo?.number || r.number} issued`,
+    description: `Awarded via **${r.number}** (${PROC_METHOD_LABEL[r.method]}) — **${r.title}**.`,
+    fields: [
+      { name: "PO #", value: createdPo?.number || id, inline: true },
+      { name: "Supplier", value: supplier?.name || "—", inline: true },
+      { name: "Total", value: `GHS ${cedis(amountPesewas)}`, inline: true },
+      { name: "Company", value: companyName, inline: true },
+      { name: "Approved by", value: approvedBy, inline: true },
+    ],
+    url: "/next/procurement/orders",
+  });
   return id;
 }
 

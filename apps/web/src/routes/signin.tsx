@@ -4,6 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { KeyRound, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
 import { z } from "zod";
+import { StandaloneWindowBar } from "@/components/shell/WindowControls";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { ApiError, auth } from "@/lib/api";
@@ -230,7 +231,9 @@ function SignIn() {
         : "Enter the 6-digit code from your authenticator app for Centra.";
 
   return (
-    <section className="grid h-full w-full grid-cols-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-bg md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]" aria-labelledby="signin-title">
+    <div className="flex h-full w-full flex-col overflow-hidden bg-bg">
+      <StandaloneWindowBar />
+      <section className="grid min-h-0 flex-1 w-full grid-cols-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-bg md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]" aria-labelledby="signin-title">
       {/* Branded hero panel (ported from legacy hub.html / theme.css) */}
       <div
         aria-hidden="true"
@@ -324,7 +327,7 @@ function SignIn() {
                     setEmail(e.target.value);
                     if (error) setError("");
                   }}
-                  className="min-h-[46px] text-base"
+                  className="min-h-[46px] border-[1.5px] text-base focus:border-accent focus:outline-none focus-visible:outline-none focus:ring-0 focus:shadow-none"
                 />
               </div>
             ) : (
@@ -354,8 +357,8 @@ function SignIn() {
                       onPaste={(e) => handleOtpPaste(index, e)}
                       onFocus={(e) => e.currentTarget.select()}
                       className={cn(
-                        "h-12 w-full min-w-0 rounded-lg border bg-surface text-center font-mono text-xl font-semibold text-text transition-colors sm:h-14 sm:text-2xl",
-                        "focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25",
+                        "h-12 w-full min-w-0 rounded-lg border-[1.5px] bg-surface text-center font-mono text-xl font-semibold text-text transition-colors sm:h-14 sm:text-2xl",
+                        "focus:border-accent focus:outline-none focus-visible:outline-none focus:ring-0 focus:shadow-none",
                         "disabled:cursor-not-allowed disabled:opacity-60",
                         error ? "border-danger" : digit ? "border-accent/70" : "border-border-strong",
                       )}
@@ -434,5 +437,6 @@ function SignIn() {
         </div>
       </div>
     </section>
+    </div>
   );
 }

@@ -7,6 +7,7 @@ import { logActivity } from "../activity";
 import { addCreditNote, creditNotesFor } from "../credits";
 import type { AppEnv } from "../hono";
 import { body, json } from "../http";
+import { ctxWaitUntil, dispatchIntegrationEvent } from "../integrations";
 import { createLink, linkState, revokeLinks } from "../online";
 import { composeEmail, emailsFor, sendInvoiceEmail } from "../outbound";
 import { listUnits } from "../people";
@@ -109,11 +110,33 @@ invoicesApi.delete("/invoices/:id", async (c) => {
 });
 
 invoicesApi.post("/invoices/:id/issue", async (c) => {
-  const { store, need, env, unitId, email } = unitOf(c);
+  const { store, need, env, tree, unitId, email } = unitOf(c);
   need("finance");
   const id = c.req.param("id");
   const issued = await store.issue(id, email);
   await logActivity(env, { unitId, kind: "invoice", recordId: id, action: "issue", summary: `Issued ${issued.number}`, actor: email });
+  const companyName = tree.byId.get(unitId)?.name ?? unitId;
+  const currency = issued.currency || "GHS";
+  const amount = issued.totals?.gross || "0.00";
+  const clientName = issued.client?.name || "Client";
+  await dispatchIntegrationEvent(
+    env,
+    {
+      entityId: unitId,
+      event: "invoice.issued",
+      title: `Invoice ${issued.number} issued`,
+      description: `A new invoice was issued to **${clientName}** for **${currency} ${amount}**.`,
+      fields: [
+        { name: "Invoice #", value: String(issued.number || id), inline: true },
+        { name: "Client", value: clientName, inline: true },
+        { name: "Amount", value: `${currency} ${amount}`, inline: true },
+        { name: "Company", value: companyName, inline: true },
+        { name: "Issued by", value: email, inline: true },
+      ],
+      url: "/next/finance/invoices",
+    },
+    ctxWaitUntil(c),
+  );
   return json(issued);
 });
 invoicesApi.post("/invoices/:id/copy", async (c) => {
@@ -122,11 +145,35 @@ invoicesApi.post("/invoices/:id/copy", async (c) => {
   return json(await store.copy(c.req.param("id")), 201);
 });
 invoicesApi.post("/invoices/:id/payments", async (c) => {
-  const { store, need, env, unitId, email, request } = unitOf(c);
+  const { store, need, env, tree, unitId, email, request } = unitOf(c);
   need("finance");
   const id = c.req.param("id");
   const got = await store.addPayment(id, await body(request), email);
   await logActivity(env, { unitId, kind: "invoice", recordId: id, action: "payment", summary: `Recorded a payment on ${got.number}${got.status === "paid" ? ", now paid in full" : ""}`, actor: email });
+  if (got.status === "paid") {
+    const companyName = tree.byId.get(unitId)?.name ?? unitId;
+    const currency = got.currency || "GHS";
+    const amount = got.totals?.gross || "0.00";
+    const clientName = got.client?.name || "Client";
+    await dispatchIntegrationEvent(
+      env,
+      {
+        entityId: unitId,
+        event: "invoice.paid",
+        title: `Invoice ${got.number} paid in full`,
+        description: `Payment recorded for **${clientName}** — invoice **${got.number}** is now settled.`,
+        fields: [
+          { name: "Invoice #", value: String(got.number || id), inline: true },
+          { name: "Client", value: clientName, inline: true },
+          { name: "Amount", value: `${currency} ${amount}`, inline: true },
+          { name: "Company", value: companyName, inline: true },
+          { name: "Recorded by", value: email, inline: true },
+        ],
+        url: "/next/finance/invoices",
+      },
+      ctxWaitUntil(c),
+    );
+  }
   return json(got, 201);
 });
 invoicesApi.post("/invoices/:id/payments/:rid/reverse", async (c) => {
@@ -139,19 +186,65 @@ invoicesApi.post("/invoices/:id/payments/:rid/reverse", async (c) => {
 });
 // Older ways to settle an invoice, kept for callers that still use them.
 invoicesApi.post("/invoices/:id/pay", async (c) => {
-  const { store, need, env, unitId, email, request } = unitOf(c);
+  const { store, need, env, tree, unitId, email, request } = unitOf(c);
   need("finance");
   const id = c.req.param("id");
   const paid = await store.markPaid(id, await body(request), email);
   await logActivity(env, { unitId, kind: "invoice", recordId: id, action: "pay", summary: `Marked ${paid.number} paid`, actor: email });
+  const companyName = tree.byId.get(unitId)?.name ?? unitId;
+  const currency = paid.currency || "GHS";
+  const amount = paid.totals?.gross || "0.00";
+  const clientName = paid.client?.name || "Client";
+  await dispatchIntegrationEvent(
+    env,
+    {
+      entityId: unitId,
+      event: "invoice.paid",
+      title: `Invoice ${paid.number} marked paid`,
+      description: `Invoice **${paid.number}** for **${clientName}** has been marked paid in full.`,
+      fields: [
+        { name: "Invoice #", value: String(paid.number || id), inline: true },
+        { name: "Client", value: clientName, inline: true },
+        { name: "Amount", value: `${currency} ${amount}`, inline: true },
+        { name: "Company", value: companyName, inline: true },
+        { name: "Recorded by", value: email, inline: true },
+      ],
+      url: "/next/finance/invoices",
+    },
+    ctxWaitUntil(c),
+  );
   return json(paid);
 });
 invoicesApi.post("/invoices/:id/receipt", async (c) => {
-  const { store, need, env, unitId, email, request } = unitOf(c);
+  const { store, need, env, tree, unitId, email, request } = unitOf(c);
   need("finance");
   const id = c.req.param("id");
   const got = await store.recordReceipt(id, (await body(request)).amountReceived, email);
   await logActivity(env, { unitId, kind: "invoice", recordId: id, action: "receipt", summary: `Recorded a receipt on ${got.number}`, actor: email });
+  if (got.status === "paid") {
+    const companyName = tree.byId.get(unitId)?.name ?? unitId;
+    const currency = got.currency || "GHS";
+    const amount = got.totals?.gross || "0.00";
+    const clientName = got.client?.name || "Client";
+    await dispatchIntegrationEvent(
+      env,
+      {
+        entityId: unitId,
+        event: "invoice.paid",
+        title: `Invoice ${got.number} paid in full`,
+        description: `Receipt recorded for **${clientName}** — invoice **${got.number}** is now settled.`,
+        fields: [
+          { name: "Invoice #", value: String(got.number || id), inline: true },
+          { name: "Client", value: clientName, inline: true },
+          { name: "Amount", value: `${currency} ${amount}`, inline: true },
+          { name: "Company", value: companyName, inline: true },
+          { name: "Recorded by", value: email, inline: true },
+        ],
+        url: "/next/finance/invoices",
+      },
+      ctxWaitUntil(c),
+    );
+  }
   return json(got);
 });
 invoicesApi.post("/invoices/:id/void", async (c) => {

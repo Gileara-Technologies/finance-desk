@@ -13,6 +13,7 @@ import { MAX_FILE_BYTES } from "../attachments";
 import { Hono, type MiddlewareHandler } from "hono";
 import { logActivity } from "../activity";
 import { json } from "../http";
+import { ctxWaitUntil, dispatchIntegrationEvent } from "../integrations";
 import type { AppEnv } from "../hono";
 import { valid, validValue } from "../hono";
 import { moduleAccessFor, modulesOf } from "../modules";
@@ -159,6 +160,27 @@ hr.post("/people", async (c) => {
   await logActivity(env, { unitId: saved.current?.entityId ?? null, kind: "hr", recordId: saved.id, action: "employee", summary: `Added ${saved.name} as employee ${saved.id} (${saved.current?.jobTitle ?? ""})`, actor: email });
   const onboarding = await autoOnboard(env, tree, email, saved.id);
   if (onboarding) await logActivity(env, { unitId: onboarding.entityId, kind: "hr", recordId: saved.id, action: "checklist", summary: `Started onboarding for ${saved.name} (${saved.id}) from ${onboarding.anchorOn}`, actor: email });
+  const onboardUnitId = saved.current?.entityId;
+  if (onboardUnitId) {
+    const companyName = tree.byId.get(onboardUnitId)?.name ?? onboardUnitId;
+    await dispatchIntegrationEvent(
+      env,
+      {
+        entityId: onboardUnitId,
+        event: "hr.staff_onboarded",
+        title: `New staff onboarded: ${saved.name}`,
+        description: `**${saved.name}** (${saved.id}) has been added to **${companyName}**.`,
+        fields: [
+          { name: "Staff ID", value: saved.id, inline: true },
+          { name: "Job Title", value: saved.current?.jobTitle || "—", inline: true },
+          { name: "Company", value: companyName, inline: true },
+          { name: "Added by", value: email, inline: true },
+        ],
+        url: "/next/hr/people",
+      },
+      ctxWaitUntil(c),
+    );
+  }
   return json(saved, 201);
 });
 
@@ -476,6 +498,27 @@ hr.post("/contract-docs/:id/sign", async (c) => {
   const { env, tree, email, request } = c.get("ctx");
   const d = await signDoc(env, tree, email, c.req.param("id"), await valid(request, SignContractDoc));
   await logActivity(env, { unitId: d.entityId, kind: "hr", recordId: d.employeeId, action: "contract-doc", summary: d.status === "signed" ? `Signed ${d.reference} for the company` : `Signed ${d.reference}`, actor: email });
+  const companyName = tree.byId.get(d.entityId)?.name ?? d.entityId;
+  await dispatchIntegrationEvent(
+    env,
+    {
+      entityId: d.entityId,
+      event: "hr.contract_signed",
+      title: d.status === "signed" ? `Contract ${d.reference} fully signed` : `Contract ${d.reference} signed by employee`,
+      description:
+        d.status === "signed"
+          ? `**${d.title}** (${d.reference}) has been countersigned for **${companyName}** and filed.`
+          : `**${d.employeeName || d.employeeId}** signed **${d.title}** (${d.reference}) — awaiting company countersignature.`,
+      fields: [
+        { name: "Reference", value: d.reference, inline: true },
+        { name: "Employee", value: d.employeeName || d.employeeId, inline: true },
+        { name: "Company", value: companyName, inline: true },
+        { name: "Signed by", value: email, inline: true },
+      ],
+      url: "/next/hr/contracts",
+    },
+    ctxWaitUntil(c),
+  );
   return json(d);
 });
 
@@ -1151,6 +1194,24 @@ hr.post("/intake/:id/approve", async (c) => {
   const input = await valid(request, ApproveIntake);
   const approved = await approveIntakeInvite(env, tree, email, c.req.param("id"), input);
   await logActivity(env, { unitId: input.entityId, kind: "hr", recordId: approved.employee.id, action: "intake", summary: `Approved ${approved.employee.name}'s intake form and created ${approved.employee.id}`, actor: email });
+  const companyName = tree.byId.get(input.entityId)?.name ?? input.entityId;
+  await dispatchIntegrationEvent(
+    env,
+    {
+      entityId: input.entityId,
+      event: "hr.staff_onboarded",
+      title: `Staff onboarding approved: ${approved.employee.name}`,
+      description: `Self-service intake approved for **${approved.employee.name}** (${approved.employee.id}) at **${companyName}**.`,
+      fields: [
+        { name: "Staff ID", value: approved.employee.id, inline: true },
+        { name: "Job Title", value: approved.employee.current?.jobTitle || input.jobTitle || "—", inline: true },
+        { name: "Company", value: companyName, inline: true },
+        { name: "Approved by", value: email, inline: true },
+      ],
+      url: "/next/hr/people",
+    },
+    ctxWaitUntil(c),
+  );
   return json(approved, 201);
 });
 

@@ -31,14 +31,16 @@ import {
 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FilterBar, PageBody, PageHeader, PageShell } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
-import { Toolbar } from "@/components/ui/toolbar";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { StepModal, type StepModalStep } from "@/components/ui/step-modal";
 import { exportCsv } from "@/lib/export";
 import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -175,72 +177,64 @@ function InventoryMovementsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      {/* Zone 1: Heading */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Centra Inventory</p>
-          <h1 className="text-2xl font-semibold">Movements &amp; GRNs</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            Receive supplier deliveries into stock, transfer balances between warehouses, inspect the immutable ledger, and log audited adjustments.
+    <PageShell>
+      <PageHeader
+        icon={<Truck />}
+        title="Movements & GRNs"
+        tabs={<SectionTabs label="Inventory movements sections" items={TABS} value={tab} onChange={setTab} />}
+      />
+
+      <PageBody flush>
+        {optionsQuery.error && (
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {errText(optionsQuery.error)}
           </p>
-        </div>
-      </div>
+        )}
 
-      {/* Zone 2: Sections */}
-      <div className="mt-5">
-        <SectionTabs label="Inventory movements sections" items={TABS} value={tab} onChange={setTab} />
-      </div>
-
-      {optionsQuery.error && (
-        <p role="alert" className="mt-4 rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {errText(optionsQuery.error)}
-        </p>
-      )}
-
-      {tab === "grns" && (
-        <GrnsTab
-          entityId={entityId}
-          unitId={unitId}
-          companies={companies}
-          onEntityChange={setSelectedEntityId}
-          warehouses={warehouses}
-          items={items}
-          canOperate={canOperate}
-        />
-      )}
-      {tab === "transfers" && (
-        <TransfersTab
-          entityId={entityId}
-          companies={companies}
-          onEntityChange={setSelectedEntityId}
-          warehouses={allWarehouses}
-          items={items}
-          canOperate={canOperate}
-        />
-      )}
-      {tab === "ledger" && (
-        <StockLedgerTab
-          entityId={entityId}
-          companies={companies}
-          onEntityChange={setSelectedEntityId}
-          warehouses={warehouses}
-          items={items}
-          unit={unit}
-        />
-      )}
-      {tab === "adjustments" && (
-        <AdjustmentsTab
-          entityId={entityId}
-          companies={companies}
-          onEntityChange={setSelectedEntityId}
-          warehouses={warehouses}
-          items={items}
-          canOperate={canOperate}
-          canManage={canManage}
-        />
-      )}
-    </div>
+        {tab === "grns" && (
+          <GrnsTab
+            entityId={entityId}
+            unitId={unitId}
+            companies={companies}
+            onEntityChange={setSelectedEntityId}
+            warehouses={warehouses}
+            items={items}
+            canOperate={canOperate}
+          />
+        )}
+        {tab === "transfers" && (
+          <TransfersTab
+            entityId={entityId}
+            companies={companies}
+            onEntityChange={setSelectedEntityId}
+            warehouses={allWarehouses}
+            items={items}
+            canOperate={canOperate}
+          />
+        )}
+        {tab === "ledger" && (
+          <StockLedgerTab
+            entityId={entityId}
+            companies={companies}
+            onEntityChange={setSelectedEntityId}
+            warehouses={warehouses}
+            items={items}
+            unit={unit}
+          />
+        )}
+        {tab === "adjustments" && (
+          <AdjustmentsTab
+            entityId={entityId}
+            companies={companies}
+            onEntityChange={setSelectedEntityId}
+            warehouses={warehouses}
+            items={items}
+            canOperate={canOperate}
+            canManage={canManage}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -303,9 +297,95 @@ function GrnsTab({
     });
   }, [grns, deferredQ, warehouseFilter, statusFilter]);
 
+  const columns = useMemo<DataGridColumn<InvGrn>[]>(
+    () => [
+      {
+        key: "grnNo",
+        header: "GRN",
+        stickyLeft: true,
+        hideable: false,
+        sortable: true,
+        sortValue: (g) => g.grnNo,
+        minWidth: 160,
+        render: (g) => (
+          <div>
+            <span className="font-mono font-medium text-text">{g.grnNo}</span>
+            {g.deliveryNoteNo && <span className="block text-xs text-muted">DN: {g.deliveryNoteNo}</span>}
+          </div>
+        ),
+      },
+      {
+        key: "warehouse",
+        header: "Warehouse",
+        sortable: true,
+        sortValue: (g) => g.warehouseName || g.warehouseId,
+        width: 165,
+        minWidth: 120,
+        render: (g) => <span>{g.warehouseName || g.warehouseId}</span>,
+      },
+      {
+        key: "supplier",
+        header: "Supplier / PO",
+        sortable: true,
+        sortValue: (g) => g.supplierName || "",
+        minWidth: 170,
+        render: (g) => (
+          <div>
+            <span>{g.supplierName || "Direct receipt"}</span>
+            {g.purchaseOrderId && <span className="block font-mono text-xs text-muted">PO {g.purchaseOrderId}</span>}
+          </div>
+        ),
+      },
+      {
+        key: "receivedOn",
+        header: "Received on",
+        sortable: true,
+        sortValue: (g) => g.receivedOn,
+        width: 150,
+        minWidth: 120,
+        render: (g) => (
+          <div className="whitespace-nowrap text-muted">
+            {formatDay(g.receivedOn)}
+            <span className="block text-xs">{g.receivedBy}</span>
+          </div>
+        ),
+      },
+      {
+        key: "status",
+        header: "Status",
+        sortable: true,
+        sortValue: (g) => g.status,
+        width: 105,
+        minWidth: 90,
+        render: (g) => <Badge tone={GRN_TONE[g.status]}>{INV_GRN_STATUS_LABEL[g.status]}</Badge>,
+      },
+      {
+        key: "actions",
+        header: "Actions",
+        align: "right",
+        hideable: false,
+        width: 140,
+        minWidth: 110,
+        render: (g) => (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={(e) => {
+              e.stopPropagation();
+              setViewingId(g.id);
+            }}
+          >
+            <Eye className="h-3.5 w-3.5" aria-hidden /> {g.status === "draft" && canOperate ? "Review & post" : "View"}
+          </Button>
+        ),
+      },
+    ],
+    [canOperate],
+  );
+
   return (
-    <>
-      <Toolbar
+    <div className="flex min-h-0 flex-1 flex-col gap-6">
+      <FilterBar
         actions={
           canOperate ? (
             <Button size="sm" onClick={() => setCreating(true)}>
@@ -314,17 +394,20 @@ function GrnsTab({
           ) : undefined
         }
       >
-        <div className="cx-wide relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input
-            type="search"
-            aria-label="Search goods receipts"
-            placeholder="Search by GRN no, supplier or delivery note"
-            className="pl-9"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
+        <Field label="Search" htmlFor="grn-search" className="min-w-56 flex-1">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+            <Input
+              id="grn-search"
+              type="search"
+              aria-label="Search goods receipts"
+              placeholder="Search by GRN no, supplier or delivery note"
+              className="pl-9"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        </Field>
         {companies.length > 1 && (
           <Field label="Company" htmlFor="grn-company">
             <Select id="grn-company" value={entityId} onChange={(e) => { onEntityChange(e.target.value); setWarehouseFilter(""); }}>
@@ -350,66 +433,49 @@ function GrnsTab({
             ))}
           </Select>
         </Field>
-      </Toolbar>
+      </FilterBar>
 
-      <Card className="mt-4">
-        <CardBody className="p-0">
-          {grnsQuery.isLoading && <p className="p-5 text-sm text-muted">Loading goods receipts…</p>}
-          {grnsQuery.error && <p className="p-5 text-sm text-danger">{errText(grnsQuery.error)}</p>}
-          {!grnsQuery.isLoading && !grnsQuery.error && (
-            <div className="overflow-x-auto">
-              <table className="stack-table w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                    <th className="px-4 py-3 font-medium">GRN</th>
-                    <th className="px-3 py-3 font-medium">Warehouse</th>
-                    <th className="px-3 py-3 font-medium">Supplier / PO</th>
-                    <th className="px-3 py-3 font-medium">Received on</th>
-                    <th className="px-3 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 text-right font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((g) => (
-                    <tr key={g.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
-                      <td className="px-4 py-3" data-stack-title>
-                        <span className="font-mono font-medium">{g.grnNo}</span>
-                        {g.deliveryNoteNo && <span className="block text-xs text-muted">DN: {g.deliveryNoteNo}</span>}
-                      </td>
-                      <td className="px-3 py-3" data-label="Warehouse">{g.warehouseName || g.warehouseId}</td>
-                      <td className="px-3 py-3" data-label="Supplier / PO">
-                        <span>{g.supplierName || "Direct receipt"}</span>
-                        {g.purchaseOrderId && <span className="block font-mono text-xs text-muted">PO {g.purchaseOrderId}</span>}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-muted" data-label="Received on">
-                        {formatDay(g.receivedOn)}
-                        <span className="block text-xs">{g.receivedBy}</span>
-                      </td>
-                      <td className="px-3 py-3" data-label="Status">
-                        <Badge tone={GRN_TONE[g.status]}>{INV_GRN_STATUS_LABEL[g.status]}</Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right" data-actions>
-                        <Button size="sm" variant="secondary" onClick={() => setViewingId(g.id)}>
-                          <Eye className="h-3.5 w-3.5" aria-hidden /> {g.status === "draft" && canOperate ? "Review & post" : "View"}
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!filtered.length && (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                        {q || warehouseFilter || statusFilter
-                          ? "No goods receipts match your filters."
-                          : "No goods receipts yet. Create a GRN when supplier stock arrives."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardBody>
-      </Card>
+      {grnsQuery.error && (
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+          {errText(grnsQuery.error)}
+        </p>
+      )}
+      {grnsQuery.isLoading ? (
+        <TableSkeleton rows={6} />
+      ) : !grnsQuery.error ? (
+        <DataGrid
+          flush
+          id="inventory-grns"
+          columns={columns}
+          rows={filtered}
+          rowKey={(g) => g.id}
+          onRowOpen={(g) => setViewingId(g.id)}
+          toolbarLeft={
+            <span className="text-xs font-medium tabular-nums text-muted">
+              {filtered.length.toLocaleString("en-GB")} {filtered.length === 1 ? "receipt" : "receipts"}
+            </span>
+          }
+          empty={
+            <EmptyState
+              compact
+              icon={<ClipboardCheck />}
+              title={q || warehouseFilter || statusFilter ? "No goods receipts match your filters" : "No goods receipts yet"}
+              description={
+                q || warehouseFilter || statusFilter
+                  ? "Try clearing your search, warehouse, or status filter."
+                  : "Create a GRN when supplier stock arrives."
+              }
+              action={
+                canOperate && !q && !warehouseFilter && !statusFilter ? (
+                  <Button size="sm" onClick={() => setCreating(true)}>
+                    <Plus className="h-4 w-4" aria-hidden /> New GRN
+                  </Button>
+                ) : undefined
+              }
+            />
+          }
+        />
+      ) : null}
 
       {creating && (
         <CreateGrnDialog
@@ -435,7 +501,7 @@ function GrnsTab({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -485,6 +551,7 @@ function CreateGrnDialog({
   const [receivedOn, setReceivedOn] = useState(todayIso);
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<GrnDraftLine[]>(() => [emptyGrnLine(items[0]?.id ?? "")]);
+  const [postNow, setPostNow] = useState(true);
   const [formError, setFormError] = useState("");
 
   // Optional list of Procurement POs (silently falls back to manual reference if user lacks Procurement access)
@@ -565,14 +632,27 @@ function CreateGrnDialog({
     },
   });
 
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title="New Goods Receipt Note (GRN)"
-      description="Record goods arriving at a warehouse. Posting updates stock balances and weighted-average cost."
-    >
-      <div className="grid gap-4">
+  const selectedWarehouse = warehouses.find((w) => w.id === warehouseId);
+  const totalValuePesewas = useMemo(
+    () =>
+      lines.reduce((acc, l) => {
+        const qty = Number(l.qtyReceived || "0");
+        const cost = Number(l.unitCostGhs || "0");
+        return acc + (Number.isFinite(qty) && Number.isFinite(cost) ? Math.round(qty * cost * 100) : 0);
+      }, 0),
+    [lines],
+  );
+
+  const steps: StepModalStep[] = [
+    {
+      id: "delivery",
+      title: "Delivery details",
+      subtitle: "Identify the receiving warehouse, delivery date, purchase order, and supplier.",
+      validate: () => {
+        if (!warehouseId) return "Choose the receiving warehouse.";
+        return null;
+      },
+      content: (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Receiving warehouse *" htmlFor="cg-wh">
             <Select id="cg-wh" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
@@ -611,11 +691,32 @@ function CreateGrnDialog({
             <Input id="cg-note" maxLength={1000} placeholder="Condition on arrival or remarks" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
         </div>
-
-        {/* Multi-line items */}
+      ),
+    },
+    {
+      id: "lines",
+      title: "Received lines",
+      subtitle: "Add each item received, quantities, unit cost, and optional batch or asset flags.",
+      validate: () => {
+        for (let idx = 0; idx < lines.length; idx++) {
+          const l = lines[idx];
+          if (!l.itemId) return `Choose an item on line ${idx + 1}.`;
+          const qtyReceived = Number(l.qtyReceived);
+          const qtyExpected = l.qtyExpected === "" ? qtyReceived : Number(l.qtyExpected);
+          const qtyRejected = Number(l.qtyRejected || "0");
+          const unitCost = Number(l.unitCostGhs || "0");
+          if (!Number.isFinite(qtyReceived) || qtyReceived < 0) return `Use a valid received quantity on line ${idx + 1}.`;
+          if (!Number.isFinite(qtyExpected) || qtyExpected < 0) return `Use a valid expected quantity on line ${idx + 1}.`;
+          if (!Number.isFinite(qtyRejected) || qtyRejected < 0) return `Use a valid rejected quantity on line ${idx + 1}.`;
+          if (!Number.isFinite(unitCost) || unitCost < 0) return `Use a valid unit cost in GHS on line ${idx + 1}.`;
+          if (qtyReceived === 0 && qtyRejected === 0) return `Enter a received or rejected quantity on line ${idx + 1}.`;
+        }
+        return null;
+      },
+      content: (
         <div className="grid gap-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Received lines</h3>
+            <span className="text-xs font-medium text-muted tabular-nums">{lines.length} {lines.length === 1 ? "line" : "lines"}</span>
             <Button type="button" size="sm" variant="secondary" onClick={() => setLines((prev) => [...prev, emptyGrnLine(items[0]?.id ?? "")])}>
               <Plus className="h-3.5 w-3.5" aria-hidden /> Add line
             </Button>
@@ -682,20 +783,85 @@ function CreateGrnDialog({
             );
           })}
         </div>
+      ),
+    },
+    {
+      id: "review",
+      title: "Review & post",
+      subtitle: "Verify the receipt details before saving as draft or posting directly to stock.",
+      content: (
+        <div className="grid gap-4">
+          <dl className="grid gap-3 rounded-lg border border-border bg-surface-2/40 p-3.5 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Receiving warehouse</dt>
+              <dd className="mt-0.5 font-medium text-text">{selectedWarehouse ? `${selectedWarehouse.name} (${selectedWarehouse.code})` : "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Received date</dt>
+              <dd className="mt-0.5 tabular-nums text-text">{formatDay(receivedOn)}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Supplier</dt>
+              <dd className="mt-0.5 text-text">{supplierName.trim() || "Direct receipt"}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Estimated total value</dt>
+              <dd className="mt-0.5 font-mono font-medium tabular-nums text-text">{ghs(totalValuePesewas)}</dd>
+            </div>
+          </dl>
 
-        {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                  <th className="px-3 py-2 font-medium">Item</th>
+                  <th className="px-3 py-2 text-right font-medium">Received</th>
+                  <th className="px-3 py-2 text-right font-medium">Rejected</th>
+                  <th className="px-3 py-2 text-right font-medium">Unit cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l, idx) => {
+                  const it = items.find((x) => x.id === l.itemId);
+                  return (
+                    <tr key={idx} className="border-b border-border last:border-0">
+                      <td className="px-3 py-2 font-medium">{it ? `${it.sku} — ${it.name}` : "—"}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{l.qtyReceived || "0"}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted">{l.qtyRejected || "0"}</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums">{ghs(Math.round(Number(l.unitCostGhs || "0") * 100))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-        <div className="cx-actions flex flex-wrap justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => { setFormError(""); save.mutate(false); }}>
-            Save as draft
-          </Button>
-          <Button type="button" disabled={save.isPending} onClick={() => { setFormError(""); save.mutate(true); }}>
-            <ClipboardCheck className="h-4 w-4" aria-hidden /> {save.isPending ? "Posting…" : "Save & post GRN"}
-          </Button>
+          <label className="flex items-center gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2.5 text-sm">
+            <input type="checkbox" checked={postNow} onChange={(e) => setPostNow(e.target.checked)} />
+            <span>Post directly to stock now (uncheck to save as draft for later review)</span>
+          </label>
+
+          {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
         </div>
-      </div>
-    </Dialog>
+      ),
+    },
+  ];
+
+  return (
+    <StepModal
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title="New Goods Receipt Note (GRN)"
+      description="Record goods arriving at a warehouse. Posting updates stock balances and weighted-average cost."
+      size="lg"
+      steps={steps}
+      loading={save.isPending}
+      finishLabel={postNow ? "Save & post GRN" : "Save as draft"}
+      onFinish={async () => {
+        setFormError("");
+        await save.mutateAsync(postNow).catch(() => undefined);
+      }}
+    />
   );
 }
 
@@ -735,8 +901,26 @@ function ViewGrnDialog({
       onOpenChange={(o) => !o && onClose()}
       title={grn ? `GRN ${grn.grnNo}` : "Goods Receipt Note"}
       description={grn ? `${grn.warehouseName || grn.warehouseId} · ${INV_GRN_STATUS_LABEL[grn.status]}` : undefined}
+      size="lg"
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
+          <div className="flex items-center gap-2">
+            {grn && grn.status === "draft" && canOperate && !confirmPost && (
+              <Button type="button" onClick={() => setConfirmPost(true)}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden /> Post GRN to stock
+              </Button>
+            )}
+            {grn && grn.status === "draft" && canOperate && confirmPost && (
+              <Button type="button" loading={postGrn.isPending} onClick={() => postGrn.mutate()}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden /> Confirm post to stock
+              </Button>
+            )}
+          </div>
+        </>
+      }
     >
-      {grnQuery.isLoading && <p className="text-sm text-muted">Loading GRN details…</p>}
+      {grnQuery.isLoading && <TableSkeleton rows={4} />}
       {grnQuery.error && <p className="text-sm text-danger">{errText(grnQuery.error)}</p>}
       {grn && (
         <div className="grid gap-4">
@@ -783,20 +967,6 @@ function ViewGrnDialog({
           </div>
 
           {postGrn.error && <p role="alert" className="text-sm text-danger">{errText(postGrn.error)}</p>}
-
-          <div className="cx-actions flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
-            {grn.status === "draft" && canOperate && !confirmPost && (
-              <Button type="button" onClick={() => setConfirmPost(true)}>
-                <CheckCircle2 className="h-4 w-4" aria-hidden /> Post GRN to stock
-              </Button>
-            )}
-            {grn.status === "draft" && canOperate && confirmPost && (
-              <Button type="button" disabled={postGrn.isPending} onClick={() => postGrn.mutate()}>
-                <CheckCircle2 className="h-4 w-4" aria-hidden /> {postGrn.isPending ? "Posting…" : "Confirm post to stock"}
-              </Button>
-            )}
-          </div>
         </div>
       )}
     </Dialog>
@@ -857,9 +1027,99 @@ function TransfersTab({
     });
   }, [transfers, deferredQ, statusFilter]);
 
+  const columns = useMemo<DataGridColumn<InvTransfer>[]>(
+    () => [
+      {
+        key: "transferNo",
+        header: "Transfer",
+        stickyLeft: true,
+        hideable: false,
+        sortable: true,
+        sortValue: (t) => t.transferNo,
+        minWidth: 170,
+        render: (t) => {
+          const interSub = t.fromEntityId !== t.toEntityId;
+          return (
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-medium text-text">{t.transferNo}</span>
+                {interSub && <Badge tone="warn">Inter-subsidiary</Badge>}
+              </div>
+              <span className="block text-xs text-muted">{formatDay(t.createdAt)}</span>
+            </div>
+          );
+        },
+      },
+      {
+        key: "route",
+        header: "Route",
+        minWidth: 210,
+        render: (t) => (
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span>{t.fromWarehouseName || t.fromWarehouseId}</span>
+            <ArrowRight className="h-3.5 w-3.5 text-muted" aria-hidden />
+            <span>{t.toWarehouseName || t.toWarehouseId}</span>
+          </span>
+        ),
+      },
+      {
+        key: "status",
+        header: "Status",
+        sortable: true,
+        sortValue: (t) => t.status,
+        width: 115,
+        minWidth: 95,
+        render: (t) => <Badge tone={TRANSFER_TONE[t.status]}>{INV_TRANSFER_STATUS_LABEL[t.status]}</Badge>,
+      },
+      {
+        key: "dispatchedAt",
+        header: "Dispatched",
+        sortable: true,
+        sortValue: (t) => t.dispatchedAt || "",
+        width: 120,
+        minWidth: 100,
+        render: (t) => <span className="whitespace-nowrap text-muted">{formatDay(t.dispatchedAt)}</span>,
+      },
+      {
+        key: "receivedAt",
+        header: "Received",
+        sortable: true,
+        sortValue: (t) => t.receivedAt || "",
+        width: 120,
+        minWidth: 100,
+        render: (t) => <span className="whitespace-nowrap text-muted">{formatDay(t.receivedAt)}</span>,
+      },
+      {
+        key: "actions",
+        header: "Actions",
+        align: "right",
+        hideable: false,
+        width: 110,
+        minWidth: 95,
+        render: (t) => (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={(e) => {
+              e.stopPropagation();
+              setActiveTransferId(t.id);
+            }}
+          >
+            {t.status === "draft" && canOperate
+              ? "Dispatch"
+              : t.status === "in_transit" && canOperate
+                ? "Receive"
+                : "View"}
+          </Button>
+        ),
+      },
+    ],
+    [canOperate],
+  );
+
   return (
-    <>
-      <Toolbar
+    <div className="flex min-h-0 flex-1 flex-col gap-6">
+      <FilterBar
         actions={
           canOperate ? (
             <Button size="sm" onClick={() => setCreating(true)}>
@@ -868,17 +1128,20 @@ function TransfersTab({
           ) : undefined
         }
       >
-        <div className="cx-wide relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input
-            type="search"
-            aria-label="Search transfers"
-            placeholder="Search by transfer no, warehouse or note"
-            className="pl-9"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
+        <Field label="Search" htmlFor="trf-search" className="min-w-56 flex-1">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+            <Input
+              id="trf-search"
+              type="search"
+              aria-label="Search transfers"
+              placeholder="Search by transfer no, warehouse or note"
+              className="pl-9"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        </Field>
         {companies.length > 1 && (
           <Field label="Company" htmlFor="trf-company">
             <Select id="trf-company" value={entityId} onChange={(e) => onEntityChange(e.target.value)}>
@@ -896,80 +1159,49 @@ function TransfersTab({
             ))}
           </Select>
         </Field>
-      </Toolbar>
+      </FilterBar>
 
-      <Card className="mt-4">
-        <CardBody className="p-0">
-          {transfersQuery.isLoading && <p className="p-5 text-sm text-muted">Loading transfers…</p>}
-          {transfersQuery.error && <p className="p-5 text-sm text-danger">{errText(transfersQuery.error)}</p>}
-          {!transfersQuery.isLoading && !transfersQuery.error && (
-            <div className="overflow-x-auto">
-              <table className="stack-table w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                    <th className="px-4 py-3 font-medium">Transfer</th>
-                    <th className="px-3 py-3 font-medium">Route</th>
-                    <th className="px-3 py-3 font-medium">Status</th>
-                    <th className="px-3 py-3 font-medium">Dispatched</th>
-                    <th className="px-3 py-3 font-medium">Received</th>
-                    <th className="px-4 py-3 text-right font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((t) => {
-                    const interSub = t.fromEntityId !== t.toEntityId;
-                    return (
-                      <tr key={t.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
-                        <td className="px-4 py-3" data-stack-title>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono font-medium">{t.transferNo}</span>
-                            {interSub && <Badge tone="warn">Inter-subsidiary</Badge>}
-                          </div>
-                          <span className="block text-xs text-muted">{formatDay(t.createdAt)}</span>
-                        </td>
-                        <td className="px-3 py-3" data-label="Route">
-                          <span className="inline-flex flex-wrap items-center gap-1.5">
-                            <span>{t.fromWarehouseName || t.fromWarehouseId}</span>
-                            <ArrowRight className="h-3.5 w-3.5 text-muted" aria-hidden />
-                            <span>{t.toWarehouseName || t.toWarehouseId}</span>
-                          </span>
-                        </td>
-                        <td className="px-3 py-3" data-label="Status">
-                          <Badge tone={TRANSFER_TONE[t.status]}>{INV_TRANSFER_STATUS_LABEL[t.status]}</Badge>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-muted" data-label="Dispatched">
-                          {formatDay(t.dispatchedAt)}
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3 text-muted" data-label="Received">
-                          {formatDay(t.receivedAt)}
-                        </td>
-                        <td className="px-4 py-3 text-right" data-actions>
-                          <Button size="sm" variant="secondary" onClick={() => setActiveTransferId(t.id)}>
-                            {t.status === "draft" && canOperate
-                              ? "Dispatch"
-                              : t.status === "in_transit" && canOperate
-                                ? "Receive"
-                                : "View"}
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {!filtered.length && (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                        {q || statusFilter
-                          ? "No transfers match your filters."
-                          : "No transfers yet. Create a transfer to move stock between warehouses."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardBody>
-      </Card>
+      {transfersQuery.error && (
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+          {errText(transfersQuery.error)}
+        </p>
+      )}
+      {transfersQuery.isLoading ? (
+        <TableSkeleton rows={6} />
+      ) : !transfersQuery.error ? (
+        <DataGrid
+          flush
+          id="inventory-transfers"
+          columns={columns}
+          rows={filtered}
+          rowKey={(t) => t.id}
+          onRowOpen={(t) => setActiveTransferId(t.id)}
+          toolbarLeft={
+            <span className="text-xs font-medium tabular-nums text-muted">
+              {filtered.length.toLocaleString("en-GB")} {filtered.length === 1 ? "transfer" : "transfers"}
+            </span>
+          }
+          empty={
+            <EmptyState
+              compact
+              icon={<Truck />}
+              title={q || statusFilter ? "No transfers match your filters" : "No transfers yet"}
+              description={
+                q || statusFilter
+                  ? "Try clearing your search or status filter."
+                  : "Create a transfer to move stock between warehouses."
+              }
+              action={
+                canOperate && !q && !statusFilter ? (
+                  <Button size="sm" onClick={() => setCreating(true)}>
+                    <Plus className="h-4 w-4" aria-hidden /> New transfer
+                  </Button>
+                ) : undefined
+              }
+            />
+          }
+        />
+      ) : null}
 
       {creating && (
         <CreateTransferDialog
@@ -994,7 +1226,7 @@ function TransfersTab({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -1065,58 +1297,73 @@ function CreateTransferDialog({
     },
   });
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setFormError("");
-    if (!create.isPending) create.mutate();
-  };
-
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title="New stock transfer"
-      description="Move stock between warehouses or across subsidiaries. Dispatching deducts source stock; receiving credits destination stock."
-    >
-      <form onSubmit={submit} className="grid gap-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Source warehouse *" htmlFor="ct-from">
-            <Select id="ct-from" value={fromWarehouseId} onChange={(e) => setFromWarehouseId(e.target.value)}>
-              <option value="">Choose source</option>
-              {activeWarehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} ({w.code}){w.entityName ? ` · ${w.entityName}` : ""}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Destination warehouse *" htmlFor="ct-to">
-            <Select id="ct-to" value={toWarehouseId} onChange={(e) => setToWarehouseId(e.target.value)}>
-              <option value="">Choose destination</option>
-              {activeWarehouses
-                .filter((w) => w.id !== fromWarehouseId)
-                .map((w) => (
+  const steps: StepModalStep[] = [
+    {
+      id: "route",
+      title: "Route & notes",
+      subtitle: "Choose source and destination warehouses for this stock movement.",
+      validate: () => {
+        if (!fromWh) return "Choose the source warehouse.";
+        if (!toWh) return "Choose the destination warehouse.";
+        if (fromWh.id === toWh.id) return "Source and destination warehouses must be different.";
+        return null;
+      },
+      content: (
+        <div className="grid gap-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Source warehouse *" htmlFor="ct-from">
+              <Select id="ct-from" value={fromWarehouseId} onChange={(e) => setFromWarehouseId(e.target.value)}>
+                <option value="">Choose source</option>
+                {activeWarehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name} ({w.code}){w.entityName ? ` · ${w.entityName}` : ""}
                   </option>
                 ))}
-            </Select>
+              </Select>
+            </Field>
+            <Field label="Destination warehouse *" htmlFor="ct-to">
+              <Select id="ct-to" value={toWarehouseId} onChange={(e) => setToWarehouseId(e.target.value)}>
+                <option value="">Choose destination</option>
+                {activeWarehouses
+                  .filter((w) => w.id !== fromWarehouseId)
+                  .map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name} ({w.code}){w.entityName ? ` · ${w.entityName}` : ""}
+                    </option>
+                  ))}
+              </Select>
+            </Field>
+          </div>
+
+          {isInterSub && (
+            <p className="rounded-lg border border-warn/30 bg-warn-bg px-3 py-2 text-xs text-warn">
+              Inter-subsidiary transfer: stock ownership moves from {fromWh?.entityName || fromWh?.entityId} to {toWh?.entityName || toWh?.entityId} upon destination receipt.
+            </p>
+          )}
+
+          <Field label="Transfer note" htmlFor="ct-note">
+            <Input id="ct-note" maxLength={1000} placeholder="Dispatch reference, vehicle or reason" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
         </div>
-
-        {isInterSub && (
-          <p className="rounded-lg border border-warn/30 bg-warn-bg px-3 py-2 text-xs text-warn">
-            Inter-subsidiary transfer: stock ownership moves from {fromWh?.entityName || fromWh?.entityId} to {toWh?.entityName || toWh?.entityId} upon destination receipt.
-          </p>
-        )}
-
-        <Field label="Transfer note" htmlFor="ct-note">
-          <Input id="ct-note" maxLength={1000} placeholder="Dispatch reference, vehicle or reason" value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-
+      ),
+    },
+    {
+      id: "lines",
+      title: "Items to transfer",
+      subtitle: "Specify each SKU and quantity to move between warehouses.",
+      validate: () => {
+        for (let idx = 0; idx < lines.length; idx++) {
+          const l = lines[idx];
+          if (!l.itemId) return `Choose an item on line ${idx + 1}.`;
+          const qtySent = Number(l.qtySent);
+          if (!Number.isFinite(qtySent) || qtySent <= 0) return `Enter a quantity greater than zero on line ${idx + 1}.`;
+        }
+        return null;
+      },
+      content: (
         <div className="grid gap-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Items to transfer</h3>
+            <span className="text-xs font-medium text-muted tabular-nums">{lines.length} {lines.length === 1 ? "item" : "items"}</span>
             <Button
               type="button"
               size="sm"
@@ -1173,18 +1420,27 @@ function CreateTransferDialog({
               </div>
             </div>
           ))}
+          {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
         </div>
+      ),
+    },
+  ];
 
-        {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
-
-        <div className="cx-actions flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={create.isPending}>
-            <Truck className="h-4 w-4" aria-hidden /> {create.isPending ? "Creating…" : "Create draft transfer"}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+  return (
+    <StepModal
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title="New stock transfer"
+      description="Move stock between warehouses or across subsidiaries. Dispatching deducts source stock; receiving credits destination stock."
+      size="lg"
+      steps={steps}
+      loading={create.isPending}
+      finishLabel="Create draft transfer"
+      onFinish={async () => {
+        setFormError("");
+        await create.mutateAsync().catch(() => undefined);
+      }}
+    />
   );
 }
 
@@ -1278,8 +1534,48 @@ function TransferDetailDialog({
       onOpenChange={(o) => !o && onClose()}
       title={trf ? `Transfer ${trf.transferNo}` : "Stock transfer"}
       description={trf ? `${trf.fromWarehouseName || trf.fromWarehouseId} → ${trf.toWarehouseName || trf.toWarehouseId}` : undefined}
+      size="lg"
+      footer={
+        <>
+          <div>
+            {trf && (trf.status === "draft" || trf.status === "in_transit") && canOperate ? (
+              confirmCancel ? (
+                <div className="flex items-center gap-2">
+                  <Button type="button" size="sm" variant="danger" loading={cancel.isPending} disabled={busy} onClick={() => cancel.mutate()}>
+                    <XCircle className="h-4 w-4" aria-hidden /> Confirm cancel
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setConfirmCancel(false)}>
+                    Keep
+                  </Button>
+                </div>
+              ) : (
+                <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmCancel(true)}>
+                  Cancel transfer
+                </Button>
+              )
+            ) : (
+              <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {trf && (trf.status === "draft" || trf.status === "in_transit") && canOperate && (
+              <Button type="button" variant="ghost" onClick={onClose}>Close</Button>
+            )}
+            {trf && trf.status === "draft" && canOperate && (
+              <Button type="button" loading={dispatch.isPending} disabled={busy} onClick={() => { setActionError(""); dispatch.mutate(); }}>
+                <Send className="h-4 w-4" aria-hidden /> Dispatch (in transit)
+              </Button>
+            )}
+            {trf && trf.status === "in_transit" && canOperate && (
+              <Button type="button" loading={receive.isPending} disabled={busy} onClick={() => { setActionError(""); receive.mutate(); }}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden /> Receive &amp; complete
+              </Button>
+            )}
+          </div>
+        </>
+      }
     >
-      {transferQuery.isLoading && <p className="text-sm text-muted">Loading transfer details…</p>}
+      {transferQuery.isLoading && <TableSkeleton rows={4} />}
       {transferQuery.error && <p className="text-sm text-danger">{errText(transferQuery.error)}</p>}
       {trf && (
         <div className="grid gap-4">
@@ -1348,40 +1644,6 @@ function TransferDetailDialog({
           )}
 
           {actionError && <p role="alert" className="text-sm text-danger">{actionError}</p>}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div>
-              {(trf.status === "draft" || trf.status === "in_transit") && canOperate && (
-                confirmCancel ? (
-                  <div className="flex items-center gap-2">
-                    <Button type="button" size="sm" variant="danger" disabled={busy} onClick={() => cancel.mutate()}>
-                      <XCircle className="h-4 w-4" aria-hidden /> {cancel.isPending ? "Cancelling…" : "Confirm cancel"}
-                    </Button>
-                    <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => setConfirmCancel(false)}>
-                      Keep
-                    </Button>
-                  </div>
-                ) : (
-                  <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmCancel(true)}>
-                    Cancel transfer
-                  </Button>
-                )
-              )}
-            </div>
-            <div className="cx-actions flex flex-wrap gap-2">
-              <Button type="button" variant="secondary" onClick={onClose}>Close</Button>
-              {trf.status === "draft" && canOperate && (
-                <Button type="button" disabled={busy} onClick={() => { setActionError(""); dispatch.mutate(); }}>
-                  <Send className="h-4 w-4" aria-hidden /> {dispatch.isPending ? "Dispatching…" : "Dispatch (in transit)"}
-                </Button>
-              )}
-              {trf.status === "in_transit" && canOperate && (
-                <Button type="button" disabled={busy} onClick={() => { setActionError(""); receive.mutate(); }}>
-                  <CheckCircle2 className="h-4 w-4" aria-hidden /> {receive.isPending ? "Completing…" : "Receive & complete"}
-                </Button>
-              )}
-            </div>
-          </div>
         </div>
       )}
     </Dialog>
@@ -1472,26 +1734,31 @@ function StockLedgerTab({
     }
   };
 
+  const columns = useMemo(() => buildMovementColumns("Movement", "Actor & note"), []);
+
   return (
-    <>
-      <Toolbar
+    <div className="flex min-h-0 flex-1 flex-col gap-6">
+      <FilterBar
         actions={
           <Button variant="secondary" size="sm" onClick={() => void handleExport()} disabled={!filtered.length}>
             <Download className="h-4 w-4" aria-hidden /> Export CSV
           </Button>
         }
       >
-        <div className="cx-wide relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input
-            type="search"
-            aria-label="Search stock ledger"
-            placeholder="Search by SKU, batch, actor or note"
-            className="pl-9"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
+        <Field label="Search" htmlFor="led-search" className="min-w-56 flex-1">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+            <Input
+              id="led-search"
+              type="search"
+              aria-label="Search stock ledger"
+              placeholder="Search by SKU, batch, actor or note"
+              className="pl-9"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        </Field>
         {companies.length > 1 && (
           <Field label="Company" htmlFor="led-company">
             <Select id="led-company" value={entityId} onChange={(e) => { onEntityChange(e.target.value); setWarehouseId(""); setItemId(""); }}>
@@ -1525,87 +1792,131 @@ function StockLedgerTab({
             ))}
           </Select>
         </Field>
-      </Toolbar>
+      </FilterBar>
 
-      <Card className="mt-4">
-        <CardBody className="p-0">
-          {movementsQuery.isLoading && <p className="p-5 text-sm text-muted">Loading immutable stock ledger…</p>}
-          {movementsQuery.error && <p className="p-5 text-sm text-danger">{errText(movementsQuery.error)}</p>}
-          {!movementsQuery.isLoading && !movementsQuery.error && (
-            <div className="overflow-x-auto">
-              <table className="stack-table w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                    <th className="px-4 py-3 font-medium">Item &amp; date</th>
-                    <th className="px-3 py-3 font-medium">Warehouse</th>
-                    <th className="px-3 py-3 font-medium">Movement</th>
-                    <th className="px-3 py-3 text-right font-medium">Qty delta</th>
-                    <th className="px-3 py-3 text-right font-medium">Unit cost</th>
-                    <th className="px-3 py-3 font-medium">Batch / Ref</th>
-                    <th className="px-4 py-3 font-medium">Actor &amp; note</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((m) => (
-                    <MovementRow key={m.id} m={m} />
-                  ))}
-                  {!filtered.length && (
-                    <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-muted">
-                        {q || warehouseId || itemId || movementType
-                          ? "No ledger entries match your filters."
-                          : "No stock movements recorded yet."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardBody>
-      </Card>
-      <p className="mt-2 text-xs text-muted">
-        Append-only audit ledger: entries cannot be edited or deleted. Corrections are recorded as new adjustments.
-      </p>
-    </>
+      {movementsQuery.error && (
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+          {errText(movementsQuery.error)}
+        </p>
+      )}
+      {movementsQuery.isLoading ? (
+        <TableSkeleton rows={6} />
+      ) : !movementsQuery.error ? (
+        <DataGrid
+          flush
+          id="inventory-ledger"
+          columns={columns}
+          rows={filtered}
+          rowKey={(m) => m.id}
+          toolbarLeft={
+            <span className="text-xs font-medium tabular-nums text-muted">
+              {filtered.length.toLocaleString("en-GB")} {filtered.length === 1 ? "entry" : "entries"} · Append-only audit ledger
+            </span>
+          }
+          empty={
+            <EmptyState
+              compact
+              icon={<ClipboardCheck />}
+              title={q || warehouseId || itemId || movementType ? "No ledger entries match your filters" : "No stock movements recorded yet"}
+              description="All receipts, transfers, issues, and adjustments are logged here automatically."
+            />
+          }
+        />
+      ) : null}
+    </div>
   );
 }
 
-function MovementRow({ m }: { m: InvStockMovement }) {
-  const positive = m.qtyDelta > 0;
-  return (
-    <tr className="border-b border-border last:border-0 hover:bg-surface-2/60">
-      <td className="px-4 py-3" data-stack-title>
-        <span className="font-medium">{m.itemName || m.itemId}</span>
-        <span className="block font-mono text-xs text-muted">
-          {m.sku ? `${m.sku} · ` : ""}
-          {formatDateTime(m.createdAt)}
-        </span>
-      </td>
-      <td className="px-3 py-3" data-label="Warehouse">{m.warehouseName || m.warehouseId}</td>
-      <td className="px-3 py-3" data-label="Movement">
-        <Badge tone={MOVEMENT_TONE[m.movementType]}>{INV_MOVEMENT_TYPE_LABEL[m.movementType]}</Badge>
-      </td>
-      <td
-        className={`whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums ${positive ? "text-success" : "text-danger"}`}
-        data-label="Qty delta"
-      >
-        {positive ? `+${fmtQty(m.qtyDelta)}` : fmtQty(m.qtyDelta)}
-      </td>
-      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-muted" data-label="Unit cost">
-        {ghs(m.unitCostPesewas)}
-      </td>
-      <td className="px-3 py-3 text-xs text-muted" data-label="Batch / Ref">
-        <span className="capitalize">{m.refType}</span>
-        {m.batchNo && <span className="block font-mono">Batch {m.batchNo}</span>}
-        {m.expiryOn && <span className="block">Exp {formatDay(m.expiryOn)}</span>}
-      </td>
-      <td className="px-4 py-3 text-xs" data-label="Actor & note">
-        <span className="text-muted">{m.actorUserId}</span>
-        {m.note && <span className="mt-0.5 block text-text">{m.note}</span>}
-      </td>
-    </tr>
-  );
+function buildMovementColumns(typeHeader: string, actorHeader: string): DataGridColumn<InvStockMovement>[] {
+  return [
+    {
+      key: "item",
+      header: "Item & date",
+      stickyLeft: true,
+      hideable: false,
+      sortable: true,
+      sortValue: (m) => m.createdAt,
+      minWidth: 210,
+      render: (m) => (
+        <div>
+          <span className="font-medium text-text">{m.itemName || m.itemId}</span>
+          <span className="block font-mono text-xs text-muted">
+            {m.sku ? `${m.sku} · ` : ""}
+            {formatDateTime(m.createdAt)}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: "warehouse",
+      header: "Warehouse",
+      sortable: true,
+      sortValue: (m) => m.warehouseName || m.warehouseId,
+      width: 155,
+      minWidth: 115,
+      render: (m) => <span>{m.warehouseName || m.warehouseId}</span>,
+    },
+    {
+      key: "movementType",
+      header: typeHeader,
+      sortable: true,
+      sortValue: (m) => m.movementType,
+      width: 130,
+      minWidth: 105,
+      render: (m) => <Badge tone={MOVEMENT_TONE[m.movementType]}>{INV_MOVEMENT_TYPE_LABEL[m.movementType]}</Badge>,
+    },
+    {
+      key: "qtyDelta",
+      header: "Qty delta",
+      align: "right",
+      sortable: true,
+      sortValue: (m) => m.qtyDelta,
+      width: 105,
+      minWidth: 85,
+      render: (m) => {
+        const positive = m.qtyDelta > 0;
+        return (
+          <span className={`whitespace-nowrap font-semibold tabular-nums ${positive ? "text-success" : "text-danger"}`}>
+            {positive ? `+${fmtQty(m.qtyDelta)}` : fmtQty(m.qtyDelta)}
+          </span>
+        );
+      },
+    },
+    {
+      key: "unitCost",
+      header: "Unit cost",
+      align: "right",
+      sortable: true,
+      sortValue: (m) => m.unitCostPesewas,
+      width: 115,
+      minWidth: 95,
+      render: (m) => <span className="whitespace-nowrap tabular-nums text-muted">{ghs(m.unitCostPesewas)}</span>,
+    },
+    {
+      key: "ref",
+      header: "Batch / Ref",
+      width: 135,
+      minWidth: 105,
+      render: (m) => (
+        <div className="text-xs text-muted">
+          <span className="capitalize">{m.refType}</span>
+          {m.batchNo && <span className="block font-mono">Batch {m.batchNo}</span>}
+          {m.expiryOn && <span className="block">Exp {formatDay(m.expiryOn)}</span>}
+        </div>
+      ),
+    },
+    {
+      key: "actor",
+      header: actorHeader,
+      minWidth: 170,
+      render: (m) => (
+        <div className="text-xs">
+          <span className="text-muted">{m.actorUserId}</span>
+          {m.note && <span className="mt-0.5 block text-text">{m.note}</span>}
+        </div>
+      ),
+    },
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -1655,9 +1966,11 @@ function AdjustmentsTab({
     });
   }, [movementsQuery.data?.movements, typeFilter]);
 
+  const columns = useMemo(() => buildMovementColumns("Type", "Actor & reason"), []);
+
   return (
-    <>
-      <Toolbar
+    <div className="flex min-h-0 flex-1 flex-col gap-6">
+      <FilterBar
         actions={
           canOperate ? (
             <Button size="sm" onClick={() => setLogging(true)}>
@@ -1691,43 +2004,44 @@ function AdjustmentsTab({
             <option value="return_in">Return to store</option>
           </Select>
         </Field>
-      </Toolbar>
+      </FilterBar>
 
-      <Card className="mt-4">
-        <CardBody className="p-0">
-          {movementsQuery.isLoading && <p className="p-5 text-sm text-muted">Loading adjustments…</p>}
-          {movementsQuery.error && <p className="p-5 text-sm text-danger">{errText(movementsQuery.error)}</p>}
-          {!movementsQuery.isLoading && !movementsQuery.error && (
-            <div className="overflow-x-auto">
-              <table className="stack-table w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                    <th className="px-4 py-3 font-medium">Item &amp; date</th>
-                    <th className="px-3 py-3 font-medium">Warehouse</th>
-                    <th className="px-3 py-3 font-medium">Type</th>
-                    <th className="px-3 py-3 text-right font-medium">Qty delta</th>
-                    <th className="px-3 py-3 text-right font-medium">Unit cost</th>
-                    <th className="px-3 py-3 font-medium">Batch / Ref</th>
-                    <th className="px-4 py-3 font-medium">Actor &amp; reason</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((m) => (
-                    <MovementRow key={m.id} m={m} />
-                  ))}
-                  {!rows.length && (
-                    <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-muted">
-                        No manual adjustments, write-offs, or returns recorded yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardBody>
-      </Card>
+      {movementsQuery.error && (
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+          {errText(movementsQuery.error)}
+        </p>
+      )}
+      {movementsQuery.isLoading ? (
+        <TableSkeleton rows={6} />
+      ) : !movementsQuery.error ? (
+        <DataGrid
+          flush
+          id="inventory-adjustments"
+          columns={columns}
+          rows={rows}
+          rowKey={(m) => m.id}
+          toolbarLeft={
+            <span className="text-xs font-medium tabular-nums text-muted">
+              {rows.length.toLocaleString("en-GB")} {rows.length === 1 ? "adjustment" : "adjustments"}
+            </span>
+          }
+          empty={
+            <EmptyState
+              compact
+              icon={<SlidersHorizontal />}
+              title="No adjustments recorded yet"
+              description="No manual adjustments, write-offs, or returns match the current filter."
+              action={
+                canOperate ? (
+                  <Button size="sm" onClick={() => setLogging(true)}>
+                    <SlidersHorizontal className="h-4 w-4" aria-hidden /> Log adjustment
+                  </Button>
+                ) : undefined
+              }
+            />
+          }
+        />
+      ) : null}
 
       {logging && (
         <LogAdjustmentDialog
@@ -1742,7 +2056,7 @@ function AdjustmentsTab({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -1837,8 +2151,22 @@ function LogAdjustmentDialog({
       onOpenChange={(o) => !o && onClose()}
       title="Log stock adjustment"
       description="Every adjustment appends an immutable audit entry to the stock ledger."
+      size="md"
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button
+            type="submit"
+            form="inv-adj-form"
+            variant={movementType === "write_off" ? "danger" : "primary"}
+            loading={save.isPending}
+          >
+            {movementType === "write_off" ? "Record write-off" : "Record adjustment"}
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={submit} className="grid gap-4">
+      <form id="inv-adj-form" onSubmit={submit} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Warehouse *" htmlFor="la-wh">
             <Select id="la-wh" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
@@ -1907,13 +2235,6 @@ function LogAdjustmentDialog({
         )}
 
         {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
-
-        <div className="cx-actions flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant={movementType === "write_off" ? "danger" : "primary"} disabled={save.isPending}>
-            {save.isPending ? "Recording…" : movementType === "write_off" ? "Record write-off" : "Record adjustment"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

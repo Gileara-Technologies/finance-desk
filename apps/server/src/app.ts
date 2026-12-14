@@ -18,7 +18,10 @@ import type { Env } from "./env";
 import { signedIn } from "./gate";
 import { valid, type AppEnv } from "./hono";
 import { hr } from "./hr/routes";
+import { registerHrIdCardRoutes, registerPublicIdCardRoutes } from "./hr/id-cards";
 import { timesheetsApi } from "./hr/timesheets-routes";
+import { registerIntegrationRoutes } from "./integrations";
+import { registerAiRoutes } from "./ai";
 import { procurement } from "./procurement/routes";
 import { portalPublicRoutes } from "./procurement/portal";
 import { inventoryApi } from "./inventory";
@@ -57,7 +60,7 @@ function cors(request: Request, env: Env): Record<string, string> {
   return {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Unit",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Max-Age": "600",
     Vary: "Origin",
   };
@@ -265,6 +268,9 @@ app.route("/api/supplier-portal", portalPublicRoutes);
 app.all("/api/supplier-portal/*", () => json({ error: "Not found" }, 404));
 app.get("/portal/:token", (c) => Response.redirect(new URL(`/next/portal/${encodeURIComponent(c.req.param("token"))}`, c.req.url).toString(), 302));
 
+// Public: token-gated Virtual Staff ID Card verification (no session auth).
+registerPublicIdCardRoutes(app);
+
 // Public: each company's careers page and its application form (docs/HR-0.17-PLAN.md, section C).
 // Reading is limited like the other public routes; applying is held to a few a quarter-hour per
 // address, and the form's hidden field catches most robots.
@@ -320,6 +326,7 @@ app.post("/api/notifications/read", async (c) => {
 
 // Centra HR (0.17), written on Hono from the start.
 app.route("/api/hr", hr);
+registerHrIdCardRoutes(app);
 
 // Centra Procurement (0.18), on Hono.
 app.route("/api/procurement", procurement);
@@ -332,6 +339,12 @@ app.route("/api/projects", projectsApi);
 
 // Staff Timesheets & Cross-Subsidiary Internal Billing, on Hono.
 app.route("/api/timesheets", timesheetsApi);
+
+// Discord-First Integrations Hub (Admin-only).
+registerIntegrationRoutes(app);
+
+// Private Centra AI Assistant (Cloudflare Workers AI).
+registerAiRoutes(app);
 
 // Centra Finance & Centra shared routes, all on Hono (docs/UPGRADE-PLAN.md).
 app.route("/api", financeApi);

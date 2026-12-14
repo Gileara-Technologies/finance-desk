@@ -1,17 +1,21 @@
-import type { BatchMethod, PaymentBatch, Supplier, WhtCertificate, WhtRateOption } from "@finance-desk/contracts";
-import * as Menu from "@radix-ui/react-dropdown-menu";
+import type { BatchMethod, PaymentBatch, StaffAdvance, Supplier, WhtCertificate, WhtRateOption } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Download, Plus, Printer } from "lucide-react";
+import { Download, Layers, Plus, Printer, Truck } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { ActionMenu, EmptyState, FilterBar, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
+import { SectionTabs } from "@/components/ui/section-tabs";
+import { StepModal, type StepModalStep } from "@/components/ui/step-modal";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { exportCsv, folderFor, type Cell } from "@/lib/export";
+import { cedis } from "@/lib/hr";
 import { address, desktop, requestInit, saveBlob } from "@/lib/platform";
 import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -39,6 +43,10 @@ function payBy(s: Supplier): string {
   return ways.join(" · ") || "-";
 }
 
+type PayablesTab = "suppliers" | "batches" | "advances" | "withholding";
+type ReadyToPay = Awaited<ReturnType<typeof api<"GET /api/batches">>>["ready"][number];
+type WhtRow = Awaited<ReturnType<typeof api<"GET /api/withholding">>>["rows"][number];
+
 /** Suppliers directory, payment batches, staff advances, and withholding tax register. */
 function PayablesPage() {
   const unit = useCurrentUnit();
@@ -46,6 +54,7 @@ function PayablesPage() {
   const rank = RANK[unit?.role ?? ""] ?? 0;
   const isFinance = rank >= 4;
 
+  const [tab, setTab] = useState<PayablesTab>("suppliers");
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [whtMonth, setWhtMonth] = useState(currentMonth);
@@ -95,18 +104,13 @@ function PayablesPage() {
     return list.filter((s) => s.name.toLowerCase().includes(q) || s.tin.toLowerCase().includes(q));
   }, [suppliersData?.suppliers, search]);
 
-  // Keep ticked IDs scoped to currently ready items
-  const readyIds = useMemo(() => new Set((batchesData?.ready ?? []).map((r) => r.id)), [batchesData?.ready]);
+  const readyRows = batchesData?.ready ?? [];
+  const readyIds = useMemo(() => new Set(readyRows.map((r) => r.id)), [readyRows]);
   const validTicked = useMemo(() => [...ticked].filter((id) => readyIds.has(id)), [ticked, readyIds]);
+  const selectedReadyRows = useMemo(() => readyRows.filter((r) => validTicked.includes(r.id)), [readyRows, validTicked]);
 
-  const toggleTick = (id: string) => {
-    setTicked((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
+  const readyTotal = useMemo(() => readyRows.reduce((s, r) => s + Number(r.amount || 0), 0), [readyRows]);
+  const missingTinCount = useMemo(() => (suppliersData?.suppliers ?? []).filter((s) => s.active && !s.tin).length, [suppliersData?.suppliers]);
 
   const downloadBatchFile = async (b: PaymentBatch) => {
     if (!unit) return;
@@ -140,38 +144,6 @@ function PayablesPage() {
     }
   };
 
-  const exportChoices: [string, string, string[], Cell[][]][] = [];
-  if (suppliersData) {
-    const rates = suppliersData.whtRates;
-    exportChoices.push([
-      "Suppliers",
-      "Suppliers",
-      ["Name", "TIN", "Phone", "Email", "Bank", "Account name", "Account number", "MoMo network", "MoMo number", "Withholding", "VAT registered", "Active"],
-      suppliersData.suppliers.map((s) => [
-        s.name,
-        s.tin,
-        s.phone,
-        s.email,
-        s.bankName,
-        s.bankAccountName,
-        s.bankAccountNumber,
-        s.momoNetwork,
-        s.momoNumber,
-        rates.find((r) => r.code === s.whtCode)?.label || "",
-        s.vatRegistered,
-        s.active,
-      ]),
-    ]);
-  }
-  if (isFinance && whtData) {
-    exportChoices.push([
-      "Withholding for the month",
-      `Withholding-${whtData.month}`,
-      ["Date paid", "Request", "Supplier", "Supplier TIN", "Gross (GHS)", "Rate (%)", "Withheld (GHS)", "Paid to supplier (GHS)"],
-      whtData.rows.map((r) => [r.paidOn, r.number, r.supplierName, r.supplierTin, Number(r.gross), Number(r.whtRate), Number(r.withheld), Number(r.net)]),
-    ]);
-  }
-
   const runExport = async (name: string, headers: string[], rows: Cell[][]) => {
     try {
       toast(await exportCsv(name, headers, rows, { unit }));
@@ -180,471 +152,688 @@ function PayablesPage() {
     }
   };
 
-  return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">{suppliersData ? `Payables · ${suppliersData.company}` : "Payables"}</p>
-          <h1 className="text-2xl font-semibold">Suppliers &amp; payables</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            Suppliers are kept on the legal company and shared by every unit beneath it. Pick one on an expenditure request and its details and withholding type come with it.
-          </p>
-        </div>
-        <div className="cx-actions">
-          {exportChoices.length > 0 && (
-            <Menu.Root>
-              <Menu.Trigger className="inline-flex h-9 items-center gap-2 rounded-md border border-border-strong bg-surface px-3 text-sm hover:bg-surface-2">
-                <Download className="h-4 w-4" aria-hidden /> Export CSV
-              </Menu.Trigger>
-              <Menu.Portal>
-                <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
-                  {exportChoices.map(([label, name, headers, rows]) => (
-                    <Menu.Item key={label} onSelect={() => void runExport(name, headers, rows)} className="cursor-pointer rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2">
-                      {label}
-                    </Menu.Item>
-                  ))}
-                </Menu.Content>
-              </Menu.Portal>
-            </Menu.Root>
-          )}
-        </div>
-      </div>
+  const exportMenuItems = useMemo(() => {
+    const items: { label: string; onSelect: () => void }[] = [];
+    if (suppliersData) {
+      const rates = suppliersData.whtRates;
+      items.push({
+        label: "Suppliers CSV",
+        onSelect: () =>
+          void runExport(
+            "Suppliers",
+            ["Name", "TIN", "Phone", "Email", "Bank", "Account name", "Account number", "MoMo network", "MoMo number", "Withholding", "VAT registered", "Active"],
+            suppliersData.suppliers.map((s) => [
+              s.name,
+              s.tin,
+              s.phone,
+              s.email,
+              s.bankName,
+              s.bankAccountName,
+              s.bankAccountNumber,
+              s.momoNetwork,
+              s.momoNumber,
+              rates.find((r) => r.code === s.whtCode)?.label || "",
+              s.vatRegistered,
+              s.active,
+            ]),
+          ),
+      });
+    }
+    if (isFinance && whtData) {
+      items.push({
+        label: `Withholding CSV (${whtData.month})`,
+        onSelect: () =>
+          void runExport(
+            `Withholding-${whtData.month}`,
+            ["Date paid", "Request", "Supplier", "Supplier TIN", "Gross (GHS)", "Rate (%)", "Withheld (GHS)", "Paid to supplier (GHS)"],
+            whtData.rows.map((r) => [r.paidOn, r.number, r.supplierName, r.supplierTin, Number(r.gross), Number(r.whtRate), Number(r.withheld), Number(r.net)]),
+          ),
+      });
+    }
+    return items;
+  }, [suppliersData, isFinance, whtData]);
 
-      {/* Suppliers directory */}
-      <Card className="mt-6">
-        <CardHeader className="flex-wrap gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <Input
-              type="search"
-              placeholder="Find a supplier by name or TIN"
-              aria-label="Find a supplier"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-9 w-64"
-            />
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-4 w-4 rounded border-border-strong" />
-              Show inactive
-            </label>
-          </div>
-          {isFinance && (
-            <Button size="sm" onClick={() => setEditingSupplier("new")}>
-              <Plus className="h-4 w-4" aria-hidden /> Add supplier
-            </Button>
-          )}
-        </CardHeader>
-        <CardBody>
-          {suppliersQuery.error && <p className="text-sm text-danger">{(suppliersQuery.error as Error).message}</p>}
-          {suppliersQuery.isLoading && <p className="text-sm text-muted">Loading…</p>}
-          {suppliersData && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="py-2 pr-3 font-medium">Supplier</th>
-                    <th className="py-2 pr-3 font-medium">TIN</th>
-                    <th className="py-2 pr-3 font-medium">Pay by</th>
-                    <th className="py-2 pr-3 font-medium">Withholding</th>
-                    <th className="py-2 text-right font-medium" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredSuppliers.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-3 text-muted">
-                        {search.trim() ? "No supplier matches that." : isFinance ? "No suppliers yet. Add the ones you pay often." : "No suppliers yet. Finance adds them."}
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredSuppliers.map((s) => {
-                      const extra = [s.phone, s.email, s.vatRegistered ? "VAT registered" : "", s.active ? "" : "Inactive"].filter(Boolean).join(" · ");
-                      const rateLabel = suppliersData.whtRates.find((r) => r.code === s.whtCode)?.label || "-";
-                      return (
-                        <tr key={s.id} className="border-b border-border last:border-0">
-                          <td className="py-2 pr-3">
-                            <div className="font-medium">{s.name}</div>
-                            {extra && <div className="text-xs text-muted">{extra}</div>}
-                          </td>
-                          <td className={cn("whitespace-nowrap py-2 pr-3", !s.tin && "text-warn")}>{s.tin || "Missing"}</td>
-                          <td className="py-2 pr-3">{payBy(s)}</td>
-                          <td className="py-2 pr-3">{rateLabel}</td>
-                          <td className="whitespace-nowrap py-2 text-right">
-                            {isFinance && (
-                              <Button variant="secondary" size="sm" onClick={() => setEditingSupplier(s)}>
-                                Edit
-                              </Button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardBody>
-      </Card>
-
-      {/* Payment batches (finance+) */}
-      {isFinance && (
-        <Card className="mt-6">
-          <CardHeader className="flex-wrap gap-3">
+  const supplierColumns = useMemo<DataGridColumn<Supplier>[]>(
+    () => [
+      {
+        key: "name",
+        header: "Supplier",
+        minWidth: 220,
+        sortable: true,
+        sortValue: (s) => s.name.toLowerCase(),
+        render: (s) => {
+          const extra = [s.phone, s.email, s.vatRegistered ? "VAT registered" : "", s.active ? "" : "Inactive"].filter(Boolean).join(" · ");
+          return (
             <div className="min-w-0">
-              <h2 className="font-semibold">Payment batches</h2>
-              <p className="mt-0.5 text-sm text-muted">
-                Pay several authorised requests in one bank or mobile money upload. Tick them, make the batch, download the file for the bank&apos;s portal, and mark it paid when the bank confirms. Centra never sends money itself.
-              </p>
+              <div className="truncate font-medium text-text">{s.name}</div>
+              {extra && <div className="truncate text-xs text-muted">{extra}</div>}
             </div>
-            <Button
-              size="sm"
-              onClick={() => {
-                if (!validTicked.length) {
-                  toast("Tick the requests to pay together first.", "warn");
-                  return;
-                }
-                setMakeBatchOpen(true);
-              }}
-            >
-              Make a batch{validTicked.length ? ` (${validTicked.length})` : ""}
-            </Button>
-          </CardHeader>
-          <CardBody className="grid gap-6">
-            {batchesQuery.error && <p className="text-sm text-danger">{(batchesQuery.error as Error).message}</p>}
-            {batchesQuery.isLoading && <p className="text-sm text-muted">Loading…</p>}
-            {batchesData && (
-              <>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted">
-                        <th className="w-8 py-2 pr-2" />
-                        <th className="py-2 pr-3 font-medium">Request</th>
-                        <th className="py-2 pr-3 font-medium">Payee</th>
-                        <th className="py-2 pr-3 font-medium">Needed</th>
-                        <th className="py-2 pr-3 font-medium">Bank</th>
-                        <th className="py-2 pr-3 font-medium">MoMo</th>
-                        <th className="py-2 pr-3 text-right font-medium">WHT</th>
-                        <th className="py-2 text-right font-medium">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {batchesData.ready.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="py-3 text-muted">
-                            Nothing is waiting for payment.
-                          </td>
-                        </tr>
-                      ) : (
-                        batchesData.ready.map((r) => (
-                          <tr key={r.id} className="border-b border-border last:border-0">
-                            <td className="py-2 pr-2">
-                              <input
-                                type="checkbox"
-                                checked={ticked.has(r.id)}
-                                onChange={() => toggleTick(r.id)}
-                                aria-label={`Pay ${r.number}`}
-                                className="h-4 w-4 rounded border-border-strong"
-                              />
-                            </td>
-                            <td className="whitespace-nowrap py-2 pr-3 font-medium">
-                              {r.number}
-                              {r.unitName ? ` · ${r.unitName}` : ""}
-                            </td>
-                            <td className="py-2 pr-3">
-                              {r.payee}
-                              {r.evidenceMissing && <span className="ml-1 text-xs text-warn">(awaiting evidence)</span>}
-                            </td>
-                            <td className="whitespace-nowrap py-2 pr-3">{r.dateRequired || "-"}</td>
-                            <td className="py-2 pr-3 text-xs">{r.bank || "-"}</td>
-                            <td className="py-2 pr-3 text-xs">{r.momo || "-"}</td>
-                            <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{Number(r.whtRate) ? `${r.whtRate}%` : "-"}</td>
-                            <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(r.amount)}</td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+          );
+        },
+      },
+      {
+        key: "tin",
+        header: "TIN",
+        minWidth: 130,
+        sortable: true,
+        sortValue: (s) => s.tin,
+        render: (s) => <span className={cn("whitespace-nowrap font-mono text-xs", !s.tin && "text-warn")}>{s.tin || "Missing"}</span>,
+      },
+      {
+        key: "payBy",
+        header: "Pay by",
+        minWidth: 180,
+        render: (s) => <span className="text-xs text-text">{payBy(s)}</span>,
+      },
+      {
+        key: "wht",
+        header: "Withholding",
+        minWidth: 150,
+        render: (s) => <span className="text-xs text-muted">{suppliersData?.whtRates.find((r) => r.code === s.whtCode)?.label || "-"}</span>,
+      },
+      ...(isFinance
+        ? [
+            {
+              key: "actions",
+              header: "",
+              align: "right" as const,
+              width: 90,
+              hideable: false,
+              render: (s: Supplier) => (
+                <Button variant="ghost" size="sm" onClick={() => setEditingSupplier(s)}>
+                  Edit
+                </Button>
+              ),
+            },
+          ]
+        : []),
+    ],
+    [suppliersData?.whtRates, isFinance],
+  );
 
-                <div>
-                  <h3 className="mb-2 text-sm font-semibold">Batches</h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-border text-left text-xs text-muted">
-                          <th className="py-2 pr-3 font-medium">Batch</th>
-                          <th className="py-2 pr-3 font-medium">Way</th>
-                          <th className="py-2 pr-3 font-medium">Pay on</th>
-                          <th className="py-2 pr-3 text-right font-medium">Payments</th>
-                          <th className="py-2 pr-3 text-right font-medium">To send</th>
-                          <th className="py-2 pr-3 font-medium">State</th>
-                          <th className="py-2 text-right font-medium" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {batchesData.batches.length === 0 ? (
-                          <tr>
-                            <td colSpan={7} className="py-3 text-muted">
-                              No batches yet.
-                            </td>
-                          </tr>
-                        ) : (
-                          batchesData.batches.map((b) => {
-                            const failed = b.items.filter((i) => i.result && i.result !== "paid").length;
-                            const state =
-                              b.status === "prepared"
-                                ? "Waiting for the bank"
-                                : b.status === "paid"
-                                  ? failed
-                                    ? `Paid, ${failed} not`
-                                    : "Paid"
-                                  : "Cancelled";
-                            return (
-                              <tr key={b.id} className="border-b border-border last:border-0">
-                                <td className="whitespace-nowrap py-2 pr-3 font-medium">{b.number}</td>
-                                <td className="whitespace-nowrap py-2 pr-3">{b.methodLabel}</td>
-                                <td className="whitespace-nowrap py-2 pr-3">{b.payOn}</td>
-                                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{b.count}</td>
-                                <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(b.total)}</td>
-                                <td className={cn("whitespace-nowrap py-2 pr-3", failed > 0 && "text-warn")}>{state}</td>
-                                <td className="whitespace-nowrap py-2 text-right">
-                                  <div className="inline-flex items-center gap-2">
-                                    <Button variant="secondary" size="sm" onClick={() => void downloadBatchFile(b)}>
-                                      File
-                                    </Button>
-                                    {b.status === "prepared" && (
-                                      <>
-                                        <Button size="sm" onClick={() => setPayingBatch(b)}>
-                                          Mark paid
-                                        </Button>
-                                        <Button variant="secondary" size="sm" onClick={() => setCancellingBatch(b)}>
-                                          Cancel
-                                        </Button>
-                                      </>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+  const readyColumns = useMemo<DataGridColumn<ReadyToPay>[]>(
+    () => [
+      {
+        key: "number",
+        header: "Request",
+        minWidth: 160,
+        sortable: true,
+        sortValue: (r) => r.number,
+        render: (r) => (
+          <span className="whitespace-nowrap font-medium">
+            {r.number}
+            {r.unitName ? <span className="font-normal text-muted"> · {r.unitName}</span> : null}
+          </span>
+        ),
+      },
+      {
+        key: "payee",
+        header: "Payee",
+        minWidth: 180,
+        sortable: true,
+        sortValue: (r) => r.payee.toLowerCase(),
+        render: (r) => (
+          <span>
+            {r.payee}
+            {r.evidenceMissing && <span className="ml-1.5 text-xs text-warn">(awaiting evidence)</span>}
+          </span>
+        ),
+      },
+      {
+        key: "needed",
+        header: "Needed",
+        minWidth: 105,
+        sortable: true,
+        sortValue: (r) => r.dateRequired || "",
+        render: (r) => <span className="whitespace-nowrap text-xs text-muted">{r.dateRequired || "-"}</span>,
+      },
+      {
+        key: "bank",
+        header: "Bank",
+        minWidth: 140,
+        render: (r) => <span className="text-xs text-muted">{r.bank || "-"}</span>,
+      },
+      {
+        key: "momo",
+        header: "MoMo",
+        minWidth: 130,
+        render: (r) => <span className="text-xs text-muted">{r.momo || "-"}</span>,
+      },
+      {
+        key: "wht",
+        header: "WHT",
+        align: "right",
+        minWidth: 70,
+        render: (r) => <span className="whitespace-nowrap tabular-nums text-muted">{Number(r.whtRate) ? `${r.whtRate}%` : "-"}</span>,
+      },
+      {
+        key: "amount",
+        header: "Amount",
+        align: "right",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (r) => Number(r.amount || 0),
+        render: (r) => <span className="whitespace-nowrap font-medium tabular-nums">{fmt(r.amount)}</span>,
+      },
+    ],
+    [],
+  );
+
+  const batchColumns = useMemo<DataGridColumn<PaymentBatch>[]>(
+    () => [
+      {
+        key: "number",
+        header: "Batch",
+        minWidth: 120,
+        sortable: true,
+        sortValue: (b) => b.number,
+        render: (b) => <span className="whitespace-nowrap font-mono font-medium">{b.number}</span>,
+      },
+      {
+        key: "way",
+        header: "Way",
+        minWidth: 140,
+        render: (b) => <span className="whitespace-nowrap">{b.methodLabel}</span>,
+      },
+      {
+        key: "payOn",
+        header: "Pay on",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (b) => b.payOn,
+        render: (b) => <span className="whitespace-nowrap tabular-nums">{b.payOn}</span>,
+      },
+      {
+        key: "count",
+        header: "Payments",
+        align: "right",
+        minWidth: 90,
+        render: (b) => <span className="whitespace-nowrap tabular-nums">{b.count}</span>,
+      },
+      {
+        key: "total",
+        header: "To send",
+        align: "right",
+        minWidth: 120,
+        sortable: true,
+        sortValue: (b) => Number(b.total || 0),
+        render: (b) => <span className="whitespace-nowrap font-medium tabular-nums">{fmt(b.total)}</span>,
+      },
+      {
+        key: "state",
+        header: "State",
+        minWidth: 140,
+        render: (b) => {
+          const failed = b.items.filter((i) => i.result && i.result !== "paid").length;
+          const tone = b.status === "paid" ? (failed ? "warn" : "ok") : b.status === "prepared" ? "warn" : "neutral";
+          const label = b.status === "prepared" ? "Waiting for bank" : b.status === "paid" ? (failed ? `Paid, ${failed} not` : "Paid") : "Cancelled";
+          return <Badge tone={tone}>{label}</Badge>;
+        },
+      },
+      {
+        key: "actions",
+        header: "",
+        align: "right",
+        minWidth: 210,
+        hideable: false,
+        render: (b) => (
+          <div className="inline-flex items-center gap-1.5">
+            <Button variant="secondary" size="sm" onClick={() => void downloadBatchFile(b)}>
+              File
+            </Button>
+            {b.status === "prepared" && (
+              <>
+                <Button size="sm" onClick={() => setPayingBatch(b)}>
+                  Mark paid
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setCancellingBatch(b)}>
+                  Cancel
+                </Button>
               </>
             )}
-          </CardBody>
-        </Card>
-      )}
+          </div>
+        ),
+      },
+    ],
+    [],
+  );
 
-      {/* Staff advances (finance+) */}
-      {isFinance && (
-        <Card className="mt-6">
-          <CardHeader>
-            <div>
-              <h2 className="font-semibold">Staff advances</h2>
-              <p className="mt-0.5 text-sm text-muted">
+  const advanceColumns = useMemo<DataGridColumn<StaffAdvance>[]>(
+    () => [
+      {
+        key: "number",
+        header: "Request",
+        minWidth: 130,
+        sortable: true,
+        sortValue: (a) => a.number,
+        render: (a) => (
+          <Link to="/finance/expenditure" className="whitespace-nowrap font-mono font-medium text-accent hover:underline">
+            {a.number}
+          </Link>
+        ),
+      },
+      {
+        key: "holder",
+        header: "Advanced to",
+        minWidth: 180,
+        sortable: true,
+        sortValue: (a) => a.holder.toLowerCase(),
+        render: (a) => <span>{a.holder}</span>,
+      },
+      {
+        key: "paidOn",
+        header: "Paid",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (a) => a.paidOn,
+        render: (a) => <span className="whitespace-nowrap tabular-nums">{a.paidOn}</span>,
+      },
+      {
+        key: "amount",
+        header: "Amount",
+        align: "right",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (a) => Number(a.amount || 0),
+        render: (a) => <span className="whitespace-nowrap tabular-nums">{fmt(a.amount)}</span>,
+      },
+      {
+        key: "retired",
+        header: "Accounted for",
+        align: "right",
+        minWidth: 115,
+        render: (a) => <span className="whitespace-nowrap tabular-nums">{fmt(a.retired)}</span>,
+      },
+      {
+        key: "outstanding",
+        header: "Outstanding",
+        align: "right",
+        minWidth: 115,
+        sortable: true,
+        sortValue: (a) => Number(a.outstanding || 0),
+        render: (a) => {
+          const overdue = Number(a.outstanding) > 0 && a.days > 30;
+          return <span className={cn("whitespace-nowrap tabular-nums", overdue && "font-semibold text-danger")}>{fmt(a.outstanding)}</span>;
+        },
+      },
+      {
+        key: "days",
+        header: "Days",
+        align: "right",
+        minWidth: 70,
+        sortable: true,
+        sortValue: (a) => (Number(a.outstanding) > 0 ? a.days : -1),
+        render: (a) => <span className="whitespace-nowrap tabular-nums text-muted">{Number(a.outstanding) > 0 ? a.days : "-"}</span>,
+      },
+    ],
+    [],
+  );
+
+  const whtColumns = useMemo<DataGridColumn<WhtRow>[]>(
+    () => [
+      {
+        key: "paidOn",
+        header: "Paid",
+        minWidth: 105,
+        sortable: true,
+        sortValue: (r) => r.paidOn,
+        render: (r) => <span className="whitespace-nowrap tabular-nums">{r.paidOn}</span>,
+      },
+      {
+        key: "number",
+        header: "Request",
+        minWidth: 120,
+        sortable: true,
+        sortValue: (r) => r.number,
+        render: (r) => <span className="whitespace-nowrap font-mono font-medium">{r.number}</span>,
+      },
+      {
+        key: "supplier",
+        header: "Supplier",
+        minWidth: 180,
+        sortable: true,
+        sortValue: (r) => r.supplierName.toLowerCase(),
+        render: (r) => <span>{r.supplierName}</span>,
+      },
+      {
+        key: "tin",
+        header: "TIN",
+        minWidth: 120,
+        render: (r) => <span className={cn("whitespace-nowrap font-mono text-xs", !r.supplierTin && "text-warn")}>{r.supplierTin || "Missing"}</span>,
+      },
+      {
+        key: "gross",
+        header: "Gross",
+        align: "right",
+        minWidth: 105,
+        sortable: true,
+        sortValue: (r) => Number(r.gross || 0),
+        render: (r) => <span className="whitespace-nowrap tabular-nums">{fmt(r.gross)}</span>,
+      },
+      {
+        key: "rate",
+        header: "Rate",
+        align: "right",
+        minWidth: 70,
+        render: (r) => <span className="whitespace-nowrap tabular-nums text-muted">{Number(r.whtRate)}%</span>,
+      },
+      {
+        key: "withheld",
+        header: "Withheld",
+        align: "right",
+        minWidth: 105,
+        sortable: true,
+        sortValue: (r) => Number(r.withheld || 0),
+        render: (r) => <span className="whitespace-nowrap font-medium tabular-nums">{fmt(r.withheld)}</span>,
+      },
+      {
+        key: "cert",
+        header: "",
+        align: "right",
+        width: 115,
+        hideable: false,
+        render: (r) => (
+          <Button variant="secondary" size="sm" disabled={certLoadingId === r.id} onClick={() => void openCertificate(r.id)}>
+            {certLoadingId === r.id ? "Loading…" : "Certificate"}
+          </Button>
+        ),
+      },
+    ],
+    [certLoadingId],
+  );
+
+  const tabItems = useMemo(
+    () =>
+      isFinance
+        ? [
+            { id: "suppliers", label: "Suppliers", badge: suppliersData?.suppliers.length },
+            { id: "batches", label: "Payment batches", badge: readyRows.length || undefined },
+            { id: "advances", label: "Staff advances", badge: advancesData?.open || undefined },
+            { id: "withholding", label: "Withholding tax", badge: whtData?.rows.length || undefined },
+          ]
+        : [{ id: "suppliers", label: "Suppliers", badge: suppliersData?.suppliers.length }],
+    [isFinance, suppliersData?.suppliers.length, readyRows.length, advancesData?.open, whtData?.rows.length],
+  );
+
+  return (
+    <PageShell>
+      <PageHeader
+        icon={<Truck />}
+        title="Suppliers & payables"
+        badge={suppliersData?.company ? <Badge tone="neutral">{suppliersData.company}</Badge> : undefined}
+        actions={
+          <>
+            {exportMenuItems.length > 0 && <ActionMenu label="Export" icon={<Download className="h-3.5 w-3.5" />} size="sm" items={exportMenuItems} />}
+            {isFinance && (
+              <Button size="sm" onClick={() => setEditingSupplier("new")}>
+                <Plus className="h-3.5 w-3.5" aria-hidden /> Add supplier
+              </Button>
+            )}
+          </>
+        }
+        tabs={<SectionTabs label="Payables views" items={tabItems} value={tab} onChange={(v) => setTab(v as PayablesTab)} />}
+      />
+
+      <PageBody flush>
+        <StatStrip cols={isFinance ? 4 : 2} aria-label="Payables summary">
+          <MetricTile
+            label="Suppliers"
+            value={String(suppliersData?.suppliers.length ?? "—")}
+            hint={missingTinCount ? `${missingTinCount} active missing TIN` : "All active suppliers have TINs"}
+            tone={missingTinCount > 0 ? "warn" : "accent"}
+          />
+          {isFinance ? (
+            <>
+              <MetricTile
+                label="Ready for payment"
+                value={cedis(readyTotal)}
+                hint={`${readyRows.length} authorised request${readyRows.length === 1 ? "" : "s"}`}
+                tone={readyRows.length > 0 ? "accent" : "default"}
+              />
+              <MetricTile
+                label="Open staff advances"
+                value={advancesData ? cedis(advancesData.outstanding) : "—"}
+                hint={advancesData ? `${advancesData.open} open advance${advancesData.open === 1 ? "" : "s"}` : "Loading…"}
+                tone={advancesData && advancesData.open > 0 ? "warn" : "ok"}
+              />
+              <MetricTile
+                label={`WHT (${whtMonth})`}
+                value={whtData ? cedis(whtData.totals.withheld) : "—"}
+                hint={whtData ? `Due ${niceDate(whtData.dueOn)}` : "Loading…"}
+              />
+            </>
+          ) : (
+            <MetricTile label="Missing TIN" value={String(missingTinCount)} hint="Required on withholding certificates" tone={missingTinCount > 0 ? "warn" : "ok"} />
+          )}
+        </StatStrip>
+
+        {tab === "suppliers" && (
+          <>
+            <FilterBar>
+              <Input
+                type="search"
+                placeholder="Find a supplier by name or TIN"
+                aria-label="Find a supplier"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-8 w-64 text-xs"
+              />
+              <label className="flex items-center gap-2 text-xs text-muted">
+                <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-3.5 w-3.5 rounded border-border-strong" />
+                Show inactive
+              </label>
+            </FilterBar>
+            {suppliersQuery.error && <p className="px-5 py-3 text-sm text-danger md:px-6">{(suppliersQuery.error as Error).message}</p>}
+            {suppliersQuery.isLoading ? (
+              <p className="px-5 py-6 text-sm text-muted md:px-6">Loading suppliers…</p>
+            ) : (
+              <DataGrid
+                id="payables-suppliers"
+                flush
+                columns={supplierColumns}
+                rows={filteredSuppliers}
+                rowKey={(s) => s.id}
+                empty={
+                  <EmptyState
+                    compact
+                    icon={<Truck />}
+                    title={search.trim() ? "No matching suppliers" : "No suppliers yet"}
+                    description={search.trim() ? "Try another name or TIN." : isFinance ? "Add suppliers you pay often to prefill TIN, payment route, and WHT." : "Finance adds suppliers to the company register."}
+                    action={
+                      isFinance && !search.trim() ? (
+                        <Button size="sm" onClick={() => setEditingSupplier("new")}>
+                          <Plus className="h-3.5 w-3.5" aria-hidden /> Add supplier
+                        </Button>
+                      ) : undefined
+                    }
+                  />
+                }
+              />
+            )}
+          </>
+        )}
+
+        {tab === "batches" && isFinance && (
+          <>
+            <FilterBar
+              actions={
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    if (!validTicked.length) {
+                      toast("Tick the requests to pay together first.", "warn");
+                      return;
+                    }
+                    setMakeBatchOpen(true);
+                  }}
+                >
+                  <Layers className="h-3.5 w-3.5" aria-hidden /> Make a batch{validTicked.length ? ` (${validTicked.length})` : ""}
+                </Button>
+              }
+            >
+              <span className="text-xs text-muted">
+                Tick authorised requests to pay in one bank or mobile money upload. Centra never sends money itself.
+              </span>
+            </FilterBar>
+            {batchesQuery.error && <p className="px-5 py-3 text-sm text-danger md:px-6">{(batchesQuery.error as Error).message}</p>}
+            {batchesQuery.isLoading ? (
+              <p className="px-5 py-6 text-sm text-muted md:px-6">Loading payment batches…</p>
+            ) : (
+              batchesData && (
+                <>
+                  <FlatSection title="Ready for payment" badge={<Badge tone="neutral">{readyRows.length}</Badge>}>
+                    <DataGrid
+                      id="payables-ready"
+                      flush
+                      columns={readyColumns}
+                      rows={readyRows}
+                      rowKey={(r) => r.id}
+                      selectable={() => true}
+                      selectedKeys={new Set(validTicked)}
+                      onSelectedChange={(next) => setTicked(next)}
+                      bulkActions={
+                        <Button size="sm" onClick={() => setMakeBatchOpen(true)}>
+                          Make a batch ({validTicked.length})
+                        </Button>
+                      }
+                      empty={<EmptyState compact title="Nothing waiting for payment" description="Authorised expenditure requests appear here when ready to batch." />}
+                    />
+                  </FlatSection>
+                  <FlatSection title="Payment batches" badge={<Badge tone="neutral">{batchesData.batches.length}</Badge>}>
+                    <DataGrid
+                      id="payables-batches"
+                      flush
+                      columns={batchColumns}
+                      rows={batchesData.batches}
+                      rowKey={(b) => b.id}
+                      empty={<EmptyState compact title="No batches yet" description="Select ready requests above to prepare your first payment batch." />}
+                    />
+                  </FlatSection>
+                </>
+              )
+            )}
+          </>
+        )}
+
+        {tab === "advances" && isFinance && (
+          <>
+            <FilterBar>
+              <span className="text-xs text-muted">
                 {advancesData
                   ? advancesData.open
-                    ? `GHS ${fmt(advancesData.outstanding)} on ${advancesData.open} advance${advancesData.open === 1 ? "" : "s"} is still to be accounted for. Retire each one from its expenditure request.`
+                    ? `GHS ${fmt(advancesData.outstanding)} on ${advancesData.open} advance${advancesData.open === 1 ? "" : "s"} still to be accounted for. Retire each one from its expenditure request.`
                     : "Every advance paid has been accounted for."
-                  : "Advances paid to staff, until they are accounted for with receipts or cash returned."}
-              </p>
-            </div>
-          </CardHeader>
-          <CardBody>
-            {advancesQuery.error && <p className="text-sm text-danger">{(advancesQuery.error as Error).message}</p>}
-            {advancesQuery.isLoading && <p className="text-sm text-muted">Loading…</p>}
-            {advancesData && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted">
-                      <th className="py-2 pr-3 font-medium">Request</th>
-                      <th className="py-2 pr-3 font-medium">Advanced to</th>
-                      <th className="py-2 pr-3 font-medium">Paid</th>
-                      <th className="py-2 pr-3 text-right font-medium">Amount</th>
-                      <th className="py-2 pr-3 text-right font-medium">Accounted for</th>
-                      <th className="py-2 pr-3 text-right font-medium">Outstanding</th>
-                      <th className="py-2 text-right font-medium">Days</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {advancesData.advances.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="py-3 text-muted">
-                          No staff advances have been paid.
-                        </td>
-                      </tr>
-                    ) : (
-                      advancesData.advances.map((a) => {
-                        const out = Number(a.outstanding);
-                        const overdue = out > 0 && a.days > 30;
-                        return (
-                          <tr key={a.id} className="border-b border-border last:border-0">
-                            <td className="whitespace-nowrap py-2 pr-3">
-                              <Link to="/finance/expenditure" className="font-medium text-accent hover:underline">
-                                {a.number}
-                              </Link>
-                            </td>
-                            <td className="py-2 pr-3">{a.holder}</td>
-                            <td className="whitespace-nowrap py-2 pr-3">{a.paidOn}</td>
-                            <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(a.amount)}</td>
-                            <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(a.retired)}</td>
-                            <td className={cn("whitespace-nowrap py-2 pr-3 text-right tabular-nums", overdue && "font-medium text-danger")}>{fmt(a.outstanding)}</td>
-                            <td className="whitespace-nowrap py-2 text-right tabular-nums">{out > 0 ? a.days : "-"}</td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                  : "Advances paid to staff until accounted for with receipts or cash returned."}
+              </span>
+            </FilterBar>
+            {advancesQuery.error && <p className="px-5 py-3 text-sm text-danger md:px-6">{(advancesQuery.error as Error).message}</p>}
+            {advancesQuery.isLoading ? (
+              <p className="px-5 py-6 text-sm text-muted md:px-6">Loading staff advances…</p>
+            ) : (
+              advancesData && (
+                <DataGrid
+                  id="payables-advances"
+                  flush
+                  columns={advanceColumns}
+                  rows={advancesData.advances}
+                  rowKey={(a) => a.id}
+                  empty={<EmptyState compact title="No staff advances" description="Paid staff advances appear here until retired." />}
+                />
+              )
             )}
-          </CardBody>
-        </Card>
-      )}
+          </>
+        )}
 
-      {/* Withholding tax register (finance+) */}
-      {isFinance && (
-        <Card className="mt-6">
-          <CardHeader className="flex-wrap gap-3">
-            <div className="min-w-0">
-              <h2 className="font-semibold">Withholding tax</h2>
-              <p className="mt-0.5 text-sm text-muted">
-                {whtData
-                  ? whtData.rows.length
-                    ? `GHS ${fmt(whtData.totals.withheld)} withheld from ${whtData.rows.length} payment${whtData.rows.length === 1 ? "" : "s"}. Pay it to the GRA and file the return by ${niceDate(whtData.dueOn)}.${whtData.missingTin ? ` ${whtData.missingTin} supplier${whtData.missingTin === 1 ? " has" : "s have"} no TIN yet.` : ""}`
-                    : "Nothing was withheld from payments in this month."
-                  : "Tax withheld from supplier payments, by the month it was paid."}
-              </p>
-            </div>
-            <div className="cx-field max-sm:w-full">
-              <label htmlFor="payables-wht-month">Month</label>
-              <Input id="payables-wht-month" type="month" value={whtMonth} onChange={(e) => setWhtMonth(e.target.value)} className="h-9 w-40 max-sm:w-full" />
-            </div>
-          </CardHeader>
-          <CardBody>
-            {whtQuery.error && <p className="text-sm text-danger">{(whtQuery.error as Error).message}</p>}
-            {whtQuery.isLoading && <p className="text-sm text-muted">Loading…</p>}
-            {whtData && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted">
-                      <th className="py-2 pr-3 font-medium">Paid</th>
-                      <th className="py-2 pr-3 font-medium">Request</th>
-                      <th className="py-2 pr-3 font-medium">Supplier</th>
-                      <th className="py-2 pr-3 font-medium">TIN</th>
-                      <th className="py-2 pr-3 text-right font-medium">Gross</th>
-                      <th className="py-2 pr-3 text-right font-medium">Rate</th>
-                      <th className="py-2 pr-3 text-right font-medium">Withheld</th>
-                      <th className="py-2 text-right font-medium" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {whtData.rows.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="py-3 text-muted">
-                          Nothing was withheld from payments in this month.
-                        </td>
-                      </tr>
-                    ) : (
-                      whtData.rows.map((r) => (
-                        <tr key={r.id} className="border-b border-border last:border-0">
-                          <td className="whitespace-nowrap py-2 pr-3">{r.paidOn}</td>
-                          <td className="whitespace-nowrap py-2 pr-3 font-medium">{r.number}</td>
-                          <td className="py-2 pr-3">{r.supplierName}</td>
-                          <td className={cn("whitespace-nowrap py-2 pr-3", !r.supplierTin && "text-warn")}>{r.supplierTin || "Missing"}</td>
-                          <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(r.gross)}</td>
-                          <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{Number(r.whtRate)}%</td>
-                          <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(r.withheld)}</td>
-                          <td className="whitespace-nowrap py-2 text-right">
-                            <Button variant="secondary" size="sm" disabled={certLoadingId === r.id} onClick={() => void openCertificate(r.id)}>
-                              {certLoadingId === r.id ? "Loading…" : "Certificate"}
-                            </Button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                  {whtData.rows.length > 0 && (
-                    <tfoot>
-                      <tr className="border-t border-border-strong font-medium">
-                        <td colSpan={4} className="py-2 pr-3">
-                          Total
-                        </td>
-                        <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(whtData.totals.gross)}</td>
-                        <td className="py-2 pr-3" />
-                        <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(whtData.totals.withheld)}</td>
-                        <td />
-                      </tr>
-                    </tfoot>
-                  )}
-                </table>
+        {tab === "withholding" && isFinance && (
+          <>
+            <FilterBar>
+              <div className="flex items-center gap-2">
+                <label htmlFor="payables-wht-month" className="text-xs font-medium text-muted">
+                  Month
+                </label>
+                <Input id="payables-wht-month" type="month" value={whtMonth} onChange={(e) => setWhtMonth(e.target.value)} className="h-8 w-40 text-xs" />
               </div>
+              {whtData && (
+                <span className="text-xs text-muted">
+                  {whtData.rows.length
+                    ? `GHS ${fmt(whtData.totals.withheld)} withheld from ${whtData.rows.length} payment${whtData.rows.length === 1 ? "" : "s"} · File & pay GRA by ${niceDate(whtData.dueOn)}.${whtData.missingTin ? ` ${whtData.missingTin} missing TIN.` : ""}`
+                    : "Nothing withheld in this month."}
+                </span>
+              )}
+            </FilterBar>
+            {whtQuery.error && <p className="px-5 py-3 text-sm text-danger md:px-6">{(whtQuery.error as Error).message}</p>}
+            {whtQuery.isLoading ? (
+              <p className="px-5 py-6 text-sm text-muted md:px-6">Loading withholding tax…</p>
+            ) : (
+              whtData && (
+                <DataGrid
+                  id="payables-wht"
+                  flush
+                  columns={whtColumns}
+                  rows={whtData.rows}
+                  rowKey={(r) => r.id}
+                  empty={<EmptyState compact title="No withholding tax this month" description="Withholding deducted from supplier payments will appear here with GRA certificates." />}
+                />
+              )
             )}
-          </CardBody>
-        </Card>
-      )}
+          </>
+        )}
 
-      {/* Dialogs */}
-      {unit && suppliersData && (
-        <SupplierDialog
-          supplier={editingSupplier}
-          whtRates={suppliersData.whtRates}
-          unitId={unit.id}
-          onClose={() => setEditingSupplier(null)}
-          onSaved={() => {
-            void qc.invalidateQueries({ queryKey: ["payables-suppliers"] });
-            void qc.invalidateQueries({ queryKey: ["payables-batches"] });
-          }}
-        />
-      )}
+        {/* Dialogs */}
+        {unit && suppliersData && (
+          <SupplierDialog
+            supplier={editingSupplier}
+            whtRates={suppliersData.whtRates}
+            unitId={unit.id}
+            onClose={() => setEditingSupplier(null)}
+            onSaved={() => {
+              void qc.invalidateQueries({ queryKey: ["payables-suppliers"] });
+              void qc.invalidateQueries({ queryKey: ["payables-batches"] });
+            }}
+          />
+        )}
 
-      {unit && batchesData && (
-        <MakeBatchDialog
-          open={makeBatchOpen}
-          onOpenChange={setMakeBatchOpen}
-          expenseIds={validTicked}
-          totalBeforeWht={batchesData.ready.filter((r) => validTicked.includes(r.id)).reduce((s, r) => s + Number(r.amount), 0)}
-          unitId={unit.id}
-          onCreated={(made) => {
-            setTicked(new Set());
-            toast(`${made.number} is ready: ${made.count} payment${made.count === 1 ? "" : "s"}, GHS ${fmt(made.total)} to send. Download the file for the bank.`);
-            void qc.invalidateQueries({ queryKey: ["payables-batches"] });
-          }}
-        />
-      )}
+        {unit && batchesData && (
+          <MakeBatchStepModal
+            open={makeBatchOpen}
+            onOpenChange={setMakeBatchOpen}
+            selectedRows={selectedReadyRows}
+            unitId={unit.id}
+            onCreated={(made) => {
+              setTicked(new Set());
+              toast(`${made.number} is ready: ${made.count} payment${made.count === 1 ? "" : "s"}, GHS ${fmt(made.total)} to send. Download the file for the bank.`);
+              void qc.invalidateQueries({ queryKey: ["payables-batches"] });
+            }}
+          />
+        )}
 
-      {unit && (
-        <MarkBatchPaidDialog
-          batch={payingBatch}
-          unitId={unit.id}
-          onClose={() => setPayingBatch(null)}
-          onPaid={() => {
-            void qc.invalidateQueries({ queryKey: ["payables-batches"] });
-            void qc.invalidateQueries({ queryKey: ["payables-withholding"] });
-            void qc.invalidateQueries({ queryKey: ["payables-advances"] });
-          }}
-        />
-      )}
+        {unit && (
+          <MarkBatchPaidDialog
+            batch={payingBatch}
+            unitId={unit.id}
+            onClose={() => setPayingBatch(null)}
+            onPaid={() => {
+              void qc.invalidateQueries({ queryKey: ["payables-batches"] });
+              void qc.invalidateQueries({ queryKey: ["payables-withholding"] });
+              void qc.invalidateQueries({ queryKey: ["payables-advances"] });
+            }}
+          />
+        )}
 
-      {unit && (
-        <CancelBatchDialog
-          batch={cancellingBatch}
-          unitId={unit.id}
-          onClose={() => setCancellingBatch(null)}
-          onCancelled={() => {
-            void qc.invalidateQueries({ queryKey: ["payables-batches"] });
-          }}
-        />
-      )}
+        {unit && (
+          <CancelBatchDialog
+            batch={cancellingBatch}
+            unitId={unit.id}
+            onClose={() => setCancellingBatch(null)}
+            onCancelled={() => {
+              void qc.invalidateQueries({ queryKey: ["payables-batches"] });
+            }}
+          />
+        )}
 
-      <WhtCertificateDialog certificate={certificate} company={whtData?.company || suppliersData?.company || ""} onClose={() => setCertificate(null)} />
-    </div>
+        <WhtCertificateDialog certificate={certificate} company={whtData?.company || suppliersData?.company || ""} onClose={() => setCertificate(null)} />
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -742,18 +931,32 @@ function SupplierDialog({
     if (!mutation.isPending) mutation.mutate();
   };
 
+  const close = () => {
+    setSeededKey("");
+    onClose();
+  };
+
   return (
     <Dialog
       open={open}
+      size="lg"
       onOpenChange={(next) => {
-        if (!next) {
-          setSeededKey("");
-          onClose();
-        }
+        if (!next && !mutation.isPending) close();
       }}
       title={existing ? `Edit ${existing.name}` : "Add a supplier"}
+      description="Shared across all units under this legal company."
+      footer={
+        <>
+          <Button variant="ghost" onClick={close} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="supplier-form" loading={mutation.isPending}>
+            {existing ? "Save changes" : "Add supplier"}
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={submit} className="grid gap-4">
+      <form id="supplier-form" onSubmit={submit} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name" htmlFor="sup-name">
             <Input id="sup-name" required maxLength={120} autoFocus value={name} onChange={(e) => setName(e.target.value)} />
@@ -788,7 +991,7 @@ function SupplierDialog({
           Registered for VAT (their invoices carry input VAT)
         </label>
 
-        <h3 className="border-t border-border pt-3 text-sm font-semibold">Bank</h3>
+        <h3 className="border-t border-border pt-3 text-xs font-semibold uppercase tracking-wide text-muted">Bank</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Bank" htmlFor="sup-bank">
             <Input id="sup-bank" maxLength={80} value={bankName} onChange={(e) => setBankName(e.target.value)} />
@@ -804,7 +1007,7 @@ function SupplierDialog({
           </Field>
         </div>
 
-        <h3 className="border-t border-border pt-3 text-sm font-semibold">Mobile money</h3>
+        <h3 className="border-t border-border pt-3 text-xs font-semibold uppercase tracking-wide text-muted">Mobile money</h3>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Network" htmlFor="sup-momo-net">
             <Select id="sup-momo-net" value={momoNetwork} onChange={(e) => setMomoNetwork(e.target.value)}>
@@ -832,38 +1035,31 @@ function SupplierDialog({
             Active (inactive suppliers are hidden when raising requests)
           </label>
         )}
-
-        <div className="cx-actions mt-2 flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : existing ? "Save" : "Add supplier"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
 }
 
-function MakeBatchDialog({
+function MakeBatchStepModal({
   open,
   onOpenChange,
-  expenseIds,
-  totalBeforeWht,
+  selectedRows,
   unitId,
   onCreated,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  expenseIds: string[];
-  totalBeforeWht: number;
+  selectedRows: ReadyToPay[];
   unitId: string;
   onCreated: (batch: PaymentBatch) => void;
 }) {
   const [method, setMethod] = useState<BatchMethod>("bank");
   const [payOn, setPayOn] = useState(accraToday);
   const [note, setNote] = useState("");
+  const [submitError, setSubmitError] = useState("");
+
+  const expenseIds = useMemo(() => selectedRows.map((r) => r.id), [selectedRows]);
+  const totalBeforeWht = useMemo(() => selectedRows.reduce((s, r) => s + Number(r.amount || 0), 0), [selectedRows]);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -874,54 +1070,123 @@ function MakeBatchDialog({
     onSuccess: (made) => {
       onOpenChange(false);
       setNote("");
+      setSubmitError("");
       onCreated(made);
     },
-    onError: (e) => toast((e as Error).message, "warn"),
+    onError: (e) => setSubmitError((e as Error).message),
   });
 
   const handleOpenChange = (next: boolean) => {
     if (next) {
       setPayOn(accraToday());
       setNote("");
+      setSubmitError("");
     }
     onOpenChange(next);
   };
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!mutation.isPending) mutation.mutate();
-  };
+  const steps: StepModalStep[] = [
+    {
+      id: "method",
+      title: "Method & Requests",
+      subtitle: "Confirm the selected expenditure requests and choose bank transfer or mobile money.",
+      content: (
+        <div className="grid gap-4">
+          <Field label="Payment method" htmlFor="batch-method">
+            <Select id="batch-method" value={method} onChange={(e) => setMethod(e.target.value as BatchMethod)}>
+              <option value="bank">Bank transfer (bulk upload)</option>
+              <option value="momo">Mobile money (bulk disbursement)</option>
+            </Select>
+          </Field>
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full text-xs">
+              <thead className="border-b border-border bg-surface-2/50 text-left text-muted">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Request</th>
+                  <th className="px-3 py-2 font-medium">Payee</th>
+                  <th className="px-3 py-2 text-right font-medium">WHT</th>
+                  <th className="px-3 py-2 text-right font-medium">Gross (GHS)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {selectedRows.map((r) => (
+                  <tr key={r.id}>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono font-medium">{r.number}</td>
+                    <td className="px-3 py-2">{r.payee}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted">{Number(r.whtRate) ? `${r.whtRate}%` : "-"}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums">{fmt(r.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ),
+      validate: () => (expenseIds.length === 0 ? "Select at least one request to include in the batch." : null),
+    },
+    {
+      id: "schedule",
+      title: "Date & Reference",
+      subtitle: "Set the payment date and an optional note for the batch.",
+      content: (
+        <div className="grid gap-4">
+          <Field label="Payment date *" htmlFor="batch-payon">
+            <Input id="batch-payon" type="date" required value={payOn} onChange={(e) => setPayOn(e.target.value)} />
+          </Field>
+          <Field label="Note (optional)" htmlFor="batch-note">
+            <Input id="batch-note" maxLength={200} placeholder="e.g. Friday supplier run" value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+        </div>
+      ),
+      validate: () => (!payOn ? "Choose a payment date." : null),
+    },
+    {
+      id: "review",
+      title: "Review & Create",
+      subtitle: "Withholding is calculated from each supplier's details when the batch is created.",
+      content: (
+        <div className="grid gap-4">
+          <dl className="grid grid-cols-[9rem_1fr] gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-2/40 p-4 text-xs">
+            <dt className="text-muted">Payment method</dt>
+            <dd className="font-medium text-text">{method === "bank" ? "Bank transfer (bulk upload)" : "Mobile money (bulk disbursement)"}</dd>
+            <dt className="text-muted">Payment date</dt>
+            <dd className="font-medium tabular-nums text-text">{payOn}</dd>
+            <dt className="text-muted">Requests included</dt>
+            <dd className="font-medium tabular-nums text-text">{expenseIds.length}</dd>
+            <dt className="text-muted">Gross total</dt>
+            <dd className="font-semibold tabular-nums text-text">GHS {fmt(totalBeforeWht)}</dd>
+            {note.trim() && (
+              <>
+                <dt className="text-muted">Note</dt>
+                <dd className="text-text">{note.trim()}</dd>
+              </>
+            )}
+          </dl>
+          {submitError && (
+            <p role="alert" className="text-sm text-danger">
+              {submitError}
+            </p>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <Dialog
+    <StepModal
       open={open}
       onOpenChange={handleOpenChange}
       title="Make a payment batch"
-      description={`${expenseIds.length} request${expenseIds.length === 1 ? "" : "s"}, GHS ${fmt(totalBeforeWht)} before withholding. Withholding comes from each supplier's details.`}
-    >
-      <form onSubmit={submit} className="grid gap-4">
-        <Field label="Pay by" htmlFor="batch-method">
-          <Select id="batch-method" value={method} onChange={(e) => setMethod(e.target.value as BatchMethod)}>
-            <option value="bank">Bank transfer (bulk upload)</option>
-            <option value="momo">Mobile money (bulk disbursement)</option>
-          </Select>
-        </Field>
-        <Field label="Payment date" htmlFor="batch-payon">
-          <Input id="batch-payon" type="date" required value={payOn} onChange={(e) => setPayOn(e.target.value)} />
-        </Field>
-        <Field label="Note (optional)" htmlFor="batch-note">
-          <Input id="batch-note" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
-        <div className="cx-actions mt-2 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Creating…" : "Make the batch"}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+      description={`${expenseIds.length} request${expenseIds.length === 1 ? "" : "s"} · GHS ${fmt(totalBeforeWht)} before withholding.`}
+      size="lg"
+      steps={steps}
+      onFinish={async () => {
+        setSubmitError("");
+        await mutation.mutateAsync().catch(() => undefined);
+      }}
+      finishLabel="Create payment batch"
+      loading={mutation.isPending}
+    />
   );
 }
 
@@ -950,22 +1215,28 @@ function MarkBatchPaidDialog({
   return (
     <Dialog
       open={Boolean(batch)}
-      onOpenChange={(next) => !next && onClose()}
+      size="sm"
+      onOpenChange={(next) => !next && !mutation.isPending && onClose()}
       title={batch ? `Mark ${batch.number} paid?` : ""}
       description={
         batch
           ? `Only once the bank or MoMo portal confirms the payments went out. Each request is marked paid on ${batch.payOn} with ${batch.number} as its voucher, with its withholding recorded.`
           : ""
       }
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button onClick={() => mutation.mutate()} loading={mutation.isPending}>
+            Mark paid
+          </Button>
+        </>
+      }
     >
-      <div className="cx-actions flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
-          Cancel
-        </Button>
-        <Button onClick={() => mutation.mutate()} disabled={mutation.isPending}>
-          {mutation.isPending ? "Marking paid…" : "Mark paid"}
-        </Button>
-      </div>
+      <p className="text-sm text-muted">
+        This will mark {batch?.count ?? 0} payment{batch?.count === 1 ? "" : "s"} totalling <strong className="text-text tabular-nums">GHS {fmt(batch?.total)}</strong> as paid.
+      </p>
     </Dialog>
   );
 }
@@ -994,18 +1265,22 @@ function CancelBatchDialog({
   return (
     <Dialog
       open={Boolean(batch)}
-      onOpenChange={(next) => !next && onClose()}
+      size="sm"
+      onOpenChange={(next) => !next && !mutation.isPending && onClose()}
       title={batch ? `Cancel ${batch.number}?` : ""}
       description="Its requests go back to waiting for payment and can go into another batch. Cancel only if the file was not sent to the bank."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={mutation.isPending}>
+            Keep batch
+          </Button>
+          <Button variant="danger" onClick={() => mutation.mutate()} loading={mutation.isPending}>
+            Cancel batch
+          </Button>
+        </>
+      }
     >
-      <div className="cx-actions flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose} disabled={mutation.isPending}>
-          Keep batch
-        </Button>
-        <Button variant="danger" onClick={() => mutation.mutate()} disabled={mutation.isPending}>
-          {mutation.isPending ? "Cancelling…" : "Cancel the batch"}
-        </Button>
-      </div>
+      <p className="text-sm text-muted">Requests in {batch?.number} will return to the Ready for payment queue.</p>
     </Dialog>
   );
 }
@@ -1014,9 +1289,20 @@ function WhtCertificateDialog({ certificate, company, onClose }: { certificate: 
   return (
     <Dialog
       open={Boolean(certificate)}
+      size="lg"
       onOpenChange={(next) => !next && onClose()}
       title="Withholding tax credit certificate"
       description="Tax deducted at source from a payment to the supplier named below, under the Income Tax Act, 2015 (Act 896)."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+          <Button onClick={() => window.print()}>
+            <Printer className="h-3.5 w-3.5" aria-hidden /> Print / Save PDF
+          </Button>
+        </>
+      }
     >
       {certificate && (
         <div className="grid gap-4 text-sm">
@@ -1064,7 +1350,7 @@ function WhtCertificateDialog({ certificate, company, onClose }: { certificate: 
                   <td className="py-2 pr-3">{certificate.description}</td>
                   <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{fmt(certificate.gross)}</td>
                   <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">{Number(certificate.whtRate)}%</td>
-                  <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums font-medium">{fmt(certificate.withheld)}</td>
+                  <td className="whitespace-nowrap py-2 pr-3 text-right font-medium tabular-nums">{fmt(certificate.withheld)}</td>
                   <td className="whitespace-nowrap py-2 text-right tabular-nums">{fmt(certificate.net)}</td>
                 </tr>
               </tbody>
@@ -1078,15 +1364,6 @@ function WhtCertificateDialog({ certificate, company, onClose }: { certificate: 
           <div className="grid grid-cols-2 gap-6 pt-4 text-xs text-muted">
             <div className="border-t border-border-strong pt-1">Authorised signatory</div>
             <div className="border-t border-border-strong pt-1">Date</div>
-          </div>
-
-          <div className="cx-actions mt-2 flex justify-end gap-2 print:hidden">
-            <Button variant="secondary" onClick={onClose}>
-              Close
-            </Button>
-            <Button onClick={() => window.print()}>
-              <Printer className="h-4 w-4" aria-hidden /> Print / Save PDF
-            </Button>
           </div>
         </div>
       )}

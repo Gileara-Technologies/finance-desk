@@ -100,6 +100,32 @@ function computeEffectiveModules(
   return out;
 }
 
+function roleLabel(role: string): string {
+  if (role === "admin") return "Admin";
+  if (role === "manager") return "Manager";
+  return "Staff";
+}
+
+function modulePillTooltip(
+  mod: { key: ModuleKey; label: string },
+  info: EffectiveModuleInfo,
+  person: PersonEntry,
+  unitName: (id: string) => string,
+  unitModules?: UnitModulesMap,
+): string {
+  if (person.developer) return `${mod.label}: Admin (Developer)`;
+  if (info.level === "off") {
+    return info.disabledByCompany ? `${mod.label}: Off (disabled for company)` : `${mod.label}: Off`;
+  }
+  const grants = (person.access || [])
+    .filter((a) => unitModules?.[a.unitId]?.[mod.key] ?? true)
+    .map((a) => {
+      const level = a.role === "admin" ? "Admin" : a.teams?.[mod.key] ? `${mod.label} team` : roleLabel(a.role);
+      return `${level} · ${unitName(a.unitId)}`;
+    });
+  return grants.length ? `${mod.label}: ${grants.join(" | ")}` : `${mod.label}: ${LEVEL_LABEL[info.level]}`;
+}
+
 function moduleSummaryTooltip(effective: Record<ModuleKey, EffectiveModuleInfo>, isDeveloper: boolean): string {
   return MODULE_META.map(({ key, label }) => {
     const info = effective[key];
@@ -219,6 +245,12 @@ function roleTone(role: string): "neutral" | "ok" | "warn" | "danger" {
   if (role === "admin") return "danger";
   if (role === "manager") return "warn";
   return "neutral";
+}
+
+function accessChipClass(role: string): string {
+  if (role === "admin") return "border-danger/30 bg-danger-bg text-danger";
+  if (role === "manager") return "border-warn/30 bg-warn-bg text-warn";
+  return "border-border-strong bg-surface-2 text-text";
 }
 
 function PeoplePage() {
@@ -434,13 +466,27 @@ function PeoplePage() {
                               </td>
                               <td className="px-3 py-3 text-muted">{p.title || "—"}</td>
                               <td className="px-3 py-3">
-                                <div className="flex flex-wrap gap-1.5">
+                                <div className="flex flex-col items-start gap-1.5">
                                   {(p.access || []).map((a) => (
-                                    <Badge key={`${a.unitId}-${a.role}`} tone={roleTone(a.role)}>
-                                      {describeAccess(a)} · {unitName(a.unitId)}
-                                    </Badge>
+                                    <div key={`${a.unitId}-${a.role}`} className="flex max-w-[240px] items-center gap-1.5">
+                                      <span
+                                        className={cn(
+                                          "inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold leading-tight",
+                                          accessChipClass(a.role),
+                                        )}
+                                      >
+                                        {roleLabel(a.role)}
+                                      </span>
+                                      <span className="truncate text-xs text-muted" title={unitName(a.unitId)}>
+                                        {unitName(a.unitId)}
+                                      </span>
+                                    </div>
                                   ))}
-                                  {p.developer && <Badge tone="ok">Developer</Badge>}
+                                  {p.developer && (
+                                    <span className="inline-flex items-center whitespace-nowrap rounded-md border border-success/30 bg-success-bg px-2 py-0.5 text-[11px] font-semibold leading-tight text-success">
+                                      Developer
+                                    </span>
+                                  )}
                                   {!p.access?.length && !p.developer && <span className="text-xs text-muted">No role</span>}
                                 </div>
                               </td>
@@ -451,6 +497,7 @@ function PeoplePage() {
                                     return (
                                       <span
                                         key={m.key}
+                                        title={modulePillTooltip(m, info, p, unitName, data?.unitModules)}
                                         className={cn(
                                           "inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide",
                                           modulePillClass(info.level),

@@ -8,14 +8,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Plus, Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FilterBar, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
-import { Toolbar } from "@/components/ui/toolbar";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import { StepModal, type StepModalStep } from "@/components/ui/step-modal";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { api } from "../../../lib/api";
@@ -141,6 +142,91 @@ function InventoryStocktakesPage() {
     qc.invalidateQueries({ queryKey: ["inventory", "dashboard"] });
   };
 
+  const columns = useMemo<DataGridColumn<InvStocktake>[]>(
+    () => [
+      {
+        key: "session",
+        header: "Session",
+        stickyLeft: true,
+        hideable: false,
+        sortable: true,
+        sortValue: (s) => s.countNo,
+        minWidth: 190,
+        render: (s) => (
+          <div>
+            <div className="font-mono text-sm font-semibold text-text">{s.countNo}</div>
+            {s.note && <div className="mt-0.5 text-xs text-muted">{s.note}</div>}
+          </div>
+        ),
+      },
+      {
+        key: "warehouse",
+        header: "Warehouse",
+        sortable: true,
+        sortValue: (s) => warehouseName(s),
+        width: 175,
+        minWidth: 130,
+        render: (s) => <span>{warehouseName(s)}</span>,
+      },
+      {
+        key: "status",
+        header: "Status",
+        sortable: true,
+        sortValue: (s) => s.status,
+        width: 120,
+        minWidth: 100,
+        render: (s) => <Badge tone={STATUS_TONE[s.status]}>{INV_STOCKTAKE_STATUS_LABEL[s.status]}</Badge>,
+      },
+      {
+        key: "countedBy",
+        header: "Counted by",
+        sortable: true,
+        sortValue: (s) => personName(s.countedBy),
+        width: 160,
+        minWidth: 120,
+        render: (s) => <span>{personName(s.countedBy)}</span>,
+      },
+      {
+        key: "approvedBy",
+        header: "Approved by",
+        sortable: true,
+        sortValue: (s) => personName(s.approvedBy),
+        width: 160,
+        minWidth: 120,
+        render: (s) => <span>{personName(s.approvedBy)}</span>,
+      },
+      {
+        key: "action",
+        header: "Action",
+        align: "right",
+        hideable: false,
+        width: 145,
+        minWidth: 115,
+        render: (s) => {
+          const actionLabel =
+            s.status === "open"
+              ? "Enter counts"
+              : s.status === "counted"
+                ? "Review variances"
+                : "View report";
+          return (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedId(s.id);
+              }}
+            >
+              {actionLabel}
+            </Button>
+          );
+        },
+      },
+    ],
+    [personName, warehouseName],
+  );
+
   if (selectedId) {
     return (
       <StocktakeDetailView
@@ -156,148 +242,106 @@ function InventoryStocktakesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8">
-      {/* Zone 1: Heading */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold">Physical Stocktakes</h1>
-          <p className="mt-1 text-sm text-muted">
-            Snapshot warehouse stock levels, record physical counts with live variance previews, and reconcile approved adjustments.
-          </p>
-        </div>
-        {(options?.canOperate || options?.canManage) && (
-          <div className="cx-actions">
-            <Button onClick={() => setStartOpen(true)}>
+    <PageShell>
+      <PageHeader
+        icon={<ClipboardList />}
+        title="Physical Stocktakes"
+        subtitle="Snapshot warehouse stock levels, record physical counts with live variance previews, and reconcile approved adjustments."
+        badge={<Badge tone="neutral">{counts.all}</Badge>}
+        actions={
+          (options?.canOperate || options?.canManage) ? (
+            <Button size="sm" onClick={() => setStartOpen(true)}>
               <Plus className="h-4 w-4" /> Start stocktake
             </Button>
-          </div>
-        )}
-      </div>
-
-      {/* Zone 2: Sections */}
-      <div className="mt-5">
-        <SectionTabs<TabId>
-          label="Stocktake views"
-          value={tab}
-          onChange={setTab}
-          items={[
-            {
-              id: "active",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  Open &amp; Counted
-                  {counts.active > 0 && <Badge tone="warn">{counts.active}</Badge>}
-                </span>
-              ),
-            },
-            { id: "reconciled", label: `Reconciled (${counts.reconciled})` },
-            { id: "all", label: `All Sessions (${counts.all})` },
-          ]}
-        />
-      </div>
-
-      {/* Zones 3 & 4: Fields */}
-      <Toolbar>
-        <Field label="Search" htmlFor="st-search" className="cx-wide min-w-[200px] flex-1">
-          <Input
-            id="st-search"
-            placeholder="Count no, warehouse, note, counter…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+          ) : undefined
+        }
+        tabs={
+          <SectionTabs<TabId>
+            label="Stocktake views"
+            value={tab}
+            onChange={setTab}
+            items={[
+              {
+                id: "active",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    Open &amp; Counted
+                    {counts.active > 0 && <Badge tone="warn">{counts.active}</Badge>}
+                  </span>
+                ),
+              },
+              { id: "reconciled", label: `Reconciled (${counts.reconciled})` },
+              { id: "all", label: `All Sessions (${counts.all})` },
+            ]}
           />
-        </Field>
-        <Field label="Warehouse" htmlFor="st-wh" className="min-w-[180px]">
-          <Select id="st-wh" value={warehouseFilter} onChange={(e) => setWarehouseFilter(e.target.value)}>
-            <option value="">All warehouses</option>
-            {(options?.warehouses ?? []).map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </Toolbar>
+        }
+      />
 
-      {/* Zone 5: Records */}
-      {listQuery.error && (
-        <p role="alert" className="mt-4 rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {listQuery.error.message}
-        </p>
-      )}
+      <PageBody flush>
+        <FilterBar>
+          <Field label="Search" htmlFor="st-search" className="min-w-[200px] flex-1">
+            <Input
+              id="st-search"
+              placeholder="Count no, warehouse, note, counter…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </Field>
+          <Field label="Warehouse" htmlFor="st-wh" className="min-w-[180px]">
+            <Select id="st-wh" value={warehouseFilter} onChange={(e) => setWarehouseFilter(e.target.value)}>
+              <option value="">All warehouses</option>
+              {(options?.warehouses ?? []).map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </FilterBar>
 
-      <Card className="mt-4 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="stack-table w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
-              <th className="px-4 py-3 font-semibold">Session</th>
-              <th className="px-4 py-3 font-semibold">Warehouse</th>
-              <th className="px-4 py-3 font-semibold">Status</th>
-              <th className="px-4 py-3 font-semibold">Counted by</th>
-              <th className="px-4 py-3 font-semibold">Approved by</th>
-              <th className="px-4 py-3 text-right font-semibold">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {listQuery.isLoading ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                  Loading stocktake sessions…
-                </td>
-              </tr>
-            ) : filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                  No stocktake sessions in this view.
-                </td>
-              </tr>
-            ) : (
-              filtered.map((s) => {
-                const actionLabel =
-                  s.status === "open"
-                    ? "Enter counts"
-                    : s.status === "counted"
-                      ? "Review variances"
-                      : "View report";
-                return (
-                  <tr
-                    key={s.id}
-                    className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-surface-2/60"
-                    onClick={() => setSelectedId(s.id)}
-                  >
-                    <td data-stack-title="" className="px-4 py-3">
-                      <div className="font-mono text-sm font-semibold text-text">{s.countNo}</div>
-                      {s.note && <div className="mt-0.5 text-xs text-muted">{s.note}</div>}
-                    </td>
-                    <td data-label="Warehouse" className="px-4 py-3">
-                      {warehouseName(s)}
-                    </td>
-                    <td data-label="Status" className="px-4 py-3">
-                      <Badge tone={STATUS_TONE[s.status]}>{INV_STOCKTAKE_STATUS_LABEL[s.status]}</Badge>
-                    </td>
-                    <td data-label="Counted by" className="px-4 py-3">
-                      {personName(s.countedBy)}
-                    </td>
-                    <td data-label="Approved by" className="px-4 py-3">
-                      {personName(s.approvedBy)}
-                    </td>
-                    <td
-                      data-actions=""
-                      className="px-4 py-3 text-right"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Button variant="secondary" size="sm" onClick={() => setSelectedId(s.id)}>
-                        {actionLabel}
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
-        </div>
-      </Card>
+        {listQuery.error && (
+          <p role="alert" className="rounded-lg border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {listQuery.error.message}
+          </p>
+        )}
+
+        {listQuery.isLoading ? (
+          <TableSkeleton rows={6} />
+        ) : !listQuery.error ? (
+          <DataGrid
+            flush
+            id="inventory-stocktakes"
+            columns={columns}
+            rows={filtered}
+            rowKey={(s) => s.id}
+            onRowOpen={(s) => setSelectedId(s.id)}
+            toolbarLeft={
+              <span className="text-xs font-medium tabular-nums text-muted">
+                {filtered.length.toLocaleString("en-GB")} {filtered.length === 1 ? "session" : "sessions"}
+              </span>
+            }
+            empty={
+              <EmptyState
+                compact
+                icon={<ClipboardList />}
+                title="No stocktake sessions in this view"
+                description={
+                  search || warehouseFilter
+                    ? "Try clearing your search or warehouse filter."
+                    : "Start a physical stocktake to snapshot current warehouse balances and record shelf counts."
+                }
+                action={
+                  !search && !warehouseFilter && (options?.canOperate || options?.canManage) ? (
+                    <Button size="sm" onClick={() => setStartOpen(true)}>
+                      <Plus className="h-4 w-4" /> Start stocktake
+                    </Button>
+                  ) : undefined
+                }
+              />
+            }
+          />
+        ) : null}
+      </PageBody>
 
       {startOpen && options && (
         <StartStocktakeDialog
@@ -312,7 +356,7 @@ function InventoryStocktakesPage() {
           }}
         />
       )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -341,12 +385,14 @@ function StartStocktakeDialog({
     return w?.id || options.warehouses[0]?.id || "";
   });
   const [note, setNote] = useState("");
-  const [validationError, setValidationError] = useState("");
 
   const availableWarehouses = useMemo(
     () => options.warehouses.filter((w) => w.active && (!entityId || w.entityId === entityId || w.isShared)),
     [options.warehouses, entityId],
   );
+
+  const selectedEntity = entities.find((e) => e.id === entityId);
+  const selectedWarehouse = availableWarehouses.find((w) => w.id === warehouseId);
 
   const startMut = useMutation({
     mutationFn: () =>
@@ -356,76 +402,109 @@ function StartStocktakeDialog({
     onSuccess: (st) => onCreated(st),
   });
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setValidationError("");
-    if (!entityId) return setValidationError("Choose the company.");
-    if (!warehouseId) return setValidationError("Choose the warehouse to count.");
-    startMut.mutate();
-  }
+  const steps: StepModalStep[] = [
+    {
+      id: "scope",
+      title: "Scope & warehouse",
+      subtitle: "Select the company and warehouse to snapshot for physical counting.",
+      validate: () => {
+        if (!entityId) return "Choose the company.";
+        if (!warehouseId) return "Choose the warehouse to count.";
+        return null;
+      },
+      content: (
+        <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label="Company" htmlFor="nst-entity">
+              <Select
+                id="nst-entity"
+                value={entityId}
+                onChange={(e) => {
+                  setEntityId(e.target.value);
+                  setWarehouseId("");
+                }}
+              >
+                {entities.map((ent) => (
+                  <option key={ent.id} value={ent.id}>
+                    {ent.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Warehouse" htmlFor="nst-wh">
+              <Select id="nst-wh" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
+                <option value="">Select warehouse…</option>
+                {availableWarehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.code})
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
+
+          <Field label="Session note" htmlFor="nst-note" hint="Optional — e.g. Q4 cycle count or year-end physical audit.">
+            <Textarea
+              id="nst-note"
+              className="min-h-20"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Field>
+        </div>
+      ),
+    },
+    {
+      id: "confirm",
+      title: "Confirm snapshot",
+      subtitle: "Review the count session scope before taking a system stock snapshot.",
+      content: (
+        <div className="grid gap-4">
+          <dl className="grid gap-3 rounded-lg border border-border bg-surface-2/40 p-3.5 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Company</dt>
+              <dd className="mt-0.5 font-medium text-text">{selectedEntity?.name || "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Warehouse</dt>
+              <dd className="mt-0.5 font-medium text-text">
+                {selectedWarehouse ? `${selectedWarehouse.name} (${selectedWarehouse.code})` : "—"}
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Session note</dt>
+              <dd className="mt-0.5 text-text">{note.trim() || "—"}</dd>
+            </div>
+          </dl>
+
+          <p className="rounded-lg border border-border bg-surface-2/30 px-3.5 py-2.5 text-xs text-muted">
+            Opening this stocktake captures current system quantities for every stocked item in the selected warehouse. No stock adjustments are posted until counts are submitted and reconciled by an approver.
+          </p>
+
+          {startMut.error && (
+            <p role="alert" className="text-sm text-danger">
+              {startMut.error.message}
+            </p>
+          )}
+        </div>
+      ),
+    },
+  ];
 
   return (
-    <Dialog
+    <StepModal
       open
       onOpenChange={(o) => !o && onClose()}
       title="Start physical stocktake"
       description="Snapshots current system quantities for every stocked item in the selected warehouse."
-    >
-      <form className="grid gap-4" onSubmit={handleSubmit}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Company" htmlFor="nst-entity">
-            <Select
-              id="nst-entity"
-              value={entityId}
-              onChange={(e) => {
-                setEntityId(e.target.value);
-                setWarehouseId("");
-              }}
-            >
-              {entities.map((ent) => (
-                <option key={ent.id} value={ent.id}>
-                  {ent.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Warehouse" htmlFor="nst-wh">
-            <Select id="nst-wh" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)}>
-              <option value="">Select warehouse…</option>
-              {availableWarehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name} ({w.code})
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-
-        <Field label="Session note" htmlFor="nst-note" hint="Optional — e.g. Q4 cycle count or year-end physical audit.">
-          <Textarea
-            id="nst-note"
-            className="min-h-20"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </Field>
-
-        {(validationError || startMut.error) && (
-          <p role="alert" className="text-sm text-danger">
-            {validationError || startMut.error?.message}
-          </p>
-        )}
-
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={startMut.isPending}>
-            <ClipboardList className="h-4 w-4" /> Open count session
-          </Button>
-        </div>
-      </form>
-    </Dialog>
+      size="md"
+      steps={steps}
+      loading={startMut.isPending}
+      finishLabel="Open count session"
+      onFinish={async () => {
+        await startMut.mutateAsync().catch(() => undefined);
+      }}
+    />
   );
 }
 
@@ -564,273 +643,251 @@ function StocktakeDetailView({
   const anyError = validationError || countMut.error?.message || approveMut.error?.message || cancelMut.error?.message;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline"
-      >
-        <ArrowLeft className="h-4 w-4" /> Back to stocktakes
-      </button>
+    <PageShell>
+      <PageHeader
+        icon={<ClipboardList />}
+        title={st ? <span className="font-mono">{st.countNo}</span> : "Stocktake session"}
+        badge={st ? <Badge tone={STATUS_TONE[st.status]}>{INV_STOCKTAKE_STATUS_LABEL[st.status]}</Badge> : undefined}
+        subtitle={
+          st
+            ? `${warehouseName(st)} · Opened ${formatDateTime(st.createdAt)}${st.note ? ` · ${st.note}` : ""}`
+            : undefined
+        }
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4" /> Back to stocktakes
+            </Button>
+            {st && canCancel && !confirmCancel && (
+              <Button variant="secondary" size="sm" onClick={() => setConfirmCancel(true)}>
+                <Ban className="h-4 w-4" /> Cancel session
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {detailQuery.isLoading && <p className="mt-6 text-sm text-muted">Loading stocktake session…</p>}
-      {detailQuery.error && <p className="mt-6 text-sm text-danger">{detailQuery.error.message}</p>}
+      <PageBody flush>
+        {detailQuery.isLoading && <TableSkeleton rows={6} />}
+        {detailQuery.error && (
+          <p role="alert" className="rounded-lg border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {detailQuery.error.message}
+          </p>
+        )}
 
-      {st && (
-        <>
-          {/* Heading */}
-          <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-mono text-2xl font-semibold">{st.countNo}</h1>
-                <Badge tone={STATUS_TONE[st.status]}>{INV_STOCKTAKE_STATUS_LABEL[st.status]}</Badge>
-              </div>
-              <p className="mt-1 text-sm text-muted">
-                {warehouseName(st)} · Opened {formatDateTime(st.createdAt)}
-                {st.note ? ` · ${st.note}` : ""}
-              </p>
-            </div>
-            {canCancel && !confirmCancel && (
-              <div className="cx-actions">
-                <Button variant="secondary" onClick={() => setConfirmCancel(true)}>
-                  <Ban className="h-4 w-4" /> Cancel session
-                </Button>
+        {st && (
+          <>
+            {confirmCancel && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/40 bg-danger-bg px-4 py-3 text-sm">
+                <span className="text-danger">Cancel stocktake {st.countNo}? No stock adjustments will be posted.</span>
+                <div className="cx-actions flex gap-2">
+                  <Button variant="secondary" size="sm" onClick={() => setConfirmCancel(false)}>
+                    Keep open
+                  </Button>
+                  <Button variant="danger" size="sm" disabled={cancelMut.isPending} onClick={() => cancelMut.mutate()}>
+                    Confirm cancel
+                  </Button>
+                </div>
               </div>
             )}
-          </div>
 
-          {confirmCancel && (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/40 bg-danger-bg px-4 py-3 text-sm">
-              <span className="text-danger">Cancel stocktake {st.countNo}? No stock adjustments will be posted.</span>
-              <div className="cx-actions flex gap-2">
-                <Button variant="secondary" size="sm" onClick={() => setConfirmCancel(false)}>
-                  Keep open
-                </Button>
-                <Button variant="danger" size="sm" disabled={cancelMut.isPending} onClick={() => cancelMut.mutate()}>
-                  Confirm cancel
-                </Button>
-              </div>
-            </div>
-          )}
+            {/* Live variance summary */}
+            <StatStrip cols={4}>
+              <MetricTile label="Items in snapshot" value={summary.totalLines.toLocaleString("en-GB")} />
+              <MetricTile
+                label="Lines with variance"
+                value={summary.varianceLines.toLocaleString("en-GB")}
+                tone={summary.varianceLines > 0 ? "warn" : "ok"}
+              />
+              <MetricTile
+                label="Net qty variance"
+                value={summary.netQty > 0 ? `+${summary.netQty}` : String(summary.netQty)}
+                tone={summary.netQty > 0 ? "ok" : summary.netQty < 0 ? "danger" : "default"}
+              />
+              <MetricTile
+                label="Net value variance"
+                value={formatMoneyPesewas(summary.netValuePesewas)}
+                tone={summary.netValuePesewas > 0 ? "ok" : summary.netValuePesewas < 0 ? "danger" : "default"}
+              />
+            </StatStrip>
 
-          {/* Live variance summary */}
-          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Card>
-              <CardBody className="py-3">
-                <div className="text-xs uppercase tracking-wide text-muted">Items in snapshot</div>
-                <div className="mt-1 text-xl font-semibold">{summary.totalLines}</div>
-              </CardBody>
-            </Card>
-            <Card>
-              <CardBody className="py-3">
-                <div className="text-xs uppercase tracking-wide text-muted">Lines with variance</div>
-                <div className={`mt-1 text-xl font-semibold ${summary.varianceLines > 0 ? "text-warn" : "text-text"}`}>
-                  {summary.varianceLines}
-                </div>
-              </CardBody>
-            </Card>
-            <Card>
-              <CardBody className="py-3">
-                <div className="text-xs uppercase tracking-wide text-muted">Net qty variance</div>
-                <div
-                  className={`mt-1 text-xl font-semibold ${
-                    summary.netQty > 0 ? "text-success" : summary.netQty < 0 ? "text-danger" : "text-text"
-                  }`}
-                >
-                  {summary.netQty > 0 ? `+${summary.netQty}` : summary.netQty}
-                </div>
-              </CardBody>
-            </Card>
-            <Card>
-              <CardBody className="py-3">
-                <div className="text-xs uppercase tracking-wide text-muted">Net value variance</div>
-                <div
-                  className={`mt-1 text-xl font-semibold ${
-                    summary.netValuePesewas > 0
-                      ? "text-success"
-                      : summary.netValuePesewas < 0
-                        ? "text-danger"
-                        : "text-text"
-                  }`}
-                >
-                  {formatMoneyPesewas(summary.netValuePesewas)}
-                </div>
-              </CardBody>
-            </Card>
-          </div>
-
-          {/* Audit actors */}
-          {(st.countedBy || st.approvedBy) && (
-            <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
-              {st.countedBy && (
-                <span>
-                  Counted by <strong className="text-text">{personName(st.countedBy)}</strong> on {formatDateTime(st.countedAt)}
-                </span>
-              )}
-              {st.approvedBy && (
-                <span>
-                  Reconciled by <strong className="text-text">{personName(st.approvedBy)}</strong> on {formatDateTime(st.approvedAt)}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* SoD warning */}
-          {st.status === "counted" && isCounter && (
-            <p className="mt-4 rounded-md border border-warn/40 bg-warn-bg px-4 py-3 text-sm text-warn">
-              Segregation of duties: you submitted the physical count for this session, so another inventory manager or admin must approve and reconcile the variances.
-            </p>
-          )}
-
-          {/* Lines table */}
-          <Card className="mt-4 overflow-hidden">
-            <CardHeader>
-              <CardTitle>Count sheet</CardTitle>
-              <span className="text-xs text-muted">
-                {canCount ? "Enter actual physical quantities counted on the shelf." : "Recorded counts vs system snapshot."}
-              </span>
-            </CardHeader>
-            <div className="overflow-x-auto">
-              <table className="stack-table w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
-                  <th className="px-4 py-3 font-semibold">Item</th>
-                  <th className="px-4 py-3 text-right font-semibold">System qty</th>
-                  <th className="px-4 py-3 text-right font-semibold">Physical count</th>
-                  <th className="px-4 py-3 text-right font-semibold">Variance</th>
-                  <th className="px-4 py-3 text-right font-semibold">Variance value</th>
-                  <th className="px-4 py-3 font-semibold">Reason</th>
-                </tr>
-              </thead>
-              <tbody>
-                {lines.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                      No stocked items were in this warehouse when the snapshot was taken.
-                    </td>
-                  </tr>
-                ) : (
-                  lines.map((l) => {
-                    const countedVal = canCount
-                      ? Number(countsMap[l.id] ?? l.qtySystem)
-                      : (l.qtyCounted ?? l.qtySystem);
-                    const variance = Number.isFinite(countedVal) ? countedVal - l.qtySystem : 0;
-                    const valueVar = Math.round(variance * l.unitCostPesewas);
-                    return (
-                      <tr key={l.id} className="border-b border-border last:border-0">
-                        <td data-stack-title="" className="px-4 py-3">
-                          <div className="font-medium text-text">{l.itemName || l.itemId}</div>
-                          {l.sku && <div className="font-mono text-xs text-muted">{l.sku}</div>}
-                        </td>
-                        <td data-label="System qty" className="px-4 py-3 text-right font-mono">
-                          {l.qtySystem}
-                        </td>
-                        <td data-label="Physical count" className="px-4 py-3 text-right">
-                          {canCount ? (
-                            <Input
-                              type="number"
-                              min="0"
-                              step="any"
-                              aria-label={`Physical count for ${l.itemName || l.itemId}`}
-                              className="ml-auto h-9 w-28 text-right font-mono"
-                              value={countsMap[l.id] ?? String(l.qtySystem)}
-                              onChange={(e) => setCountsMap((p) => ({ ...p, [l.id]: e.target.value }))}
-                            />
-                          ) : (
-                            <span className="font-mono">{l.qtyCounted ?? "—"}</span>
-                          )}
-                        </td>
-                        <td
-                          data-label="Variance"
-                          className={`px-4 py-3 text-right font-mono font-medium ${
-                            variance > 0 ? "text-success" : variance < 0 ? "text-danger" : "text-muted"
-                          }`}
-                        >
-                          {variance > 0 ? `+${variance}` : variance}
-                        </td>
-                        <td
-                          data-label="Variance value"
-                          className={`px-4 py-3 text-right font-mono ${
-                            valueVar > 0 ? "text-success" : valueVar < 0 ? "text-danger" : "text-muted"
-                          }`}
-                        >
-                          {formatMoneyPesewas(valueVar)}
-                        </td>
-                        <td data-label="Reason" className="px-4 py-3">
-                          {canCount ? (
-                            <Input
-                              placeholder={variance !== 0 ? "Explain variance…" : "Optional"}
-                              aria-label={`Variance reason for ${l.itemName || l.itemId}`}
-                              className="h-9 min-w-[160px]"
-                              value={reasonsMap[l.id] ?? ""}
-                              onChange={(e) => setReasonsMap((p) => ({ ...p, [l.id]: e.target.value }))}
-                            />
-                          ) : (
-                            <span className="text-muted">{l.reason || "—"}</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
+            {/* Audit actors */}
+            {(st.countedBy || st.approvedBy) && (
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted">
+                {st.countedBy && (
+                  <span>
+                    Counted by <strong className="text-text">{personName(st.countedBy)}</strong> on {formatDateTime(st.countedAt)}
+                  </span>
                 )}
-              </tbody>
-            </table>
-            </div>
-          </Card>
+                {st.approvedBy && (
+                  <span>
+                    Reconciled by <strong className="text-text">{personName(st.approvedBy)}</strong> on {formatDateTime(st.approvedAt)}
+                  </span>
+                )}
+              </div>
+            )}
 
-          {anyError && (
-            <p role="alert" className="mt-4 rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
-              {anyError}
-            </p>
-          )}
+            {/* SoD warning */}
+            {st.status === "counted" && isCounter && (
+              <p className="rounded-lg border border-warn/40 bg-warn-bg px-4 py-3 text-sm text-warn">
+                Segregation of duties: you submitted the physical count for this session, so another inventory manager or admin must approve and reconcile the variances.
+              </p>
+            )}
 
-          {/* Submit counts panel */}
-          {canCount && lines.length > 0 && (
-            <Card className="mt-4">
-              <CardBody className="grid gap-3">
-                <Field label="Count submission note" htmlFor="st-sub-note">
-                  <Input
-                    id="st-sub-note"
-                    placeholder="Optional summary of count findings"
-                    value={submitNote}
-                    onChange={(e) => setSubmitNote(e.target.value)}
+            {/* Lines table */}
+            <FlatSection
+              title="Count sheet"
+              action={
+                <span className="text-xs text-muted">
+                  {canCount ? "Enter actual physical quantities counted on the shelf." : "Recorded counts vs system snapshot."}
+                </span>
+              }
+            >
+              {lines.length === 0 ? (
+                <div className="py-6">
+                  <EmptyState
+                    compact
+                    icon={<ClipboardList />}
+                    title="No stocked items in snapshot"
+                    description="No stocked items were in this warehouse when the snapshot was taken."
                   />
-                </Field>
-                <div className="cx-actions flex justify-end">
-                  <Button disabled={countMut.isPending} onClick={handleSubmitCounts}>
-                    <Save className="h-4 w-4" /> Submit physical counts
-                  </Button>
                 </div>
-              </CardBody>
-            </Card>
-          )}
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="stack-table w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                        <th className="py-2.5 pr-4 font-semibold">Item</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">System qty</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Physical count</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Variance</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Variance value</th>
+                        <th className="py-2.5 pl-3 font-semibold">Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {lines.map((l) => {
+                        const countedVal = canCount
+                          ? Number(countsMap[l.id] ?? l.qtySystem)
+                          : (l.qtyCounted ?? l.qtySystem);
+                        const variance = Number.isFinite(countedVal) ? countedVal - l.qtySystem : 0;
+                        const valueVar = Math.round(variance * l.unitCostPesewas);
+                        return (
+                          <tr key={l.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
+                            <td data-stack-title="" className="py-2.5 pr-4">
+                              <div className="font-medium text-text">{l.itemName || l.itemId}</div>
+                              {l.sku && <div className="font-mono text-xs text-muted">{l.sku}</div>}
+                            </td>
+                            <td data-label="System qty" className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums">
+                              {l.qtySystem}
+                            </td>
+                            <td data-label="Physical count" className="px-3 py-2.5 text-right">
+                              {canCount ? (
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  step="any"
+                                  aria-label={`Physical count for ${l.itemName || l.itemId}`}
+                                  className="ml-auto h-9 w-28 text-right font-mono tabular-nums"
+                                  value={countsMap[l.id] ?? String(l.qtySystem)}
+                                  onChange={(e) => setCountsMap((p) => ({ ...p, [l.id]: e.target.value }))}
+                                />
+                              ) : (
+                                <span className="font-mono tabular-nums">{l.qtyCounted ?? "—"}</span>
+                              )}
+                            </td>
+                            <td
+                              data-label="Variance"
+                              className={`whitespace-nowrap px-3 py-2.5 text-right font-mono font-medium tabular-nums ${
+                                variance > 0 ? "text-success" : variance < 0 ? "text-danger" : "text-muted"
+                              }`}
+                            >
+                              {variance > 0 ? `+${variance}` : variance}
+                            </td>
+                            <td
+                              data-label="Variance value"
+                              className={`whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums ${
+                                valueVar > 0 ? "text-success" : valueVar < 0 ? "text-danger" : "text-muted"
+                              }`}
+                            >
+                              {formatMoneyPesewas(valueVar)}
+                            </td>
+                            <td data-label="Reason" className="py-2.5 pl-3">
+                              {canCount ? (
+                                <Input
+                                  placeholder={variance !== 0 ? "Explain variance…" : "Optional"}
+                                  aria-label={`Variance reason for ${l.itemName || l.itemId}`}
+                                  className="h-9 min-w-[160px]"
+                                  value={reasonsMap[l.id] ?? ""}
+                                  onChange={(e) => setReasonsMap((p) => ({ ...p, [l.id]: e.target.value }))}
+                                />
+                              ) : (
+                                <span className="text-muted">{l.reason || "—"}</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </FlatSection>
 
-          {/* Manager approve & reconcile panel */}
-          {canApprove && (
-            <Card className="mt-4">
-              <CardBody className="grid gap-3">
-                <Field
-                  label="Reconciliation approval note"
-                  htmlFor="st-app-note"
-                  hint="Approving posts immutable stocktake variance movements to the stock ledger and updates warehouse stock levels."
-                >
-                  <Input
-                    id="st-app-note"
-                    placeholder="Optional manager approval note"
-                    value={approveNote}
-                    onChange={(e) => setApproveNote(e.target.value)}
-                  />
-                </Field>
-                <div className="cx-actions flex justify-end">
-                  <Button disabled={approveMut.isPending} onClick={() => approveMut.mutate()}>
-                    <CheckCircle2 className="h-4 w-4" /> Approve &amp; reconcile variances
-                  </Button>
+            {anyError && (
+              <p role="alert" className="rounded-lg border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+                {anyError}
+              </p>
+            )}
+
+            {/* Submit counts panel */}
+            {canCount && lines.length > 0 && (
+              <FlatSection title="Submit physical counts" padded>
+                <div className="grid max-w-3xl gap-3">
+                  <Field label="Count submission note" htmlFor="st-sub-note">
+                    <Input
+                      id="st-sub-note"
+                      placeholder="Optional summary of count findings"
+                      value={submitNote}
+                      onChange={(e) => setSubmitNote(e.target.value)}
+                    />
+                  </Field>
+                  <div className="cx-actions flex justify-end">
+                    <Button disabled={countMut.isPending} onClick={handleSubmitCounts}>
+                      <Save className="h-4 w-4" /> Submit physical counts
+                    </Button>
+                  </div>
                 </div>
-              </CardBody>
-            </Card>
-          )}
-        </>
-      )}
-    </div>
+              </FlatSection>
+            )}
+
+            {/* Manager approve & reconcile panel */}
+            {canApprove && (
+              <FlatSection title="Approve & reconcile variances" padded>
+                <div className="grid max-w-3xl gap-3">
+                  <Field
+                    label="Reconciliation approval note"
+                    htmlFor="st-app-note"
+                    hint="Approving posts immutable stocktake variance movements to the stock ledger and updates warehouse stock levels."
+                  >
+                    <Input
+                      id="st-app-note"
+                      placeholder="Optional manager approval note"
+                      value={approveNote}
+                      onChange={(e) => setApproveNote(e.target.value)}
+                    />
+                  </Field>
+                  <div className="cx-actions flex justify-end">
+                    <Button disabled={approveMut.isPending} onClick={() => approveMut.mutate()}>
+                      <CheckCircle2 className="h-4 w-4" /> Approve &amp; reconcile variances
+                    </Button>
+                  </div>
+                </div>
+              </FlatSection>
+            )}
+          </>
+        )}
+      </PageBody>
+    </PageShell>
   );
 }

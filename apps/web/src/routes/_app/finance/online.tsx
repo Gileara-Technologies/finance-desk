@@ -1,18 +1,17 @@
-import type { OnlinePaymentItem } from "@finance-desk/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { Download } from "lucide-react";
-import { useState } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FilterBar, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import type { OnlinePaymentItem } from "@finance-desk/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { CreditCard, Download } from "lucide-react";
+import { useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/cn";
 import { exportCsv } from "@/lib/export";
-import { appLink } from "@/lib/platform";
 import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -95,203 +94,243 @@ function OnlinePaymentsPage() {
     }
   };
 
-  return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">
-            {data?.company ? `Online payments · ${data.company}` : "Online payments"}
-          </p>
-          <h1 className="text-2xl font-semibold">Online payments</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            {data && !data.enabled
-              ? "Paystack is not set up for this company yet. Once its secret key is added on the server, clients can pay invoices online and the payments show here."
-              : "Clients pay invoices by mobile money, card or bank through Paystack, from the Pay online button in the invoice email or a payment link. Each payment is recorded on its invoice by itself; Paystack's fee goes to the books as a cost."}
-          </p>
-        </div>
-        <div className="cx-actions">
-          {data && (
-            <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
-              <Download className="h-4 w-4" aria-hidden /> Export
+  const paymentColumns = useMemo<DataGridColumn<OnlinePaymentItem>[]>(
+    () => [
+      {
+        key: "at",
+        header: "When",
+        minWidth: 130,
+        sortable: true,
+        sortValue: (p) => String(p.at || ""),
+        render: (p) => (
+          <span className="whitespace-nowrap text-xs tabular-nums text-muted">
+            {String(p.at || "").slice(0, 16).replace("T", " ")}
+          </span>
+        ),
+      },
+      {
+        key: "invoice",
+        header: "Invoice",
+        minWidth: 160,
+        render: (p) =>
+          p.invoiceId ? (
+            <div>
+              <Link
+                to="/finance/invoices"
+                search={{ open: p.invoiceId } as never}
+                className="font-medium text-accent hover:underline"
+              >
+                {p.invoiceNumber || "Invoice"}
+              </Link>
+              {p.client && <div className="text-xs text-muted">{p.client}</div>}
+            </div>
+          ) : (
+            <span className="text-muted">-</span>
+          ),
+      },
+      {
+        key: "payer",
+        header: "Paid by",
+        minWidth: 140,
+        render: (p) => <span>{p.payer || ""}</span>,
+      },
+      {
+        key: "channel",
+        header: "Channel",
+        minWidth: 110,
+        render: (p) => <span className="whitespace-nowrap">{CHANNEL[p.channel || ""] || p.channel || "-"}</span>,
+      },
+      {
+        key: "amount",
+        header: "Amount",
+        align: "right",
+        minWidth: 100,
+        sortable: true,
+        sortValue: (p) => Number(p.amount || 0),
+        render: (p) => <span className="whitespace-nowrap tabular-nums">{gh(p.amount)}</span>,
+      },
+      {
+        key: "fee",
+        header: "Fee",
+        align: "right",
+        minWidth: 90,
+        render: (p) => <span className="whitespace-nowrap tabular-nums text-muted">{gh(p.fee)}</span>,
+      },
+      {
+        key: "net",
+        header: "Net",
+        align: "right",
+        minWidth: 100,
+        render: (p) => <span className="whitespace-nowrap font-medium tabular-nums">{gh(p.net)}</span>,
+      },
+      {
+        key: "state",
+        header: "State",
+        minWidth: 130,
+        render: (p) => {
+          const [label, tone] = stateOf(p);
+          return (
+            <div>
+              <Badge tone={tone}>{label}</Badge>
+              {p.note && p.status !== "paid" && <div className="mt-0.5 text-xs text-muted">{p.note}</div>}
+            </div>
+          );
+        },
+      },
+      {
+        key: "action",
+        header: "",
+        align: "right",
+        minWidth: 90,
+        hideable: false,
+        render: (p) =>
+          p.canRefund ? (
+            <Button variant="secondary" size="sm" onClick={() => setRefundTarget(p)}>
+              Refund
             </Button>
-          )}
-        </div>
-      </div>
+          ) : null,
+      },
+    ],
+    [],
+  );
 
-      {paymentsQ.error && <p className="mt-6 text-sm text-danger">{(paymentsQ.error as Error).message}</p>}
-      {paymentsQ.isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
+  const settlements = settlementsQ.data?.settlements ?? [];
+  const settlementColumns = useMemo<DataGridColumn<(typeof settlements)[number]>[]>(
+    () => [
+      {
+        key: "settledOn",
+        header: "Paid out on",
+        minWidth: 130,
+        sortable: true,
+        sortValue: (s) => s.settledOn || "",
+        render: (s) => <span className="whitespace-nowrap">{s.settledOn}</span>,
+      },
+      {
+        key: "status",
+        header: "State",
+        minWidth: 120,
+        render: (s) => <span className="whitespace-nowrap">{s.status}</span>,
+      },
+      {
+        key: "total",
+        header: "Collected",
+        align: "right",
+        minWidth: 110,
+        render: (s) => <span className="whitespace-nowrap tabular-nums">{gh(s.total)}</span>,
+      },
+      {
+        key: "fees",
+        header: "Fees",
+        align: "right",
+        minWidth: 100,
+        render: (s) => <span className="whitespace-nowrap tabular-nums text-muted">{gh(s.fees)}</span>,
+      },
+      {
+        key: "net",
+        header: "To the bank",
+        align: "right",
+        minWidth: 120,
+        render: (s) => <span className="whitespace-nowrap font-medium tabular-nums">{gh(s.net)}</span>,
+      },
+    ],
+    [],
+  );
 
-      {data && (
-        <>
-          <section aria-label="Totals" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border border-border bg-surface p-4">
-              <span className="text-xs font-medium uppercase tracking-wide text-muted">Collected</span>
-              <strong className="mt-1 block text-2xl font-semibold tabular-nums">GHS {gh(data.totals.gross)}</strong>
-              <span className="text-sm text-muted">Paid online, not refunded</span>
-            </div>
-            <div className="rounded-lg border border-border bg-surface p-4">
-              <span className="text-xs font-medium uppercase tracking-wide text-muted">Paystack fees</span>
-              <strong className="mt-1 block text-2xl font-semibold tabular-nums">GHS {gh(data.totals.fees)}</strong>
-              <span className="text-sm text-muted">In the books as a cost</span>
-            </div>
-            <div className="rounded-lg border border-border bg-surface p-4">
-              <span className="text-xs font-medium uppercase tracking-wide text-muted">Net to the bank</span>
-              <strong className="mt-1 block text-2xl font-semibold tabular-nums">GHS {gh(data.totals.net)}</strong>
-              <span className="text-sm text-muted">What Paystack pays out</span>
-            </div>
-            <div className={cn("rounded-lg border bg-surface p-4", toRefundCount > 0 ? "border-warn/60" : "border-border")}>
-              <span className="text-xs font-medium uppercase tracking-wide text-muted">To refund</span>
-              <strong className="mt-1 block text-2xl font-semibold tabular-nums">{toRefundCount}</strong>
-              <span className={cn("text-sm", toRefundCount > 0 ? "text-warn" : "text-muted")}>Refused payments</span>
-            </div>
-          </section>
+  return (
+    <PageShell>
+      <PageHeader
+        icon={<CreditCard />}
+        title="Online payments"
+        badge={data?.company ? <Badge tone="neutral">{data.company}</Badge> : undefined}
+        subtitle={data && !data.enabled ? "Paystack not configured" : undefined}
+        actions={
+          data ? (
+            <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
+              <Download className="h-3.5 w-3.5" aria-hidden /> Export
+            </Button>
+          ) : undefined
+        }
+      />
 
-          <Card className="mt-6">
-            <CardHeader className="flex-wrap gap-3">
-              <div>
-                <h2 className="font-semibold">Payments</h2>
-                <p className="mt-0.5 text-xs text-muted">
-                  Paid, failed, and refused (paid after the invoice was settled another way: refund these). A refund goes back to the client through Paystack and puts the amount back on the invoice as owed.
-                </p>
-              </div>
-              <Select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value)} className="h-9 w-52">
+      <PageBody flush>
+        {paymentsQ.error && <p className="border-b border-border px-5 py-3 text-sm text-danger md:px-6">{(paymentsQ.error as Error).message}</p>}
+        {paymentsQ.isLoading && <p className="border-b border-border px-5 py-6 text-sm text-muted md:px-6">Loading…</p>}
+
+        {data && (
+          <>
+            <StatStrip aria-label="Totals" cols={4}>
+              <MetricTile label="Collected" value={`GHS ${gh(data.totals.gross)}`} hint="Paid online, not refunded" tone="accent" />
+              <MetricTile label="Paystack fees" value={`GHS ${gh(data.totals.fees)}`} hint="In the books as a cost" />
+              <MetricTile label="Net to the bank" value={`GHS ${gh(data.totals.net)}`} hint="What Paystack pays out" tone="ok" />
+              <MetricTile label="To refund" value={toRefundCount} hint="Refused payments" tone={toRefundCount > 0 ? "warn" : "default"} />
+            </StatStrip>
+
+            <FilterBar>
+              <Select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value)} className="h-8 w-52 text-xs">
                 <option value="">Every payment</option>
                 <option value="paid">Paid</option>
                 <option value="refused">Refused: refund these</option>
                 <option value="failed">Failed or abandoned</option>
                 <option value="refund">Refunded</option>
               </Select>
-            </CardHeader>
-            <CardBody>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted">
-                      <th className="py-2 pr-3 font-medium">When</th>
-                      <th className="py-2 pr-3 font-medium">Invoice</th>
-                      <th className="py-2 pr-3 font-medium">Paid by</th>
-                      <th className="py-2 pr-3 font-medium">Channel</th>
-                      <th className="py-2 pr-3 text-right font-medium">Amount</th>
-                      <th className="py-2 pr-3 text-right font-medium">Fee</th>
-                      <th className="py-2 pr-3 text-right font-medium">Net</th>
-                      <th className="py-2 pr-3 font-medium">State</th>
-                      <th className="py-2 font-medium" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((p) => {
-                      const [label, tone] = stateOf(p);
-                      const warnRow = p.status === "refused" && !p.refund;
-                      return (
-                        <tr key={p.reference} className={cn("border-b border-border last:border-0", warnRow && "bg-warn-bg/30")}>
-                          <td className="whitespace-nowrap py-2.5 pr-3 text-xs tabular-nums text-muted">
-                            {String(p.at || "").slice(0, 16).replace("T", " ")}
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            {p.invoiceId ? (
-                              <>
-                                <a href={`${appLink("/finance/invoices")}?open=${encodeURIComponent(p.invoiceId)}`} className="font-medium text-accent hover:underline">
-                                  {p.invoiceNumber || "Invoice"}
-                                </a>
-                                {p.client && <div className="text-xs text-muted">{p.client}</div>}
-                              </>
-                            ) : (
-                              "-"
-                            )}
-                          </td>
-                          <td className="py-2.5 pr-3">{p.payer || ""}</td>
-                          <td className="whitespace-nowrap py-2.5 pr-3">{CHANNEL[p.channel || ""] || p.channel || "-"}</td>
-                          <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{gh(p.amount)}</td>
-                          <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{gh(p.fee)}</td>
-                          <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{gh(p.net)}</td>
-                          <td className="py-2.5 pr-3">
-                            <Badge tone={tone}>{label}</Badge>
-                            {p.note && p.status !== "paid" && <div className="mt-0.5 text-xs text-muted">{p.note}</div>}
-                          </td>
-                          <td className="whitespace-nowrap py-2.5 text-right">
-                            {p.canRefund && (
-                              <Button variant="secondary" size="sm" onClick={() => setRefundTarget(p)}>
-                                Refund
-                              </Button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {!filtered.length && (
-                      <tr>
-                        <td colSpan={9} className="py-4 text-sm text-muted">
-                          {payments.length ? "Nothing matches." : "No online payments yet."}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </CardBody>
-          </Card>
+            </FilterBar>
 
-          <Card className="mt-6">
-            <CardHeader className="block">
-              <h2 className="font-semibold">Payouts to the bank</h2>
-              <p className="mt-0.5 text-xs text-muted">
-                Paystack pays what it collected, less its fees, into the company's bank account. Match each payout on the Bank page against the statement.
-              </p>
-            </CardHeader>
-            <CardBody>
-              {settlementsQ.isLoading && <p className="text-sm text-muted">Loading…</p>}
-              {!settlementsQ.isLoading && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-border text-left text-xs text-muted">
-                        <th className="py-2 pr-3 font-medium">Paid out on</th>
-                        <th className="py-2 pr-3 font-medium">State</th>
-                        <th className="py-2 pr-3 text-right font-medium">Collected</th>
-                        <th className="py-2 pr-3 text-right font-medium">Fees</th>
-                        <th className="py-2 text-right font-medium">To the bank</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(settlementsQ.data?.settlements ?? []).map((s) => (
-                        <tr key={s.id || s.settledOn} className="border-b border-border last:border-0">
-                          <td className="whitespace-nowrap py-2.5 pr-3">{s.settledOn}</td>
-                          <td className="whitespace-nowrap py-2.5 pr-3">{s.status}</td>
-                          <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{gh(s.total)}</td>
-                          <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{gh(s.fees)}</td>
-                          <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{gh(s.net)}</td>
-                        </tr>
-                      ))}
-                      {!(settlementsQ.data?.settlements?.length) && (
-                        <tr>
-                          <td colSpan={5} className="py-4 text-sm text-muted">
-                            {settlementsQ.error
-                              ? (settlementsQ.error as Error).message
-                              : settlementsQ.data?.error || (settlementsQ.data?.enabled === false ? "Paystack is not set up for this company." : "No payouts yet.")}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+            <DataGrid
+              id="finance-online-payments"
+              flush
+              columns={paymentColumns}
+              rows={filtered}
+              rowKey={(p) => p.reference}
+              rowClassName={(p) => (p.status === "refused" && !p.refund ? "bg-warn-bg/30" : "")}
+              empty={
+                <EmptyState
+                  compact
+                  title={payments.length ? "Nothing matches" : "No online payments yet"}
+                  description={payments.length ? "Try changing the payment filter." : "Payments made through Paystack will appear here."}
+                />
+              }
+            />
+
+            <FlatSection title="Payouts to the bank">
+              {settlementsQ.isLoading ? (
+                <p className="px-5 py-4 text-sm text-muted md:px-6">Loading…</p>
+              ) : (
+                <DataGrid
+                  id="finance-online-payouts"
+                  flush
+                  columns={settlementColumns}
+                  rows={settlements}
+                  rowKey={(s) => s.id || s.settledOn}
+                  empty={
+                    <EmptyState
+                      compact
+                      title={settlementsQ.data?.enabled === false ? "Paystack not configured" : "No payouts yet"}
+                      description={
+                        settlementsQ.error
+                          ? (settlementsQ.error as Error).message
+                          : settlementsQ.data?.error || (settlementsQ.data?.enabled === false ? "Paystack is not set up for this company." : "Payouts settled to the bank will appear here.")
+                      }
+                    />
+                  }
+                />
               )}
-            </CardBody>
-          </Card>
-        </>
-      )}
+            </FlatSection>
+          </>
+        )}
 
-      {refundTarget && (
-        <RefundDialog
-          payment={refundTarget}
-          unitId={unitId}
-          onClose={() => setRefundTarget(null)}
-          onDone={() => {
-            toast("Refund started. Paystack confirms when it is done.");
-            void qc.invalidateQueries({ queryKey: ["online-payments", unitId] });
-          }}
-        />
-      )}
-    </div>
+        {refundTarget && (
+          <RefundDialog
+            payment={refundTarget}
+            unitId={unitId}
+            onClose={() => setRefundTarget(null)}
+            onDone={() => {
+              toast("Refund started. Paystack confirms when it is done.");
+              void qc.invalidateQueries({ queryKey: ["online-payments", unitId] });
+            }}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -327,11 +366,23 @@ function RefundDialog({
   return (
     <Dialog
       open
+      size="sm"
       onOpenChange={(open) => !open && onClose()}
       title={`Refund GHS ${gh(payment.amount)} to ${payment.payer || "the client"}?`}
       description={desc}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={refund.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="op-refund-form" variant="danger" loading={refund.isPending} disabled={!reason.trim()}>
+            Refund it
+          </Button>
+        </>
+      }
     >
       <form
+        id="op-refund-form"
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -350,14 +401,6 @@ function RefundDialog({
           />
         </Field>
         {refund.error && <p className="text-sm text-danger">{(refund.error as Error).message}</p>}
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="danger" disabled={refund.isPending || !reason.trim()}>
-            {refund.isPending ? "Refunding…" : "Refund it"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

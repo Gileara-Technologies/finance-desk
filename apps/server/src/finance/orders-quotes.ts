@@ -4,6 +4,7 @@ import { Hono, type Context } from "hono";
 import { logActivity } from "../activity";
 import type { AppEnv } from "../hono";
 import { body, json } from "../http";
+import { ctxWaitUntil, dispatchIntegrationEvent } from "../integrations";
 import { actOnOrder, getOrder, listOrders, requestFromOrder, saveOrder } from "../purchase-orders";
 import { actOnQuote, createQuote, deleteQuote, getQuote, listQuotes, updateQuote } from "../quotes";
 import { requireRole, type Role } from "../units";
@@ -82,6 +83,27 @@ ordersQuotesApi.post("/purchase-orders/:id/:action", async (c) => {
     summary: said[action] || "Updated a purchase order",
     actor: email,
   });
+  if (action === "approve") {
+    const companyName = tree.byId.get(unitId)?.name ?? unitId;
+    await dispatchIntegrationEvent(
+      env,
+      {
+        entityId: unitId,
+        event: "procurement.po_issued",
+        title: `Purchase order ${saved.number} issued`,
+        description: `Purchase order **${saved.number}** was approved and issued to **${saved.supplier?.name || "Supplier"}**.`,
+        fields: [
+          { name: "PO #", value: String(saved.number || id), inline: true },
+          { name: "Supplier", value: saved.supplier?.name || "—", inline: true },
+          { name: "Total", value: `GHS ${saved.total}`, inline: true },
+          { name: "Company", value: companyName, inline: true },
+          { name: "Approved by", value: email, inline: true },
+        ],
+        url: "/next/procurement/orders",
+      },
+      ctxWaitUntil(c),
+    );
+  }
   return json(saved);
 });
 

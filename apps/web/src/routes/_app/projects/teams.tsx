@@ -5,16 +5,24 @@ import {
   type PmPerson,
 } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, GitBranch, Plus, Search, Users } from "lucide-react";
 import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import {
+  EmptyState,
+  FilterBar,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  StatStrip,
+} from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Toolbar } from "@/components/ui/toolbar";
 import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { api } from "../../../lib/api";
@@ -27,6 +35,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function ProjectsTeamsPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const unit = useCurrentUnit();
   const unitId = unit?.id ?? "";
 
@@ -71,6 +80,19 @@ function ProjectsTeamsPage() {
 
   const departments = departmentsQuery.data?.departments ?? [];
 
+  const stats = useMemo(() => {
+    let totalMembers = 0;
+    let openTasks = 0;
+    let unassignedHeads = 0;
+    for (const d of departments) {
+      totalMembers += d.memberCount ?? d.members?.length ?? d.memberIds?.length ?? 0;
+      openTasks += d.openTaskCount ?? 0;
+      const hasHead = Boolean(d.headName || (d.headUserId && peopleById.get(d.headUserId)?.name) || d.headUserId);
+      if (!hasHead) unassignedHeads += 1;
+    }
+    return { totalMembers, openTasks, unassignedHeads };
+  }, [departments, peopleById]);
+
   const filtered = useMemo(() => {
     const needle = deferredQ.trim().toLowerCase();
     if (!needle) return departments;
@@ -80,93 +102,226 @@ function ProjectsTeamsPage() {
     });
   }, [departments, deferredQ, peopleById]);
 
-  return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      {/* Zone 1: Heading */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Centra Projects</p>
-          <h1 className="text-2xl font-semibold">Teams &amp; departments</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            Manage functional teams, assign team heads and members, and configure custom task workflow stages per department.
-          </p>
-        </div>
-        {canCreate && (
-          <Button onClick={() => setCreating(true)}>
-            <Plus className="h-4 w-4" aria-hidden /> New team
-          </Button>
-        )}
-      </div>
-
-      {optionsQuery.error && (
-        <p role="alert" className="mt-4 rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {errText(optionsQuery.error)}
-        </p>
-      )}
-
-      {/* Zone 3 & 4: Toolbar */}
-      <Toolbar>
-        <div className="cx-wide relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input
-            type="search"
-            aria-label="Search teams"
-            placeholder="Search by team name or team head"
-            className="pl-9"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
-        {companies.length > 1 && (
-          <Field label="Company" htmlFor="teams-company">
-            <Select id="teams-company" value={entityId} onChange={(e) => setSelectedEntityId(e.target.value)}>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
-      </Toolbar>
-
-      {/* Zone 5: Records */}
-      <Card className="mt-4">
-        <CardBody className="p-0">
-          {departmentsQuery.isLoading && <p className="p-5 text-sm text-muted">Loading teams…</p>}
-          {departmentsQuery.error && <p className="p-5 text-sm text-danger">{errText(departmentsQuery.error)}</p>}
-          {!departmentsQuery.isLoading && !departmentsQuery.error && (
-            <div className="overflow-x-auto">
-              <table className="stack-table w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                    <th className="px-4 py-3 font-medium">Team</th>
-                    <th className="px-3 py-3 font-medium">Team head</th>
-                    <th className="px-3 py-3 text-right font-medium">Members</th>
-                    <th className="px-3 py-3 font-medium">Workflow stages</th>
-                    <th className="px-3 py-3 text-right font-medium">Open tasks</th>
-                    <th className="px-4 py-3 text-right font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((dept) => (
-                    <TeamRow key={dept.id} dept={dept} peopleById={peopleById} />
-                  ))}
-                  {!filtered.length && (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-muted">
-                        {q
-                          ? "No teams match your search."
-                          : "No teams yet. Create a team to group members and customise workflow stages."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+  const columns = useMemo<DataGridColumn<PmDepartment>[]>(
+    () => [
+      {
+        key: "team",
+        header: "Team",
+        sortable: true,
+        sortValue: (d) => d.name.toLowerCase(),
+        minWidth: 180,
+        render: (dept) => (
+          <Link
+            to="/projects/teams/$id"
+            params={{ id: dept.id }}
+            onClick={(e) => e.stopPropagation()}
+            className="font-medium text-text hover:text-accent hover:underline"
+          >
+            {dept.name}
+          </Link>
+        ),
+      },
+      {
+        key: "head",
+        header: "Team head",
+        sortable: true,
+        sortValue: (d) =>
+          (d.headName || (d.headUserId ? peopleById.get(d.headUserId)?.name : "") || "Unassigned").toLowerCase(),
+        minWidth: 160,
+        render: (dept) => {
+          const headName = dept.headName || (dept.headUserId ? peopleById.get(dept.headUserId)?.name : "") || "";
+          return headName ? (
+            <span className="text-text">{headName}</span>
+          ) : (
+            <span className="text-muted">Unassigned</span>
+          );
+        },
+      },
+      {
+        key: "members",
+        header: "Members",
+        align: "right",
+        sortable: true,
+        sortValue: (d) => d.memberCount ?? d.members?.length ?? d.memberIds?.length ?? 0,
+        width: 110,
+        render: (dept) => {
+          const memberCount = dept.memberCount ?? dept.members?.length ?? dept.memberIds?.length ?? 0;
+          return (
+            <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap tabular-nums text-muted">
+              <Users className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {memberCount}
+            </span>
+          );
+        },
+      },
+      {
+        key: "workflow",
+        header: "Workflow stages",
+        minWidth: 220,
+        render: (dept) => {
+          const stageCount = dept.workflowStatuses.length;
+          const stagePreview = dept.workflowStatuses
+            .slice(0, 3)
+            .map((s) => s.label)
+            .join(" → ");
+          return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge>
+                <GitBranch className="mr-1 h-3 w-3" aria-hidden />
+                {stageCount} stages
+              </Badge>
+              {stagePreview && (
+                <span className="hidden text-xs text-muted xl:inline">
+                  {stagePreview}
+                  {stageCount > 3 ? " …" : ""}
+                </span>
+              )}
             </div>
+          );
+        },
+      },
+      {
+        key: "openTasks",
+        header: "Open tasks",
+        align: "right",
+        sortable: true,
+        sortValue: (d) => d.openTaskCount ?? 0,
+        width: 110,
+        render: (dept) => (
+          <span className="whitespace-nowrap font-medium tabular-nums">{dept.openTaskCount ?? 0}</span>
+        ),
+      },
+      {
+        key: "actions",
+        header: "Actions",
+        align: "right",
+        width: 110,
+        hideable: false,
+        render: (dept) => (
+          <Link
+            to="/projects/teams/$id"
+            params={{ id: dept.id }}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex h-7 items-center justify-center gap-1.5 rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-text transition-colors hover:bg-surface-2"
+          >
+            Open <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
+        ),
+      },
+    ],
+    [peopleById],
+  );
+
+  return (
+    <PageShell>
+      <PageHeader
+        icon={<Users />}
+        title="Teams & departments"
+        subtitle="Manage functional teams, assign team heads and members, and configure custom task workflow stages."
+        badge={<Badge tone="neutral">{departments.length}</Badge>}
+        actions={
+          canCreate ? (
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus className="h-4 w-4" aria-hidden /> New team
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <PageBody flush>
+        <StatStrip cols={4}>
+          <MetricTile label="Teams" value={departments.length} tone="accent" hint="Active departments" />
+          <MetricTile label="Members" value={stats.totalMembers} hint="Assigned across teams" />
+          <MetricTile
+            label="Open tasks"
+            value={stats.openTasks}
+            tone={stats.openTasks > 0 ? "warn" : "default"}
+            hint="In progress or queued"
+          />
+          <MetricTile
+            label="Unassigned heads"
+            value={stats.unassignedHeads}
+            tone={stats.unassignedHeads > 0 ? "warn" : "ok"}
+            hint={stats.unassignedHeads > 0 ? "Teams needing a lead" : "All teams have a head"}
+          />
+        </StatStrip>
+
+        {optionsQuery.error && (
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {errText(optionsQuery.error)}
+          </p>
+        )}
+
+        <FilterBar>
+          <div className="cx-wide relative min-w-[220px] flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              aria-label="Search teams"
+              placeholder="Search by team name or team head"
+              className="pl-9"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+          {companies.length > 1 && (
+            <Field label="Company" htmlFor="teams-company" className="min-w-[180px]">
+              <Select id="teams-company" value={entityId} onChange={(e) => setSelectedEntityId(e.target.value)}>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
           )}
-        </CardBody>
-      </Card>
+        </FilterBar>
+
+        {departmentsQuery.error && (
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {errText(departmentsQuery.error)}
+          </p>
+        )}
+
+        {departmentsQuery.isLoading ? (
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="Loading teams…"
+            description="Fetching departments, team heads, and workflow configurations."
+          />
+        ) : !departmentsQuery.error && filtered.length === 0 ? (
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title={q ? "No teams match your search" : "No teams yet"}
+            description={
+              q
+                ? "Try clearing your search filter."
+                : "Create a team to group members and customise workflow stages."
+            }
+            action={
+              !q && canCreate ? (
+                <Button size="sm" onClick={() => setCreating(true)}>
+                  <Plus className="h-4 w-4" aria-hidden /> New team
+                </Button>
+              ) : undefined
+            }
+          />
+        ) : (
+          !departmentsQuery.error && (
+            <DataGrid
+              flush
+              id="projects-teams"
+              columns={columns}
+              rows={filtered}
+              rowKey={(d) => d.id}
+              onRowOpen={(dept) => void navigate({ to: "/projects/teams/$id", params: { id: dept.id } })}
+            />
+          )
+        )}
+      </PageBody>
 
       {creating && (
         <CreateTeamDialog
@@ -181,67 +336,7 @@ function ProjectsTeamsPage() {
           }}
         />
       )}
-    </div>
-  );
-}
-
-function TeamRow({ dept, peopleById }: { dept: PmDepartment; peopleById: Map<string, PmPerson> }) {
-  const headName = dept.headName || (dept.headUserId ? peopleById.get(dept.headUserId)?.name : "") || "Unassigned";
-  const memberCount = dept.memberCount ?? dept.members?.length ?? dept.memberIds?.length ?? 0;
-  const stageCount = dept.workflowStatuses.length;
-  const stagePreview = dept.workflowStatuses
-    .slice(0, 3)
-    .map((s) => s.label)
-    .join(" → ");
-  const openTasks = dept.openTaskCount ?? 0;
-
-  return (
-    <tr className="border-b border-border last:border-0 hover:bg-surface-2/60">
-      <td className="px-4 py-3" data-stack-title>
-        <Link
-          to="/projects/teams/$id"
-          params={{ id: dept.id }}
-          className="font-medium text-text hover:text-accent hover:underline"
-        >
-          {dept.name}
-        </Link>
-      </td>
-      <td className="px-3 py-3 text-muted" data-label="Team head">
-        {headName}
-      </td>
-      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums" data-label="Members">
-        <span className="inline-flex items-center gap-1 text-muted">
-          <Users className="h-3.5 w-3.5" aria-hidden />
-          {memberCount}
-        </span>
-      </td>
-      <td className="px-3 py-3" data-label="Workflow stages">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge>
-            <GitBranch className="mr-1 h-3 w-3" aria-hidden />
-            {stageCount} stages
-          </Badge>
-          {stagePreview && (
-            <span className="hidden text-xs text-muted lg:inline">
-              {stagePreview}
-              {stageCount > 3 ? " …" : ""}
-            </span>
-          )}
-        </div>
-      </td>
-      <td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums" data-label="Open tasks">
-        {openTasks}
-      </td>
-      <td className="px-4 py-3 text-right" data-actions>
-        <Link
-          to="/projects/teams/$id"
-          params={{ id: dept.id }}
-          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text transition-colors hover:bg-surface-2"
-        >
-          Open <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-        </Link>
-      </td>
-    </tr>
+    </PageShell>
   );
 }
 
@@ -312,11 +407,23 @@ function CreateTeamDialog({
   return (
     <Dialog
       open
+      size="md"
       onOpenChange={(o) => !o && onClose()}
       title="New team"
       description="Create a department or functional team, assign a head and initial members, and pick a starting workflow."
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="create-team-form" disabled={save.isPending}>
+            <Users className="h-4 w-4" aria-hidden />
+            {save.isPending ? "Creating…" : "Create team"}
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={submit} className="grid gap-4">
+      <form id="create-team-form" onSubmit={submit} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Team name *" htmlFor="team-name" className="sm:col-span-2">
             <Input
@@ -351,7 +458,6 @@ function CreateTeamDialog({
           </Field>
         </div>
 
-        {/* Members multi-select */}
         <div className="grid gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="team-member-search" className="text-sm font-medium">
@@ -409,16 +515,6 @@ function CreateTeamDialog({
             {formError}
           </p>
         )}
-
-        <div className="cx-actions flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={save.isPending}>
-            <Users className="h-4 w-4" aria-hidden />
-            {save.isPending ? "Creating…" : "Create team"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
