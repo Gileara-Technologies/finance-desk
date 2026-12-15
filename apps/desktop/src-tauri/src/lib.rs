@@ -6,6 +6,12 @@ mod tray;
 mod updates;
 mod window_state;
 
+// The unit-test binary of this library needs the Windows manifest (Common Controls v6) that tauri_build
+// compiles into resource.lib. See build.rs for why this is here and not a link argument on every target.
+#[cfg(all(test, target_os = "windows", target_env = "msvc"))]
+#[link(name = "resource", kind = "static", modifiers = "+whole-archive")]
+unsafe extern "C" {}
+
 #[tauri::command]
 fn window_platform() -> &'static str {
     if cfg!(target_os = "macos") {

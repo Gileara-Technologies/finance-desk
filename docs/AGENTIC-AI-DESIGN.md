@@ -346,7 +346,7 @@ Built on branch `claude/heuristic-jackson-b77b67`. Not merged, not deployed.
 
 **Not done, and why**
 
-- **Native tool calling and language spike:** needs a live Workers AI call. `scripts/ai-spike.mjs` is written and checked for syntax but has **not been run**. It needs your Cloudflare account id and an API token, and uses a few Neurons. Until it runs, the model protocol is unchanged (JSON text) and no language is confirmed as meeting the quality bar.
+- **Native tool calling and language spike:** needs a live Workers AI call. The spike script was removed from the release (it was a development tool and had not been run); it needs to be rewritten when the spike is done. It needs your Cloudflare account id and an API token, and uses a few Neurons. Until it runs, the model protocol is unchanged (JSON text) and no language is confirmed as meeting the quality bar.
 - **"Done with AI" filter in the audit view and on the record history:** the activity entries are already marked (`ai.*` action, "via Centra AI" and a proposal id in the summary, under the person's email). The filter and the badge in the history screens are not built. The run list has an API but no screen yet.
 - **Step-up (passkey or code):** the proposal carries `needsStepUp` and confirm refuses T3, but no T3 tool exists yet, so the check itself comes with stage 3.
 - **Extracting route logic into shared functions** for the read tools (design 7): the staff directory now calls the HR function. The invoice, expense, task and stock reads still use their own SQL and are on the list for the stage 1 work, module by module.
