@@ -313,7 +313,7 @@ function AddSupplier({ entityId, onClose }: { entityId: string; onClose: () => v
       content: (
         <div className="grid gap-4 sm:grid-cols-2">
           {text("name", "Name", { className: "sm:col-span-2", placeholder: "Legal or trading name" })}
-          {text("phone", "Phone", { placeholder: "e.g. +233 24 000 0000" })}
+          {text("phone", "Phone", { placeholder: "Phone, with country code" })}
           {text("email", "Email", { placeholder: "accounts@supplier.com" })}
           {text("address", "Address", { className: "sm:col-span-2", placeholder: "Physical or postal address" })}
           <fieldset className="sm:col-span-2">
