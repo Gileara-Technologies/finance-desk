@@ -10,7 +10,6 @@ fn main() {
     if let Ok(out_dir) = std::env::var("OUT_DIR") {
         if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
             println!("cargo:rustc-link-search=native={out_dir}");
-            if let Ok(rd) = std::fs::read_dir(&out_dir) { for e in rd.flatten() { println!("cargo:warning=OUT {}", e.path().display()); } }
         } else {
             // GNU toolchain: a plain link argument, as before.
             let res = std::path::PathBuf::from(&out_dir).join("libresource.a");
