@@ -164,7 +164,6 @@ function People() {
       <PageHeader
         icon={<Users />}
         title="People"
-        badge={data ? <Badge>{data.people.length}</Badge> : undefined}
         actions={
           data?.canAdd ? (
             <div className="flex flex-wrap items-center gap-2">

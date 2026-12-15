@@ -456,7 +456,6 @@ function InventoryAssetsPage() {
       <PageHeader
         icon={<ShieldCheck />}
         title="Fixed assets and custody"
-        badge={<Badge tone="neutral">{assets.length}</Badge>}
         actions={(options?.canOperate || options?.canManage) ? primaryAction : undefined}
         tabs={
           <SectionTabs<TabId>

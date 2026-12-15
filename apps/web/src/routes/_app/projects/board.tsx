@@ -196,7 +196,6 @@ function ProjectsBoardPage() {
       <PageHeader
         icon={<Kanban />}
         title="Task board"
-        badge={<Badge tone="neutral">{filteredTasks.length} tasks</Badge>}
         actions={
           <Button variant="secondary" size="sm" onClick={() => void navigate({ to: "/projects/tasks" })}>
             <List className="h-3.5 w-3.5" aria-hidden /> All Tasks

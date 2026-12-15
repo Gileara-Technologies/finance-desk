@@ -42,7 +42,6 @@ function OpenRoles() {
     <PageShell>
       <PageHeader
         title="Open roles"
-        badge={data ? <Badge>{data.roles.length} open</Badge> : undefined}
       />
       <PageBody flush>
         {isLoading && <EmptyState compact icon={<Briefcase />} title="Loading open roles…" />}

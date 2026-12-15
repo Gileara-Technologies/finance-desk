@@ -267,7 +267,6 @@ function ProjectsArchivePage() {
       <PageHeader
         icon={<Archive />}
         title="Task archive"
-        badge={<Badge tone="neutral">{counts.all}</Badge>}
         tabs={
           <SectionTabs<ArchiveTab>
             label="Archive views"

@@ -76,6 +76,10 @@ List and document pages (Invoices, Expenditure): a phone shows **either** the li
 - Card titles are 14px semibold. A section is never larger than the page title.
 - Words: sentence case everywhere ("Fixed assets"), "and" rather than "&", "Unit" for the company or component a record belongs to, "Overview" for each module's first page ("Home" for Centra).
 
+## Page headers
+
+- A page title carries no count badge. The stat tiles or the list itself already show the number. A badge in the header is only for something that needs action ("3 waiting", "5 unread") and is left out when it is zero.
+
 ## Touch and size
 
 - Buttons and tabs are at least 36px high on a phone. Fields are 36px or taller.

@@ -348,7 +348,6 @@ function ProjectsListPage() {
       <PageHeader
         icon={<FolderKanban />}
         title="Projects"
-        badge={<Badge tone="neutral">{projects.length}</Badge>}
         actions={
           canCreate ? (
             <Button size="sm" onClick={() => setEditing("new")}>

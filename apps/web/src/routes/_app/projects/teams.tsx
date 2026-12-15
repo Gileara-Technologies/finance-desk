@@ -217,7 +217,6 @@ function ProjectsTeamsPage() {
       <PageHeader
         icon={<Users />}
         title="Teams & departments"
-        badge={<Badge tone="neutral">{departments.length}</Badge>}
         actions={
           canCreate ? (
             <Button size="sm" onClick={() => setCreating(true)}>

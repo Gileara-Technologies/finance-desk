@@ -246,7 +246,6 @@ function InventoryStocktakesPage() {
       <PageHeader
         icon={<ClipboardList />}
         title="Physical stocktakes"
-        badge={<Badge tone="neutral">{counts.all}</Badge>}
         actions={
           (options?.canOperate || options?.canManage) ? (
             <Button size="sm" onClick={() => setStartOpen(true)}>

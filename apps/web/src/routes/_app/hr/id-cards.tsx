@@ -167,7 +167,6 @@ function HrIdCardsStudio() {
         icon={<IdCardIcon />}
         title="Staff ID cards"
         subtitle={unit?.name}
-        badge={<Badge>{items.length} staff</Badge>}
         actions={
           <Button
             variant="primary"

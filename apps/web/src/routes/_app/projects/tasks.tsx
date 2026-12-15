@@ -479,7 +479,6 @@ function ProjectsTasksPage() {
       <PageHeader
         icon={<ListChecks />}
         title="All tasks"
-        badge={<Badge tone="neutral">{counts.active} active</Badge>}
         actions={
           <Button size="sm" onClick={() => setCreateOpen(true)} disabled={!options}>
             <Plus className="h-4 w-4" /> New task

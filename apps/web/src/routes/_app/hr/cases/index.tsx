@@ -54,7 +54,6 @@ function Cases() {
             <Lock className="h-3.5 w-3.5 shrink-0" /> Seen only by the person who raised it, the investigator and vault grant holders.
           </span>
         }
-        badge={data ? <Badge>{data.cases.length}</Badge> : undefined}
         actions={
           <Button size="sm" onClick={() => setRaising(true)}>
             <Plus className="h-4 w-4" /> Raise case
