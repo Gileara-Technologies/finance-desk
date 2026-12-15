@@ -1,17 +1,21 @@
-import { SectionTabs } from "@/components/ui/section-tabs";
-import type { ExpenseAction, TrackerItem } from "@finance-desk/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { Download } from "lucide-react";
-import { useCallback, useMemo, useState } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FilterBar, PageBody, PageHeader, PageShell } from "@/components/layout";
 import { SavedViews } from "@/components/SavedViews";
 import { rememberSignature, SignatureField, type SignatureValue } from "@/components/SignatureField";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
-import { Field, Select } from "@/components/ui/field";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { SectionTabs } from "@/components/ui/section-tabs";
+import { TableSkeleton } from "@/components/ui/skeleton";
+import type { ExpenseAction, TrackerItem } from "@finance-desk/contracts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { Download, ListChecks } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
 import { api, rememberUnit } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { exportCsv } from "@/lib/export";
@@ -33,6 +37,13 @@ const TABS: [Tab, string, (i: TrackerItem) => boolean][] = [
 // approved amount and paying needs payment details, so those open the request.
 const BULK: Record<string, [ExpenseAction, string]> = { endorsement: ["endorse", "Endorse"], ops: ["review", "Review"], verification: ["verify", "Verify"] };
 const bulkable = (i: TrackerItem) => i.type === "expense" && i.actionable && Boolean(BULK[i.status]);
+const itemKey = (i: TrackerItem) => `${i.type}:${i.id}`;
+
+const TYPE_OPTIONS: ComboboxOption[] = [
+  { value: "", label: "All requests" },
+  { value: "expense", label: "Expenditure" },
+  { value: "request", label: "Invoice requests" },
+];
 
 type Filters = { tab: Tab; q: string; type: string; unit: string; closed: boolean; from: string; to: string };
 const BLANK: Filters = { tab: "needs", q: "", type: "", unit: "", closed: false, from: "", to: "" };
@@ -61,6 +72,8 @@ function Tracker() {
   }, []);
 
   const items = data?.items ?? [];
+  const hasActiveFilters = Boolean(f.q || f.type || f.unit || f.from || f.to || f.closed);
+  const clearFilters = () => set({ q: "", type: "", unit: "", closed: false, from: "", to: "" });
   const test = TABS.find(([id]) => id === tab)![2];
   const showClosed = f.closed || tab === "needs";
   const rows = useMemo(() => {
@@ -78,19 +91,88 @@ function Tracker() {
   }, [items, test, showClosed, f]);
 
   // Ticks only count for rows still on screen and still approvable together.
-  const chosen = rows.filter((r) => picked.has(r.id) && bulkable(r));
-  const toggle = (id: string, on: boolean) =>
-    setPicked((old) => {
-      const next = new Set(old);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
+  const chosen = useMemo(() => rows.filter((r) => picked.has(itemKey(r)) && bulkable(r)), [rows, picked]);
+  const selectedKeys = useMemo(() => new Set(chosen.map(itemKey)), [chosen]);
 
-  const open = (item: TrackerItem) => {
+  const open = useCallback((item: TrackerItem) => {
     rememberUnit(item.unitId);
     location.href = pageLink(item.link);
-  };
+  }, []);
+
+  const unitOptions = useMemo<ComboboxOption[]>(
+    () => [
+      { value: "", label: "All units" },
+      ...(me?.units ?? []).map((u) => ({ value: u.id, label: u.name, hint: u.prefix })),
+    ],
+    [me?.units],
+  );
+
+  const columns = useMemo<DataGridColumn<TrackerItem>[]>(
+    () => [
+      {
+        key: "request",
+        header: "Request",
+        minWidth: 240,
+        hideable: false,
+        className: "max-w-[400px]",
+        render: (i) => (
+          <div className="min-w-0">
+            <p className="flex min-w-0 items-center gap-1.5">
+              <Badge tone={i.type === "expense" ? "warn" : "ok"} className="shrink-0">
+                {i.type === "expense" ? "Expenditure" : "Invoice"}
+              </Badge>
+              <strong className="shrink-0 whitespace-nowrap font-mono text-[13px]">{i.number || "Draft"}</strong>
+              <span className="min-w-0 truncate text-[13px] text-text" title={i.title}>
+                {i.title}
+              </span>
+            </p>
+            <p className="mt-0.5 truncate text-xs text-muted">Raised by {i.mine ? "you" : i.requestedByName || i.requestedBy}</p>
+          </div>
+        ),
+      },
+      {
+        key: "unit",
+        header: "Unit",
+        minWidth: 120,
+        sortable: true,
+        sortValue: (i) => i.unitName,
+        className: "max-w-[180px] truncate",
+        render: (i) => (
+          <span title={i.unitName} className="block truncate text-[13px]">
+            {i.unitName}
+          </span>
+        ),
+      },
+      {
+        key: "stage",
+        header: "Stage",
+        minWidth: 150,
+        className: "whitespace-nowrap",
+        render: (i) => <StageBar item={i} />,
+      },
+      {
+        key: "amount",
+        header: "Amount",
+        align: "right",
+        minWidth: 105,
+        sortable: true,
+        sortValue: (i) => Number(i.amount || 0),
+        className: "whitespace-nowrap",
+        render: (i) => <span className="text-[13px] tabular-nums">{cedis(i.amount)}</span>,
+      },
+      {
+        key: "waiting",
+        header: "Waiting",
+        align: "right",
+        minWidth: 85,
+        sortable: true,
+        sortValue: (i) => (i.open ? i.daysWaiting : -1),
+        className: "whitespace-nowrap",
+        render: (i) => <span className="text-[13px]">{waiting(i)}</span>,
+      },
+    ],
+    [],
+  );
 
   const exportRows = async () => {
     if (!rows.length) return toast("There is nothing to export in this view yet.", "warn");
@@ -105,166 +187,121 @@ function Tracker() {
 
   const kinds = [...new Set(chosen.map((i) => BULK[i.status]![1]))];
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Requests</p>
-          <h1 className="text-2xl font-semibold">Tracker</h1>
-          <p className="mt-1 text-sm text-muted">Every expenditure and invoice request you can see, across your units: where each one is, how long it has waited, and what needs you.</p>
-        </div>
-        <div className="cx-actions">
-          <Button variant="secondary" onClick={exportRows} title="Export the requests in this view to Excel (CSV)">
-            <Download className="h-4 w-4" /> Export
+    <PageShell>
+      <PageHeader
+        icon={<ListChecks />}
+        title="Tracker"
+        actions={
+          <Button variant="secondary" size="sm" onClick={exportRows} title="Export the requests in this view to Excel (CSV)">
+            <Download className="h-3.5 w-3.5" /> Export
           </Button>
-        </div>
-      </div>
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-      {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
-      {data && (
-        <>
-          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Needs my action" value={data.counts.needsMe} detail={data.counts.needsMe ? "Waiting for you to act" : "Nothing waiting on you"} onClick={() => pickTab("needs")} />
-            <Stat label="Raised by me" value={data.counts.mine} detail="Open requests you started" onClick={() => pickTab("mine")} />
-            <Stat label="Open" value={data.counts.open} detail="Still moving, in every unit you see" onClick={() => pickTab("all")} />
-            <Stat label="Waiting over 3 days" value={data.counts.stuck} detail="Open and untouched since" />
+        }
+        tabs={
+          data ? (
+            <SectionTabs
+              label="Requests by tab"
+              items={TABS.map(([id, label, t]) => ({ id, label: <>{label}<span className="ml-1.5 rounded-full bg-surface-2 px-1.5 text-[11px] tabular-nums">{items.filter((i) => t(i) && (i.open || f.closed)).length}</span></> }))}
+              value={tab}
+              onChange={pickTab}
+            />
+          ) : undefined
+        }
+      />
+
+      <PageBody flush>
+        {isLoading && (
+          <div className="space-y-4 px-5 py-4 md:px-6">
+            <TableSkeleton rows={6} />
           </div>
-
-          <Card className="mt-6">
-            <div className="grid gap-3 border-b border-border px-5 py-4">
-              <SectionTabs
-                label="Requests by tab"
-                items={TABS.map(([id, label, t]) => ({ id, label: <>{label}<span className="ml-2 rounded-full bg-surface-2 px-2 text-xs">{items.filter((i) => t(i) && (i.open || f.closed)).length}</span></> }))}
-                value={tab}
-                onChange={pickTab}
+        )}
+        {error && <p className="px-5 py-3 text-sm text-danger md:px-6">{error.message}</p>}
+        {data && (
+          <>
+            <FilterBar
+              className="items-center"
+              actions={
+                <>
+                  <SavedViews list="tracker" values={{ ...f, tab }} apply={applyView} />
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="h-8 px-1 text-xs font-medium text-accent transition-colors hover:underline"
+                    >
+                      Clear all
+                    </button>
+                  )}
+                </>
+              }
+            >
+              <Input type="search" aria-label="Search requests" placeholder="Search reference, name or payee" value={f.q} onChange={(e) => set({ q: e.target.value })} className="h-8 w-56 text-xs" />
+              <Combobox
+                aria-label="Kind of request"
+                options={TYPE_OPTIONS}
+                value={f.type}
+                onChange={(type) => set({ type })}
+                placeholder="All requests"
+                searchPlaceholder="Filter type…"
+                className="w-36"
               />
-              <div className="cx-fields flex flex-wrap items-center gap-3">
-                <Input type="search" aria-label="Search requests" placeholder="Search reference, name or payee" value={f.q} onChange={(e) => set({ q: e.target.value })} className="cx-wide w-64" />
-                <Select aria-label="Kind of request" value={f.type} onChange={(e) => set({ type: e.target.value })} className="w-44">
-                  <option value="">All requests</option>
-                  <option value="expense">Expenditure</option>
-                  <option value="request">Invoice requests</option>
-                </Select>
-                <Select aria-label="Unit" value={f.unit} onChange={(e) => set({ unit: e.target.value })} className="w-56">
-                  <option value="">All units</option>
-                  {(me?.units ?? []).map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-                </Select>
-                <label className="cx-wide flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={f.closed} onChange={(e) => set({ closed: e.target.checked })} /> Show closed
-                </label>
-                <div className="cx-field">
-                  <label htmlFor="tr-from">From</label>
-                  <Input id="tr-from" type="date" aria-label="Raised from" value={f.from} onChange={(e) => set({ from: e.target.value })} className="w-40" />
-                </div>
-                <div className="cx-field">
-                  <label htmlFor="tr-to">To</label>
-                  <Input id="tr-to" type="date" aria-label="Raised up to" value={f.to} onChange={(e) => set({ to: e.target.value })} className="w-40" />
-                </div>
-              </div>
-              <SavedViews list="tracker" values={{ ...f, tab }} apply={applyView} />
-            </div>
+              <Combobox
+                aria-label="Unit"
+                options={unitOptions}
+                value={f.unit}
+                onChange={(unit) => set({ unit })}
+                placeholder="All units"
+                searchPlaceholder="Search units…"
+                className="w-40"
+              />
+              <DatePicker id="tr-from" aria-label="Raised from" placeholder="From date" value={f.from} onChange={(from) => set({ from })} clearable className="w-36" />
+              <DatePicker id="tr-to" aria-label="Raised up to" placeholder="To date" value={f.to} onChange={(to) => set({ to })} clearable className="w-36" />
+              <label className="flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-muted">
+                <input type="checkbox" checked={f.closed} onChange={(e) => set({ closed: e.target.checked })} /> Show closed
+              </label>
+            </FilterBar>
 
-            {chosen.length > 0 && (
-              <div className="flex flex-wrap items-center gap-3 border-b border-border bg-surface-2 px-5 py-2 text-sm">
-                <span>{chosen.length} selected</span>
-                <Button size="sm" variant="secondary" onClick={() => setPicked(new Set())}>
-                  Clear
-                </Button>
+            <DataGrid
+              flush
+              id="finance-tracker"
+              columns={columns}
+              rows={rows}
+              rowKey={itemKey}
+              onRowOpen={open}
+              rowClassName={(i) => (i.actionable ? "bg-warn-bg/40" : "")}
+              selectable={bulkable}
+              selectedKeys={selectedKeys}
+              onSelectedChange={setPicked}
+              toolbarLeft={
+                <span className="text-xs text-muted tabular-nums">
+                  {rows.length} request{rows.length === 1 ? "" : "s"}
+                </span>
+              }
+              bulkActions={
                 <Button size="sm" onClick={() => setApproving(true)}>
                   {kinds.length === 1 ? `${kinds[0]} ${chosen.length} request${chosen.length === 1 ? "" : "s"}` : `Approve ${chosen.length} requests`}
                 </Button>
-              </div>
-            )}
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted">
-                  <tr className="border-b border-border">
-                    <th className="px-5 py-2 font-medium">Request</th>
-                    <th className="px-3 py-2 font-medium">Unit</th>
-                    <th className="px-3 py-2 font-medium">Stage</th>
-                    <th className="px-3 py-2 font-medium">Next step</th>
-                    <th className="px-3 py-2 text-right font-medium">Amount</th>
-                    <th className="px-5 py-2 text-right font-medium">Waiting</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((i) => (
-                    <tr
-                      key={`${i.type}:${i.id}`}
-                      tabIndex={0}
-                      onClick={() => open(i)}
-                      onKeyDown={(e) => e.key === "Enter" && open(i)}
-                      className={cn("cursor-pointer border-b border-border align-top last:border-0 hover:bg-surface-2", i.actionable && "bg-warn-bg/40")}
-                    >
-                      <td className="px-5 py-3">
-                        <div className="flex items-start gap-3">
-                          {bulkable(i) && (
-                            <input
-                              type="checkbox"
-                              className="mt-1"
-                              aria-label={`Select ${i.number || "this request"} to approve with others`}
-                              checked={picked.has(i.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              onChange={(e) => toggle(i.id, e.target.checked)}
-                            />
-                          )}
-                          <div>
-                            <p className="flex flex-wrap items-center gap-2">
-                              <Badge tone={i.type === "expense" ? "warn" : "ok"}>{i.type === "expense" ? "Expenditure" : "Invoice"}</Badge>
-                              <strong className="whitespace-nowrap">{i.number || "Draft"}</strong>
-                            </p>
-                            <p className="mt-1">{i.title}</p>
-                            <p className="mt-0.5 text-xs text-muted">Raised by {i.mine ? "you" : i.requestedByName || i.requestedBy}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3">{i.unitName}</td>
-                      <td className="px-3 py-3">
-                        <StageBar item={i} />
-                      </td>
-                      <td className="px-3 py-3">{i.actionable ? <span className="font-medium text-accent">Your step: {i.nextStep}</span> : <span className="text-muted">{i.nextStep}</span>}</td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{cedis(i.amount)}</td>
-                      <td className="whitespace-nowrap px-5 py-3 text-right">{waiting(i)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {rows.length === 0 && <p className="px-5 py-6 text-sm text-muted">{tab === "needs" ? "Nothing needs you right now. When a request reaches your step, it appears here and in your notifications." : "No requests match."}</p>}
-          </Card>
-        </>
-      )}
-      {approving && (
-        <ApproveTogether
-          items={chosen}
-          onClose={(done) => {
-            setApproving(false);
-            if (done) setPicked(new Set());
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function Stat({ label, value, detail, onClick }: { label: string; value: number; detail: string; onClick?: () => void }) {
-  const body = (
-    <>
-      <span className="text-xs text-muted">{label}</span>
-      <strong className="mt-1 block text-2xl font-semibold">{value}</strong>
-      <span className="text-xs text-muted">{detail}</span>
-    </>
-  );
-  return onClick ? (
-    <button type="button" onClick={onClick} className="rounded-lg border border-border bg-surface p-4 text-left hover:border-border-strong">
-      {body}
-    </button>
-  ) : (
-    <div className="rounded-lg border border-border bg-surface p-4">{body}</div>
+              }
+              empty={
+                <EmptyState
+                  compact
+                  title={tab === "needs" ? "Nothing needs you right now" : "No requests match"}
+                  description={tab === "needs" ? "When a request reaches your step, it appears here and in your notifications." : "Try adjusting your search or filters."}
+                />
+              }
+            />
+          </>
+        )}
+        {approving && (
+          <ApproveTogether
+            items={chosen}
+            onClose={(done) => {
+              setApproving(false);
+              if (done) setPicked(new Set());
+            }}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -274,7 +311,7 @@ function StageBar({ item }: { item: TrackerItem }) {
   const lit = item.open || ["paid", "reconciled", "issued"].includes(item.status);
   const bad = ["rejected", "cancelled", "declined"].includes(item.status);
   return (
-    <div className="min-w-40">
+    <div className="min-w-[116px]">
       <div className="flex gap-0.5" aria-hidden>
         {item.stages.map((name, n) => (
           <span key={name} title={name} className={cn("h-1.5 flex-1 rounded-full bg-surface-2", lit && n < item.stage && "bg-success", lit && n === item.stage && (item.open ? "bg-accent" : "bg-success"))} />
@@ -323,18 +360,44 @@ function ApproveTogether({ items, onClose }: { items: TrackerItem[]; onClose: (d
     },
   });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose(false)} title={`Approve ${items.length} request${items.length === 1 ? "" : "s"}?`} description={`Together they come to ${cedis(total)}. Each is signed and recorded as if you approved it on its own page.`}>
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose(false)}
+      size="md"
+      title={`Approve ${items.length} request${items.length === 1 ? "" : "s"}?`}
+      description={`Together they come to ${cedis(total)}. Each is signed and recorded as if you approved it on its own page.`}
+      footer={
+        <>
+          <span className="text-xs text-muted tabular-nums">
+            {items.length} item{items.length === 1 ? "" : "s"} · {cedis(total)}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" type="button" onClick={() => onClose(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" type="submit" form="approve-together-form" loading={go.isPending}>
+              Approve and sign
+            </Button>
+          </div>
+        </>
+      }
+    >
       <form
+        id="approve-together-form"
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           go.mutate();
         }}
       >
-        <ul className="list-disc pl-5 text-sm">
+        <ul className="divide-y divide-border rounded-md border border-border bg-surface-2/30 text-sm">
           {items.map((i) => (
-            <li key={i.id}>
-              {BULK[i.status]![1]} {i.number} · {i.title} · {cedis(i.amount)}
+            <li key={i.id} className="flex items-baseline justify-between gap-3 px-3 py-2">
+              <span className="min-w-0 truncate">
+                <span className="font-medium text-accent">{BULK[i.status]![1]}</span>{" "}
+                <span className="font-mono text-xs">{i.number}</span> · {i.title}
+              </span>
+              <span className="shrink-0 whitespace-nowrap font-medium tabular-nums">{cedis(i.amount)}</span>
             </li>
           ))}
         </ul>
@@ -343,14 +406,6 @@ function ApproveTogether({ items, onClose }: { items: TrackerItem[]; onClose: (d
         </Field>
         <SignatureField onChange={onSig} />
         {go.error && <p className="text-sm text-danger">{go.error.message}</p>}
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => onClose(false)}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={go.isPending}>
-            Approve and sign
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

@@ -2,7 +2,7 @@
 
 /* Centra's colours, tokens, scrollbars, and boot screen — ported from legacy theme.css so every
    page shares the exact original Centra look in both light and dark mode. */
-@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, [data-theme="high-contrast"], [data-theme="high-contrast"] *));
 
 :root {
   color-scheme: light;
@@ -13,15 +13,16 @@
   --cx-border-strong: #cdd5df;
   --cx-text: #0f1b2d;
   --cx-text-2: #44546a;
-  --cx-muted: #6b7a90;
+  --cx-muted: #5e6b7f;
   --cx-primary: #0b3457;
   --cx-primary-hover: #0f4471;
-  --cx-accent: #2198b0;
+  --cx-accent: #197486;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
   --cx-side-bg: #0c1d31;
   --cx-side-bg-2: #12283f;
+  --cx-rail-bg: color-mix(in srgb, var(--cx-side-bg) 72%, #000000);
   --cx-side-text: #b8c4d3;
-  --cx-side-muted: #7387a0;
+  --cx-side-muted: #7f93ab;
   --cx-success: #067647; --cx-success-bg: #ecfdf3;
   --cx-info: #175cd3;    --cx-info-bg: #eff8ff;
   --cx-warn: #b54708;    --cx-warn-bg: #fffaeb;
@@ -50,7 +51,7 @@
   --cx-side-bg: #070e18;
   --cx-side-bg-2: #0b1626;
   --cx-side-text: #b8c4d3;
-  --cx-side-muted: #7387a0;
+  --cx-side-muted: #7f93ab;
   --cx-success: #6ee7a7; --cx-success-bg: #0e2a1d;
   --cx-info: #7cc4ff;    --cx-info-bg: #0d2238;
   --cx-warn: #f5c26b;    --cx-warn-bg: #2d2008;
@@ -71,8 +72,8 @@
   --cx-border: #dce9e2;
   --cx-border-strong: #c2d9cd;
   --cx-primary: #146c47;
-  --cx-primary-hover: #198758;
-  --cx-accent: #1f9d68;
+  --cx-primary-hover: #198657;
+  --cx-accent: #187950;
   --cx-module: #1f9d68;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
   --cx-side-bg: #082419;
@@ -89,8 +90,8 @@
   --cx-text: #e6f4ec;
   --cx-text-2: #b0cebe;
   --cx-muted: #84a895;
-  --cx-primary: #1f9d68;
-  --cx-primary-hover: #25b377;
+  --cx-primary: #1a8558;
+  --cx-primary-hover: #177a50;
   --cx-accent: #34d399;
   --cx-module: #34d399;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
@@ -109,8 +110,8 @@
   --cx-border: #ecdfd9;
   --cx-border-strong: #dcc6bc;
   --cx-primary: #b24a23;
-  --cx-primary-hover: #c9582e;
-  --cx-accent: #d9693e;
+  --cx-primary-hover: #c1542c;
+  --cx-accent: #a75130;
   --cx-module: #d9693e;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
   --cx-side-bg: #28130c;
@@ -127,8 +128,8 @@
   --cx-text: #f5ebe6;
   --cx-text-2: #d3bcb2;
   --cx-muted: #ab8e82;
-  --cx-primary: #c9582e;
-  --cx-primary-hover: #dc6a3f;
+  --cx-primary: #c1542c;
+  --cx-primary-hover: #b04c27;
   --cx-accent: #f28b63;
   --cx-module: #f28b63;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
@@ -148,7 +149,7 @@
   --cx-border-strong: #ccc6e8;
   --cx-primary: #5643d6;
   --cx-primary-hover: #6754e8;
-  --cx-accent: #6d5ce8;
+  --cx-accent: #6656da;
   --cx-module: #6d5ce8;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
   --cx-side-bg: #181136;
@@ -166,7 +167,7 @@
   --cx-text-2: #c2bce0;
   --cx-muted: #9790bd;
   --cx-primary: #6d5ce8;
-  --cx-primary-hover: #7f6ff4;
+  --cx-primary-hover: #5f4fd6;
   --cx-accent: #a594ff;
   --cx-module: #a594ff;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
@@ -185,8 +186,8 @@
   --cx-border: #ece2d4;
   --cx-border-strong: #dccab3;
   --cx-primary: #9c5612;
-  --cx-primary-hover: #b86819;
-  --cx-accent: #d9822b;
+  --cx-primary-hover: #ad6218;
+  --cx-accent: #985b1e;
   --cx-module: #d9822b;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
   --cx-side-bg: #261808;
@@ -203,8 +204,8 @@
   --cx-text: #f5efe6;
   --cx-text-2: #d4c5b0;
   --cx-muted: #ad9a80;
-  --cx-primary: #c4711f;
-  --cx-primary-hover: #d9822b;
+  --cx-primary: #ac631b;
+  --cx-primary-hover: #9c5a18;
   --cx-accent: #f5a54b;
   --cx-module: #f5a54b;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
@@ -224,7 +225,7 @@
   --cx-border-strong: #c2d2ee;
   --cx-primary: #1d4ed8;
   --cx-primary-hover: #1e40af;
-  --cx-accent: #2563eb;
+  --cx-accent: #2460e4;
   --cx-module: #2563eb;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
   --cx-side-bg: #0c1936;
@@ -241,8 +242,8 @@
   --cx-text: #eaf0fc;
   --cx-text-2: #b8c7e4;
   --cx-muted: #8499c2;
-  --cx-primary: #3b82f6;
-  --cx-primary-hover: #60a5fa;
+  --cx-primary: #3472d8;
+  --cx-primary-hover: #2f66c2;
   --cx-accent: #60a5fa;
   --cx-module: #60a5fa;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
@@ -254,8 +255,38 @@
   --cx-scroll-thumb-hover: rgba(194, 208, 234, 0.4);
 }
 
+/* High-Contrast accessibility theme — placed after module blocks to override cleanly across all modules */
+[data-theme="high-contrast"] {
+  color-scheme: dark;
+  --cx-bg: #000000;
+  --cx-surface: #0a0a0a;
+  --cx-surface-2: #161618;
+  --cx-border: #52525b;
+  --cx-border-strong: #a1a1aa;
+  --cx-text: #ffffff;
+  --cx-text-2: #f4f4f5;
+  --cx-muted: #d4d4d8;
+  --cx-primary: #0369a1;
+  --cx-primary-hover: #075985;
+  --cx-accent: #38bdf8;
+  --cx-module: #38bdf8;
+  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 24%, transparent);
+  --cx-side-bg: #000000;
+  --cx-side-bg-2: #0a0a0a;
+  --cx-rail-bg: #000000;
+  --cx-side-text: #ffffff;
+  --cx-side-muted: #d4d4d8;
+  --cx-success: #4ade80; --cx-success-bg: #052e16;
+  --cx-info: #60a5fa;    --cx-info-bg: #0c2340;
+  --cx-warn: #facc15;    --cx-warn-bg: #3b2800;
+  --cx-danger: #f87171;  --cx-danger-bg: #3b0a0a;
+  --cx-scroll-thumb: rgba(255, 255, 255, 0.35);
+  --cx-scroll-thumb-hover: rgba(255, 255, 255, 0.6);
+  --cx-series-1: #38bdf8; --cx-series-2: #fb923c; --cx-series-3: #4ade80;
+}
+
 @theme inline {
-  --font-sans: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   --font-mono: "Cascadia Mono", "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --color-bg: var(--cx-bg);
   --color-surface: var(--cx-surface);
@@ -269,6 +300,7 @@
   --color-accent: var(--cx-accent);
   --color-module: var(--cx-module);
   --color-side: var(--cx-side-bg);
+  --color-rail: var(--cx-rail-bg);
   --color-side-text: var(--cx-side-text);
   --color-side-muted: var(--cx-side-muted);
   --color-success: var(--cx-success);
@@ -299,20 +331,67 @@ body {
   @apply bg-bg text-text font-sans antialiased;
   font-size: 14px;
   line-height: 1.5;
-  touch-action: pan-y;
+  touch-action: manipulation;
   text-rendering: optimizeLegibility;
 }
 ::selection { background: var(--cx-accent-tint); }
 img { -webkit-user-drag: none; }
-:focus-visible { outline: 2px solid color-mix(in srgb, var(--cx-accent) 60%, transparent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--cx-accent); outline-offset: 2px; }
+[data-theme="high-contrast"] :focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none;
+}
 
 /* Dark-mode form controls match legacy theme.css (surface-2 inputs, crisp borders) */
 [data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]),
 [data-theme="dark"] select,
-[data-theme="dark"] textarea {
+[data-theme="dark"] textarea,
+[data-theme="high-contrast"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="high-contrast"] select,
+[data-theme="high-contrast"] textarea {
   background-color: var(--cx-surface-2);
   color: var(--cx-text);
   border-color: var(--cx-border-strong);
+}
+
+/* The focused field keeps a visible edge in every theme. It must follow the dark-mode rule above,
+   which has the same weight and would otherwise win. */
+:root :is(input:not([type="checkbox"], [type="radio"], [type="file"]), textarea, select):not([aria-invalid="true"], [data-plain-focus]):focus {
+  border-color: var(--cx-accent);
+  box-shadow: inset 0 0 0 1px var(--cx-accent);
+}
+
+/* Anything that can be clicked shows a pointer. */
+@layer base {
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), [role="tab"], [role="menuitem"], summary,
+  select:not(:disabled), label[for], input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
+}
+
+/* Phones: every control is at least 44px to tap. Text fields are 16px so iOS does not zoom into them,
+   now that the page itself can be zoomed. */
+@media (max-width: 767px) {
+  button:not([role="switch"], [role="checkbox"]), [role="button"], [role="tab"], [role="menuitem"], summary,
+  select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"]), [data-tap] {
+    min-height: 44px;
+  }
+  button:not([role="switch"], [role="checkbox"]), [role="button"], [role="tab"], [data-tap] { min-width: 44px; }
+  a[data-tap] { display: inline-flex; align-items: center; justify-content: center; }
+  input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 16px !important; }
+}
+
+/* People who ask for less motion get none. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Sleek native-app scrollbars (WebView2 / Chromium & Firefox) */
@@ -341,15 +420,64 @@ img { -webkit-user-drag: none; }
 }
 
 /* Sidebar gradient & dark scrollbar */
+.cx-rail {
+  background: var(--cx-rail-bg);
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+.cx-titlebar {
+  background: var(--cx-rail-bg);
+}
 .cx-sidebar {
   background: linear-gradient(180deg, var(--cx-side-bg) 0%, var(--cx-side-bg-2) 100%);
   scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
-.cx-sidebar::-webkit-scrollbar-thumb {
+.cx-sidebar::-webkit-scrollbar-thumb,
+.cx-rail::-webkit-scrollbar-thumb {
   background-color: rgba(255, 255, 255, 0.16);
 }
-.cx-sidebar::-webkit-scrollbar-thumb:hover {
+.cx-sidebar::-webkit-scrollbar-thumb:hover,
+.cx-rail::-webkit-scrollbar-thumb:hover {
   background-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Inset desktop workspace canvas (Discord + Linear layered chrome) */
+.cx-canvas {
+  background-color: var(--cx-surface);
+}
+@media (min-width: 768px) {
+  .cx-canvas {
+    border-top-left-radius: 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+}
+
+/* Linear-style keyboard shortcut keycap */
+.cx-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.32rem;
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+/* Financial & data tables use tabular numerals for crisp vertical alignment */
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Linear-style keyboard active row highlight (J/K + Enter) */
+[data-kb-active="true"] {
+  background-color: var(--cx-accent-tint);
+  box-shadow: inset 2px 0 0 var(--cx-module);
 }
 
 /* Module-aware #fd-boot loading screen */
@@ -373,7 +501,8 @@ img { -webkit-user-drag: none; }
   color: var(--cx-text);
   transition: opacity 0.22s ease;
 }
-[data-theme="dark"] .fd-boot {
+[data-theme="dark"] .fd-boot,
+[data-theme="high-contrast"] .fd-boot {
   background: radial-gradient(1200px 600px at 50% 35%, color-mix(in srgb, var(--cx-accent) 14%, var(--cx-bg)) 0%, var(--cx-bg) 70%);
 }
 .fd-boot-out {
@@ -439,7 +568,7 @@ img { -webkit-user-drag: none; }
   }
 }
 
-/* Phone: a table reads as a divided list, one record after another (docs/UX-PRINCIPLES.md). */
+/* Phone: a table that is a form (line items) stacks into labelled fields. Record lists stay tables. */
 @media (max-width: 767px) {
   .stack-table thead {
     display: none;
@@ -483,8 +612,6 @@ img { -webkit-user-drag: none; }
     flex-shrink: 0;
     text-align: left;
     font-size: 0.72rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
     color: var(--cx-muted, #6b7280);
     content: attr(data-label);
   }
@@ -517,6 +644,25 @@ img { -webkit-user-drag: none; }
   .stack-table td[colspan]:only-child::before,
   .stack-table td[data-stack-title]::before {
     display: none;
+  }
+  /* A grid's pinned columns and fixed widths belong to the desktop table only. */
+  .stack-table tr td {
+    position: static;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+  .stack-table tr td[class*="sticky"] {
+    background: transparent;
+  }
+  /* A lone icon button sits in the record's top right corner. */
+  .stack-table tr:has(> td[data-actions] > [aria-label]:only-child) {
+    position: relative;
+  }
+  .stack-table tr td[data-actions]:has(> [aria-label]:only-child) {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 0;
   }
   /* The buttons that act on one record. */
   .stack-table tr td[data-actions] {
@@ -554,16 +700,17 @@ img { -webkit-user-drag: none; }
 }
 
 /* The colour inside a field, so its label can sit in the outline without a patch. */
-[data-theme="dark"] {
+[data-theme="dark"],
+[data-theme="high-contrast"] {
   --cx-field: var(--cx-surface-2);
 }
 
 /* A field's name sits in its outline. Only where the field really is a box. */
-.cx-field:has(> :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea)) {
+.cx-field:has(> :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea, button[role="combobox"]), > .relative > input) {
   position: relative;
   padding-top: 0.5rem;
 }
-.cx-field:has(> :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea)) > label {
+.cx-field:has(> :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea, button[role="combobox"]), > .relative > input) > label {
   position: absolute;
   top: 0;
   left: 9px;
@@ -646,7 +793,7 @@ img { -webkit-user-drag: none; }
   .cx-actions > a > button {
     width: 100%;
     height: auto;
-    min-height: 2.6rem;
+    min-height: 44px;
     justify-content: center;
     text-align: center;
   }
@@ -661,4 +808,203 @@ img { -webkit-user-drag: none; }
     border-radius: 12px;
     background: var(--cx-surface);
   }
+}
+
+/* A table that fills a card edge to edge still needs the card's inset (docs/UX-PRINCIPLES.md). */
+@media (min-width: 768px) {
+  [data-flush] table :is(th, td):first-child { padding-inline-start: 1.5rem; }
+  [data-flush] table :is(th, td):last-child { padding-inline-end: 1.5rem; }
+}
+
+/* Tables stay tables, and never wider than their box (lib/fitTables.ts); headings sort them.
+   The scroll is only the safety net for a table that cannot shrink further. */
+main :has(> table) {
+  overflow-x: auto;
+  min-width: 0;
+}
+main table[data-fit] {
+  min-width: 0 !important;
+}
+main table[data-fit] :is(th, td) {
+  min-width: 0 !important;
+  width: auto !important;
+  white-space: normal !important;
+  padding-inline: 0.5rem !important;
+}
+main table[data-fit] :is(th, td):first-child { padding-inline-start: 1rem !important; }
+main table[data-fit] :is(th, td):last-child { padding-inline-end: 1rem !important; }
+main table[data-fit] td.text-right { white-space: nowrap !important; }
+main table[data-fit] td p { min-width: 0; white-space: normal; }
+main table[data-fit] td :is(.flex, .inline-flex:has(> :is(a, button))) { flex-wrap: wrap; }
+main table[data-fit="tight"] :is(th, td) { overflow-wrap: anywhere; }
+main table [data-col-hidden] {
+  display: none !important;
+}
+.cx-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  margin-top: 0.25rem;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  color: var(--color-muted);
+}
+.cx-more b {
+  font-weight: 500;
+  color: var(--color-text);
+}
+@media (max-width: 767px) {
+  main table:not(.stack-table) th,
+  main table:not(.stack-table) td {
+    white-space: nowrap;
+  }
+  main table:not(.stack-table) td p {
+    min-width: 12rem;
+    white-space: normal;
+  }
+}
+th[data-sort] {
+  cursor: pointer;
+  user-select: none;
+}
+th[data-sort]::after {
+  content: "\2195";
+  margin-left: 0.3em;
+  opacity: 0.4;
+}
+th[data-sort][aria-sort="ascending"]::after {
+  content: "\2191";
+  opacity: 1;
+}
+th[data-sort][aria-sort="descending"]::after {
+  content: "\2193";
+  opacity: 1;
+}
+
+/* A card whose body runs edge to edge still insets its own lines of text and list rows. */
+[data-flush] > div[class*="py-"]:not([class*="px-"]),
+[data-flush] > p:not([class*="px-"]) {
+  padding-inline: 1.25rem;
+  padding-bottom: 0.75rem;
+}
+[data-flush] > ul > li:not([class*="px-"]),
+[data-flush] > div > ul > li:not([class*="px-"]),
+[data-flush] > .divide-y > div:not([class*="px-"]) {
+  padding-inline: 1.25rem;
+}
+
+/* One layout for every filter bar (FilterBar), decided by the bar's own width, never the page's:
+   fields grow to fill whatever row they land on, so no row is left with a hole;
+   search takes its own row unless the bar is wide; actions sit beside the fields only when wide,
+   otherwise on their own row at the right. Pages give fields no widths of their own. */
+.cx-filter {
+  container: filter / inline-size;
+  width: 100%;
+  gap: 0.625rem 0.875rem;
+}
+.cx-filter-fields {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.625rem;
+  min-width: 0;
+}
+.cx-filter-fields > * {
+  flex: 0 1 auto;
+  min-width: 0 !important;
+  max-width: 100%;
+}
+.cx-filter-fields > :is(select, input:not([type="checkbox"], [type="radio"]), [role="combobox"], :has(select, input:not([type="checkbox"], [type="radio"]), [role="combobox"])) {
+  flex: 1 1 10rem;
+  width: auto !important;
+}
+.cx-filter-fields > :is(input[type="search"], :has(input[type="search"], input[type="text"], input:not([type]))) {
+  flex-basis: 100%;
+}
+.cx-filter-fields > * :is(select, [role="combobox"]) {
+  width: 100%;
+}
+.cx-filter :is(select, input:not([type="checkbox"], [type="radio"], [type="file"]), [role="combobox"]) {
+  height: 2.25rem;
+}
+.cx-filter-actions {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+}
+
+@container filter (min-width: 52rem) {
+  .cx-filter-fields {
+    flex: 1 1 0;
+  }
+  .cx-filter-fields > :is(input[type="search"], :has(input[type="search"], input[type="text"], input:not([type]))) {
+    flex: 3 1 18rem;
+  }
+  .cx-filter-actions {
+    flex: 0 1 auto;
+    margin-left: auto;
+  }
+}
+
+@container filter (max-width: 36rem) {
+  .cx-filter-fields > :is(select, input:not([type="checkbox"], [type="radio"]), [role="combobox"], :has(select, input:not([type="checkbox"], [type="radio"]), [role="combobox"])) {
+    flex-basis: calc(50% - 0.375rem);
+  }
+  .cx-filter-fields > :is(input[type="search"], :has(input[type="search"], input[type="text"], input:not([type]))) {
+    flex-basis: 100%;
+  }
+  .cx-filter-fields > div:not(.cx-field):has(> label + *) {
+    flex-basis: 100%;
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+  }
+  .cx-filter-fields > div:not(.cx-field):has(> label + *) > :not(label) {
+    width: 100% !important;
+  }
+  /* Previous, the current period, next; the period's name under them. */
+  .cx-filter-fields > div:has(> button[aria-label$="before"], > button[aria-label^="Previous"]) {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .cx-filter-fields > div:has(> button[aria-label$="before"], > button[aria-label^="Previous"]) > :is(input, button:not([aria-label])) {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  .cx-filter-fields > div:has(> button[aria-label$="before"], > button[aria-label^="Previous"]) > span {
+    flex-basis: 100%;
+    margin: 0;
+    text-align: center;
+  }
+  .cx-filter-actions {
+    justify-content: center;
+  }
+  .cx-filter-actions > :is(button, a) {
+    flex: 1 1 calc(50% - 0.375rem);
+    justify-content: center;
+  }
+}
+
+/* A centred page column takes the width it is given; without this a wide table inside stretches it past the screen. */
+main div[class*="mx-auto"][class*="max-w-"] {
+  width: 100%;
+  min-width: 0;
+}
+
+/* A pinned first cell takes the same highlight as the rest of its row, and stays opaque. */
+tbody tr:hover > td.sticky {
+  background-color: color-mix(in srgb, var(--cx-surface-2) 70%, var(--cx-surface));
+}
+tbody tr:is([data-kb-active="true"], [data-selected="true"]) > td.sticky {
+  background-color: var(--cx-accent-tint);
 }

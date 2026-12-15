@@ -2,37 +2,82 @@ import { AskDetailChange, type EmployeeRecord } from "@finance-desk/contracts";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Pencil } from "lucide-react";
+import { IdCard as IdCardIcon, Pencil } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { VirtualIdCard } from "@/components/VirtualIdCard";
 import { ChangeDiff } from "@/components/hr/ChangeDiff";
 import { EmployeeView } from "@/components/hr/EmployeeView";
+import { EmptyState, FlatSection, PageBody, PageHeader, PageShell } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { day, hrKeys, useMyChanges, useMyRecord } from "@/lib/hr";
+import { useMyIdCard } from "@/lib/hr-id-cards";
 
 export const Route = createFileRoute("/_app/hr/me")({ component: Me });
 
 function Me() {
   const { data, isLoading, error } = useMyRecord();
-  if (isLoading) return <p className="p-8 text-muted">Loading…</p>;
-  if (error) return <p className="p-8 text-danger">{error.message}</p>;
-  if (!data?.record)
-    return (
-      <div className="mx-auto max-w-xl px-4 py-12 text-center">
-        <h1 className="text-xl font-semibold">No staff record yet</h1>
-        <p className="mt-2 text-muted">HR has not added your staff record. When they do, your job, manager and history show here.</p>
-      </div>
-    );
   return (
-    <>
-      <MyChanges record={data.record} />
-      <EmployeeView record={data.record} />
-    </>
+    <PageShell>
+      <PageHeader
+        icon={<IdCardIcon />}
+        title="My record"
+        badge={data?.record ? <span className="font-mono text-xs text-muted">{data.record.id}</span> : undefined}
+      />
+      <PageBody flush>
+        {isLoading && (
+          <div className="space-y-4" role="status" aria-label="Loading your record">
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-56 w-full max-w-xl" />
+            <Skeleton className="h-40 w-full" />
+          </div>
+        )}
+        {error && <p className="text-sm text-danger">{error.message}</p>}
+        {!isLoading && !error && !data?.record && (
+          <EmptyState
+            icon={<IdCardIcon className="h-6 w-6" />}
+            title="No staff record yet"
+            description="HR has not added your staff record. When they do, your job, manager and history show here."
+          />
+        )}
+        {data?.record && (
+          <>
+            <MyChanges record={data.record} />
+            <MyVirtualIdCardSection />
+            <EmployeeView record={data.record} />
+          </>
+        )}
+      </PageBody>
+    </PageShell>
+  );
+}
+
+/** The signed-in staff member's own Virtual ID Card (front + back flip toggle). */
+function MyVirtualIdCardSection() {
+  const { data, isLoading, error } = useMyIdCard();
+  if (isLoading || error || !data?.item) return null;
+  const item = data.item;
+  return (
+    <FlatSection
+      title="My Virtual ID Card"
+      icon={<IdCardIcon />}
+      badge={
+        item.card?.status === "revoked" ? (
+          <Badge tone="danger">Revoked</Badge>
+        ) : (
+          <Badge tone="ok">Active</Badge>
+        )
+      }
+      padded
+    >
+      <VirtualIdCard item={item} layout="flip" />
+    </FlatSection>
   );
 }
 
@@ -48,8 +93,8 @@ function MyChanges({ record }: { record: EmployeeRecord }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: hrKeys.myChanges }),
   });
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-8 md:px-8">
-      <div className="rounded-lg border border-border bg-surface p-4">
+    <>
+      <div className="rounded-lg border border-border bg-surface-2/40 px-4 py-3.5">
         {waiting ? (
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -73,14 +118,14 @@ function MyChanges({ record }: { record: EmployeeRecord }) {
                   : `HR declined your last change on ${day(last.decidedAt)}: ${last.decisionNote}`
                 : "Something wrong or out of date? Ask HR to change it. They check it before your record changes."}
             </p>
-            <Button size="sm" onClick={() => setAsking(true)}>
-              <Pencil className="h-4 w-4" /> Ask HR to change my details
+            <Button size="sm" variant="secondary" onClick={() => setAsking(true)}>
+              <Pencil className="h-3.5 w-3.5" /> Request detail change
             </Button>
           </div>
         )}
       </div>
       <AskDialog record={record} open={asking} onOpenChange={setAsking} />
-    </div>
+    </>
   );
 }
 
@@ -99,8 +144,24 @@ function AskDialog({ record, open, onOpenChange }: { record: EmployeeRecord; ope
   });
   const e = form.formState.errors;
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Ask HR to change my details" description="Change what is wrong. HR checks it, then your record changes. Your old details are kept.">
-      <form onSubmit={form.handleSubmit((v) => ask.mutate(v))} className="grid gap-4 sm:grid-cols-2">
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="md"
+      title="Ask HR to change my details"
+      description="Change what is wrong. HR checks it, then your record changes. Your old details are kept."
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" form="ask-detail-change-form" loading={ask.isPending}>
+            Send to HR
+          </Button>
+        </>
+      }
+    >
+      <form id="ask-detail-change-form" onSubmit={form.handleSubmit((v) => ask.mutate(v))} className="grid gap-4 sm:grid-cols-2">
         <Field label="First name" htmlFor="a-first" error={e.firstName?.message}>
           <Input id="a-first" aria-invalid={!!e.firstName} {...form.register("firstName")} />
         </Field>
@@ -119,16 +180,7 @@ function AskDialog({ record, open, onOpenChange }: { record: EmployeeRecord; ope
         <Field label="Note for HR" htmlFor="a-note" hint="For example: Married in November; the certificate is with HR" className="sm:col-span-2">
           <Input id="a-note" {...form.register("note")} />
         </Field>
-        <p className="text-xs text-muted sm:col-span-2">Your home address, bank and emergency contacts are under Your profile, in private details.</p>
         {ask.error && <p className="text-sm text-danger sm:col-span-2">{ask.error.message}</p>}
-        <div className="flex justify-end gap-2 sm:col-span-2">
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={ask.isPending}>
-            Send to HR
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

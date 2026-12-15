@@ -13,7 +13,7 @@ export default defineConfig({
   plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss()],
   server: {
     port: 5173,
-    proxy: { "/api": worker, "/auth": worker, "/brand": worker },
+    proxy: { "/api": worker, "/auth": worker, "/brand": worker, "/health": worker },
   },
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   build: { outDir: "dist", emptyOutDir: true, sourcemap: false },

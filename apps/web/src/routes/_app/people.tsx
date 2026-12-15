@@ -100,6 +100,32 @@ function computeEffectiveModules(
   return out;
 }
 
+function roleLabel(role: string): string {
+  if (role === "admin") return "Admin";
+  if (role === "manager") return "Manager";
+  return "Staff";
+}
+
+function modulePillTooltip(
+  mod: { key: ModuleKey; label: string },
+  info: EffectiveModuleInfo,
+  person: PersonEntry,
+  unitName: (id: string) => string,
+  unitModules?: UnitModulesMap,
+): string {
+  if (person.developer) return `${mod.label}: Admin (Developer)`;
+  if (info.level === "off") {
+    return info.disabledByCompany ? `${mod.label}: Off (disabled for company)` : `${mod.label}: Off`;
+  }
+  const grants = (person.access || [])
+    .filter((a) => unitModules?.[a.unitId]?.[mod.key] ?? true)
+    .map((a) => {
+      const level = a.role === "admin" ? "Admin" : a.teams?.[mod.key] ? `${mod.label} team` : roleLabel(a.role);
+      return `${level} · ${unitName(a.unitId)}`;
+    });
+  return grants.length ? `${mod.label}: ${grants.join(" | ")}` : `${mod.label}: ${LEVEL_LABEL[info.level]}`;
+}
+
 function moduleSummaryTooltip(effective: Record<ModuleKey, EffectiveModuleInfo>, isDeveloper: boolean): string {
   return MODULE_META.map(({ key, label }) => {
     const info = effective[key];
@@ -221,6 +247,12 @@ function roleTone(role: string): "neutral" | "ok" | "warn" | "danger" {
   return "neutral";
 }
 
+function accessChipClass(role: string): string {
+  if (role === "admin") return "border-danger/30 bg-danger-bg text-danger";
+  if (role === "manager") return "border-warn/30 bg-warn-bg text-warn";
+  return "border-border-strong bg-surface-2 text-text";
+}
+
 function PeoplePage() {
   const me = useMe().data;
   const currentUnit = useCurrentUnit();
@@ -315,8 +347,8 @@ function PeoplePage() {
   if (me && !isAdmin) {
     return (
       <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted">Admin</p>
-        <h1 className="text-2xl font-semibold">People and access</h1>
+        <p className="text-xs font-medium text-muted">Admin</p>
+        <h1 className="text-base font-semibold tracking-[-0.02em]">People and access</h1>
         <Card className="mt-6">
           <CardBody>
             <p className="text-sm text-muted">People and access is for admins. Ask an admin if your role needs to change.</p>
@@ -338,11 +370,8 @@ function PeoplePage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">Admin</p>
-      <h1 className="text-2xl font-semibold">People and access</h1>
-      <p className="mt-1 max-w-3xl text-sm text-muted">
-        Who can sign in to Centra, their job title, and what they can do on each unit. A role covers the unit and every unit beneath it.
-      </p>
+      <p className="text-xs font-medium text-muted">Admin</p>
+      <h1 className="text-base font-semibold tracking-[-0.02em]">People and access</h1>
 
       <SectionTabs
         label="Admin sections"
@@ -367,7 +396,7 @@ function PeoplePage() {
 
               <Card className="mt-6">
                 <CardHeader className="flex-wrap gap-3">
-                  <h2 className="text-base font-semibold">People</h2>
+                  <h2 className="text-sm font-semibold tracking-[-0.01em]">People</h2>
                   <div className="cx-actions flex flex-wrap items-center gap-2">
                     <div className="cx-wide relative">
                       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
@@ -432,15 +461,29 @@ function PeoplePage() {
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-3 py-3 text-muted">{p.title || "—"}</td>
+                              <td className="px-3 py-3 text-muted">{p.title || "–"}</td>
                               <td className="px-3 py-3">
-                                <div className="flex flex-wrap gap-1.5">
+                                <div className="flex flex-col items-start gap-1.5">
                                   {(p.access || []).map((a) => (
-                                    <Badge key={`${a.unitId}-${a.role}`} tone={roleTone(a.role)}>
-                                      {describeAccess(a)} · {unitName(a.unitId)}
-                                    </Badge>
+                                    <div key={`${a.unitId}-${a.role}`} className="flex max-w-[240px] items-center gap-1.5">
+                                      <span
+                                        className={cn(
+                                          "inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold leading-tight",
+                                          accessChipClass(a.role),
+                                        )}
+                                      >
+                                        {roleLabel(a.role)}
+                                      </span>
+                                      <span className="truncate text-xs text-muted" title={unitName(a.unitId)}>
+                                        {unitName(a.unitId)}
+                                      </span>
+                                    </div>
                                   ))}
-                                  {p.developer && <Badge tone="ok">Developer</Badge>}
+                                  {p.developer && (
+                                    <span className="inline-flex items-center whitespace-nowrap rounded-md border border-success/30 bg-success-bg px-2 py-0.5 text-[11px] font-semibold leading-tight text-success">
+                                      Developer
+                                    </span>
+                                  )}
                                   {!p.access?.length && !p.developer && <span className="text-xs text-muted">No role</span>}
                                 </div>
                               </td>
@@ -451,8 +494,9 @@ function PeoplePage() {
                                     return (
                                       <span
                                         key={m.key}
+                                        title={modulePillTooltip(m, info, p, unitName, data?.unitModules)}
                                         className={cn(
-                                          "inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide",
+                                          "inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-semibold",
                                           modulePillClass(info.level),
                                         )}
                                       >
@@ -490,7 +534,7 @@ function PeoplePage() {
               {data.access?.length > 0 && (
                 <Card className="mt-6">
                   <CardHeader>
-                    <h2 className="text-base font-semibold">What each role can do</h2>
+                    <h2 className="text-sm font-semibold tracking-[-0.01em]">What each role can do</h2>
                   </CardHeader>
                   <CardBody>
                     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -624,7 +668,7 @@ function PeoplePage() {
 function StatCard({ label, value, detail }: { label: string; value: number; detail: string }) {
   return (
     <div className="rounded-lg border border-border bg-surface p-4">
-      <span className="text-xs font-medium uppercase tracking-wide text-muted">{label}</span>
+      <span className="text-xs font-medium text-muted">{label}</span>
       <strong className="mt-1 block text-2xl font-semibold tabular-nums">{value}</strong>
       <span className="text-sm text-muted">{detail}</span>
     </div>
@@ -734,7 +778,7 @@ function AddPersonDialog({
           </Field>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Company or unit" htmlFor="add-person-unit">
+          <Field label="Unit" htmlFor="add-person-unit">
             <Select id="add-person-unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
               {adminUnits.map(({ unit, depth }) => (
                 <option key={unit.id} value={unit.id}>
@@ -960,9 +1004,6 @@ function ManagePersonDialog({
         <div className="space-y-3 rounded-lg border border-border p-4">
           <div>
             <h3 className="text-sm font-semibold">Role and teams</h3>
-            <p className="mt-0.5 text-xs text-muted">
-              One role per company or unit, the same in every module: Staff use Centra, Managers approve and see their company&apos;s records, Admins see everything and manage the platform. Tick the module teams they run.
-            </p>
           </div>
 
           <div className="space-y-2">
@@ -1011,7 +1052,7 @@ function ManagePersonDialog({
           {/* Add new role */}
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
             <Select
-              aria-label="Company or unit for the new role"
+              aria-label="Unit for the new role"
               value={newUnitId}
               onChange={(e) => setNewUnitId(e.target.value)}
               className="h-8 min-w-40 flex-1"
@@ -1066,9 +1107,6 @@ function ManagePersonDialog({
             <div className="space-y-3 rounded-lg border border-border bg-surface-2/30 p-4">
               <div>
                 <h3 className="text-sm font-semibold">Effective module access</h3>
-                <p className="mt-0.5 text-xs text-muted">
-                  Highest access level across their assigned companies, taking company-level module switches into account.
-                </p>
               </div>
               <div className="divide-y divide-border rounded-md border border-border bg-surface">
                 {MODULE_META.map((m) => {
@@ -1079,7 +1117,7 @@ function ManagePersonDialog({
                         <div className="flex items-center gap-2">
                           <span
                             className={cn(
-                              "inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide",
+                              "inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-semibold",
                               modulePillClass(info.level),
                             )}
                           >
@@ -1191,8 +1229,7 @@ function UnitsPanel({
     <Card className="mt-6">
       <CardHeader className="flex-wrap gap-3">
         <div>
-          <h2 className="text-base font-semibold">Companies and units</h2>
-          <p className="text-xs text-muted">Manage units and which modules (Finance, HR, Procurement, Inventory, Projects) are switched on for each unit.</p>
+          <h2 className="text-sm font-semibold tracking-[-0.01em]">Companies and units</h2>
         </div>
         <Button size="sm" onClick={onAdd}>
           <Plus className="h-4 w-4" aria-hidden /> Add a unit
@@ -1461,10 +1498,7 @@ function StandInsPanel({
     <Card className="mt-6">
       <CardHeader className="flex-wrap gap-3">
         <div>
-          <h2 className="text-base font-semibold">Stand-ins</h2>
-          <p className="text-xs text-muted">
-            When someone is away, their stand-in receives their notices and can act with their roles (admin is capped at finance) for the dates set.
-          </p>
+          <h2 className="text-sm font-semibold tracking-[-0.01em]">Stand-ins</h2>
         </div>
         <Button size="sm" onClick={onAdd}>
           <Plus className="h-4 w-4" aria-hidden /> Add a stand-in
@@ -1500,7 +1534,7 @@ function StandInsPanel({
                     <td className="whitespace-nowrap px-3 py-3 tabular-nums text-muted">
                       {s.startsOn} → {s.endsOn}
                     </td>
-                    <td className="px-3 py-3 text-muted">{s.note || "—"}</td>
+                    <td className="px-3 py-3 text-muted">{s.note || "–"}</td>
                     <td className="whitespace-nowrap px-3 py-3">
                       <Badge tone={stateTone(s.state)} className="capitalize">
                         {s.state}

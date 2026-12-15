@@ -1,11 +1,12 @@
 import type { BudgetControl, BudgetLine, BudgetLineKind, BudgetProject, SaveBudgetLineInput } from "@finance-desk/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, Plus } from "lucide-react";
+import { Download, PieChart, Plus } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FilterBar, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -29,6 +30,9 @@ const CATEGORY_LABEL: Record<string, string> = {
 const n = (v: string | number | undefined) => Number(v || 0);
 const fmt = (v: string | number | undefined) => Number(v || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+type IndexedLine = BudgetLine & { _index: number };
+type OrderedProject = { project: BudgetProject; depth: number };
+
 /** Annual budget phased by month, with register actuals and cost centres / projects. */
 function BudgetPage() {
   const unit = useCurrentUnit();
@@ -37,7 +41,6 @@ function BudgetPage() {
   const [year, setYear] = useState(now);
   const canEdit = atLeast(unit, "finance");
 
-  // Budget query
   const {
     data: budget,
     isLoading: budgetLoading,
@@ -49,7 +52,6 @@ function BudgetPage() {
     placeholderData: keepPreviousData,
   });
 
-  // Cost centres & projects query
   const {
     data: projectsData,
     isLoading: projectsLoading,
@@ -61,11 +63,11 @@ function BudgetPage() {
   });
 
   const lines = budget?.lines ?? [];
+  const indexedLines = useMemo<IndexedLine[]>(() => lines.map((l, _index) => ({ ...l, _index })), [lines]);
   const spendLines = useMemo(() => lines.filter((l) => l.kind === "spend"), [lines]);
   const usedSpend = useMemo(() => spendLines.reduce((s, l) => s + n(l.committed) + n(l.spent), 0), [spendLines]);
   const overLinesCount = useMemo(() => spendLines.filter((l) => n(l.leftToDate) < 0).length, [spendLines]);
 
-  // Save budget lines / control
   const saveBudget = useMutation({
     mutationFn: ({ nextLines, control }: { nextLines: SaveBudgetLineInput[]; control: BudgetControl; message: string }) =>
       api("PUT /api/budget", { body: { year, control, lines: nextLines }, unit: unit!.id }),
@@ -104,12 +106,10 @@ function BudgetPage() {
     });
   };
 
-  // Line dialog state
   const [lineDialog, setLineDialog] = useState<{ open: boolean; index: number }>({ open: false, index: -1 });
   const openAddLine = () => setLineDialog({ open: true, index: -1 });
   const openEditLine = (index: number) => setLineDialog({ open: true, index });
 
-  // Seed standard cost centres
   const seedStandard = useMutation({
     mutationFn: () => api("POST /api/projects/standard", { unit: unit!.id }),
     onSuccess: (done) => {
@@ -123,16 +123,14 @@ function BudgetPage() {
     onError: (e) => toast((e as Error).message, "warn"),
   });
 
-  // Project / cost centre dialog state
   const [projectDialog, setProjectDialog] = useState<{ open: boolean; project: BudgetProject | null }>({ open: false, project: null });
   const openAddProject = () => setProjectDialog({ open: true, project: null });
   const openEditProject = (project: BudgetProject) => setProjectDialog({ open: true, project });
 
-  // Order cost centres: departments & service components first, each followed by its projects; loose projects last.
-  const orderedProjects = useMemo(() => {
+  const orderedProjects = useMemo<OrderedProject[]>(() => {
     const all = projectsData?.projects ?? [];
     const tops = all.filter((p) => p.category !== "project" || !p.parentId);
-    const out: { project: BudgetProject; depth: number }[] = [];
+    const out: OrderedProject[] = [];
     for (const t of tops.filter((p) => p.category !== "project")) {
       out.push({ project: t, depth: 0 });
       for (const c of all.filter((p) => p.parentId === t.id)) out.push({ project: c, depth: 1 });
@@ -140,6 +138,123 @@ function BudgetPage() {
     for (const t of tops.filter((p) => p.category === "project")) out.push({ project: t, depth: 0 });
     return out;
   }, [projectsData?.projects]);
+
+  const budgetColumns = useMemo<DataGridColumn<IndexedLine>[]>(
+    () => [
+      {
+        key: "name",
+        header: "Line",
+        minWidth: 220,
+        sortable: true,
+        sortValue: (l) => l.name.toLowerCase(),
+        render: (l) => (
+          <div className="flex items-center gap-1.5">
+            <span className="font-medium text-text">{l.name}</span>
+            <Badge tone={l.kind === "income" ? "ok" : "neutral"}>{l.kind === "income" ? "Income" : "Spend"}</Badge>
+          </div>
+        ),
+      },
+      { key: "amount", header: "Year", align: "right", minWidth: 105, sortable: true, sortValue: (l) => n(l.amount), render: (l) => <span className="whitespace-nowrap tabular-nums">{fmt(l.amount)}</span> },
+      { key: "toDate", header: "To date", align: "right", minWidth: 105, render: (l) => <span className="whitespace-nowrap tabular-nums">{fmt(l.toDate)}</span> },
+      { key: "requested", header: "Requested", align: "right", minWidth: 105, render: (l) => <span className="whitespace-nowrap tabular-nums text-muted">{l.kind === "spend" ? fmt(l.requested) : ""}</span> },
+      { key: "committed", header: "Committed", align: "right", minWidth: 105, render: (l) => <span className="whitespace-nowrap tabular-nums text-muted">{l.kind === "spend" ? fmt(l.committed) : ""}</span> },
+      { key: "spent", header: "Spent", align: "right", minWidth: 105, sortable: true, sortValue: (l) => n(l.spent), render: (l) => <span className="whitespace-nowrap tabular-nums">{l.kind === "spend" ? fmt(l.spent) : ""}</span> },
+      {
+        key: "leftToDate",
+        header: "Left to date",
+        align: "right",
+        minWidth: 110,
+        sortable: true,
+        sortValue: (l) => n(l.leftToDate),
+        render: (l) => {
+          const isSpend = l.kind === "spend";
+          const over = isSpend && n(l.leftToDate) < 0;
+          return <span className={cn("whitespace-nowrap tabular-nums", over && "font-semibold text-danger")}>{isSpend ? fmt(l.leftToDate) : ""}</span>;
+        },
+      },
+      ...(canEdit
+        ? [
+            {
+              key: "actions",
+              header: "",
+              align: "right" as const,
+              width: 140,
+              hideable: false,
+              render: (l: IndexedLine) => (
+                <div className="inline-flex items-center gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => openEditLine(l._index)}>
+                    Edit
+                  </Button>
+                  <Button variant="ghost" size="sm" disabled={saveBudget.isPending} onClick={() => handleRemoveLine(l._index)}>
+                    Remove
+                  </Button>
+                </div>
+              ),
+            },
+          ]
+        : []),
+    ],
+    [canEdit, saveBudget.isPending, lines],
+  );
+
+  const projectColumns = useMemo<DataGridColumn<OrderedProject>[]>(
+    () => [
+      {
+        key: "code",
+        header: "Code",
+        minWidth: 110,
+        render: ({ project: p }) => <span className="whitespace-nowrap font-mono text-xs">{p.code}</span>,
+      },
+      {
+        key: "name",
+        header: "Name",
+        minWidth: 230,
+        render: ({ project: p, depth }) => {
+          const label = CATEGORY_LABEL[p.category] || (p.kind === "project" ? "Project" : "Cost centre");
+          return (
+            <div className={cn("flex flex-wrap items-center gap-1.5", depth > 0 && "pl-5", !p.active && "text-muted")}>
+              <span className="font-medium">{p.name}</span>
+              <Badge tone="neutral">{label}</Badge>
+              {!p.active && <Badge tone="neutral">Closed</Badge>}
+            </div>
+          );
+        },
+      },
+      { key: "budget", header: "Budget", align: "right", minWidth: 100, render: ({ project: p }) => <span className="whitespace-nowrap tabular-nums">{fmt(p.budget)}</span> },
+      { key: "income", header: "Income", align: "right", minWidth: 100, render: ({ project: p }) => <span className="whitespace-nowrap tabular-nums text-muted">{p.kind === "project" ? fmt(p.income) : ""}</span> },
+      { key: "spent", header: "Spent", align: "right", minWidth: 100, render: ({ project: p }) => <span className="whitespace-nowrap tabular-nums">{fmt(p.spent)}</span> },
+      { key: "committed", header: "Committed", align: "right", minWidth: 100, render: ({ project: p }) => <span className="whitespace-nowrap tabular-nums text-muted">{fmt(p.committed)}</span> },
+      {
+        key: "left",
+        header: "Left",
+        align: "right",
+        minWidth: 100,
+        render: ({ project: p }) => {
+          const hasBudget = n(p.budget) > 0;
+          const over = hasBudget && n(p.left) < 0;
+          return <span className={cn("whitespace-nowrap tabular-nums", over && "font-semibold text-danger")}>{hasBudget ? fmt(p.left) : ""}</span>;
+        },
+      },
+      { key: "margin", header: "Margin", align: "right", minWidth: 100, render: ({ project: p }) => <span className="whitespace-nowrap tabular-nums">{p.kind === "project" ? fmt(p.margin) : ""}</span> },
+      ...(canEdit
+        ? [
+            {
+              key: "actions",
+              header: "",
+              align: "right" as const,
+              width: 80,
+              hideable: false,
+              render: ({ project: p }: OrderedProject) => (
+                <Button variant="ghost" size="sm" onClick={() => openEditProject(p)}>
+                  Edit
+                </Button>
+              ),
+            },
+          ]
+        : []),
+    ],
+    [canEdit],
+  );
 
   const handleExport = async () => {
     if (!budget) return;
@@ -174,259 +289,154 @@ function BudgetPage() {
 
   if (!unit) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-16 text-center">
-        <h1 className="text-2xl font-semibold">No unit selected</h1>
-        <p className="mt-2 text-sm text-muted">Choose a unit to view its budget.</p>
-      </div>
+      <PageShell>
+        <PageBody maxWidth="3xl" className="py-12">
+          <EmptyState icon={<PieChart />} title="No unit selected" description="Choose a unit to view its budget." />
+        </PageBody>
+      </PageShell>
     );
   }
 
   const years = Array.from({ length: 5 }, (_, i) => now + 1 - i);
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Budget · {budget?.unitName ?? unit.name}</p>
-          <h1 className="text-2xl font-semibold">Budget</h1>
-          {budget?.assumption && <p className="mt-1 max-w-3xl text-sm text-muted">{budget.assumption}</p>}
-        </div>
-        <div className="cx-actions">
-          {budget && (
-            <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
-              <Download className="h-4 w-4" aria-hidden /> Export CSV
-            </Button>
-          )}
-        </div>
-      </div>
+    <PageShell>
+      <PageHeader
+        icon={<PieChart />}
+        title="Budget"
+        badge={<Badge tone="neutral">{budget?.unitName ?? unit.name}</Badge>}
+        subtitle={budget?.assumption}
+        actions={
+          <>
+            {budget && (
+              <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
+                <Download className="h-3.5 w-3.5" aria-hidden /> Export CSV
+              </Button>
+            )}
+            {canEdit && (
+              <Button size="sm" onClick={openAddLine}>
+                <Plus className="h-3.5 w-3.5" aria-hidden /> Add line
+              </Button>
+            )}
+          </>
+        }
+      />
 
-      {budgetError && <p className="mt-6 text-sm text-danger">{(budgetError as Error).message}</p>}
-      {budgetLoading && !budget && <p className="mt-6 text-sm text-muted">Loading…</p>}
+      <PageBody flush>
+        {budget && (
+          <StatStrip aria-label="Budget summary" cols={4}>
+            <MetricTile label="Income budget" value={cedis(budget.budget.income)} hint={`Invoiced so far ${cedis(budget.actual.income)}`} tone="accent" />
+            <MetricTile label="Spend budget" value={cedis(budget.budget.spend)} hint={`Committed and spent ${cedis(usedSpend)}`} />
+            <MetricTile
+              label="Spend left for the year"
+              value={cedis(n(budget.budget.spend) - usedSpend)}
+              hint={overLinesCount ? `${overLinesCount} line(s) over budget to date` : "No line is over budget to date"}
+              tone={overLinesCount > 0 ? "warn" : "ok"}
+            />
+            <MetricTile label="Spend not on a line" value={cedis(budget.unlinkedSpend)} />
+          </StatStrip>
+        )}
 
-      {budget && (
-        <section aria-label="Budget summary" className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Kpi label="Income budget" value={cedis(budget.budget.income)} detail={`Invoiced so far ${cedis(budget.actual.income)}`} />
-          <Kpi label="Spend budget" value={cedis(budget.budget.spend)} detail={`Committed and spent ${cedis(usedSpend)}`} />
-          <Kpi
-            label="Spend left for the year"
-            value={cedis(n(budget.budget.spend) - usedSpend)}
-            detail={overLinesCount ? `${overLinesCount} line(s) over budget to date` : "No line is over budget to date"}
-            tone={overLinesCount > 0 ? "warn" : undefined}
+        <FilterBar>
+          <div className="flex items-center gap-2">
+            <label htmlFor="budget-year" className="text-xs font-medium text-muted">
+              Year
+            </label>
+            <Select id="budget-year" value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-8 w-24 text-xs">
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="budget-control" className="text-xs font-medium text-muted">
+              Over-budget rule
+            </label>
+            <Select
+              id="budget-control"
+              value={budget?.control ?? "warn"}
+              disabled={!canEdit || saveBudget.isPending}
+              onChange={(e) => handleControlChange(e.target.value as BudgetControl)}
+              className="h-8 w-56 text-xs"
+            >
+              <option value="warn">Warn, but let it through</option>
+              <option value="block">Stop it</option>
+            </Select>
+          </div>
+        </FilterBar>
+
+        {budgetError && <p className="px-5 py-3 text-sm text-danger md:px-6">{(budgetError as Error).message}</p>}
+        {budgetLoading && !budget && <p className="px-5 py-6 text-sm text-muted md:px-6">Loading…</p>}
+
+        {/* Annual budget lines */}
+        <FlatSection title={`Budget lines (${year})`} badge={<Badge tone="neutral">{lines.length}</Badge>}>
+          <DataGrid
+            id="budget-lines"
+            flush
+            columns={budgetColumns}
+            rows={indexedLines}
+            rowKey={(l) => `${l.kind}:${l.name}:${l._index}`}
+            empty={
+              <EmptyState
+                compact
+                title={`No budget for ${year} yet`}
+                description={canEdit ? "Add income and spend lines to track commitments and actuals." : "Finance has not published a budget for this year yet."}
+                action={
+                  canEdit ? (
+                    <Button size="sm" onClick={openAddLine}>
+                      <Plus className="h-3.5 w-3.5" aria-hidden /> Add line
+                    </Button>
+                  ) : undefined
+                }
+              />
+            }
           />
-          <Kpi label="Spend not on a line" value={cedis(budget.unlinkedSpend)} detail="Requests that name no budget line" />
-        </section>
-      )}
+        </FlatSection>
 
-      {/* Annual budget lines */}
-      <Card className="mt-6">
-        <CardHeader className="flex-wrap gap-3">
-          <div className="cx-fields flex flex-wrap items-end gap-3">
-            <div className="cx-field">
-              <label htmlFor="budget-year" className="mb-1 block text-xs font-medium text-muted">
-                Year
-              </label>
-              <Select id="budget-year" value={year} onChange={(e) => setYear(Number(e.target.value))} className="h-9 w-28">
-                {years.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="cx-field cx-wide">
-              <label htmlFor="budget-control" className="mb-1 block text-xs font-medium text-muted">
-                When a request would go over
-              </label>
-              <Select
-                id="budget-control"
-                value={budget?.control ?? "warn"}
-                disabled={!canEdit || saveBudget.isPending}
-                onChange={(e) => handleControlChange(e.target.value as BudgetControl)}
-                className="h-9 w-60"
-              >
-                <option value="warn">Warn, but let it through</option>
-                <option value="block">Stop it</option>
-              </Select>
-            </div>
-          </div>
-          {canEdit && (
-            <Button size="sm" className="max-sm:h-10 max-sm:w-full" onClick={openAddLine}>
-              <Plus className="h-4 w-4" aria-hidden /> Add line
-            </Button>
+        {/* Cost centres and projects */}
+        <FlatSection
+          title="Cost centres & projects"
+          badge={<Badge tone="neutral">{orderedProjects.length}</Badge>}
+          action={
+            canEdit ? (
+              <>
+                <Button variant="secondary" size="sm" disabled={seedStandard.isPending} onClick={() => seedStandard.mutate()}>
+                  {seedStandard.isPending ? "Setting up…" : "Seed standard"}
+                </Button>
+                <Button size="sm" onClick={openAddProject}>
+                  <Plus className="h-3.5 w-3.5" aria-hidden /> Add cost centre
+                </Button>
+              </>
+            ) : undefined
+          }
+        >
+          {projectsError && <p className="px-5 py-3 text-sm text-danger md:px-6">{(projectsError as Error).message}</p>}
+          {projectsLoading && !projectsData ? (
+            <p className="px-5 py-6 text-sm text-muted md:px-6">Loading cost centres…</p>
+          ) : (
+            <DataGrid
+              id="budget-cost-centres"
+              flush
+              columns={projectColumns}
+              rows={orderedProjects}
+              rowKey={(o) => o.project.id}
+              empty={<EmptyState compact title="No cost centres yet" description="Every expenditure request is charged to a cost centre or project." />}
+            />
           )}
-        </CardHeader>
-        <CardBody>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs text-muted">
-                  <th className="py-2 pr-3 font-medium">Line</th>
-                  <th className="py-2 pr-3 text-right font-medium">Year</th>
-                  <th className="py-2 pr-3 text-right font-medium">To date</th>
-                  <th className="py-2 pr-3 text-right font-medium">Requested</th>
-                  <th className="py-2 pr-3 text-right font-medium">Committed</th>
-                  <th className="py-2 pr-3 text-right font-medium">Spent</th>
-                  <th className="py-2 pr-3 text-right font-medium">Left to date</th>
-                  {canEdit && <th className="py-2 text-right font-medium" />}
-                </tr>
-              </thead>
-              <tbody>
-                {lines.map((line, index) => {
-                  const isSpend = line.kind === "spend";
-                  const over = isSpend && n(line.leftToDate) < 0;
-                  return (
-                    <tr key={line.name} className="border-b border-border last:border-0">
-                      <td className="py-2.5 pr-3">
-                        <span className="font-medium">{line.name}</span>{" "}
-                        <Badge tone={line.kind === "income" ? "ok" : "neutral"} className="ml-1">
-                          {line.kind === "income" ? "Income" : "Spend"}
-                        </Badge>
-                      </td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{fmt(line.amount)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{fmt(line.toDate)}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{isSpend ? fmt(line.requested) : ""}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{isSpend ? fmt(line.committed) : ""}</td>
-                      <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{isSpend ? fmt(line.spent) : ""}</td>
-                      <td className={cn("whitespace-nowrap py-2.5 pr-3 text-right tabular-nums", over && "font-medium text-danger")}>
-                        {isSpend ? fmt(line.leftToDate) : ""}
-                      </td>
-                      {canEdit && (
-                        <td className="whitespace-nowrap py-2.5 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <Button variant="ghost" size="sm" onClick={() => openEditLine(index)}>
-                              Edit
-                            </Button>
-                            <Button variant="ghost" size="sm" disabled={saveBudget.isPending} onClick={() => handleRemoveLine(index)}>
-                              Remove
-                            </Button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-                {!lines.length && (
-                  <tr>
-                    <td colSpan={canEdit ? 8 : 7} className="py-4 text-sm text-muted">
-                      {canEdit ? "No budget for this year yet. Add the income and spend lines." : "No budget for this year yet."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </CardBody>
-      </Card>
+        </FlatSection>
 
-      {/* Cost centres and projects */}
-      <Card className="mt-6">
-        <CardHeader className="flex-wrap gap-3">
-          <div>
-            <h2 className="font-semibold">Cost centres</h2>
-            <p className="mt-0.5 max-w-2xl text-xs text-muted">
-              Company → department or service component → project. Every expenditure request is charged to one; invoices are tagged from the invoice page. Over a cost centre&apos;s budget, the Company MD must approve.
-            </p>
-          </div>
-          {canEdit && (
-            <div className="cx-actions flex flex-wrap items-center gap-2">
-              <Button variant="secondary" size="sm" disabled={seedStandard.isPending} onClick={() => seedStandard.mutate()}>
-                {seedStandard.isPending ? "Setting up…" : "Set up the standard cost centres"}
-              </Button>
-              <Button size="sm" onClick={openAddProject}>
-                <Plus className="h-4 w-4" aria-hidden /> Add
-              </Button>
-            </div>
-          )}
-        </CardHeader>
-        <CardBody>
-          {projectsError && <p className="text-sm text-danger">{(projectsError as Error).message}</p>}
-          {projectsLoading && !projectsData && <p className="text-sm text-muted">Loading…</p>}
-          {projectsData && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="py-2 pr-3 font-medium">Code</th>
-                    <th className="py-2 pr-3 font-medium">Name</th>
-                    <th className="py-2 pr-3 text-right font-medium">Budget</th>
-                    <th className="py-2 pr-3 text-right font-medium">Income</th>
-                    <th className="py-2 pr-3 text-right font-medium">Spent</th>
-                    <th className="py-2 pr-3 text-right font-medium">Committed</th>
-                    <th className="py-2 pr-3 text-right font-medium">Left</th>
-                    <th className="py-2 pr-3 text-right font-medium">Margin</th>
-                    {canEdit && <th className="py-2 text-right font-medium" />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {orderedProjects.map(({ project: p, depth }) => {
-                    const hasBudget = n(p.budget) > 0;
-                    const over = hasBudget && n(p.left) < 0;
-                    const label = CATEGORY_LABEL[p.category] || (p.kind === "project" ? "Project" : "Cost centre");
-                    return (
-                      <tr key={p.id} className={cn("border-b border-border last:border-0", !p.active && "text-muted")}>
-                        <td className="whitespace-nowrap py-2.5 pr-3 font-mono text-xs">{p.code}</td>
-                        <td className="py-2.5 pr-3">
-                          <div className={cn(depth > 0 && "pl-5")}>
-                            <span>{p.name}</span>{" "}
-                            <Badge tone="neutral" className="ml-1">
-                              {label}
-                            </Badge>
-                            {!p.active && (
-                              <Badge tone="neutral" className="ml-1">
-                                Closed
-                              </Badge>
-                            )}
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{fmt(p.budget)}</td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{p.kind === "project" ? fmt(p.income) : ""}</td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{fmt(p.spent)}</td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{fmt(p.committed)}</td>
-                        <td className={cn("whitespace-nowrap py-2.5 pr-3 text-right tabular-nums", over && "font-medium text-danger")}>
-                          {hasBudget ? fmt(p.left) : ""}
-                        </td>
-                        <td className="whitespace-nowrap py-2.5 pr-3 text-right tabular-nums">{p.kind === "project" ? fmt(p.margin) : ""}</td>
-                        {canEdit && (
-                          <td className="whitespace-nowrap py-2.5 text-right">
-                            <Button variant="ghost" size="sm" onClick={() => openEditProject(p)}>
-                              Edit
-                            </Button>
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-                  {!orderedProjects.length && (
-                    <tr>
-                      <td colSpan={canEdit ? 9 : 8} className="py-4 text-sm text-muted">
-                        No projects or cost centres yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardBody>
-      </Card>
-
-      {/* Spend lines by month */}
-      {spendLines.length > 0 && (
-        <Card className="mt-6">
-          <CardHeader>
-            <div>
-              <h2 className="font-semibold">By month</h2>
-              <p className="mt-0.5 text-xs text-muted">Spend lines: what was planned each month, and what was paid.</p>
-            </div>
-          </CardHeader>
-          <CardBody>
-            <div className="overflow-x-auto">
+        {/* Spend lines by month */}
+        {spendLines.length > 0 && (
+          <FlatSection title="By month" badge={<Badge tone="neutral">Plan vs paid</Badge>}>
+            <div className="overflow-x-auto bg-surface">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-border text-left text-muted">
-                    <th className="py-2 pr-3 font-medium">Line</th>
+                  <tr className="border-b border-border bg-surface-2/40 text-left text-muted">
+                    <th className="px-5 py-2 font-medium md:px-6">Line</th>
                     {MONTHS.map((m) => (
-                      <th key={m} className="py-2 pr-2 text-right font-medium last:pr-0">
+                      <th key={m} className="px-2.5 py-2 text-right font-medium last:pr-5 md:last:pr-6">
                         {m}
                       </th>
                     ))}
@@ -439,45 +449,45 @@ function BudgetPage() {
                 </tbody>
               </table>
             </div>
-          </CardBody>
-        </Card>
-      )}
+          </FlatSection>
+        )}
 
-      {lineDialog.open && (
-        <BudgetLineDialog
-          open={lineDialog.open}
-          onOpenChange={(open) => setLineDialog((s) => ({ ...s, open }))}
-          initial={lineDialog.index >= 0 ? lines[lineDialog.index]! : null}
-          saving={saveBudget.isPending}
-          onSave={(nextLine) => {
-            const list = lineDialog.index >= 0 ? lines.map((l, i) => (i === lineDialog.index ? nextLine : toInput(l))) : [...lines.map(toInput), nextLine];
-            saveBudget.mutate(
-              {
-                nextLines: list,
-                control: budget?.control ?? "warn",
-                message: lineDialog.index >= 0 ? `${nextLine.name} changed.` : `${nextLine.name} added.`,
-              },
-              { onSuccess: () => setLineDialog({ open: false, index: -1 }) },
-            );
-          }}
-        />
-      )}
+        {lineDialog.open && (
+          <BudgetLineDialog
+            open={lineDialog.open}
+            onOpenChange={(open) => setLineDialog((s) => ({ ...s, open }))}
+            initial={lineDialog.index >= 0 ? lines[lineDialog.index]! : null}
+            saving={saveBudget.isPending}
+            onSave={(nextLine) => {
+              const list = lineDialog.index >= 0 ? lines.map((l, i) => (i === lineDialog.index ? nextLine : toInput(l))) : [...lines.map(toInput), nextLine];
+              saveBudget.mutate(
+                {
+                  nextLines: list,
+                  control: budget?.control ?? "warn",
+                  message: lineDialog.index >= 0 ? `${nextLine.name} changed.` : `${nextLine.name} added.`,
+                },
+                { onSuccess: () => setLineDialog({ open: false, index: -1 }) },
+              );
+            }}
+          />
+        )}
 
-      {projectDialog.open && (
-        <ProjectDialog
-          open={projectDialog.open}
-          onOpenChange={(open) => setProjectDialog((s) => ({ ...s, open }))}
-          unitId={unit.id}
-          initial={projectDialog.project}
-          parents={(projectsData?.projects ?? []).filter((x) => x.category !== "project" && (!projectDialog.project || x.id !== projectDialog.project.id))}
-          onSaved={(code) => {
-            toast(`${code} saved.`);
-            setProjectDialog({ open: false, project: null });
-            void qc.invalidateQueries({ queryKey: ["projects", unit.id] });
-          }}
-        />
-      )}
-    </div>
+        {projectDialog.open && (
+          <ProjectDialog
+            open={projectDialog.open}
+            onOpenChange={(open) => setProjectDialog((s) => ({ ...s, open }))}
+            unitId={unit.id}
+            initial={projectDialog.project}
+            parents={(projectsData?.projects ?? []).filter((x) => x.category !== "project" && (!projectDialog.project || x.id !== projectDialog.project.id))}
+            onSaved={(code) => {
+              toast(`${code} saved.`);
+              setProjectDialog({ open: false, project: null });
+              void qc.invalidateQueries({ queryKey: ["projects", unit.id] });
+            }}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -485,36 +495,26 @@ function MonthGroup({ line }: { line: BudgetLine }) {
   return (
     <>
       <tr className="border-t border-border">
-        <td className="py-2 pr-3 font-medium">{line.name}: plan</td>
+        <td className="px-5 py-2 font-medium md:px-6">{line.name}: plan</td>
         {line.months.map((m, i) => (
-          <td key={i} className="whitespace-nowrap py-2 pr-2 text-right tabular-nums last:pr-0">
+          <td key={i} className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums last:pr-5 md:last:pr-6">
             {fmt(m)}
           </td>
         ))}
       </tr>
       <tr className="text-muted">
-        <td className="pb-2.5 pr-3">paid</td>
+        <td className="px-5 pb-2.5 md:px-6">paid</td>
         {line.spentByMonth.map((m, i) => {
           const val = n(m);
           const over = val > n(line.months[i]);
           return (
-            <td key={i} className={cn("whitespace-nowrap pb-2.5 pr-2 text-right tabular-nums last:pr-0", over && "font-medium text-danger")}>
+            <td key={i} className={cn("whitespace-nowrap px-2.5 pb-2.5 text-right tabular-nums last:pr-5 md:last:pr-6", over && "font-medium text-danger")}>
               {val ? fmt(m) : "-"}
             </td>
           );
         })}
       </tr>
     </>
-  );
-}
-
-function Kpi({ label, value, detail, tone }: { label: string; value: string; detail: string; tone?: "warn" }) {
-  return (
-    <div className={cn("rounded-lg border bg-surface p-4", tone === "warn" ? "border-warn/60" : "border-border")}>
-      <span className="text-xs font-medium uppercase tracking-wide text-muted">{label}</span>
-      <strong className="mt-1 block text-2xl font-semibold tabular-nums">{value}</strong>
-      <span className={cn("text-sm", tone === "warn" ? "text-warn" : "text-muted")}>{detail}</span>
-    </div>
   );
 }
 
@@ -561,8 +561,23 @@ function BudgetLineDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={initial ? `Change ${initial.name}` : "Add a budget line"}>
-      <form onSubmit={submit} className="grid gap-4">
+    <Dialog
+      open={open}
+      size={even ? "md" : "lg"}
+      onOpenChange={(next) => !saving && onOpenChange(next)}
+      title={initial ? `Edit ${initial.name}` : "Add a budget line"}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" form="budget-line-form" loading={saving}>
+            Save line
+          </Button>
+        </>
+      }
+    >
+      <form id="budget-line-form" onSubmit={submit} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Line name" htmlFor="bl-name">
             <Input id="bl-name" required maxLength={80} placeholder="Printing and stationery" value={name} onChange={(e) => setName(e.target.value)} />
@@ -590,7 +605,7 @@ function BudgetLineDialog({
 
         {!even && (
           <div>
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">By month (GHS)</p>
+            <p className="mb-2 text-xs font-medium text-muted">By month (GHS)</p>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {MONTHS.map((m, i) => (
                 <Field key={m} label={m} htmlFor={`bl-m${i}`}>
@@ -611,15 +626,6 @@ function BudgetLineDialog({
             {error}
           </p>
         )}
-
-        <div className="cx-actions flex justify-end gap-2 pt-2">
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : "Save line"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -678,8 +684,22 @@ function ProjectDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={initial ? `Edit ${initial.code}` : "Add a project or cost centre"}>
-      <form onSubmit={submit} className="grid gap-4">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => !save.isPending && onOpenChange(next)}
+      title={initial ? `Edit ${initial.code}` : "Add a cost centre or project"}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={save.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="budget-project-form" loading={save.isPending}>
+            {initial ? "Save changes" : "Add"}
+          </Button>
+        </>
+      }
+    >
+      <form id="budget-project-form" onSubmit={submit} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Code" htmlFor="pr-code">
             <Input id="pr-code" required maxLength={20} placeholder="PRJ-OSU" value={code} onChange={(e) => setCode(e.target.value)} />
@@ -728,15 +748,6 @@ function ProjectDialog({
             Still open (closed ones stop being offered)
           </label>
         )}
-
-        <div className="cx-actions flex justify-end gap-2 pt-2">
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending ? "Saving…" : initial ? "Save" : "Add"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

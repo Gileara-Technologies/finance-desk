@@ -1,12 +1,14 @@
 import { CHECKLIST_KIND_LABEL, TemplateInput, type ChecklistKind, type ChecklistSettings, type ChecklistTemplate } from "@finance-desk/contracts";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
-import { Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -18,77 +20,168 @@ export const Route = createFileRoute("/_app/hr/checklists")({ component: Setting
 /** The onboarding and exit steps. HR officers see them; HR admins change them, for the group or their company. */
 function Settings() {
   const { data, isLoading, error } = useChecklistSettings();
+  const onboardingCount = data?.templates.filter((t) => t.kind === "onboarding").length ?? 0;
+  const exitCount = data?.templates.filter((t) => t.kind === "exit").length ?? 0;
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
-      <h1 className="text-2xl font-semibold">Checklist settings</h1>
-      <p className="mt-1 text-sm text-muted">
-        A checklist copies these steps when it starts: the group's, then the person's company's own. Changes apply to checklists started from now on. Where a step's owner has nobody, such as a vacant office, HR officers do it.
-      </p>
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-      {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
-      {data && (["onboarding", "exit"] as ChecklistKind[]).map((k) => <Steps key={k} kind={k} data={data} />)}
-    </div>
+    <PageShell>
+      <PageHeader
+        title="Checklist settings"
+        actions={
+          <Link
+            to="/hr/lifecycle"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text transition-colors hover:bg-surface-2"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0" /> Onboarding and exits
+          </Link>
+        }
+      />
+      <PageBody flush>
+        {isLoading && <EmptyState compact title="Loading checklist steps…" description="Fetching group and company onboarding and exit steps." />}
+        {error && (
+          <div role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {error.message}
+          </div>
+        )}
+        {data && (
+          <>
+            <StatStrip cols={3}>
+              <MetricTile label="Onboarding steps" value={onboardingCount} tone="accent" />
+              <MetricTile label="Exit steps" value={exitCount} />
+              <MetricTile label="Total steps" value={data.templates.length} />
+            </StatStrip>
+
+            <div className="flex flex-col gap-6">
+              {(["onboarding", "exit"] as ChecklistKind[]).map((k) => (
+                <Steps key={k} kind={k} data={data} />
+              ))}
+            </div>
+          </>
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
 function Steps({ kind, data }: { kind: ChecklistKind; data: ChecklistSettings }) {
   const [editing, setEditing] = useState<ChecklistTemplate | "new" | null>(null);
+  const [removing, setRemoving] = useState<ChecklistTemplate | null>(null);
   const qc = useQueryClient();
-  const remove = useMutation({ mutationFn: (id: string) => api("POST /api/hr/checklists/templates/:id/remove", { params: { id } }), onSuccess: () => qc.invalidateQueries({ queryKey: ["hr", "life"] }) });
-  const rows = data.templates.filter((t) => t.kind === kind);
+  const remove = useMutation({
+    mutationFn: (id: string) => api("POST /api/hr/checklists/templates/:id/remove", { params: { id } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["hr", "life"] });
+      setRemoving(null);
+    },
+  });
+  const rows = useMemo(() => data.templates.filter((t) => t.kind === kind), [data.templates, kind]);
   const canAdd = data.groupAdmin || data.adminUnits.length > 0;
   const anchor = kind === "exit" ? "leaving date" : "start date";
+
+  const columns: DataGridColumn<ChecklistTemplate>[] = useMemo(
+    () => [
+      {
+        key: "step",
+        header: "Step",
+        sortable: true,
+        sortValue: (t) => t.title,
+        render: (t) => (
+          <div className="min-w-0">
+            <p className="font-medium text-text">{t.title}</p>
+            {t.detail && <p className="text-xs text-muted">{t.detail}</p>}
+          </div>
+        ),
+      },
+      {
+        key: "owner",
+        header: "Who",
+        sortable: true,
+        sortValue: (t) => t.ownerLabel,
+        render: (t) => <span>{t.ownerLabel}</span>,
+      },
+      {
+        key: "due",
+        header: "Due",
+        sortable: true,
+        sortValue: (t) => t.dueDays,
+        render: (t) => <span className="whitespace-nowrap tabular-nums">{dueDaysText(t.dueDays, anchor)}</span>,
+      },
+      {
+        key: "entity",
+        header: "For",
+        sortable: true,
+        sortValue: (t) => t.entityName,
+        render: (t) => <span className="text-muted">{t.entityName}</span>,
+      },
+      {
+        key: "actions",
+        header: "",
+        align: "right",
+        hideable: false,
+        width: 96,
+        render: (t) =>
+          t.can.edit ? (
+            <div className="inline-flex items-center justify-end gap-1">
+              <Button variant="ghost" size="icon" aria-label={`Change ${t.title}`} onClick={() => setEditing(t)}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+              <Button variant="ghost" size="icon" aria-label={`Remove ${t.title}`} onClick={() => setRemoving(t)}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ) : null,
+      },
+    ],
+    [anchor],
+  );
+
   return (
-    <Card className="mt-6">
-      <CardHeader>
-        <CardTitle>{CHECKLIST_KIND_LABEL[kind]}</CardTitle>
-        {canAdd && (
+    <FlatSection
+      title={CHECKLIST_KIND_LABEL[kind]}
+      badge={<Badge>{rows.length}</Badge>}
+      action={
+        canAdd ? (
           <Button variant="secondary" size="sm" onClick={() => setEditing("new")}>
-            <Plus className="h-4 w-4" /> Add a step
+            <Plus className="h-4 w-4" /> Add step
           </Button>
-        )}
-      </CardHeader>
-      {remove.error && <p className="px-5 pb-2 text-sm text-danger">{remove.error.message}</p>}
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-xs text-muted">
-            <tr>
-              <th className="px-5 py-2 font-medium">Step</th>
-              <th className="px-3 py-2 font-medium">Who</th>
-              <th className="px-3 py-2 font-medium">Due</th>
-              <th className="px-3 py-2 font-medium">For</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((t) => (
-              <tr key={t.id} className="border-t border-border align-top">
-                <td className="px-5 py-2">
-                  {t.title}
-                  {t.detail && <p className="text-xs text-muted">{t.detail}</p>}
-                </td>
-                <td className="px-3 py-2">{t.ownerLabel}</td>
-                <td className="whitespace-nowrap px-3 py-2">{dueDaysText(t.dueDays, anchor)}</td>
-                <td className="px-3 py-2 text-muted">{t.entityName}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-right">
-                  {t.can.edit && (
-                    <>
-                      <Button variant="ghost" size="icon" aria-label={`Change ${t.title}`} onClick={() => setEditing(t)}>
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" aria-label={`Remove ${t.title}`} disabled={remove.isPending} onClick={() => confirm(`Remove "${t.title}"? Checklists already started keep it.`) && remove.mutate(t.id)}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+        ) : undefined
+      }
+    >
+      {remove.error && <p className="py-2 text-sm text-danger">{remove.error.message}</p>}
+      <DataGrid
+        id={`hr-checklist-${kind}`}
+        flush
+        columns={columns}
+        rows={rows}
+        rowKey={(t) => t.id}
+        empty={<EmptyState compact title={`No ${kind} steps yet.`} />}
+      />
       {editing && <StepDialog kind={kind} data={data} step={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
-    </Card>
+      {removing && (
+        <Dialog
+          open
+          size="sm"
+          onOpenChange={(o) => !o && setRemoving(null)}
+          title={`Remove "${removing.title}"?`}
+          description="Checklists already started keep this step. Future checklists will not include it."
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setRemoving(null)} disabled={remove.isPending}>
+                Cancel
+              </Button>
+              <Button variant="danger" loading={remove.isPending} onClick={() => remove.mutate(removing.id)}>
+                Remove step
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm text-muted">
+            Owner: <span className="text-text">{removing.ownerLabel}</span> · Scope: <span className="text-text">{removing.entityName}</span>
+          </p>
+          {remove.error && <p className="mt-3 text-sm text-danger">{remove.error.message}</p>}
+        </Dialog>
+      )}
+    </FlatSection>
   );
 }
 
@@ -110,8 +203,24 @@ function StepDialog({ kind, data, step, onClose }: { kind: ChecklistKind; data: 
   const e = form.formState.errors;
   const anchor = kind === "exit" ? "the leaving date" : "the start date";
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={step ? "Change a step" : `Add a ${kind} step`}>
-      <form onSubmit={form.handleSubmit((v) => save.mutate(v))} className="grid gap-4 sm:grid-cols-2">
+    <Dialog
+      open
+      size="md"
+      onOpenChange={(o) => !o && onClose()}
+      title={step ? "Change a step" : `Add a ${kind} step`}
+      description="Applies to checklists started from now on."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={save.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="hr-checklist-step-form" loading={save.isPending}>
+            {step ? "Save step" : "Add step"}
+          </Button>
+        </>
+      }
+    >
+      <form id="hr-checklist-step-form" onSubmit={form.handleSubmit((v) => save.mutate(v))} className="grid gap-4 sm:grid-cols-2">
         <Field label="Step" htmlFor="t-title" className="sm:col-span-2" error={e.title?.message}>
           <Input id="t-title" {...form.register("title")} />
         </Field>
@@ -141,14 +250,6 @@ function StepDialog({ kind, data, step, onClose }: { kind: ChecklistKind; data: 
           </Select>
         </Field>
         {save.error && <p className="text-sm text-danger sm:col-span-2">{save.error.message}</p>}
-        <div className="flex justify-end gap-2 sm:col-span-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={save.isPending}>
-            {step ? "Save" : "Add the step"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

@@ -9,15 +9,15 @@ import {
   type PmWorkflowStage,
 } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { AlertCircle, ChevronLeft, ChevronRight, List, ListChecks, Repeat, ShieldAlert } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { AlertCircle, ChevronLeft, ChevronRight, Kanban, List, ListChecks, Repeat, ShieldAlert } from "lucide-react";
 import { useMemo, useState } from "react";
+import { FilterBar, PageBody, PageHeader, PageShell } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Toolbar } from "@/components/ui/toolbar";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { api } from "../../../lib/api";
@@ -72,6 +72,7 @@ function isOverdue(task: PmTask): boolean {
 
 function ProjectsBoardPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const currentUnit = useCurrentUnit();
 
   const [search, setSearch] = useState("");
@@ -94,7 +95,10 @@ function ProjectsBoardPage() {
   const allTasks = tasksQuery.data?.tasks ?? [];
 
   const departmentById = useMemo(() => {
-    const map = new Map<string, (typeof options extends undefined ? never : NonNullable<typeof options>["departments"][number])>();
+    const map = new Map<
+      string,
+      typeof options extends undefined ? never : NonNullable<typeof options>["departments"][number]
+    >();
     for (const d of options?.departments ?? []) {
       map.set(d.id, d);
     }
@@ -188,241 +192,257 @@ function ProjectsBoardPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8">
-      {/* Zone 1: Heading */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold">Task Board</h1>
-          <p className="mt-1 text-sm text-muted">
-            Visualise work across workflow stages. Filter by department to view its custom workflow columns.
+    <PageShell>
+      <PageHeader
+        icon={<Kanban />}
+        title="Task board"
+        actions={
+          <Button variant="secondary" size="sm" onClick={() => void navigate({ to: "/projects/tasks" })}>
+            <List className="h-3.5 w-3.5" aria-hidden /> All Tasks
+          </Button>
+        }
+      />
+
+      <PageBody flush>
+        <FilterBar>
+          <Field label="Search" htmlFor="board-search" className="cx-wide min-w-[200px] flex-1">
+            <Input
+              id="board-search"
+              className="h-8"
+              placeholder="Filter cards by title, label, assignee…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </Field>
+          <Field label="Department" htmlFor="board-dept" className="min-w-[180px]">
+            <Select
+              id="board-dept"
+              className="h-8"
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value)}
+            >
+              <option value="">All departments (standard)</option>
+              {(options?.departments ?? []).map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Project" htmlFor="board-project" className="min-w-[180px]">
+            <Select
+              id="board-project"
+              className="h-8"
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+            >
+              <option value="">All projects</option>
+              {(options?.projects ?? []).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Priority" htmlFor="board-priority" className="min-w-[150px]">
+            <Select
+              id="board-priority"
+              className="h-8"
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+            >
+              <option value="">All priorities</option>
+              {ALL_PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {PM_TASK_PRIORITY_LABEL[p]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </FilterBar>
+
+        {(tasksQuery.error || moveMut.error) && (
+          <p role="alert" className="rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {(tasksQuery.error || moveMut.error)?.message}
           </p>
-        </div>
-        <div className="cx-actions">
-          <Link
-            to="/projects/tasks"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border-strong bg-surface px-4 text-sm font-medium text-text transition-colors hover:bg-surface-2"
-          >
-            <List className="h-4 w-4" /> All Tasks
-          </Link>
-        </div>
-      </div>
+        )}
 
-      {/* Zones 3 & 4: Filters */}
-      <Toolbar>
-        <Field label="Search" htmlFor="board-search" className="cx-wide min-w-[200px] flex-1">
-          <Input
-            id="board-search"
-            placeholder="Filter cards by title, label, assignee…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </Field>
-        <Field label="Department" htmlFor="board-dept" className="min-w-[180px]">
-          <Select id="board-dept" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
-            <option value="">All departments (standard)</option>
-            {(options?.departments ?? []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Project" htmlFor="board-project" className="min-w-[180px]">
-          <Select id="board-project" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}>
-            <option value="">All projects</option>
-            {(options?.projects ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Priority" htmlFor="board-priority" className="min-w-[150px]">
-          <Select id="board-priority" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
-            <option value="">All priorities</option>
-            {ALL_PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {PM_TASK_PRIORITY_LABEL[p]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </Toolbar>
-
-      {(tasksQuery.error || moveMut.error) && (
-        <p role="alert" className="mt-4 rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {(tasksQuery.error || moveMut.error)?.message}
-        </p>
-      )}
-
-      {/* Zone 5: Kanban Board */}
-      {tasksQuery.isLoading ? (
-        <Card className="mt-4 p-8 text-center text-sm text-muted">Loading board…</Card>
-      ) : (
-        <div className="mt-4 overflow-x-auto pb-3">
-          <div className="flex min-w-max items-start gap-4">
-            {columns.map((col) => {
-              const items = tasksByStage.get(col.id) ?? [];
-              return (
-                <section
-                  key={col.id}
-                  aria-label={col.label}
-                  className="flex w-[280px] shrink-0 flex-col gap-3 rounded-lg border border-border bg-surface-2 p-3 sm:w-[300px]"
-                >
-                  <div className="flex items-center justify-between gap-2 px-0.5">
-                    <h2 className="truncate text-sm font-semibold text-text">{col.label}</h2>
-                    <Badge tone={stageTone(col.id)}>{items.length}</Badge>
-                  </div>
-
-                  {items.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border px-3 py-6 text-center text-xs text-muted">
-                      No tasks in {col.label}
+        {/* Kanban Board inside flat outer canvas */}
+        {tasksQuery.isLoading ? (
+          <div className="py-4">
+            <TableSkeleton rows={5} />
+          </div>
+        ) : (
+          <div className="overflow-x-auto pb-3">
+            <div className="flex min-w-max items-start gap-4">
+              {columns.map((col) => {
+                const items = tasksByStage.get(col.id) ?? [];
+                return (
+                  <section
+                    key={col.id}
+                    aria-label={col.label}
+                    className="flex w-[280px] shrink-0 flex-col gap-2.5 rounded-lg border border-border bg-surface-2/40 p-3 sm:w-[300px]"
+                  >
+                    <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
+                      <h2 className="truncate text-xs font-semibold text-text/80">
+                        {col.label}
+                      </h2>
+                      <Badge tone={stageTone(col.id)}>{items.length}</Badge>
                     </div>
-                  ) : (
-                    <div className="flex flex-col gap-2.5">
-                      {items.map((task) => {
-                        const overdue = isOverdue(task);
-                        const taskStages = stagesForTask(task);
-                        const taskStageIdx = taskStages.findIndex((s) => s.id === task.status);
-                        const prevStage = taskStageIdx > 0 ? taskStages[taskStageIdx - 1] : null;
-                        const nextStage =
-                          taskStageIdx >= 0 && taskStageIdx < taskStages.length - 1
-                            ? taskStages[taskStageIdx + 1]
-                            : null;
-                        const projLabel =
-                          task.projectName || (task.projectId ? projectNameById.get(task.projectId) : null);
-                        const deptLabel =
-                          task.departmentName || (task.departmentId ? departmentById.get(task.departmentId)?.name : null);
 
-                        return (
-                          <Card key={task.id} className="p-3 shadow-xs transition-colors hover:border-border-strong">
-                            <div className="flex items-start justify-between gap-2">
-                              <Link
-                                to="/projects/tasks/$id"
-                                params={{ id: task.id }}
-                                className="line-clamp-2 text-sm font-medium text-text hover:underline"
-                              >
-                                {task.title}
-                              </Link>
-                              <Badge tone={priorityTone(task.priority)} className="shrink-0">
-                                {task.priority}
-                              </Badge>
-                            </div>
+                    {items.length === 0 ? (
+                      <div className="rounded-md border border-dashed border-border px-3 py-6 text-center text-xs text-muted">
+                        No tasks in {col.label}
+                      </div>
+                    ) : (
+                      <div className="flex flex-col gap-3">
+                        {items.map((task) => {
+                          const overdue = isOverdue(task);
+                          const taskStages = stagesForTask(task);
+                          const taskStageIdx = taskStages.findIndex((s) => s.id === task.status);
+                          const prevStage = taskStageIdx > 0 ? taskStages[taskStageIdx - 1] : null;
+                          const nextStage =
+                            taskStageIdx >= 0 && taskStageIdx < taskStages.length - 1
+                              ? taskStages[taskStageIdx + 1]
+                              : null;
+                          const projLabel =
+                            task.projectName || (task.projectId ? projectNameById.get(task.projectId) : null);
+                          const deptLabel =
+                            task.departmentName || (task.departmentId ? departmentById.get(task.departmentId)?.name : null);
 
-                            {(projLabel || deptLabel) && (
-                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                                {projLabel && <span className="truncate">{projLabel}</span>}
-                                {projLabel && deptLabel && <span>·</span>}
-                                {deptLabel && <span className="truncate">{deptLabel}</span>}
+                          return (
+                            <article
+                              key={task.id}
+                              className="rounded-lg border border-border bg-surface p-3 transition-colors hover:border-border-strong"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <Link
+                                  to="/projects/tasks/$id"
+                                  params={{ id: task.id }}
+                                  className="line-clamp-2 text-sm font-medium text-text hover:text-accent hover:underline"
+                                >
+                                  {task.title}
+                                </Link>
+                                <Badge tone={priorityTone(task.priority)} className="shrink-0">
+                                  {task.priority}
+                                </Badge>
                               </div>
-                            )}
 
-                            {((task.subtaskCount ?? 0) > 0 ||
-                              (task.recurrenceRule && task.recurrenceRule !== "none") ||
-                              (task.blockerCount ?? 0) > 0) && (
-                              <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                                {(task.subtaskCount ?? 0) > 0 && (
+                              {(projLabel || deptLabel) && (
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                                  {projLabel && <span className="truncate">{projLabel}</span>}
+                                  {projLabel && deptLabel && <span>·</span>}
+                                  {deptLabel && <span className="truncate">{deptLabel}</span>}
+                                </div>
+                              )}
+
+                              {((task.subtaskCount ?? 0) > 0 ||
+                                (task.recurrenceRule && task.recurrenceRule !== "none") ||
+                                (task.blockerCount ?? 0) > 0) && (
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                                  {(task.subtaskCount ?? 0) > 0 && (
+                                    <span
+                                      className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-text"
+                                      title={`${task.subtaskDoneCount ?? 0} of ${task.subtaskCount} subtasks completed`}
+                                    >
+                                      <ListChecks className="h-3 w-3 text-muted" aria-hidden />
+                                      {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
+                                    </span>
+                                  )}
+                                  {task.recurrenceRule && task.recurrenceRule !== "none" && (
+                                    <Badge tone="neutral">
+                                      <Repeat className="mr-1 h-3 w-3" aria-hidden />
+                                      {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
+                                    </Badge>
+                                  )}
+                                  {(task.blockerCount ?? 0) > 0 && (
+                                    <Badge tone="warn">
+                                      <ShieldAlert className="mr-1 h-3 w-3" aria-hidden />
+                                      Blocked by {task.blockerCount}
+                                    </Badge>
+                                  )}
+                                </div>
+                              )}
+
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                                <span className="truncate">
+                                  {task.assignees.length === 0
+                                    ? "Unassigned"
+                                    : task.assignees.length === 1
+                                      ? task.assignees[0].name
+                                      : `${task.assignees[0].name} +${task.assignees.length - 1}`}
+                                </span>
+                                {task.dueDate && (
                                   <span
-                                    className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-text"
-                                    title={`${task.subtaskDoneCount ?? 0} of ${task.subtaskCount} subtasks completed`}
+                                    className={
+                                      overdue
+                                        ? "inline-flex items-center gap-1 font-medium tabular-nums text-danger"
+                                        : "tabular-nums text-muted"
+                                    }
                                   >
-                                    <ListChecks className="h-3 w-3 text-muted" aria-hidden />
-                                    {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
+                                    {overdue && <AlertCircle className="h-3 w-3 shrink-0" />}
+                                    {formatShortDay(task.dueDate)}
                                   </span>
                                 )}
-                                {task.recurrenceRule && task.recurrenceRule !== "none" && (
-                                  <Badge tone="neutral">
-                                    <Repeat className="mr-1 h-3 w-3" aria-hidden />
-                                    {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
-                                  </Badge>
-                                )}
-                                {(task.blockerCount ?? 0) > 0 && (
-                                  <Badge tone="warn">
-                                    <ShieldAlert className="mr-1 h-3 w-3" aria-hidden />
-                                    Blocked by {task.blockerCount}
-                                  </Badge>
-                                )}
                               </div>
-                            )}
 
-                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                              <span className="truncate">
-                                {task.assignees.length === 0
-                                  ? "Unassigned"
-                                  : task.assignees.length === 1
-                                    ? task.assignees[0].name
-                                    : `${task.assignees[0].name} +${task.assignees.length - 1}`}
-                              </span>
-                              {task.dueDate && (
-                                <span
-                                  className={
-                                    overdue
-                                      ? "inline-flex items-center gap-1 font-medium text-danger"
-                                      : "text-muted"
+                              {/* Quick stage move controls */}
+                              <div className="mt-2.5 flex items-center gap-1.5 border-t border-border/70 pt-2">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 shrink-0"
+                                  aria-label={prevStage ? `Move back to ${prevStage.label}` : "No previous stage"}
+                                  disabled={!prevStage || moveMut.isPending}
+                                  onClick={() =>
+                                    prevStage && moveMut.mutate({ taskId: task.id, status: prevStage.id })
                                   }
                                 >
-                                  {overdue && <AlertCircle className="h-3 w-3 shrink-0" />}
-                                  {formatShortDay(task.dueDate)}
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Quick stage move controls */}
-                            <div className="mt-3 flex items-center gap-1.5 border-t border-border pt-2.5">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 shrink-0"
-                                aria-label={prevStage ? `Move back to ${prevStage.label}` : "No previous stage"}
-                                disabled={!prevStage || moveMut.isPending}
-                                onClick={() =>
-                                  prevStage && moveMut.mutate({ taskId: task.id, status: prevStage.id })
-                                }
-                              >
-                                <ChevronLeft className="h-4 w-4" />
-                              </Button>
-                              <Select
-                                aria-label={`Move "${task.title}" to stage`}
-                                className="h-8 min-w-0 flex-1 text-xs"
-                                value={task.status}
-                                disabled={moveMut.isPending}
-                                onChange={(e) =>
-                                  moveMut.mutate({
-                                    taskId: task.id,
-                                    status: e.target.value as PmTaskStatus,
-                                  })
-                                }
-                              >
-                                {taskStages.map((st) => (
-                                  <option key={st.id} value={st.id}>
-                                    {st.label}
-                                  </option>
-                                ))}
-                              </Select>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 shrink-0"
-                                aria-label={nextStage ? `Move forward to ${nextStage.label}` : "No next stage"}
-                                disabled={!nextStage || moveMut.isPending}
-                                onClick={() =>
-                                  nextStage && moveMut.mutate({ taskId: task.id, status: nextStage.id })
-                                }
-                              >
-                                <ChevronRight className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </Card>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
+                                  <ChevronLeft className="h-3.5 w-3.5" />
+                                </Button>
+                                <Select
+                                  aria-label={`Move "${task.title}" to stage`}
+                                  className="h-7 min-w-0 flex-1 text-xs"
+                                  value={task.status}
+                                  disabled={moveMut.isPending}
+                                  onChange={(e) =>
+                                    moveMut.mutate({
+                                      taskId: task.id,
+                                      status: e.target.value as PmTaskStatus,
+                                    })
+                                  }
+                                >
+                                  {taskStages.map((st) => (
+                                    <option key={st.id} value={st.id}>
+                                      {st.label}
+                                    </option>
+                                  ))}
+                                </Select>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 shrink-0"
+                                  aria-label={nextStage ? `Move forward to ${nextStage.label}` : "No next stage"}
+                                  disabled={!nextStage || moveMut.isPending}
+                                  onClick={() =>
+                                    nextStage && moveMut.mutate({ taskId: task.id, status: nextStage.id })
+                                  }
+                                >
+                                  <ChevronRight className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </PageBody>
+    </PageShell>
   );
 }

@@ -1,15 +1,22 @@
 import type { Notification } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Bell, Check, CheckCheck, ExternalLink, RefreshCw } from "lucide-react";
+import { Bell, Check, CheckCheck, ExternalLink, RefreshCw, Search } from "lucide-react";
 import { useMemo, useState } from "react";
+import {
+  EmptyState,
+  FilterBar,
+  FlatSection,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  StatStrip,
+} from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
-import { Toolbar } from "@/components/ui/toolbar";
 import { api } from "@/lib/api";
 import { errMessage } from "@/lib/projects";
 import { toast } from "@/lib/toast";
@@ -80,6 +87,8 @@ function ProjectsNotificationsPage() {
     [projectNotices],
   );
 
+  const readCount = projectNotices.length - unreadNotices.length;
+
   const filtered = useMemo(() => {
     const base = tab === "unread" ? unreadNotices : projectNotices;
     const q = search.trim().toLowerCase();
@@ -112,118 +121,177 @@ function ProjectsNotificationsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-7 md:px-8">
-      {/* Zone 1: Heading with single primary CTA */}
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-[-0.02em] text-text">Notifications</h1>
-          <p className="mt-1 max-w-[70ch] text-sm text-muted">
-            Task assignments, comments, and workflow updates across Centra Projects.
-          </p>
-        </div>
-        {unreadNotices.length > 0 && (
-          <div className="cx-actions flex items-center gap-2">
-            <Button onClick={markAllProjectsRead} disabled={markReadMut.isPending}>
+    <PageShell>
+      <PageHeader
+        icon={<Bell />}
+        title="Notifications"
+        badge={unreadNotices.length > 0 ? <Badge tone="danger">{unreadNotices.length} unread</Badge> : undefined}
+        actions={
+          unreadNotices.length > 0 ? (
+            <Button size="sm" onClick={markAllProjectsRead} disabled={markReadMut.isPending}>
               <CheckCheck className="h-4 w-4" aria-hidden />
               Mark all read
             </Button>
-          </div>
-        )}
-      </header>
-
-      {/* Zone 2: SectionTabs */}
-      <div className="mt-6">
-        <SectionTabs<NoticeTab>
-          label="Notification views"
-          value={tab}
-          onChange={setTab}
-          items={[
-            {
-              id: "unread",
-              label: (
-                <>
-                  <span>Unread</span>
-                  {unreadNotices.length > 0 && <Badge tone="danger">{unreadNotices.length}</Badge>}
-                </>
-              ),
-            },
-            {
-              id: "all",
-              label: (
-                <>
-                  <span>All</span>
-                  <Badge tone="neutral">{projectNotices.length}</Badge>
-                </>
-              ),
-            },
-          ]}
-        />
-      </div>
-
-      {/* Zones 3 & 4: Toolbar */}
-      <Toolbar
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void qc.invalidateQueries({ queryKey: ["notifications"] })}
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden /> Refresh
-          </Button>
+          ) : undefined
         }
-      >
-        <Field label="Search" htmlFor="pm-notif-search" className="cx-wide min-w-[200px] flex-1">
-          <Input
-            id="pm-notif-search"
-            type="search"
-            placeholder="Filter notifications by title or details…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+        tabs={
+          <SectionTabs<NoticeTab>
+            label="Notification views"
+            value={tab}
+            onChange={setTab}
+            items={[
+              {
+                id: "unread",
+                label: (
+                  <>
+                    <span>Unread</span>
+                    {unreadNotices.length > 0 && <Badge tone="danger">{unreadNotices.length}</Badge>}
+                  </>
+                ),
+              },
+              {
+                id: "all",
+                label: (
+                  <>
+                    <span>All</span>
+                    <Badge tone="neutral">{projectNotices.length}</Badge>
+                  </>
+                ),
+              },
+            ]}
           />
-        </Field>
-      </Toolbar>
+        }
+      />
 
-      {noticesQuery.error && (
-        <p role="alert" className="mt-4 rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {errMessage(noticesQuery.error)}
-        </p>
-      )}
+      <PageBody flush>
+        <StatStrip cols={3}>
+          <MetricTile
+            label="Unread"
+            value={unreadNotices.length}
+            tone={unreadNotices.length > 0 ? "danger" : "ok"}
+            hint={unreadNotices.length > 0 ? "Needs your attention" : "All caught up"}
+          />
+          <MetricTile label="Total updates" value={projectNotices.length} tone="accent" />
+          <MetricTile label="Read" value={readCount} />
+        </StatStrip>
 
-      {/* Zone 5: Records */}
-      <Card className="mt-4 overflow-hidden">
-        {noticesQuery.isLoading ? (
-          <div className="px-4 py-10 text-center text-sm text-muted">Loading notifications…</div>
-        ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-            <Bell className="h-8 w-8 text-muted/60" aria-hidden />
-            <p className="text-sm font-medium text-text">
-              {tab === "unread" ? "You're all caught up" : "No Projects notifications yet"}
-            </p>
-            <p className="text-xs text-muted">
-              {search
-                ? "Try clearing your search filter."
-                : "Task assignments and updates will appear here as work moves."}
-            </p>
+        <FilterBar
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void qc.invalidateQueries({ queryKey: ["notifications"] })}
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden /> Refresh
+            </Button>
+          }
+        >
+          <div className="cx-wide relative min-w-[220px] flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+              aria-hidden
+            />
+            <Input
+              id="pm-notif-search"
+              type="search"
+              aria-label="Search notifications"
+              placeholder="Filter notifications by title or details…"
+              className="pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </div>
+        </FilterBar>
+
+        {noticesQuery.error && (
+          <p role="alert" className="rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {errMessage(noticesQuery.error)}
+          </p>
+        )}
+
+        {noticesQuery.isLoading ? (
+          <EmptyState
+            icon={<Bell className="h-5 w-5" />}
+            title="Loading notifications…"
+            description="Checking for task assignments, comments, and workflow updates."
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<Bell className="h-5 w-5" />}
+            title={tab === "unread" ? "You're all caught up" : "No Projects notifications yet"}
+            description={
+              search
+                ? "Try clearing your search filter."
+                : "Task assignments and updates will appear here as work moves."
+            }
+          />
         ) : (
-          <ul className="divide-y divide-border">
-            {filtered.map((n) => {
-              const taskId = taskIdFor(n);
-              const isMarking = markReadMut.isPending && markingId === n.id;
-              return (
-                <li
-                  key={n.id}
-                  className={`flex flex-wrap items-start justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-surface-2/60 ${
-                    !n.read ? "bg-surface-2/40" : ""
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
+          <FlatSection
+            title={tab === "unread" ? "Unread updates" : "All Projects notifications"}
+            icon={<Bell />}
+            badge={<Badge tone="neutral">{filtered.length}</Badge>}
+          >
+            <ul className="divide-y divide-border">
+              {filtered.map((n) => {
+                const taskId = taskIdFor(n);
+                const isMarking = markReadMut.isPending && markingId === n.id;
+                return (
+                  <li
+                    key={n.id}
+                    className={`flex flex-wrap items-start justify-between gap-4 py-3.5 transition-colors hover:bg-surface-2/60 ${
+                      !n.read ? "bg-surface-2/30 px-3 -mx-3 rounded-md" : ""
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        {!n.read && (
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full bg-accent"
+                            aria-label="Unread"
+                          />
+                        )}
+                        {taskId ? (
+                          <Link
+                            to="/projects/tasks/$id"
+                            params={{ id: taskId }}
+                            onClick={() => {
+                              if (!n.read) markReadMut.mutate([n.id]);
+                            }}
+                            className={`text-sm hover:text-accent hover:underline ${
+                              !n.read ? "font-semibold text-text" : "font-medium text-text"
+                            }`}
+                          >
+                            {n.title}
+                          </Link>
+                        ) : (
+                          <Link
+                            to={fallbackRouteFor(n) as never}
+                            onClick={() => {
+                              if (!n.read) markReadMut.mutate([n.id]);
+                            }}
+                            className={`text-sm hover:text-accent hover:underline ${
+                              !n.read ? "font-semibold text-text" : "font-medium text-text"
+                            }`}
+                          >
+                            {n.title}
+                          </Link>
+                        )}
+                      </div>
+                      {n.body && <p className="mt-1 text-xs text-muted">{n.body}</p>}
+                      <p className="mt-1.5 text-[11px] tabular-nums text-muted">{formatDateTime(n.createdAt)}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
                       {!n.read && (
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full bg-accent"
-                          aria-label="Unread"
-                        />
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={isMarking}
+                          onClick={() => markReadMut.mutate([n.id])}
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden />
+                          {isMarking ? "Marking…" : "Mark read"}
+                        </Button>
                       )}
                       {taskId ? (
                         <Link
@@ -232,11 +300,10 @@ function ProjectsNotificationsPage() {
                           onClick={() => {
                             if (!n.read) markReadMut.mutate([n.id]);
                           }}
-                          className={`text-sm hover:text-accent hover:underline ${
-                            !n.read ? "font-semibold text-text" : "font-medium text-text"
-                          }`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text transition-colors hover:bg-surface-2"
                         >
-                          {n.title}
+                          Open task
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
                         </Link>
                       ) : (
                         <Link
@@ -244,61 +311,20 @@ function ProjectsNotificationsPage() {
                           onClick={() => {
                             if (!n.read) markReadMut.mutate([n.id]);
                           }}
-                          className={`text-sm hover:text-accent hover:underline ${
-                            !n.read ? "font-semibold text-text" : "font-medium text-text"
-                          }`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text transition-colors hover:bg-surface-2"
                         >
-                          {n.title}
+                          Open
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
                         </Link>
                       )}
                     </div>
-                    {n.body && <p className="mt-1 text-xs text-muted">{n.body}</p>}
-                    <p className="mt-1.5 text-[11px] text-muted">{formatDateTime(n.createdAt)}</p>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    {!n.read && (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={isMarking}
-                        onClick={() => markReadMut.mutate([n.id])}
-                      >
-                        <Check className="h-3.5 w-3.5" aria-hidden />
-                        {isMarking ? "Marking…" : "Mark read"}
-                      </Button>
-                    )}
-                    {taskId ? (
-                      <Link
-                        to="/projects/tasks/$id"
-                        params={{ id: taskId }}
-                        onClick={() => {
-                          if (!n.read) markReadMut.mutate([n.id]);
-                        }}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text transition-colors hover:bg-surface-2"
-                      >
-                        Open task
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                      </Link>
-                    ) : (
-                      <Link
-                        to={fallbackRouteFor(n) as never}
-                        onClick={() => {
-                          if (!n.read) markReadMut.mutate([n.id]);
-                        }}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text transition-colors hover:bg-surface-2"
-                      >
-                        Open
-                        <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-                      </Link>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          </FlatSection>
         )}
-      </Card>
-    </div>
+      </PageBody>
+    </PageShell>
   );
 }

@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BootScreen, detectModuleFromLocation } from "@/components/BootScreen";
 import { OfflineScreen } from "@/components/OfflineScreen";
+import { StandaloneWindowBar } from "@/components/shell/WindowControls";
 import { api, ApiError } from "@/lib/api";
 import { useOnlineStatus } from "@/lib/offline";
 
@@ -43,20 +44,28 @@ function AppLoadError({ error }: { error: unknown }) {
 
   if (isOfflineError) {
     return (
-      <OfflineScreen
-        checking={checking}
-        onRetry={async () => {
-          const ok = await checkNow();
-          if (ok) void router.invalidate();
-        }}
-      />
+      <div className="flex h-full w-full flex-col overflow-hidden">
+        <StandaloneWindowBar />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <OfflineScreen
+            checking={checking}
+            onRetry={async () => {
+              const ok = await checkNow();
+              if (ok) void router.invalidate();
+            }}
+          />
+        </div>
+      </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-md p-10 text-center">
-      <h1 className="text-xl font-semibold">Centra could not load</h1>
-      <p className="mt-2 text-muted">{error instanceof Error ? error.message : String(error)}</p>
+    <div className="flex h-full w-full flex-col overflow-hidden">
+      <StandaloneWindowBar />
+      <div className="mx-auto max-w-md p-10 text-center">
+        <h1 className="text-xl font-semibold">Centra could not load</h1>
+        <p className="mt-2 text-muted">{error instanceof Error ? error.message : String(error)}</p>
+      </div>
     </div>
   );
 }

@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/cn";
 import { appVersion, compareVersions, groupItems, lastSeen, longDate, markSeen, useReleases } from "@/lib/news";
 import { useMe } from "@/lib/session";
@@ -25,17 +24,17 @@ function Changes() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 md:px-8">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">Changelog</p>
+      <p className="text-xs font-medium text-muted">Changelog</p>
       <h1 className="text-2xl font-semibold">What's new</h1>
       <p className="mt-1 text-sm text-muted">Every version of Centra, newest first: what is new, what works better, and what was fixed.</p>
       {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
       {releases && releases.length === 0 && <p className="mt-6 text-sm text-muted">No release notes yet.</p>}
-      <ol className="mt-6 grid gap-4 border-l border-border pl-5">
+      <ol className="mt-6 grid gap-8 border-l border-border pl-5">
         {(releases ?? []).map((r) => (
           <li key={r.version} className="relative">
-            <span className="absolute -left-[27px] top-5 h-3 w-3 rounded-full border-2 border-accent bg-surface" aria-hidden />
-            <Card>
-              <CardHeader className="items-start">
+            <span className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-accent bg-surface" aria-hidden />
+            <div>
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="text-xs text-muted">
                     {longDate(r.date)} · Version {r.version}
@@ -46,8 +45,8 @@ function Changes() {
                   {r.version === current && <Badge tone="ok">You have this</Badge>}
                   {seen !== null && (!seen || compareVersions(r.version, seen) > 0) && <Badge tone="warn">New</Badge>}
                 </div>
-              </CardHeader>
-              <CardBody className="grid gap-4">
+              </div>
+              <div className="mt-3 grid gap-4">
                 {groupItems(r).map((g) => (
                   <section key={g.kind}>
                     <h3 className={cn("text-sm font-semibold", KIND_TONE[g.kind])}>{g.label}</h3>
@@ -58,8 +57,8 @@ function Changes() {
                     </ul>
                   </section>
                 ))}
-              </CardBody>
-            </Card>
+              </div>
+            </div>
           </li>
         ))}
       </ol>

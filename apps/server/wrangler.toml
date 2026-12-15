@@ -111,8 +111,7 @@ enabled = true
 [[env.sandbox.d1_databases]]
 binding = "DB"
 database_name = "finance-desk-sandbox"
-# Run `npx wrangler d1 create finance-desk-sandbox` and paste the returned database_id here.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "e6f07ad0-2ec7-4c12-b69c-7e592452cb5d"
 migrations_dir = "migrations"
 
 [[env.sandbox.r2_buckets]]
@@ -132,9 +131,9 @@ crons = []
 
 [env.sandbox.vars]
 ENVIRONMENT = "sandbox"
-ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8787,http://tauri.localhost,https://tauri.localhost,tauri://localhost"
+ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8787,http://127.0.0.1:1430,http://localhost:1430,http://tauri.localhost,https://tauri.localhost,tauri://localhost"
 # Update APP_URL to your sandbox workers.dev URL (or custom sandbox domain) after first deploy:
 # APP_URL = "https://finance-desk-sandbox.<your-subdomain>.workers.dev"
-APP_URL = "https://finance-desk-sandbox.workers.dev"
+APP_URL = "https://finance-desk-sandbox.gileara.workers.dev"
 MAIL_FROM = "Centra Sandbox <no-reply@gileara.org>"
 VAPID_SUBJECT = "mailto:no-reply@gileara.org"

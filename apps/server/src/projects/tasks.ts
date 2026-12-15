@@ -31,6 +31,7 @@ import { logActivity } from "../activity";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
+import { ctxWaitUntil, dispatchIntegrationEvent } from "../integrations";
 import {
   actorDepartmentIds,
   assertScopedUsers,
@@ -651,6 +652,28 @@ tasksApi.post("/tasks", async (c) => {
       ),
     ),
   );
+
+  if (assigneePeople.length > 0) {
+    const companyName = scope.tree.byId.get(scope.entityId)?.name ?? scope.entityId;
+    const assigneeNames = assigneePeople.map((p) => p.name || p.email).join(", ");
+    await dispatchIntegrationEvent(
+      scope.env,
+      {
+        entityId: scope.entityId,
+        event: "projects.task_assigned",
+        title: `Task assigned: ${input.title}`,
+        description: `**${actorName}** created and assigned **${input.title}** to **${assigneeNames}**.`,
+        fields: [
+          { name: "Assignees", value: assigneeNames, inline: true },
+          { name: "Priority", value: input.priority, inline: true },
+          { name: "Due Date", value: dueDate || "No due date", inline: true },
+          { name: "Company", value: companyName, inline: true },
+        ],
+        url: "/next/projects",
+      },
+      ctxWaitUntil(c),
+    );
+  }
 
   const created = (await scope.env.DB.prepare("SELECT * FROM pm_tasks WHERE id = ?").bind(taskId).first<TaskRow>())!;
   const [hydrated] = await hydrateTasks(scope.env, [created]);
@@ -1322,18 +1345,39 @@ tasksApi.post("/tasks/:id/assignments", async (c) => {
     const newlySet = new Set(newlyAddedNorms);
     const actorMap = await resolvePeopleMap(scope.env, [scope.actorNorm]);
     const actorName = actorMap.get(scope.actorNorm)?.name ?? scope.actor;
+    const newlyAddedPeople = people.filter((p) => newlySet.has(p.id));
     await Promise.all(
-      people
-        .filter((p) => newlySet.has(p.id))
-        .map((person) =>
-          sendTaskAssignedEmail(
-            scope.env,
-            person.email,
-            { id: taskId, entityId: scope.entityId, title: row.title, priority: row.priority, dueDate: row.due_date },
-            { assignedByEmail: scope.actor, assignedByName: actorName, responsibility: respMap.get(person.id) },
-          ),
+      newlyAddedPeople.map((person) =>
+        sendTaskAssignedEmail(
+          scope.env,
+          person.email,
+          { id: taskId, entityId: scope.entityId, title: row.title, priority: row.priority, dueDate: row.due_date },
+          { assignedByEmail: scope.actor, assignedByName: actorName, responsibility: respMap.get(person.id) },
         ),
+      ),
     );
+
+    if (newlyAddedPeople.length > 0) {
+      const companyName = scope.tree.byId.get(scope.entityId)?.name ?? scope.entityId;
+      const assigneeNames = newlyAddedPeople.map((p) => p.name || p.email).join(", ");
+      await dispatchIntegrationEvent(
+        scope.env,
+        {
+          entityId: scope.entityId,
+          event: "projects.task_assigned",
+          title: `Task assigned: ${row.title}`,
+          description: `**${actorName}** assigned **${row.title}** to **${assigneeNames}**.`,
+          fields: [
+            { name: "Assignees", value: assigneeNames, inline: true },
+            { name: "Priority", value: row.priority, inline: true },
+            { name: "Due Date", value: row.due_date || "No due date", inline: true },
+            { name: "Company", value: companyName, inline: true },
+          ],
+          url: "/next/projects",
+        },
+        ctxWaitUntil(c),
+      );
+    }
   }
 
   const refreshed = (await scope.env.DB.prepare("SELECT * FROM pm_tasks WHERE id = ?").bind(taskId).first<TaskRow>())!;

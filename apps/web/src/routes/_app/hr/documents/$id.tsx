@@ -4,9 +4,19 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Ban, Check, Copy, Download, Link2, Paperclip, Send, Upload } from "lucide-react";
 import { useState } from "react";
 import { DocBody, StatusBadge, TermsFields, termsOut, type Terms } from "@/components/hr/ContractDocParts";
+import {
+  EmptyState,
+  FlatSection,
+  InspectorRail,
+  InspectorSection,
+  PageBody,
+  PageHeader,
+  PageShell,
+  SplitCanvas,
+} from "@/components/layout";
 import { SignatureField, rememberSignature, type SignatureValue } from "@/components/SignatureField";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
@@ -32,57 +42,134 @@ function DocumentPage() {
   const { id } = Route.useParams();
   const { data: d, isLoading, error } = useContractDoc(id);
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 md:px-8">
-      <Link to="/hr/documents" className="inline-flex items-center gap-1 text-sm text-accent hover:underline">
-        <ArrowLeft className="h-4 w-4" /> Contract documents
-      </Link>
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-      {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
-      {d && <Document d={d} />}
-    </div>
+    <PageShell>
+      <PageHeader
+        title={d ? d.title : "Contract document"}
+        subtitle={
+          d ? (
+            <span>
+              <span className="font-mono">{d.reference}</span> · {CONTRACT_DOC_KIND_LABEL[d.kind]} for{" "}
+              <Link to="/hr/people/$id" params={{ id: d.employeeId }} className="text-accent hover:underline">
+                {d.employeeName}
+              </Link>{" "}
+              · {d.entityName}
+            </span>
+          ) : undefined
+        }
+        badge={d ? <StatusBadge status={d.status} /> : undefined}
+        actions={
+          <Link
+            to="/hr/documents"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text transition-colors hover:bg-surface-2"
+          >
+            <ArrowLeft className="h-3.5 w-3.5 shrink-0" /> Contract documents
+          </Link>
+        }
+      />
+      <PageBody flush>
+        {isLoading && <EmptyState compact title="Loading document…" description="Fetching wording, approvals, and signature records." />}
+        {error && (
+          <div role="alert" className="rounded-lg border border-danger/30 bg-danger/10 px-4 py-3 text-sm text-danger">
+            {error.message}
+          </div>
+        )}
+        {d && <Document d={d} />}
+      </PageBody>
+    </PageShell>
   );
 }
 
 function Document({ d }: { d: ContractDoc }) {
   const [editing, setEditing] = useState(false);
   return (
-    <>
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">{d.title}</h1>
-          <p className="mt-1 text-sm text-muted">
-            <span className="font-mono">{d.reference}</span> · {CONTRACT_DOC_KIND_LABEL[d.kind]} for{" "}
-            <Link to="/hr/people/$id" params={{ id: d.employeeId }} className="text-accent hover:underline">
-              {d.employeeName}
-            </Link>{" "}
-            · {d.entityName}
-          </p>
-        </div>
-        <StatusBadge status={d.status} />
-      </div>
+    <SplitCanvas
+      rail={
+        <InspectorRail>
+          <InspectorSection title="Document details">
+            <dl className="space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">Reference</dt>
+                <dd className="font-mono text-text">{d.reference}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">Kind</dt>
+                <dd className="text-text">{CONTRACT_DOC_KIND_LABEL[d.kind]}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">Employee</dt>
+                <dd>
+                  <Link to="/hr/people/$id" params={{ id: d.employeeId }} className="font-medium text-accent hover:underline">
+                    {d.employeeName}
+                  </Link>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">Entity</dt>
+                <dd className="text-text">{d.entityName}</dd>
+              </div>
+              {d.unfilled.length > 0 && (
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="text-muted">Unfilled fields</dt>
+                  <dd>
+                    <Badge tone="warn">{d.unfilled.length}</Badge>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </InspectorSection>
 
-      {d.lastDecision && d.status === "draft" && <p className="mt-4 rounded-md border border-warn bg-warn-bg px-4 py-3 text-sm text-warn">{d.lastDecision} Change it, then send it again.</p>}
-      {d.status === "cancelled" && <p className="mt-4 rounded-md border border-border bg-surface-2 px-4 py-3 text-sm text-muted">Cancelled: {d.cancelReason}</p>}
+          {(d.status === "signing" || d.status === "signed") && <SignatureSummary d={d} />}
+          {d.approval && <ApprovalInspector d={d} />}
+        </InspectorRail>
+      }
+    >
+      {d.lastDecision && d.status === "draft" && (
+        <div className="rounded-lg border border-warn/40 bg-warn-bg px-4 py-3 text-sm text-warn">
+          {d.lastDecision} Change it, then send it again.
+        </div>
+      )}
+      {d.status === "cancelled" && (
+        <div className="rounded-lg border border-border bg-surface-2 px-4 py-3 text-sm text-muted">
+          Cancelled: {d.cancelReason}
+        </div>
+      )}
 
       <HrActions d={d} editing={editing} onEdit={() => setEditing(true)} />
 
-      {editing && d.can.edit ? <Editor d={d} onDone={() => setEditing(false)} /> : <Wording d={d} />}
+      {editing && d.can.edit ? <Editor d={d} onDone={() => setEditing(false)} /> : <DocumentSheet d={d} />}
 
-      {d.approval && <Approval d={d} />}
-      {(d.status === "signing" || d.status === "signed") && <Signatures d={d} />}
-    </>
+      {(d.status === "signing" || d.status === "signed") && d.can.sign && (
+        <FlatSection title={d.can.sign === "employee" ? "Your signature" : `Sign for ${d.entityName}`} padded>
+          <SignHere d={d} />
+        </FlatSection>
+      )}
+    </SplitCanvas>
   );
 }
 
-function Wording({ d }: { d: ContractDoc }) {
+/** Intentional paper document sheet preserving readable contract typography. */
+function DocumentSheet({ d }: { d: ContractDoc }) {
   return (
-    <Card className="mt-6">
-      <CardHeader>
-        <CardTitle>The document</CardTitle>
-        {d.unfilled.length > 0 && <span className="text-xs text-warn">{d.unfilled.length} field{d.unfilled.length === 1 ? "" : "s"} to fill</span>}
-      </CardHeader>
-      <div className="px-5 pb-5">{d.bodyHidden ? <p className="text-sm text-muted">This document carries pay, so only the Company MD, people with vault access, the employee and the people deciding on it can read it.</p> : <DocBody body={d.body} />}</div>
-    </Card>
+    <article className="rounded-lg border border-border bg-surface px-6 py-6 sm:px-9 sm:py-8">
+      <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-4">
+        <div>
+          <p className="font-mono text-[11px] text-muted">{d.reference}</p>
+          <h2 className="mt-1 text-base font-semibold tracking-[-0.015em] text-text">{d.title}</h2>
+        </div>
+        {d.unfilled.length > 0 && (
+          <Badge tone="warn">
+            {d.unfilled.length} field{d.unfilled.length === 1 ? "" : "s"} to fill
+          </Badge>
+        )}
+      </div>
+      {d.bodyHidden ? (
+        <p className="text-sm text-muted">
+          This document carries pay, so only the Company MD, people with vault access, the employee and the people deciding on it can read it.
+        </p>
+      ) : (
+        <DocBody body={d.body} />
+      )}
+    </article>
   );
 }
 
@@ -99,12 +186,9 @@ function Editor({ d, onDone }: { d: ContractDoc; onDone: () => void }) {
     },
   });
   return (
-    <Card className="mt-6">
-      <CardHeader>
-        <CardTitle>Change the draft</CardTitle>
-      </CardHeader>
+    <FlatSection title="Change the draft" padded>
       <form
-        className="grid gap-4 px-5 pb-5"
+        className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           save.mutate();
@@ -118,16 +202,16 @@ function Editor({ d, onDone }: { d: ContractDoc; onDone: () => void }) {
           <Textarea id="e-body" className="min-h-96 font-mono text-xs" value={body} onChange={(e) => setBody(e.target.value)} />
         </Field>
         {save.error && <p className="text-sm text-danger">{save.error.message}</p>}
-        <div className="cx-actions flex justify-end gap-2">
+        <div className="flex justify-end gap-2 border-t border-border pt-4">
           <Button variant="secondary" onClick={onDone}>
             Cancel
           </Button>
-          <Button type="submit" disabled={save.isPending}>
+          <Button type="submit" loading={save.isPending}>
             Save the draft
           </Button>
         </div>
       </form>
-    </Card>
+    </FlatSection>
   );
 }
 
@@ -160,46 +244,46 @@ function HrActions({ d, editing, onEdit }: { d: ContractDoc; editing: boolean; o
     setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <div className="mt-4">
-      <div className="flex flex-wrap gap-2">
+    <div className="border-b border-border pb-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {d.can.submit && !editing && (
+          <Button size="sm" onClick={() => submit.mutate()} loading={submit.isPending}>
+            <Send className="h-3.5 w-3.5" /> Send for signature
+          </Button>
+        )}
         {d.can.edit && !editing && (
-          <Button variant="secondary" onClick={onEdit}>
+          <Button size="sm" variant="secondary" onClick={onEdit}>
             Change the draft
           </Button>
         )}
         {canAttach && !editing && (
-          <Button variant="secondary" onClick={() => setAttaching(true)}>
-            <Paperclip className="h-4 w-4" /> {d.attachment ? "Replace attachment" : "Attach PDF / document"}
-          </Button>
-        )}
-        {d.can.submit && !editing && (
-          <Button onClick={() => submit.mutate()} disabled={submit.isPending}>
-            <Send className="h-4 w-4" /> Send for signature
+          <Button size="sm" variant="secondary" onClick={() => setAttaching(true)}>
+            <Paperclip className="h-3.5 w-3.5" /> {d.attachment ? "Replace attachment" : "Attach PDF / document"}
           </Button>
         )}
         {d.can.resend && (
-          <Button variant="secondary" onClick={() => resend.mutate()} disabled={resend.isPending}>
-            <Link2 className="h-4 w-4" /> {resend.isPending ? "Generating link…" : "Get / send live signing link"}
+          <Button size="sm" variant="secondary" onClick={() => resend.mutate()} loading={resend.isPending}>
+            <Link2 className="h-3.5 w-3.5" /> Get / send live signing link
           </Button>
         )}
         {d.can.paper && (
-          <Button variant="secondary" onClick={() => setPaper(true)}>
-            <Upload className="h-4 w-4" /> Upload signed copy
+          <Button size="sm" variant="secondary" onClick={() => setPaper(true)}>
+            <Upload className="h-3.5 w-3.5" /> Upload signed copy
           </Button>
         )}
         {d.attachment && (
-          <Button variant="secondary" onClick={() => openAttach.mutate()} disabled={openAttach.isPending}>
-            <Download className="h-4 w-4" /> {d.attachment.name}
+          <Button size="sm" variant="secondary" onClick={() => openAttach.mutate()} disabled={openAttach.isPending}>
+            <Download className="h-3.5 w-3.5" /> {d.attachment.name}
           </Button>
         )}
         {d.documentId && (
-          <Button variant="secondary" onClick={() => open.mutate()} disabled={open.isPending}>
-            <Download className="h-4 w-4" /> The signed copy
+          <Button size="sm" variant="secondary" onClick={() => open.mutate()} disabled={open.isPending}>
+            <Download className="h-3.5 w-3.5" /> The signed copy
           </Button>
         )}
         {d.can.cancel && (
-          <Button variant="ghost" onClick={() => setCancelling(true)}>
-            <Ban className="h-4 w-4" /> Cancel it
+          <Button size="sm" variant="ghost" onClick={() => setCancelling(true)}>
+            <Ban className="h-3.5 w-3.5" /> Cancel it
           </Button>
         )}
       </div>
@@ -215,7 +299,6 @@ function HrActions({ d, editing, onEdit }: { d: ContractDoc; editing: boolean; o
         </div>
       )}
       {d.can.submit && d.unfilled.length > 0 && <p className="mt-2 text-xs text-muted">Fill in the highlighted fields first.</p>}
-      {d.status === "draft" && d.can.submit && <p className="mt-2 text-xs text-muted">It goes for approval where its kind needs it, then to {d.employeeName} to sign (with an optional live signing link).</p>}
       {err && <p className="mt-2 text-sm text-danger">{err.message}</p>}
       {cancelling && <CancelDialog d={d} onClose={() => setCancelling(false)} />}
       {paper && <PaperDialog d={d} onClose={() => setPaper(false)} />}
@@ -236,8 +319,25 @@ function AttachDialog({ d, onClose }: { d: ContractDoc; onClose: () => void }) {
     },
   });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Attach document to sign" description="Attach a PDF or image (e.g. NDA, contract schedule, policy). The recipient can review it right on the live signing link.">
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(o) => !o && onClose()}
+      title="Attach document to sign"
+      description="Attach a PDF or image (e.g. NDA, contract schedule, policy). The recipient can review it right on the live signing link."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={send.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="hr-doc-attach-form" loading={send.isPending} disabled={!file}>
+            Attach file
+          </Button>
+        </>
+      }
+    >
       <form
+        id="hr-doc-attach-form"
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -248,14 +348,6 @@ function AttachDialog({ d, onClose }: { d: ContractDoc; onClose: () => void }) {
           <Input id="a-file" type="file" accept=".pdf,image/png,image/jpeg" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         </Field>
         {send.error && <p className="text-sm text-danger">{send.error.message}</p>}
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={send.isPending || !file}>
-            {send.isPending ? "Attaching…" : "Attach file"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -272,8 +364,25 @@ function CancelDialog({ d, onClose }: { d: ContractDoc; onClose: () => void }) {
     },
   });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Cancel ${d.reference}`} description="It stays on file as cancelled. Any signing link stops working.">
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(o) => !o && onClose()}
+      title={`Cancel ${d.reference}`}
+      description="It stays on file as cancelled. Any signing link stops working."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={cancel.isPending}>
+            Keep it
+          </Button>
+          <Button type="submit" form="hr-doc-cancel-form" variant="danger" loading={cancel.isPending} disabled={!reason.trim()}>
+            Cancel the document
+          </Button>
+        </>
+      }
+    >
       <form
+        id="hr-doc-cancel-form"
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -284,14 +393,6 @@ function CancelDialog({ d, onClose }: { d: ContractDoc; onClose: () => void }) {
           <Input id="c-why" value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {cancel.error && <p className="text-sm text-danger">{cancel.error.message}</p>}
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Keep it
-          </Button>
-          <Button type="submit" variant="danger" disabled={cancel.isPending || !reason.trim()}>
-            Cancel the document
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -311,8 +412,25 @@ function PaperDialog({ d, onClose }: { d: ContractDoc; onClose: () => void }) {
     },
   });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Upload signed copy" description="Upload the scan of the signed copy and state the date of signing. It is accepted and filed in the personnel file.">
+    <Dialog
+      open
+      size="md"
+      onOpenChange={(o) => !o && onClose()}
+      title="Upload signed copy"
+      description="Upload the scan of the signed copy and state the date of signing. It is accepted and filed in the personnel file."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={send.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="hr-doc-paper-form" loading={send.isPending} disabled={!file || !signedOn}>
+            Accept &amp; file
+          </Button>
+        </>
+      }
+    >
       <form
+        id="hr-doc-paper-form"
         className="grid gap-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -329,44 +447,37 @@ function PaperDialog({ d, onClose }: { d: ContractDoc; onClose: () => void }) {
           <Input id="p-why" value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {send.error && <p className="text-sm text-danger">{send.error.message}</p>}
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={send.isPending || !file || !signedOn}>
-            {send.isPending ? "Filing…" : "Accept & file"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
 }
 
-function Approval({ d }: { d: ContractDoc }) {
+function ApprovalInspector({ d }: { d: ContractDoc }) {
   const a = d.approval!;
   return (
-    <Card className="mt-6">
-      <CardHeader>
-        <CardTitle>Approval: {a.chainTitle}</CardTitle>
-        {a.can.decide && (
-          <Link to="/hr/approvals" className="text-sm text-accent hover:underline">
-            Decide in HR approvals
+    <InspectorSection
+      title={`Approval · ${a.chainTitle}`}
+      action={
+        a.can.decide ? (
+          <Link to="/hr/approvals" className="text-xs font-medium text-accent hover:underline">
+            Decide
           </Link>
-        )}
-      </CardHeader>
-      <ol className="px-5 pb-5 text-sm">
+        ) : undefined
+      }
+    >
+      <ol className="divide-y divide-border text-xs">
         {a.steps.map((s, i) => {
           const current = a.status === "pending" && a.step === i;
           return (
-            <li key={i} className="flex gap-3 border-b border-border py-2 last:border-0">
-              <span className={`mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full ${s.done ? "bg-success" : current ? "bg-warn" : "bg-border-strong"}`} />
-              <div>
-                <p className="font-medium">{s.label}</p>
+            <li key={i} className="flex gap-2.5 py-2.5 first:pt-0 last:pb-0">
+              <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${s.done ? "bg-success" : current ? "bg-warn" : "bg-border-strong"}`} />
+              <div className="min-w-0">
+                <p className="font-medium text-text">{s.label}</p>
                 <p className="text-muted">{s.groups.map((g) => g.names.join(" or ")).join(" and ")}</p>
                 {s.decisions
                   .filter((x) => s.kind !== "initiate")
                   .map((x, j) => (
-                    <p key={j} className="text-xs text-muted">
+                    <p key={j} className="mt-0.5 text-[11px] text-muted">
                       {x.decision === "approve" ? "Approved" : "Declined"} by {x.name} · {when(x.at)}
                       {x.note && ` · “${x.note}”`}
                     </p>
@@ -376,37 +487,37 @@ function Approval({ d }: { d: ContractDoc }) {
           );
         })}
       </ol>
-    </Card>
+    </InspectorSection>
   );
 }
 
-function Signatures({ d }: { d: ContractDoc }) {
+function SignatureSummary({ d }: { d: ContractDoc }) {
   return (
-    <Card className="mt-6">
-      <CardHeader>
-        <CardTitle>Signatures</CardTitle>
-      </CardHeader>
-      <div className="grid gap-4 px-5 pb-5 text-sm sm:grid-cols-2">
+    <InspectorSection title="Signatures">
+      <div className="space-y-3 text-xs">
         <div>
-          <p className="text-xs uppercase tracking-wide text-muted">Employee</p>
+          <p className="text-[11px] font-medium text-muted">Employee</p>
           {d.employeeSigned ? (
-            <p className="mt-1">
+            <p className="mt-1 text-text">
               {d.employeeSigned.name} · {when(d.employeeSigned.at)}
-              {d.employeeSigned.byLink && <span className="text-muted"> · through the emailed link</span>}
+              {d.employeeSigned.byLink && <span className="text-muted"> · via emailed link</span>}
             </p>
           ) : d.paperReason ? (
             <p className="mt-1 text-muted">On paper</p>
           ) : (
             <p className="mt-1 text-muted">
               Not yet.{" "}
-              {!d.employeeHasSignIn && (d.linkSentTo ? `A link was sent to ${d.linkSentTo}${d.linkExpiresAt ? `, good until ${day(d.linkExpiresAt)}` : ""}.` : "No link has gone out: they have no work email on file.")}
+              {!d.employeeHasSignIn &&
+                (d.linkSentTo
+                  ? `A link was sent to ${d.linkSentTo}${d.linkExpiresAt ? `, good until ${day(d.linkExpiresAt)}` : ""}.`
+                  : "No link has gone out: they have no work email on file.")}
             </p>
           )}
         </div>
-        <div>
-          <p className="text-xs uppercase tracking-wide text-muted">For the company · {d.signatory.title}</p>
+        <div className="border-t border-border pt-3">
+          <p className="text-[11px] font-medium text-muted">For the company · {d.signatory.title}</p>
           {d.companySigned ? (
-            <p className="mt-1">
+            <p className="mt-1 text-text">
               {d.companySigned.name} · {when(d.companySigned.at)}
             </p>
           ) : d.paperReason ? (
@@ -416,8 +527,7 @@ function Signatures({ d }: { d: ContractDoc }) {
           )}
         </div>
       </div>
-      {d.can.sign && <SignHere d={d} />}
-    </Card>
+    </InspectorSection>
   );
 }
 
@@ -439,13 +549,12 @@ function SignHere({ d }: { d: ContractDoc }) {
   });
   return (
     <form
-      className="grid gap-4 border-t border-border px-5 py-5"
+      className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         sign.mutate();
       }}
     >
-      <p className="text-sm font-medium">{d.can.sign === "employee" ? "Your signature" : `Sign for ${d.entityName}`}</p>
       {fields.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2">
           {fields.map((f) => (
@@ -469,7 +578,7 @@ function SignHere({ d }: { d: ContractDoc }) {
       </label>
       {sign.error && <p className="text-sm text-danger">{sign.error.message}</p>}
       <div>
-        <Button type="submit" disabled={sign.isPending || !agree || !name.trim() || !sig.dataUrl || missingRequired}>
+        <Button type="submit" loading={sign.isPending} disabled={!agree || !name.trim() || !sig.dataUrl || missingRequired}>
           Sign
         </Button>
       </div>

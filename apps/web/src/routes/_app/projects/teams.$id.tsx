@@ -31,14 +31,26 @@ import {
 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import {
+  EmptyState,
+  FilterBar,
+  FlatSection,
+  InspectorRail,
+  InspectorSection,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  SplitCanvas,
+  StatStrip,
+} from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
-import { Toolbar } from "@/components/ui/toolbar";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { api } from "../../../lib/api";
@@ -66,7 +78,7 @@ function todayIso() {
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const day = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return iso;
   return new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", {
@@ -100,6 +112,7 @@ function TeamDetailPage() {
   const me = useMe().data;
   const unitId = unit?.id ?? "";
   const tab: TeamTab = search.tab ?? "tasks";
+  const [editingTeam, setEditingTeam] = useState(false);
 
   const optionsQuery = useQuery({
     queryKey: ["projects", "options", unitId],
@@ -126,6 +139,13 @@ function TeamDetailPage() {
       (dept?.headUserId && myPersonId && dept.headUserId === myPersonId),
   );
 
+  const members: PmPerson[] = useMemo(() => {
+    if (!dept) return [];
+    if (dept.members?.length) return dept.members;
+    const ids = dept.memberIds ?? [];
+    return ids.map((uid) => peopleById.get(uid)).filter((p): p is PmPerson => Boolean(p));
+  }, [dept, peopleById]);
+
   const setTab = (next: TeamTab) => {
     void navigate({ search: (s) => ({ ...s, tab: next === "tasks" ? undefined : next }), replace: true });
   };
@@ -138,72 +158,207 @@ function TeamDetailPage() {
 
   if (deptQuery.isLoading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-        <p className="text-sm text-muted">Loading team details…</p>
-      </div>
+      <PageShell>
+        <PageHeader icon={<Users />} title="Team details" />
+        <PageBody flush>
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="Loading team details…"
+            description="Fetching department roster, tasks, and workflow configuration."
+          />
+        </PageBody>
+      </PageShell>
     );
   }
 
   if (deptQuery.error || !dept) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-        <Link
-          to="/projects/teams"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-text"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden /> Back to teams
-        </Link>
-        <p role="alert" className="mt-4 rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {deptQuery.error ? errText(deptQuery.error) : "Team not found."}
-        </p>
-      </div>
+      <PageShell>
+        <PageHeader
+          icon={<Users />}
+          title="Team not found"
+          subtitle={
+            <Link
+              to="/projects/teams"
+              className="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-text"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Back to teams
+            </Link>
+          }
+        />
+        <PageBody flush>
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="Unable to load team"
+            description={deptQuery.error ? errText(deptQuery.error) : "This team could not be found."}
+            action={
+              <Link
+                to="/projects/teams"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text transition-colors hover:bg-surface-2"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Back to teams
+              </Link>
+            }
+          />
+        </PageBody>
+      </PageShell>
     );
   }
 
   const headPerson = dept.headUserId ? peopleById.get(dept.headUserId) : undefined;
   const headName = dept.headName || headPerson?.name || "Unassigned";
   const memberCount = dept.members?.length ?? dept.memberCount ?? dept.memberIds?.length ?? 0;
+  const openTaskCount = dept.openTaskCount ?? 0;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      {/* Zone 1: Heading */}
-      <div>
-        <Link
-          to="/projects/teams"
-          className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted hover:text-text"
+    <PageShell>
+      <PageHeader
+        icon={<Users />}
+        title={dept.name}
+        subtitle={
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <Link
+              to="/projects/teams"
+              className="inline-flex items-center gap-1 font-medium text-muted hover:text-text"
+            >
+              <ArrowLeft className="h-3 w-3" aria-hidden /> Teams
+            </Link>
+            <span>·</span>
+            <span>Head: {headName}</span>
+            <span>·</span>
+            <span>
+              {memberCount} {memberCount === 1 ? "member" : "members"}
+            </span>
+            <span>·</span>
+            <span>{dept.workflowStatuses.length} workflow stages</span>
+          </span>
+        }
+        actions={
+          canManageTeam ? (
+            <Button variant="secondary" size="sm" onClick={() => setEditingTeam(true)}>
+              <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit team
+            </Button>
+          ) : undefined
+        }
+        tabs={<SectionTabs label="Team detail sections" items={TABS} value={tab} onChange={setTab} />}
+      />
+
+      <PageBody flush>
+        <StatStrip cols={4}>
+          <MetricTile
+            label="Team head"
+            value={headName}
+            tone={dept.headUserId ? "ok" : "warn"}
+            hint={headPerson?.title || (dept.headUserId ? "Assigned lead" : "No lead assigned")}
+          />
+          <MetricTile label="Members" value={memberCount} tone="accent" />
+          <MetricTile
+            label="Workflow stages"
+            value={dept.workflowStatuses.length}
+          />
+          <MetricTile
+            label="Open tasks"
+            value={openTaskCount}
+            tone={openTaskCount > 0 ? "warn" : "default"}
+          />
+        </StatStrip>
+
+        <SplitCanvas
+          rail={
+            <InspectorRail>
+              <InspectorSection
+                title="Team head"
+                action={
+                  <Badge tone={dept.headUserId ? "ok" : "neutral"}>
+                    {dept.headUserId ? "Assigned" : "Unassigned"}
+                  </Badge>
+                }
+              >
+                <p className="text-sm font-semibold text-text">{headName}</p>
+                {headPerson && (
+                  <p className="mt-1 text-xs text-muted">
+                    {headPerson.title ? `${headPerson.title} · ` : ""}
+                    {headPerson.email}
+                  </p>
+                )}
+              </InspectorSection>
+
+              <InspectorSection
+                title="Workflow stages"
+                action={
+                  tab !== "workflow" ? (
+                    <button
+                      type="button"
+                      onClick={() => setTab("workflow")}
+                      className="text-xs font-medium text-accent hover:underline"
+                    >
+                      Configure
+                    </button>
+                  ) : undefined
+                }
+              >
+                <ol className="grid gap-1.5">
+                  {dept.workflowStatuses.map((s, idx) => (
+                    <li key={s.id} className="flex items-center gap-2 text-xs">
+                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-semibold tabular-nums text-muted">
+                        {idx + 1}
+                      </span>
+                      <span className="truncate font-medium text-text">{s.label}</span>
+                    </li>
+                  ))}
+                </ol>
+              </InspectorSection>
+
+              <InspectorSection title="Quick links">
+                <div className="grid gap-1.5 text-xs">
+                  <Link
+                    to="/projects/teams"
+                    className="inline-flex items-center justify-between rounded-md px-2 py-1.5 font-medium text-muted transition-colors hover:bg-surface-2 hover:text-text"
+                  >
+                    <span>All teams & departments</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </Link>
+                  <Link
+                    to="/projects/tasks"
+                    className="inline-flex items-center justify-between rounded-md px-2 py-1.5 font-medium text-muted transition-colors hover:bg-surface-2 hover:text-text"
+                  >
+                    <span>All tasks</span>
+                    <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                  </Link>
+                </div>
+              </InspectorSection>
+            </InspectorRail>
+          }
         >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Teams &amp; departments
-        </Link>
-        <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-2xl font-semibold">{dept.name}</h1>
-            <p className="mt-1 text-sm text-muted">
-              Head: {headName} · {memberCount} {memberCount === 1 ? "member" : "members"} ·{" "}
-              {dept.workflowStatuses.length} workflow stages
-            </p>
-          </div>
-        </div>
-      </div>
+          {tab === "tasks" && <TeamTasksTab dept={dept} unitId={dept.entityId || unitId} />}
+          {tab === "members" && (
+            <TeamMembersTab
+              dept={dept}
+              members={members}
+              people={people}
+              canManage={canManageTeam}
+              onUpdated={refreshTeam}
+            />
+          )}
+          {tab === "workflow" && (
+            <TeamWorkflowTab dept={dept} canManage={canManageTeam} onUpdated={refreshTeam} />
+          )}
+        </SplitCanvas>
+      </PageBody>
 
-      {/* Zone 2: Sections */}
-      <div className="mt-5">
-        <SectionTabs label="Team detail sections" items={TABS} value={tab} onChange={setTab} />
-      </div>
-
-      {tab === "tasks" && <TeamTasksTab dept={dept} unitId={dept.entityId || unitId} />}
-      {tab === "members" && (
-        <TeamMembersTab
+      {editingTeam && (
+        <EditTeamDialog
           dept={dept}
           people={people}
-          peopleById={peopleById}
-          canManage={canManageTeam}
-          onUpdated={refreshTeam}
+          initialMemberIds={members.map((m) => m.id)}
+          onClose={() => setEditingTeam(false)}
+          onSaved={() => {
+            setEditingTeam(false);
+            refreshTeam();
+          }}
         />
       )}
-      {tab === "workflow" && (
-        <TeamWorkflowTab dept={dept} canManage={canManageTeam} onUpdated={refreshTeam} />
-      )}
-    </div>
+    </PageShell>
   );
 }
 
@@ -212,6 +367,7 @@ function TeamDetailPage() {
 // ---------------------------------------------------------------------------
 
 function TeamTasksTab({ dept, unitId }: { dept: PmDepartment; unitId: string }) {
+  const navigate = useNavigate();
   const [q, setQ] = useState("");
   const deferredQ = useDeferredValue(q);
   const [statusFilter, setStatusFilter] = useState("");
@@ -254,11 +410,96 @@ function TeamTasksTab({ dept, unitId }: { dept: PmDepartment; unitId: string }) 
 
   const today = todayIso();
 
+  const columns = useMemo<DataGridColumn<PmTask>[]>(
+    () => [
+      {
+        key: "task",
+        header: "Task",
+        sortable: true,
+        sortValue: (t) => t.title.toLowerCase(),
+        minWidth: 200,
+        render: (task) => (
+          <div>
+            <Link
+              to="/projects/tasks/$id"
+              params={{ id: task.id }}
+              onClick={(e) => e.stopPropagation()}
+              className="font-medium text-text hover:text-accent hover:underline"
+            >
+              {task.title}
+            </Link>
+            <span className="mt-0.5 block text-xs text-muted">
+              {PM_TASK_CATEGORY_LABEL[task.category]}
+              {task.projectName ? ` · ${task.projectName}` : ""}
+            </span>
+          </div>
+        ),
+      },
+      {
+        key: "priority",
+        header: "Priority",
+        sortable: true,
+        sortValue: (t) => t.priority,
+        width: 110,
+        render: (task) => (
+          <Badge tone={priorityTone(task.priority)}>{PM_TASK_PRIORITY_LABEL[task.priority]}</Badge>
+        ),
+      },
+      {
+        key: "status",
+        header: "Status",
+        sortable: true,
+        sortValue: (t) => stageLabelById.get(t.status) ?? PM_TASK_STATUS_LABEL[t.status],
+        width: 135,
+        render: (task) => {
+          const statusLabel = stageLabelById.get(task.status) ?? PM_TASK_STATUS_LABEL[task.status];
+          return <Badge tone={taskStatusTone(task.status)}>{statusLabel}</Badge>;
+        },
+      },
+      {
+        key: "assignees",
+        header: "Assignees",
+        minWidth: 140,
+        render: (task) => (
+          <span className="text-muted">
+            {task.assignees.length ? task.assignees.map((a) => a.name).join(", ") : "Unassigned"}
+          </span>
+        ),
+      },
+      {
+        key: "dueDate",
+        header: "Due date",
+        sortable: true,
+        sortValue: (t) => t.dueDate ?? "9999-12-31",
+        width: 165,
+        render: (task) => {
+          const isOverdue =
+            Boolean(task.dueDate) &&
+            task.dueDate!.slice(0, 10) < today &&
+            task.status !== "COMPLETED" &&
+            task.status !== "CLOSED";
+          return isOverdue ? (
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold tabular-nums text-danger">
+              {formatDay(task.dueDate)}
+              <Badge tone="danger">Overdue</Badge>
+            </span>
+          ) : (
+            <span className="whitespace-nowrap text-xs tabular-nums text-muted">{formatDay(task.dueDate)}</span>
+          );
+        },
+      },
+    ],
+    [stageLabelById, today],
+  );
+
   return (
     <>
-      <Toolbar>
-        <div className="cx-wide relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+      <FilterBar>
+        <div className="cx-wide relative min-w-[220px] flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
           <Input
             type="search"
             aria-label="Search team tasks"
@@ -268,7 +509,7 @@ function TeamTasksTab({ dept, unitId }: { dept: PmDepartment; unitId: string }) 
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <Field label="Status" htmlFor="tt-status">
+        <Field label="Status" htmlFor="tt-status" className="min-w-[140px]">
           <Select id="tt-status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">All statuses</option>
             {dept.workflowStatuses.map((s) => (
@@ -279,7 +520,7 @@ function TeamTasksTab({ dept, unitId }: { dept: PmDepartment; unitId: string }) 
             <option value="CLOSED">{PM_TASK_STATUS_LABEL.CLOSED}</option>
           </Select>
         </Field>
-        <Field label="Priority" htmlFor="tt-priority">
+        <Field label="Priority" htmlFor="tt-priority" className="min-w-[140px]">
           <Select id="tt-priority" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
             <option value="">All priorities</option>
             {PmTaskPriority.options.map((p) => (
@@ -289,84 +530,42 @@ function TeamTasksTab({ dept, unitId }: { dept: PmDepartment; unitId: string }) 
             ))}
           </Select>
         </Field>
-      </Toolbar>
+      </FilterBar>
 
-      <Card className="mt-4">
-        <CardBody className="p-0">
-          {tasksQuery.isLoading && <p className="p-5 text-sm text-muted">Loading team tasks…</p>}
-          {tasksQuery.error && <p className="p-5 text-sm text-danger">{errText(tasksQuery.error)}</p>}
-          {!tasksQuery.isLoading && !tasksQuery.error && (
-            <div className="overflow-x-auto">
-              <table className="stack-table w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                    <th className="px-4 py-3 font-medium">Task</th>
-                    <th className="px-3 py-3 font-medium">Priority</th>
-                    <th className="px-3 py-3 font-medium">Status</th>
-                    <th className="px-3 py-3 font-medium">Assignees</th>
-                    <th className="px-4 py-3 font-medium">Due date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((task) => {
-                    const isOverdue =
-                      Boolean(task.dueDate) &&
-                      task.dueDate!.slice(0, 10) < today &&
-                      task.status !== "COMPLETED" &&
-                      task.status !== "CLOSED";
-                    const statusLabel = stageLabelById.get(task.status) ?? PM_TASK_STATUS_LABEL[task.status];
-                    return (
-                      <tr key={task.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
-                        <td className="px-4 py-3" data-stack-title>
-                          <Link
-                            to="/projects/tasks/$id"
-                            params={{ id: task.id }}
-                            className="font-medium text-text hover:text-accent hover:underline"
-                          >
-                            {task.title}
-                          </Link>
-                          <span className="mt-0.5 block text-xs text-muted">
-                            {PM_TASK_CATEGORY_LABEL[task.category]}
-                            {task.projectName ? ` · ${task.projectName}` : ""}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3" data-label="Priority">
-                          <Badge tone={priorityTone(task.priority)}>{PM_TASK_PRIORITY_LABEL[task.priority]}</Badge>
-                        </td>
-                        <td className="whitespace-nowrap px-3 py-3" data-label="Status">
-                          <Badge tone={taskStatusTone(task.status)}>{statusLabel}</Badge>
-                        </td>
-                        <td className="px-3 py-3 text-muted" data-label="Assignees">
-                          {task.assignees.length ? task.assignees.map((a) => a.name).join(", ") : "Unassigned"}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs" data-label="Due date">
-                          {isOverdue ? (
-                            <span className="inline-flex items-center gap-1.5 font-semibold text-danger">
-                              {formatDay(task.dueDate)}
-                              <Badge tone="danger">Overdue</Badge>
-                            </span>
-                          ) : (
-                            formatDay(task.dueDate)
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {!filtered.length && (
-                    <tr>
-                      <td colSpan={5} className="px-4 py-8 text-center text-muted">
-                        {q || statusFilter || priorityFilter
-                          ? "No team tasks match your filters."
-                          : "No tasks are assigned to this team yet."}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardBody>
-      </Card>
+      {tasksQuery.error && (
+        <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+          {errText(tasksQuery.error)}
+        </p>
+      )}
+
+      {tasksQuery.isLoading ? (
+        <EmptyState
+          icon={<Users className="h-5 w-5" />}
+          title="Loading team tasks…"
+          description="Fetching tasks assigned to this department."
+        />
+      ) : !tasksQuery.error && filtered.length === 0 ? (
+        <EmptyState
+          icon={<Users className="h-5 w-5" />}
+          title={q || statusFilter || priorityFilter ? "No team tasks match your filters" : "No team tasks yet"}
+          description={
+            q || statusFilter || priorityFilter
+              ? "Try adjusting or clearing your filter criteria."
+              : "No tasks are assigned to this team yet."
+          }
+        />
+      ) : (
+        !tasksQuery.error && (
+          <DataGrid
+            flush
+            id="projects-team-tasks"
+            columns={columns}
+            rows={filtered}
+            rowKey={(t) => t.id}
+            onRowOpen={(task) => void navigate({ to: "/projects/tasks/$id", params: { id: task.id } })}
+          />
+        )
+      )}
     </>
   );
 }
@@ -377,33 +576,21 @@ function TeamTasksTab({ dept, unitId }: { dept: PmDepartment; unitId: string }) 
 
 function TeamMembersTab({
   dept,
+  members,
   people,
-  peopleById,
   canManage,
   onUpdated,
 }: {
   dept: PmDepartment;
+  members: PmPerson[];
   people: PmPerson[];
-  peopleById: Map<string, PmPerson>;
   canManage: boolean;
   onUpdated: () => void;
 }) {
   const [q, setQ] = useState("");
   const deferredQ = useDeferredValue(q);
-  const [editingTeam, setEditingTeam] = useState(false);
   const [addingMember, setAddingMember] = useState(false);
-  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
-
-  const members: PmPerson[] = useMemo(() => {
-    if (dept.members?.length) return dept.members;
-    const ids = dept.memberIds ?? [];
-    return ids
-      .map((uid) => peopleById.get(uid))
-      .filter((p): p is PmPerson => Boolean(p));
-  }, [dept.members, dept.memberIds, peopleById]);
-
-  const headPerson = dept.headUserId ? peopleById.get(dept.headUserId) : undefined;
-  const headName = dept.headName || headPerson?.name || "No team head assigned";
+  const [removingMember, setRemovingMember] = useState<PmPerson | null>(null);
 
   const filtered = useMemo(() => {
     const needle = deferredQ.trim().toLowerCase();
@@ -423,7 +610,7 @@ function TeamMembersTab({
         unit: dept.entityId || undefined,
       }),
     onSuccess: () => {
-      setConfirmRemoveId(null);
+      setRemovingMember(null);
       toast("Removed member from team.");
       onUpdated();
     },
@@ -433,24 +620,78 @@ function TeamMembersTab({
   const memberIdSet = useMemo(() => new Set(members.map((m) => m.id)), [members]);
   const availableToAdd = useMemo(() => people.filter((p) => !memberIdSet.has(p.id)), [people, memberIdSet]);
 
+  const columns = useMemo<DataGridColumn<PmPerson>[]>(() => {
+    const base: DataGridColumn<PmPerson>[] = [
+      {
+        key: "member",
+        header: "Member",
+        sortable: true,
+        sortValue: (m) => m.name.toLowerCase(),
+        minWidth: 180,
+        render: (member) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-text">{member.name}</span>
+            {dept.headUserId === member.id && <Badge tone="ok">Team head</Badge>}
+          </div>
+        ),
+      },
+      {
+        key: "title",
+        header: "Title",
+        sortable: true,
+        sortValue: (m) => (m.title ?? "").toLowerCase(),
+        minWidth: 140,
+        render: (member) => <span className="text-muted">{member.title || "–"}</span>,
+      },
+      {
+        key: "email",
+        header: "Email",
+        sortable: true,
+        sortValue: (m) => m.email.toLowerCase(),
+        minWidth: 180,
+        render: (member) => <span className="text-muted">{member.email}</span>,
+      },
+    ];
+
+    if (canManage) {
+      base.push({
+        key: "actions",
+        header: "Actions",
+        align: "right",
+        width: 115,
+        hideable: false,
+        render: (member) => (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setRemovingMember(member)}
+            className="text-danger hover:bg-danger-bg hover:text-danger"
+          >
+            <Trash2 className="h-3.5 w-3.5" aria-hidden /> Remove
+          </Button>
+        ),
+      });
+    }
+
+    return base;
+  }, [canManage, dept.headUserId]);
+
   return (
     <>
-      <Toolbar
+      <FilterBar
         actions={
           canManage ? (
-            <>
-              <Button variant="secondary" size="sm" onClick={() => setEditingTeam(true)}>
-                <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit team
-              </Button>
-              <Button size="sm" onClick={() => setAddingMember(true)} disabled={availableToAdd.length === 0}>
-                <UserPlus className="h-4 w-4" aria-hidden /> Add member
-              </Button>
-            </>
+            <Button size="sm" onClick={() => setAddingMember(true)} disabled={availableToAdd.length === 0}>
+              <UserPlus className="h-4 w-4" aria-hidden /> Add member
+            </Button>
           ) : undefined
         }
       >
-        <div className="cx-wide relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+        <div className="cx-wide relative min-w-[220px] flex-1">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
           <Input
             type="search"
             aria-label="Search team members"
@@ -460,119 +701,32 @@ function TeamMembersTab({
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-      </Toolbar>
+      </FilterBar>
 
-      {/* Team head summary card */}
-      <Card className="mt-4">
-        <CardBody className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted">Team head</p>
-            <p className="mt-0.5 text-base font-semibold">{headName}</p>
-            {headPerson && (
-              <p className="text-xs text-muted">
-                {headPerson.title ? `${headPerson.title} · ` : ""}
-                {headPerson.email}
-              </p>
-            )}
-          </div>
-          <Badge tone={dept.headUserId ? "ok" : "neutral"}>
-            {dept.headUserId ? "Assigned" : "Unassigned"}
-          </Badge>
-        </CardBody>
-      </Card>
-
-      {/* Members table */}
-      <Card className="mt-4">
-        <CardBody className="p-0">
-          <div className="overflow-x-auto">
-            <table className="stack-table w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                  <th className="px-4 py-3 font-medium">Member</th>
-                  <th className="px-3 py-3 font-medium">Title</th>
-                  <th className="px-3 py-3 font-medium">Email</th>
-                  {canManage && <th className="px-4 py-3 text-right font-medium">Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((member) => {
-                  const isHead = dept.headUserId === member.id;
-                  const confirming = confirmRemoveId === member.id;
-                  return (
-                    <tr key={member.id} className="border-b border-border last:border-0 hover:bg-surface-2/60">
-                      <td className="px-4 py-3" data-stack-title>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium">{member.name}</span>
-                          {isHead && <Badge tone="ok">Team head</Badge>}
-                        </div>
-                      </td>
-                      <td className="px-3 py-3 text-muted" data-label="Title">
-                        {member.title || "—"}
-                      </td>
-                      <td className="px-3 py-3 text-muted" data-label="Email">
-                        {member.email}
-                      </td>
-                      {canManage && (
-                        <td className="px-4 py-3 text-right" data-actions>
-                          {confirming ? (
-                            <div className="inline-flex items-center justify-end gap-1.5">
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setConfirmRemoveId(null)}
-                                disabled={removeMember.isPending}
-                              >
-                                Cancel
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                onClick={() => removeMember.mutate(member.id)}
-                                disabled={removeMember.isPending}
-                              >
-                                {removeMember.isPending ? "Removing…" : "Confirm remove"}
-                              </Button>
-                            </div>
-                          ) : (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setConfirmRemoveId(member.id)}
-                              className="text-danger hover:bg-danger-bg hover:text-danger"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden /> Remove
-                            </Button>
-                          )}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-                {!filtered.length && (
-                  <tr>
-                    <td colSpan={canManage ? 4 : 3} className="px-4 py-8 text-center text-muted">
-                      {q
-                        ? "No team members match your search."
-                        : "No members in this team yet. Add team members to assign department tasks."}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </CardBody>
-      </Card>
-
-      {editingTeam && (
-        <EditTeamDialog
-          dept={dept}
-          people={people}
-          initialMemberIds={members.map((m) => m.id)}
-          onClose={() => setEditingTeam(false)}
-          onSaved={() => {
-            setEditingTeam(false);
-            onUpdated();
-          }}
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={<Users className="h-5 w-5" />}
+          title={q ? "No team members match your search" : "No members in this team yet"}
+          description={
+            q
+              ? "Try clearing your search filter."
+              : "Add team members to assign department tasks."
+          }
+          action={
+            !q && canManage && availableToAdd.length > 0 ? (
+              <Button size="sm" onClick={() => setAddingMember(true)}>
+                <UserPlus className="h-4 w-4" aria-hidden /> Add member
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <DataGrid
+          flush
+          id="projects-team-members"
+          columns={columns}
+          rows={filtered}
+          rowKey={(m) => m.id}
         />
       )}
 
@@ -587,6 +741,51 @@ function TeamMembersTab({
           }}
         />
       )}
+
+      <Dialog
+        open={Boolean(removingMember)}
+        size="sm"
+        onOpenChange={(open) => {
+          if (!open && !removeMember.isPending) setRemovingMember(null);
+        }}
+        title="Remove team member?"
+        description={
+          removingMember
+            ? `Remove ${removingMember.name} from ${dept.name}? They will remain in Centra and can be re-added anytime.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={removeMember.isPending}
+              onClick={() => setRemovingMember(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              disabled={removeMember.isPending || !removingMember}
+              onClick={() => removingMember && removeMember.mutate(removingMember.id)}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden />
+              {removeMember.isPending ? "Removing…" : "Remove member"}
+            </Button>
+          </>
+        }
+      >
+        {removingMember && (
+          <div className="rounded-md border border-border bg-surface-2/40 px-3.5 py-2.5 text-sm">
+            <div className="font-medium text-text">{removingMember.name}</div>
+            <div className="text-xs text-muted">
+              {removingMember.title ? `${removingMember.title} · ` : ""}
+              {removingMember.email}
+            </div>
+          </div>
+        )}
+      </Dialog>
     </>
   );
 }
@@ -657,11 +856,23 @@ function EditTeamDialog({
   return (
     <Dialog
       open
+      size="md"
       onOpenChange={(o) => !o && onClose()}
       title={`Edit team · ${dept.name}`}
       description="Rename the team, change the team head, or update the member roster."
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="edit-team-form" disabled={save.isPending}>
+            <Users className="h-4 w-4" aria-hidden />
+            {save.isPending ? "Saving…" : "Save changes"}
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={submit} className="grid gap-4">
+      <form id="edit-team-form" onSubmit={submit} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Team name *" htmlFor="ed-team-name">
             <Input
@@ -739,16 +950,6 @@ function EditTeamDialog({
             {formError}
           </p>
         )}
-
-        <div className="cx-actions flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={save.isPending}>
-            <Users className="h-4 w-4" aria-hidden />
-            {save.isPending ? "Saving…" : "Save changes"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -796,11 +997,23 @@ function AddMemberDialog({
   return (
     <Dialog
       open
+      size="sm"
       onOpenChange={(o) => !o && onClose()}
       title="Add team member"
       description={`Add a colleague to ${dept.name}.`}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="add-member-form" disabled={add.isPending || !userId}>
+            <UserPlus className="h-4 w-4" aria-hidden />
+            {add.isPending ? "Adding…" : "Add member"}
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={submit} className="grid gap-4">
+      <form id="add-member-form" onSubmit={submit} className="grid gap-4">
         <Field label="Person *" htmlFor="add-member-select">
           <Select id="add-member-select" value={userId} onChange={(e) => setUserId(e.target.value)}>
             {availablePeople.map((person) => (
@@ -817,16 +1030,6 @@ function AddMemberDialog({
             {formError}
           </p>
         )}
-
-        <div className="cx-actions flex justify-end gap-2 pt-1">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={add.isPending || !userId}>
-            <UserPlus className="h-4 w-4" aria-hidden />
-            {add.isPending ? "Adding…" : "Add member"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -935,34 +1138,21 @@ function TeamWorkflowTab({
   };
 
   return (
-    <div className="mt-4 grid gap-4">
+    <div className="grid gap-6">
       {/* Live visual flow preview */}
-      <Card>
-        <CardHeader>
-          <div className="min-w-0">
-            <CardTitle className="flex items-center gap-2">
-              <GitBranch className="h-4 w-4 text-muted" aria-hidden />
-              Workflow preview ({stages.length} stages)
-            </CardTitle>
-            <p className="mt-0.5 text-xs text-muted">
-              Tasks owned by {dept.name} move through these columns on the Kanban board and task detail view.
-            </p>
-          </div>
-          {canManage && (
-            <div className="cx-actions flex flex-wrap items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => applyPreset(DEFAULT_PM_WORKFLOW_STAGES)}
-              >
+      <FlatSection
+        title="Workflow preview"
+        icon={<GitBranch />}
+        badge={<Badge tone="neutral">{stages.length} stages</Badge>}
+        padded
+        action={
+          canManage ? (
+            <>
+              <Button variant="secondary" size="sm" onClick={() => applyPreset(DEFAULT_PM_WORKFLOW_STAGES)}>
                 Standard preset
               </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => applyPreset(DEV_PM_WORKFLOW_STAGES)}
-              >
-                Development preset
+              <Button variant="secondary" size="sm" onClick={() => applyPreset(DEV_PM_WORKFLOW_STAGES)}>
+                Dev preset
               </Button>
               {isDirty && (
                 <Button
@@ -980,27 +1170,29 @@ function TeamWorkflowTab({
                 <Save className="h-4 w-4" aria-hidden />
                 {save.isPending ? "Saving…" : "Save workflow"}
               </Button>
-            </div>
-          )}
-        </CardHeader>
-        <CardBody>
-          <div className="flex flex-wrap items-center gap-2">
-            {stages.map((stage, idx) => (
-              <div key={stage.id} className="inline-flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-2/60 px-2.5 py-1 text-xs font-medium">
-                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-surface text-[11px] font-semibold tabular-nums text-muted">
-                    {idx + 1}
-                  </span>
-                  <span>{stage.label.trim() || PM_TASK_STATUS_LABEL[stage.id]}</span>
+            </>
+          ) : undefined
+        }
+      >
+        <p className="mb-3 text-xs text-muted">
+          Tasks owned by {dept.name} move through these columns on the Kanban board and task detail view.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {stages.map((stage, idx) => (
+            <div key={stage.id} className="inline-flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-2/60 px-2.5 py-1 text-xs font-medium">
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-surface text-[11px] font-semibold tabular-nums text-muted">
+                  {idx + 1}
                 </span>
-                {idx < stages.length - 1 && (
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
-                )}
-              </div>
-            ))}
-          </div>
-        </CardBody>
-      </Card>
+                <span>{stage.label.trim() || PM_TASK_STATUS_LABEL[stage.id]}</span>
+              </span>
+              {idx < stages.length - 1 && (
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden />
+              )}
+            </div>
+          ))}
+        </div>
+      </FlatSection>
 
       {formError && (
         <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
@@ -1009,108 +1201,107 @@ function TeamWorkflowTab({
       )}
 
       {/* Active stages editor */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Active stages</CardTitle>
+      <FlatSection
+        title="Active stages"
+        action={
           <span className="text-xs text-muted">
             {canManage ? "Reorder, rename, or remove stages (minimum 2)." : "Read-only view"}
           </span>
-        </CardHeader>
-        <CardBody className="p-0">
-          <div className="divide-y divide-border">
-            {stages.map((stage, idx) => (
-              <div
-                key={stage.id}
-                className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap"
-              >
-                <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-semibold tabular-nums text-muted">
-                  {idx + 1}
-                </span>
+        }
+      >
+        <div className="divide-y divide-border">
+          {stages.map((stage, idx) => (
+            <div
+              key={stage.id}
+              className="flex flex-wrap items-center gap-3 py-3 sm:flex-nowrap"
+            >
+              <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-semibold tabular-nums text-muted">
+                {idx + 1}
+              </span>
 
-                <div className="min-w-0 flex-1">
-                  {canManage ? (
-                    <Input
-                      aria-label={`Label for ${stage.id}`}
-                      maxLength={60}
-                      value={stage.label}
-                      onChange={(e) => renameStage(idx, e.target.value)}
-                    />
-                  ) : (
-                    <span className="font-medium">{stage.label}</span>
-                  )}
-                </div>
-
-                <Badge className="shrink-0 font-mono text-[11px]">{stage.id}</Badge>
-
-                {canManage && (
-                  <div className="flex shrink-0 items-center gap-1">
-                    <Button
-                      size="icon"
-                      variant="secondary"
-                      aria-label={`Move ${stage.label} up`}
-                      disabled={idx === 0}
-                      onClick={() => moveStage(idx, -1)}
-                    >
-                      <ArrowUp className="h-4 w-4" aria-hidden />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="secondary"
-                      aria-label={`Move ${stage.label} down`}
-                      disabled={idx === stages.length - 1}
-                      onClick={() => moveStage(idx, 1)}
-                    >
-                      <ArrowDown className="h-4 w-4" aria-hidden />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={`Remove ${stage.label}`}
-                      disabled={stages.length <= 2}
-                      onClick={() => removeStage(idx)}
-                      className="text-danger hover:bg-danger-bg hover:text-danger"
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden />
-                    </Button>
-                  </div>
+              <div className="min-w-0 flex-1">
+                {canManage ? (
+                  <Input
+                    aria-label={`Label for ${stage.id}`}
+                    maxLength={60}
+                    value={stage.label}
+                    onChange={(e) => renameStage(idx, e.target.value)}
+                  />
+                ) : (
+                  <span className="font-medium">{stage.label}</span>
                 )}
               </div>
-            ))}
-          </div>
-        </CardBody>
-      </Card>
+
+              <Badge className="shrink-0 font-mono text-[11px]">{stage.id}</Badge>
+
+              {canManage && (
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    aria-label={`Move ${stage.label} up`}
+                    disabled={idx === 0}
+                    onClick={() => moveStage(idx, -1)}
+                  >
+                    <ArrowUp className="h-4 w-4" aria-hidden />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    aria-label={`Move ${stage.label} down`}
+                    disabled={idx === stages.length - 1}
+                    onClick={() => moveStage(idx, 1)}
+                  >
+                    <ArrowDown className="h-4 w-4" aria-hidden />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Remove ${stage.label}`}
+                    disabled={stages.length <= 2}
+                    onClick={() => removeStage(idx)}
+                    className="text-danger hover:bg-danger-bg hover:text-danger"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden />
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </FlatSection>
 
       {/* Inactive / Available stages */}
       {canManage && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Available stages</CardTitle>
+        <FlatSection
+          title="Available stages"
+          padded
+          action={
             <span className="text-xs text-muted">Add any built-in status to this team&apos;s workflow.</span>
-          </CardHeader>
-          <CardBody>
-            {inactiveStatuses.length === 0 ? (
-              <p className="flex items-center gap-1.5 text-sm text-muted">
-                <Check className="h-4 w-4 text-success" aria-hidden /> All built-in task statuses are active in this workflow.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {inactiveStatuses.map((statusId) => (
-                  <Button
-                    key={statusId}
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => addStage(statusId)}
-                    disabled={stages.length >= 12}
-                  >
-                    <Plus className="h-3.5 w-3.5" aria-hidden />
-                    {PM_TASK_STATUS_LABEL[statusId]}
-                    <span className="font-mono text-[11px] text-muted">({statusId})</span>
-                  </Button>
-                ))}
-              </div>
-            )}
-          </CardBody>
-        </Card>
+          }
+        >
+          {inactiveStatuses.length === 0 ? (
+            <p className="flex items-center gap-1.5 text-sm text-muted">
+              <Check className="h-4 w-4 text-success" aria-hidden /> All built-in task statuses are active in this workflow.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {inactiveStatuses.map((statusId) => (
+                <Button
+                  key={statusId}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => addStage(statusId)}
+                  disabled={stages.length >= 12}
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden />
+                  {PM_TASK_STATUS_LABEL[statusId]}
+                  <span className="font-mono text-[11px] text-muted">({statusId})</span>
+                </Button>
+              ))}
+            </div>
+          )}
+        </FlatSection>
       )}
     </div>
   );

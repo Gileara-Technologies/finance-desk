@@ -96,7 +96,6 @@ export function EmployeeView({ record }: { record: EmployeeRecord }) {
               <Row label="Joined" value={day(record.joinedOn)} />
               {record.formerIds.length > 0 && <Row label="Former staff IDs" value={record.formerIds.join(", ")} />}
             </dl>
-            <p className="mt-3 text-xs text-muted">Date of birth, identification, bank and pay are kept in the restricted vault, not here.</p>
             {isAdmin && (
               <p className="mt-2 border-t border-border pt-2 text-xs text-muted">
                 <Link to="/people" className="text-accent hover:underline">

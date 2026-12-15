@@ -15,12 +15,22 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AlertTriangle, Calendar, CheckCircle2, FolderKanban, ListChecks, Repeat, Search, ShieldAlert } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { z } from "zod";
+import {
+  EmptyState,
+  FilterBar,
+  FlatSection,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  StatStrip,
+} from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
-import { Toolbar } from "@/components/ui/toolbar";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { useCurrentUnit } from "@/lib/session";
 import { api } from "../../../lib/api";
 
@@ -50,7 +60,7 @@ function todayIso() {
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const day = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return iso;
   return new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", {
@@ -286,150 +296,153 @@ function ProjectsRoadmapPage() {
   const error = projectsQuery.error || tasksQuery.error || optionsQuery.error;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      {/* Zone 1: Heading */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Centra Projects</p>
-          <h1 className="text-2xl font-semibold">Roadmap &amp; schedule</h1>
-          <p className="mt-1 max-w-3xl text-sm text-muted">
-            Review project date spans, task completion progress, and milestone deadlines across active initiatives.
-          </p>
-        </div>
-        <Link
-          to="/projects/projects"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-md border border-border-strong bg-surface px-4 text-sm font-medium text-text transition-colors hover:bg-surface-2"
-        >
-          <FolderKanban className="h-4 w-4" aria-hidden /> Manage projects
-        </Link>
-      </div>
-
-      {/* Zone 2: Sections */}
-      <div className="mt-5">
-        <SectionTabs
-          label="Roadmap project status filter"
-          items={STATUS_TABS}
-          value={statusTab}
-          onChange={setStatusTab}
-        />
-      </div>
-
-      {error && (
-        <p role="alert" className="mt-4 rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {errText(error)}
-        </p>
-      )}
-
-      {/* Zone 3 & 4: Toolbar */}
-      <Toolbar>
-        <div className="cx-wide relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
-          <Input
-            type="search"
-            aria-label="Search roadmap"
-            placeholder="Search projects, tasks or assignees"
-            className="pl-9"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+    <PageShell>
+      <PageHeader
+        icon={<Calendar />}
+        title="Roadmap & schedule"
+        actions={
+          <Button variant="secondary" size="sm" onClick={() => void navigate({ to: "/projects/projects" })}>
+            <FolderKanban className="h-3.5 w-3.5" aria-hidden /> Manage projects
+          </Button>
+        }
+        tabs={
+          <SectionTabs
+            label="Roadmap project status filter"
+            items={STATUS_TABS}
+            value={statusTab}
+            onChange={setStatusTab}
           />
-        </div>
-        {companies.length > 1 && (
-          <Field label="Company" htmlFor="rm-company">
+        }
+      />
+
+      <PageBody flush>
+        <StatStrip cols={3} aria-label="Roadmap summary">
+          <MetricTile label="Projects shown" value={summary.projectCount} tone="accent" />
+          <MetricTile
+            label="Tasks completed"
+            value={`${summary.completedTasks} / ${summary.totalTasks}`}
+            tone="ok"
+          />
+          <MetricTile
+            label="Overdue milestones"
+            value={summary.overdueTasks}
+            tone={summary.overdueTasks > 0 ? "danger" : "ok"}
+          />
+        </StatStrip>
+
+        {error && (
+          <p role="alert" className="rounded-lg border border-danger/30 bg-danger-bg px-4 py-3 text-sm text-danger">
+            {errText(error)}
+          </p>
+        )}
+
+        <FilterBar>
+          <Field label="Search" htmlFor="rm-search" className="cx-wide min-w-[220px] flex-1">
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+                aria-hidden
+              />
+              <Input
+                id="rm-search"
+                type="search"
+                aria-label="Search roadmap"
+                placeholder="Search projects, tasks or assignees"
+                className="h-8 pl-8"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+              />
+            </div>
+          </Field>
+          {companies.length > 1 && (
+            <Field label="Company" htmlFor="rm-company" className="min-w-[160px]">
+              <Select
+                id="rm-company"
+                className="h-8"
+                value={entityId}
+                onChange={(e) => {
+                  setSelectedEntityId(e.target.value);
+                  handleProjectFilterChange("");
+                }}
+              >
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          <Field label="Project" htmlFor="rm-project" className="min-w-[170px]">
             <Select
-              id="rm-company"
-              value={entityId}
-              onChange={(e) => {
-                setSelectedEntityId(e.target.value);
-                handleProjectFilterChange("");
-              }}
+              id="rm-project"
+              className="h-8"
+              value={projectFilter}
+              onChange={(e) => handleProjectFilterChange(e.target.value)}
             >
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+              <option value="">All projects</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
                 </option>
               ))}
             </Select>
           </Field>
-        )}
-        <Field label="Project" htmlFor="rm-project">
-          <Select id="rm-project" value={projectFilter} onChange={(e) => handleProjectFilterChange(e.target.value)}>
-            <option value="">All projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
+          <Field label="Milestones" htmlFor="rm-tasks" className="min-w-[150px]">
+            <Select
+              id="rm-tasks"
+              className="h-8"
+              value={taskFilter}
+              onChange={(e) => setTaskFilter(e.target.value as typeof taskFilter)}
+            >
+              <option value="all">All tasks</option>
+              <option value="open">Open only</option>
+              <option value="overdue">Overdue only</option>
+            </Select>
+          </Field>
+        </FilterBar>
+
+        {/* Grouped Project Timelines */}
+        {isLoading ? (
+          <div className="py-4">
+            <TableSkeleton rows={6} />
+          </div>
+        ) : visibleGroups.length === 0 ? (
+          <EmptyState
+            icon={<Calendar className="h-5 w-5" />}
+            title={
+              q || projectFilter || taskFilter !== "all"
+                ? "No projects or milestones match your filters"
+                : "No projects in this view yet"
+            }
+            description={
+              q || projectFilter || taskFilter !== "all"
+                ? "Try clearing or adjusting your filter criteria."
+                : "Create a project to start plotting your roadmap."
+            }
+          />
+        ) : (
+          <div className="flex flex-col gap-7">
+            {visibleGroups.map(({ project, tasks: groupTasks, totalCount, completedCount, overdueCount }) => (
+              <ProjectRoadmapSection
+                key={project.id}
+                project={project}
+                managerName={project.managerName || peopleById.get(project.managerUserId)?.name || "–"}
+                tasks={groupTasks}
+                totalCount={totalCount}
+                completedCount={completedCount}
+                overdueCount={overdueCount}
+                today={today}
+              />
             ))}
-          </Select>
-        </Field>
-        <Field label="Milestones" htmlFor="rm-tasks">
-          <Select
-            id="rm-tasks"
-            value={taskFilter}
-            onChange={(e) => setTaskFilter(e.target.value as typeof taskFilter)}
-          >
-            <option value="all">All tasks</option>
-            <option value="open">Open only</option>
-            <option value="overdue">Overdue only</option>
-          </Select>
-        </Field>
-      </Toolbar>
-
-      {/* Summary strip */}
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Card className="px-4 py-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Projects shown</p>
-          <p className="mt-1 text-lg font-semibold tabular-nums">{summary.projectCount}</p>
-        </Card>
-        <Card className="px-4 py-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Tasks completed</p>
-          <p className="mt-1 text-lg font-semibold tabular-nums">
-            {summary.completedTasks} / {summary.totalTasks}
-          </p>
-        </Card>
-        <Card className="col-span-2 px-4 py-3 sm:col-span-1">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Overdue milestones</p>
-          <p className={`mt-1 text-lg font-semibold tabular-nums ${summary.overdueTasks > 0 ? "text-danger" : "text-success"}`}>
-            {summary.overdueTasks}
-          </p>
-        </Card>
-      </div>
-
-      {/* Zone 5: Grouped Project Timelines */}
-      {isLoading ? (
-        <Card className="mt-4">
-          <CardBody>
-            <p className="text-sm text-muted">Loading roadmap and milestones…</p>
-          </CardBody>
-        </Card>
-      ) : visibleGroups.length === 0 ? (
-        <Card className="mt-4">
-          <CardBody className="py-8 text-center text-sm text-muted">
-            {q || projectFilter || taskFilter !== "all"
-              ? "No projects or milestones match your filters."
-              : "No projects in this view yet. Create a project to start plotting your roadmap."}
-          </CardBody>
-        </Card>
-      ) : (
-        <div className="mt-4 grid gap-4">
-          {visibleGroups.map(({ project, tasks: groupTasks, totalCount, completedCount, overdueCount }) => (
-            <ProjectRoadmapCard
-              key={project.id}
-              project={project}
-              managerName={project.managerName || peopleById.get(project.managerUserId)?.name || "—"}
-              tasks={groupTasks}
-              totalCount={totalCount}
-              completedCount={completedCount}
-              overdueCount={overdueCount}
-              today={today}
-            />
-          ))}
-        </div>
-      )}
-    </div>
+          </div>
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
-function ProjectRoadmapCard({
+function ProjectRoadmapSection({
   project,
   managerName,
   tasks,
@@ -453,7 +466,6 @@ function ProjectRoadmapCard({
     project.status !== "COMPLETED" &&
     project.status !== "ARCHIVED";
 
-  // Calculate elapsed schedule % when both startDate and dueDate exist
   const schedulePct = useMemo(() => {
     if (!project.startDate || !project.dueDate) return null;
     const totalDays = daysBetween(project.startDate, project.dueDate);
@@ -463,38 +475,40 @@ function ProjectRoadmapCard({
   }, [project.startDate, project.dueDate, today]);
 
   return (
-    <Card>
-      <CardHeader className="flex-col items-stretch gap-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <CardTitle className="truncate">{project.name}</CardTitle>
-              <Badge tone={projectStatusTone(project.status)}>{PM_PROJECT_STATUS_LABEL[project.status]}</Badge>
-              {overdueCount > 0 && (
-                <Badge tone="danger">
-                  <AlertTriangle className="mr-1 h-3 w-3" aria-hidden />
-                  {overdueCount} overdue
-                </Badge>
-              )}
-            </div>
-            <p className="mt-1 text-xs text-muted">
-              Manager: {managerName}
-              {project.description ? ` · ${project.description}` : ""}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
-            <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
-            <span>
-              {formatDay(project.startDate)} –{" "}
-              <span className={isProjectOverdue ? "font-semibold text-danger" : "font-medium text-text"}>
-                {formatDay(project.dueDate)}
-              </span>
-            </span>
-          </div>
+    <FlatSection
+      title={project.name}
+      icon={<FolderKanban />}
+      badge={
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone={projectStatusTone(project.status)}>{PM_PROJECT_STATUS_LABEL[project.status]}</Badge>
+          {overdueCount > 0 && (
+            <Badge tone="danger">
+              <AlertTriangle className="mr-1 h-3 w-3" aria-hidden />
+              {overdueCount} overdue
+            </Badge>
+          )}
         </div>
+      }
+      action={
+        <div className="flex items-center gap-1.5 text-xs tabular-nums text-muted">
+          <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>
+            {formatDay(project.startDate)} –{" "}
+            <span className={isProjectOverdue ? "font-semibold text-danger" : "font-medium text-text"}>
+              {formatDay(project.dueDate)}
+            </span>
+          </span>
+        </div>
+      }
+    >
+      {/* Project summary & progress bars */}
+      <div className="border-b border-border/70 bg-surface-2/25 px-5 py-3.5 md:px-6">
+        <p className="mb-3 text-xs text-muted">
+          Manager: <span className="font-medium text-text">{managerName}</span>
+          {project.description ? ` · ${project.description}` : ""}
+        </p>
 
-        {/* Completion & Schedule Timeline Bars */}
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-medium text-muted">Task completion</span>
@@ -502,7 +516,7 @@ function ProjectRoadmapCard({
                 {pct}% ({completedCount}/{totalCount})
               </span>
             </div>
-            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-2">
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
               <div
                 className="h-full rounded-full bg-accent transition-all"
                 style={{ width: `${pct}%` }}
@@ -521,7 +535,7 @@ function ProjectRoadmapCard({
                   : "Dates not fully set"}
               </span>
             </div>
-            <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-2">
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
               {schedulePct !== null && (
                 <div
                   className={`h-full rounded-full transition-all ${isProjectOverdue ? "bg-danger" : "bg-primary/60"}`}
@@ -531,103 +545,102 @@ function ProjectRoadmapCard({
             </div>
           </div>
         </div>
-      </CardHeader>
+      </div>
 
-      <CardBody className="p-0">
-        {tasks.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-muted">No tasks scheduled under this project match your current filters.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="stack-table w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
-                  <th className="px-5 py-2.5 font-medium">Milestone / task</th>
-                  <th className="px-3 py-2.5 font-medium">Priority</th>
-                  <th className="px-3 py-2.5 font-medium">Status</th>
-                  <th className="px-3 py-2.5 font-medium">Assignees</th>
-                  <th className="px-3 py-2.5 font-medium">Start</th>
-                  <th className="px-5 py-2.5 font-medium">Due date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tasks.map((task) => {
-                  const overdue = isTaskOverdue(task, today);
-                  const lateDays = overdue && task.dueDate ? Math.abs(daysBetween(today, task.dueDate)) : 0;
-                  const assigneeNames = task.assignees.map((a) => a.name).join(", ");
-                  return (
-                    <tr
-                      key={task.id}
-                      className={`border-b border-border last:border-0 hover:bg-surface-2/60 ${overdue ? "bg-danger-bg/30" : ""}`}
-                    >
-                      <td className="px-5 py-3" data-stack-title>
-                        <Link
-                          to="/projects/tasks/$id"
-                          params={{ id: task.id }}
-                          className="font-medium text-text hover:text-accent hover:underline"
-                        >
-                          {task.title}
-                        </Link>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                          <span>
-                            {PM_TASK_CATEGORY_LABEL[task.category]}
-                            {task.departmentName ? ` · ${task.departmentName}` : ""}
+      {/* Milestones table */}
+      {tasks.length === 0 ? (
+        <p className="py-5 text-sm text-muted">No tasks scheduled under this project match your current filters.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="stack-table w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-left text-xs text-muted">
+                <th className="py-2.5 pr-3 font-medium">Milestone / task</th>
+                <th className="px-3 py-2.5 font-medium">Priority</th>
+                <th className="px-3 py-2.5 font-medium">Status</th>
+                <th className="px-3 py-2.5 font-medium">Assignees</th>
+                <th className="px-3 py-2.5 font-medium">Start</th>
+                <th className="py-2.5 pl-3 font-medium">Due date</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tasks.map((task) => {
+                const overdue = isTaskOverdue(task, today);
+                const lateDays = overdue && task.dueDate ? Math.abs(daysBetween(today, task.dueDate)) : 0;
+                const assigneeNames = task.assignees.map((a) => a.name).join(", ");
+                return (
+                  <tr
+                    key={task.id}
+                    className={`border-b border-border last:border-0 hover:bg-surface-2/60 ${overdue ? "bg-danger-bg/30" : ""}`}
+                  >
+                    <td className="py-3 pr-3" data-stack-title>
+                      <Link
+                        to="/projects/tasks/$id"
+                        params={{ id: task.id }}
+                        className="font-medium text-text hover:text-accent hover:underline"
+                      >
+                        {task.title}
+                      </Link>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                        <span>
+                          {PM_TASK_CATEGORY_LABEL[task.category]}
+                          {task.departmentName ? ` · ${task.departmentName}` : ""}
+                        </span>
+                        {(task.subtaskCount ?? 0) > 0 && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-text"
+                            title={`${task.subtaskDoneCount ?? 0} of ${task.subtaskCount} subtasks completed`}
+                          >
+                            <ListChecks className="h-3 w-3 text-muted" aria-hidden />
+                            {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
                           </span>
-                          {(task.subtaskCount ?? 0) > 0 && (
-                            <span
-                              className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-text"
-                              title={`${task.subtaskDoneCount ?? 0} of ${task.subtaskCount} subtasks completed`}
-                            >
-                              <ListChecks className="h-3 w-3 text-muted" aria-hidden />
-                              {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
-                            </span>
-                          )}
-                          {task.recurrenceRule && task.recurrenceRule !== "none" && (
-                            <Badge tone="neutral">
-                              <Repeat className="mr-1 h-3 w-3" aria-hidden />
-                              {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
-                            </Badge>
-                          )}
-                          {(task.blockerCount ?? 0) > 0 && (
-                            <Badge tone="warn">
-                              <ShieldAlert className="mr-1 h-3 w-3" aria-hidden />
-                              Blocked by {task.blockerCount}
-                            </Badge>
-                          )}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3" data-label="Priority">
-                        <Badge tone={priorityTone(task.priority)}>{PM_TASK_PRIORITY_LABEL[task.priority]}</Badge>
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3" data-label="Status">
-                        <Badge tone={taskStatusTone(task.status)}>
-                          {task.status === "COMPLETED" && <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden />}
-                          {PM_TASK_STATUS_LABEL[task.status]}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-3 text-muted" data-label="Assignees">
-                        {assigneeNames || "Unassigned"}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-xs text-muted" data-label="Start">
-                        {formatDay(task.startDate)}
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-3 text-xs" data-label="Due date">
-                        {overdue ? (
-                          <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-danger">
-                            {formatDay(task.dueDate)}
-                            <Badge tone="danger">{lateDays}d overdue</Badge>
-                          </span>
-                        ) : (
-                          <span className="text-text">{formatDay(task.dueDate)}</span>
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </CardBody>
-    </Card>
+                        {task.recurrenceRule && task.recurrenceRule !== "none" && (
+                          <Badge tone="neutral">
+                            <Repeat className="mr-1 h-3 w-3" aria-hidden />
+                            {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
+                          </Badge>
+                        )}
+                        {(task.blockerCount ?? 0) > 0 && (
+                          <Badge tone="warn">
+                            <ShieldAlert className="mr-1 h-3 w-3" aria-hidden />
+                            Blocked by {task.blockerCount}
+                          </Badge>
+                        )}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3" data-label="Priority">
+                      <Badge tone={priorityTone(task.priority)}>{PM_TASK_PRIORITY_LABEL[task.priority]}</Badge>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3" data-label="Status">
+                      <Badge tone={taskStatusTone(task.status)}>
+                        {task.status === "COMPLETED" && <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden />}
+                        {PM_TASK_STATUS_LABEL[task.status]}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-3 text-muted" data-label="Assignees">
+                      {assigneeNames || "Unassigned"}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-xs tabular-nums text-muted" data-label="Start">
+                      {formatDay(task.startDate)}
+                    </td>
+                    <td className="whitespace-nowrap py-3 pl-3 text-xs tabular-nums" data-label="Due date">
+                      {overdue ? (
+                        <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-danger">
+                          {formatDay(task.dueDate)}
+                          <Badge tone="danger">{lateDays}d overdue</Badge>
+                        </span>
+                      ) : (
+                        <span className="text-text">{formatDay(task.dueDate)}</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </FlatSection>
   );
 }

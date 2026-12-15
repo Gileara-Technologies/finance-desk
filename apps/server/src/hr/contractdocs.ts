@@ -49,6 +49,7 @@ import { checkUpload, sha256Hex } from "../attachments";
 import { compensation, contractDocuments, contractTemplates, contracts, departments, documents, employees, employment, positions, signingLinks } from "../db/hr";
 import type { Env } from "../env";
 import { nowIso, savedAt } from "../http";
+import { dispatchIntegrationEvent } from "../integrations";
 import { appUrl, layout, sendMail } from "../mail";
 import { notify } from "../notify";
 import { officeHolderFor, OFFICE_KINDS } from "../org";
@@ -1454,6 +1455,19 @@ export async function signByLink(env: Env, tree: Tree, token: string, input: Sig
   const used = await db(env).update(signingLinks).set({ usedAt: nowIso() }).where(and(eq(signingLinks.tokenHash, l.tokenHash), isNull(signingLinks.usedAt))).returning({ h: signingLinks.tokenHash });
   if (!used.length) throw new InvoiceError("This link has just been used", 409);
   await employeeSigns(env, tree, d, input.name, signature, true, l.email, input.filledValues);
+  const companyName = tree.byId.get(d.entityId)?.name ?? d.entityId;
+  await dispatchIntegrationEvent(env, {
+    entityId: d.entityId,
+    event: "hr.contract_signed",
+    title: `Contract ${d.reference} signed via link`,
+    description: `**${input.name}** signed **${d.title}** (${d.reference}) through the public signing link.`,
+    fields: [
+      { name: "Reference", value: d.reference, inline: true },
+      { name: "Signed by", value: input.name, inline: true },
+      { name: "Company", value: companyName, inline: true },
+    ],
+    url: "/next/hr/contracts",
+  });
   return publicView(env, tree, l);
 }
 

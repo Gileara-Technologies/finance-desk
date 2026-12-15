@@ -13,6 +13,7 @@
 import { Dec, InvoiceError, isoToday } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
+import { dispatchIntegrationEvent } from "./integrations";
 import { appUrl } from "./mail";
 import { notify, peopleWithRoles } from "./notify";
 import { fromPesewas, insertReceipt, resync, reverseReceipt, settledPesewas, toPesewas } from "./receipts";
@@ -238,6 +239,26 @@ export async function settle(env: Env, tree: Tree, charge: Charge): Promise<{ st
   const finance = await peopleWithRoles(env, tree, row.entity_id, ["finance", "admin"]);
   const full = (await received(env, row.id)) >= gross;
   await notify(env, finance, { unitId: row.entity_id, kind: "invoice", recordId: row.id, title: `${row.number} was paid online${full ? " in full" : ""}`, body: "The payment is recorded on the invoice.", link: "/next/finance/invoices" });
+  if (full) {
+    const invData = JSON.parse(row.data) as { client?: { name?: string }; currency?: string };
+    const companyName = tree.byId.get(row.entity_id)?.name ?? row.entity_id;
+    const currency = invData.currency || "GHS";
+    const clientName = invData.client?.name || "Client";
+    await dispatchIntegrationEvent(env, {
+      entityId: row.entity_id,
+      event: "invoice.paid",
+      title: `Invoice ${row.number} paid online`,
+      description: `Online payment (${method === "momo" ? "Mobile Money" : method}) settled **${row.number}** for **${clientName}**.`,
+      fields: [
+        { name: "Invoice #", value: String(row.number || row.id), inline: true },
+        { name: "Client", value: clientName, inline: true },
+        { name: "Amount", value: `${currency} ${fromPesewas(charge.amount)}`, inline: true },
+        { name: "Company", value: companyName, inline: true },
+        { name: "Channel", value: method === "momo" ? "Mobile Money (Paystack)" : `${method} (Paystack)`, inline: true },
+      ],
+      url: "/next/finance/invoices",
+    });
+  }
   return { status: "paid" };
 }
 

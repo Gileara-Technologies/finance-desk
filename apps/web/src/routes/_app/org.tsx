@@ -1,4 +1,3 @@
-import { SectionTabs } from "@/components/ui/section-tabs";
 import type {
   ApprovalChain,
   ApprovalChainConditions,
@@ -15,15 +14,18 @@ import type {
 } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Building, Crown, Download, GitBranch, Layers, Lock, Network, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { z } from "zod";
+import { PageBody, PageHeader, PageShell } from "@/components/layout";
+import { SettingsLayout, type SettingsNavGroup } from "@/components/layout/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { exportCsv } from "@/lib/export";
@@ -146,44 +148,61 @@ function OrganisationPage() {
 
   const refreshOrg = () => qc.invalidateQueries({ queryKey: ["org"] });
 
-  const tabItems: [OrgTab, string][] = [
-    ["chart", "Org chart"],
-    ["offices", "Offices"],
-    ["lines", "Reporting lines"],
-    ["units", "Org units"],
-    ["chains", "Approval chains"],
-    ...(hasVault ? ([["vault", "Restricted records"]] as [OrgTab, string][]) : []),
-  ];
+  const navGroups = useMemo<SettingsNavGroup[]>(() => {
+    const securityItems: SettingsNavGroup["items"] = [
+      { id: "chains", label: "Approval chains", icon: <ShieldCheck /> },
+    ];
+    if (hasVault) {
+      securityItems.push({ id: "vault", label: "Restricted records", icon: <Lock /> });
+    }
+    return [
+      {
+        heading: "Organisation",
+        items: [
+          { id: "chart", label: "Org chart", icon: <Network /> },
+          { id: "offices", label: "Offices", icon: <Crown /> },
+          { id: "lines", label: "Reporting lines", icon: <GitBranch /> },
+          { id: "units", label: "Org units", icon: <Layers /> },
+        ],
+      },
+      {
+        heading: "Access & Security",
+        items: securityItems,
+      },
+    ];
+  }, [hasVault]);
 
   const currentTab: OrgTab = tab ?? "chart";
   const activeTab: OrgTab = currentTab === "vault" && !hasVault ? "chart" : currentTab;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">The group</p>
-      <h1 className="text-2xl font-semibold">Organisation</h1>
-      <p className="mt-1 max-w-3xl text-sm text-muted">
-        How the AFH group is organised: its companies, group functions and independent offices, who holds each leadership office, who reports to whom, and the approval chains that follow from it. Approvals name an office or a reporting line, so when someone changes role, only this page changes.
-      </p>
+    <PageShell>
+      <PageHeader
+        icon={<Building />}
+        title="Organisation"
+      />
+      <PageBody>
+        {error && <p className="text-sm text-danger">{(error as Error).message}</p>}
+        {isLoading && <TableSkeleton rows={6} />}
 
-      <div className="mt-5">
-        <SectionTabs label="Organisation sections" items={tabItems.map(([id, label]) => ({ id, label }))} value={activeTab} onChange={switchTab} />
-      </div>
-
-      {error && <p className="mt-6 text-sm text-danger">{(error as Error).message}</p>}
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-
-      {org && (
-        <div className="mt-6">
-          {activeTab === "chart" && <OrgChartTab org={org} />}
-          {activeTab === "offices" && <OfficesTab org={org} onChanged={refreshOrg} />}
-          {activeTab === "lines" && <LinesTab org={org} onChanged={refreshOrg} />}
-          {activeTab === "units" && <UnitsTab org={org} onChanged={refreshOrg} />}
-          {activeTab === "chains" && <ChainsTab org={org} unitId={unit?.id || ""} unitName={unit?.name || ""} />}
-          {activeTab === "vault" && hasVault && <VaultTab org={org} vault={vault} unit={unit} />}
-        </div>
-      )}
-    </div>
+        {org && (
+          <SettingsLayout
+            title="Organisation sections"
+            groups={navGroups}
+            activeId={activeTab}
+            onSelect={(id) => switchTab(id as OrgTab)}
+            wide
+          >
+            {activeTab === "chart" && <OrgChartTab org={org} />}
+            {activeTab === "offices" && <OfficesTab org={org} onChanged={refreshOrg} />}
+            {activeTab === "lines" && <LinesTab org={org} onChanged={refreshOrg} />}
+            {activeTab === "units" && <UnitsTab org={org} onChanged={refreshOrg} />}
+            {activeTab === "chains" && <ChainsTab org={org} unitId={unit?.id || ""} unitName={unit?.name || ""} />}
+            {activeTab === "vault" && hasVault && <VaultTab org={org} vault={vault} unit={unit} />}
+          </SettingsLayout>
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -197,9 +216,6 @@ function OrgChartTab({ org }: { org: OrgView }) {
       <CardHeader>
         <div>
           <h2 className="font-semibold">Org chart</h2>
-          <p className="mt-0.5 text-sm text-muted">
-            Companies, components, group functions and the independent offices, each with its leadership office holders. Independent offices report to the Board Chairperson, never through operational management.
-          </p>
         </div>
       </CardHeader>
       <CardBody>
@@ -258,7 +274,7 @@ function ChartNode({ entity, org, depth }: { entity: OrgEntity; org: OrgView; de
       <div className={cn("rounded-lg border p-4 shadow-sm", toneBorder)}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <span className="block text-[11px] font-medium uppercase tracking-wide text-muted">
+            <span className="block text-[11px] font-medium text-muted">
               {KIND_LABEL[entity.kind] || entity.kind}
             </span>
             <strong className="text-base font-semibold">{entity.name}</strong>
@@ -275,7 +291,7 @@ function ChartNode({ entity, org, depth }: { entity: OrgEntity; org: OrgView; de
         <div className="ml-4 mt-3 grid gap-3 border-l-2 border-border pl-4 md:ml-6 md:grid-cols-2 md:pl-5">
           {independent.length > 0 && (
             <div className="rounded-lg border border-warn/40 bg-surface-2/40 p-3.5">
-              <span className="block text-[11px] font-medium uppercase tracking-wide text-warn">
+              <span className="block text-[11px] font-medium text-warn">
                 Independent offices
               </span>
               <strong className="text-sm font-semibold">Report to the Board Chairperson</strong>
@@ -288,7 +304,7 @@ function ChartNode({ entity, org, depth }: { entity: OrgEntity; org: OrgView; de
           )}
           {others.length > 0 && (
             <div className="rounded-lg border border-border bg-surface-2/40 p-3.5">
-              <span className="block text-[11px] font-medium uppercase tracking-wide text-muted">
+              <span className="block text-[11px] font-medium text-muted">
                 {entity.kind === "holding" ? "Group functions" : "Units"}
               </span>
               <strong className="text-sm font-semibold">
@@ -332,9 +348,6 @@ function OfficesTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise
         <CardHeader className="flex-wrap gap-3">
           <div>
             <h2 className="font-semibold">Offices and holders</h2>
-            <p className="mt-0.5 text-sm text-muted">
-              Leadership offices, each held by a named person. Appoint someone from a date: whoever held it hands over that day. The Company MD office is the same as the Company MD on Settings.
-            </p>
           </div>
           <Select
             aria-label="Company"
@@ -603,9 +616,6 @@ function LinesTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise<v
         <CardHeader className="flex-wrap gap-3">
           <div>
             <h2 className="font-semibold">Reporting lines</h2>
-            <p className="mt-0.5 text-sm text-muted">
-              Each person&apos;s operational manager (who approves their requests, leave and reviews), and a functional supervisor where they are dual-hatted, e.g. a subsidiary accountant whose functional head is the Head of Finance. Expenditure requests go to the operational manager unless the requester names someone else.
-            </p>
           </div>
           <div className="flex items-center gap-2">
             <Input
@@ -840,9 +850,6 @@ function UnitsTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise<v
         <CardHeader className="flex-wrap gap-3">
           <div>
             <h2 className="font-semibold">Org units and departments</h2>
-            <p className="mt-0.5 text-sm text-muted">
-              Group functions, independent offices and business units inside Centra&apos;s companies. Companies and components themselves are added under People. Departments are the shared list every company uses; each department&apos;s code is also its cost centre code (e.g. GIL-FIN).
-            </p>
           </div>
           {keepsAny && (
             <Button size="sm" onClick={() => setEditing("new")}>
@@ -1099,9 +1106,6 @@ function ChainsTab({ org, unitId, unitName }: { org: OrgView; unitId: string; un
         <CardHeader className="flex-wrap gap-3">
           <div>
             <h2 className="font-semibold">Approval chains</h2>
-            <p className="mt-0.5 text-sm text-muted">
-              From the group&apos;s authority matrix: for each kind of decision, who initiates, reviews, recommends and approves, and who keeps the record. Where a decision has more than one chain, the first whose conditions hold is used. Every change is recorded.
-            </p>
           </div>
           <Select
             aria-label="Module"
@@ -1129,7 +1133,7 @@ function ChainsTab({ org, unitId, unitName }: { org: OrgView; unitId: string; un
                   return (
                     <section key={area} className="space-y-3">
                       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
-                        <h3 className="text-base font-semibold">{info.title}</h3>
+                        <h3 className="text-sm font-semibold tracking-[-0.01em]">{info.title}</h3>
                         <Badge tone="neutral">{MODULE_LABEL[info.module] || info.module}</Badge>
                         <div className="flex-1" />
                         {chains.editable[info.module] && (
@@ -1691,7 +1695,7 @@ function VaultTab({
           <div>
             <h2 className="font-semibold">Restricted records</h2>
             <p className="mt-0.5 text-sm text-muted">
-              Personal and pay details (date of birth, identification, bank, SSNIT and TIN, emergency contacts, confidential notes) are kept apart from the ordinary record. Everyone keeps their own under Profile. Only people named here can open someone else&apos;s, and each time they give a reason. Every opening is logged for the quarterly access audit.
+              Only people named here can open someone else&apos;s, with a reason each time. Every opening is logged.
             </p>
           </div>
         </CardHeader>
@@ -1792,7 +1796,7 @@ function VaultOpenSection({
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-base font-semibold">Open a person&apos;s restricted record</h3>
+        <h3 className="text-sm font-semibold tracking-[-0.01em]">Open a person&apos;s restricted record</h3>
         <p className="text-xs text-muted">
           {canEdit
             ? "You can open and correct every field."
@@ -1891,7 +1895,7 @@ function VaultGrantsSection({ onGiveAccess }: { onGiveAccess: () => void }) {
   return (
     <section className="space-y-3 border-t border-border pt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold">Who can open restricted records</h3>
+        <h3 className="text-sm font-semibold tracking-[-0.01em]">Who can open restricted records</h3>
         {data?.canGrant && (
           <Button variant="secondary" size="sm" onClick={onGiveAccess}>
             Give access
@@ -2039,10 +2043,7 @@ function VaultAuditSection({ unit }: { unit: ReturnType<typeof useCurrentUnit> }
   return (
     <section className="space-y-3 border-t border-border pt-6">
       <div>
-        <h3 className="text-base font-semibold">Access audit</h3>
-        <p className="text-xs text-muted">
-          Every opening and change of someone else&apos;s restricted record, for the CISO and Internal Audit. The last three months by default.
-        </p>
+        <h3 className="text-sm font-semibold tracking-[-0.01em]">Access audit</h3>
       </div>
       <form
         onSubmit={(e) => {

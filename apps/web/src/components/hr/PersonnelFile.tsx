@@ -17,6 +17,7 @@ import {
   type EmployeeDocument,
   type PersonnelFile as File_,
 } from "@finance-desk/contracts";
+import { askConfirm } from "@/lib/confirm";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, FilePen, FilePlus2, FileSignature, Lock, Trash2 } from "lucide-react";
@@ -86,7 +87,6 @@ function Contracts({ file, employeeId, name }: { file: File_; employeeId: string
           </div>
         )}
       </CardHeader>
-      {file.can.keep && <p className="px-5 pb-3 text-xs text-muted">Draft a document to prepare a new contract, renewal, amendment or termination, take it through approval and have it signed in Centra. Record a contract only for one already signed elsewhere.</p>}
       {file.contracts.length === 0 && <p className="px-5 pb-4 text-sm text-muted">No contract on file yet.</p>}
       <ul>
         {file.contracts.map((c) => (
@@ -342,7 +342,7 @@ function Documents({ file, employeeId, name }: { file: File_; employeeId: string
                 </Button>
               )}
               {d.can.remove && (
-                <Button variant="secondary" aria-label={`Remove ${d.title}`} onClick={() => confirm(`Remove “${d.title}” from the file? It is hidden, not destroyed.`) && act.mutate({ id: d.id, what: "remove" })} disabled={act.isPending}>
+                <Button variant="secondary" aria-label={`Remove ${d.title}`} onClick={() => void askConfirm(`Remove “${d.title}” from the file? It is hidden, not destroyed.`, { title: "Remove from the file?", confirmLabel: "Remove", danger: true }).then((ok) => ok && act.mutate({ id: d.id, what: "remove" }))} disabled={act.isPending}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               )}

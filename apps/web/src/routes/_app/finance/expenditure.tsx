@@ -1,8 +1,10 @@
 import type { ExpenseAction, ExpenseRequest, ExpenseSummary, ExpenseTemplate, Me, Unit } from "@finance-desk/contracts";
+import { askConfirm } from "@/lib/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Download, Plus, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Download, Plus, Receipt, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { EmptyState, PageBody, PageShell } from "@/components/layout";
 import { SavedViews } from "@/components/SavedViews";
 import { rememberSignature, SignatureField, type SignatureValue } from "@/components/SignatureField";
 import { Badge } from "@/components/ui/badge";
@@ -11,9 +13,11 @@ import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { StepModal, type StepModalStep } from "@/components/ui/step-modal";
 import { atLeast } from "@/lib/access";
 import { api, rememberUnit } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { useListKeyboardNav } from "@/lib/keyboard";
 import {
   accraToday,
   APPROVALS,
@@ -229,6 +233,11 @@ function Expenditure() {
       (r) => (!q || [r.number, r.payee, r.purpose, r.status].join(" ").toLowerCase().includes(q)) && statusMatches(f.status, r.status) && (!f.from || String(r.dateSubmitted || "") >= f.from) && (!f.to || String(r.dateSubmitted || "") <= f.to) && r.id !== gone?.record.id,
     );
   }, [requests, f, gone]);
+  const { rowProps: expenseRowProps } = useListKeyboardNav({
+    items: rows,
+    onOpen: (r) => void openRequest(r.id),
+    enabled: Boolean(list.data),
+  });
   const applyView = useCallback((v: Partial<Filters>) => setF((old) => ({ ...old, ...v })), []);
 
   const exportRows = async () => {
@@ -264,21 +273,22 @@ function Expenditure() {
 
   if (!unit) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-10">
-        <h1 className="text-2xl font-semibold">No units assigned</h1>
-        <p className="mt-2 text-sm text-muted">Your account has no role on any unit yet. Ask an admin to add you.</p>
-      </div>
+      <PageShell>
+        <PageBody maxWidth="3xl" className="py-12">
+          <EmptyState icon={<Receipt />} title="No units assigned" description="Your account has no role on any unit yet. Ask an admin to add you." />
+        </PageBody>
+      </PageShell>
     );
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-bg lg:flex-row lg:gap-3 lg:p-3">
       {/* Left rail: expenditure request list & filters */}
-      <aside aria-label="Requests" className={cn("min-h-0 flex-col overflow-y-auto border-border bg-surface lg:flex lg:w-84 lg:flex-none lg:shrink-0 lg:overflow-hidden lg:border-r", current ? "hidden" : "flex", !current && !gone && "flex-1")}>
+      <aside aria-label="Requests" className={cn("min-h-0 flex-col overflow-y-auto border-border bg-surface lg:flex lg:w-84 lg:flex-none lg:shrink-0 lg:overflow-hidden lg:rounded-xl lg:border lg:shadow-xs", current ? "hidden" : "flex", !current && !gone && "flex-1")}>
         <div className="grid gap-3 border-b border-border p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-lg font-bold tracking-tight text-text">Expenditure</h1>
+              <h1 className="text-base font-semibold tracking-[-0.02em] text-text">Expenditure</h1>
               <p className="truncate text-xs text-muted">{unit.path?.length ? unit.path.join(" · ") : unit.name}</p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -310,9 +320,13 @@ function Expenditure() {
         <div role="list" className="divide-y divide-border lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           {list.isLoading && <p className="p-4 text-sm text-muted">Loading…</p>}
           {list.error && <p className="p-4 text-sm text-danger">{list.error.message}</p>}
-          {list.data && !rows.length && <p className="p-4 text-sm text-muted">{requests.length ? "No request matches." : "No requests yet."}</p>}
-          {rows.map((r) => (
-            <ListItem key={r.id} r={r} current={current?.id === r.id} onOpen={() => openRequest(r.id)} />
+          {list.data && !rows.length && (
+            <div className="p-3">
+              <EmptyState compact title={requests.length ? "No request matches" : "No requests yet"} description={requests.length ? "Try adjusting your search or filters." : "Create a new expenditure request to get started."} />
+            </div>
+          )}
+          {rows.map((r, idx) => (
+            <ListItem key={r.id} r={r} current={current?.id === r.id} onOpen={() => openRequest(r.id)} kbProps={expenseRowProps(idx)} />
           ))}
         </div>
       </aside>
@@ -321,7 +335,7 @@ function Expenditure() {
       <main className={cn("min-h-0 flex-col overflow-hidden bg-bg lg:flex lg:flex-1", current ? "flex flex-1" : gone ? "flex shrink-0" : "hidden")}>
         {gone && (
           <div className="shrink-0 px-4 pt-4 md:px-6 lg:px-8">
-            <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm shadow-xs" role="status">
+            <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm" role="status">
               <span>Deleted the draft{gone.record.payee ? ` for ${gone.record.payee}` : ""}.</span>
               <Button size="sm" variant="secondary" onClick={undoDelete}>
                 Undo
@@ -361,22 +375,38 @@ function Expenditure() {
           />
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
-            <div className="mx-auto mt-10 max-w-md rounded-xl border border-border bg-surface p-8 text-center shadow-xs">
-              <h2 className="text-lg font-semibold text-text">No request open</h2>
-              <p className="mx-auto mt-2 text-sm text-muted">
-                Pick a request from the list or start a new one. Centra prints it on the official expenditure form with this unit's brand.
-              </p>
+            <div className="mx-auto mt-10 max-w-md space-y-3">
               {banner && <BannerLine banner={banner} />}
-              <Button className="mt-5" onClick={newRequest} disabled={!canWrite || busy}>
-                New request
-              </Button>
+              <EmptyState
+                icon={<Receipt />}
+                title="No request open"
+                description="Pick a request or start a new one."
+                action={
+                  <Button size="sm" onClick={newRequest} disabled={!canWrite || busy}>
+                    <Plus className="h-3.5 w-3.5" /> New request
+                  </Button>
+                }
+              />
             </div>
           </div>
         )}
       </main>
 
       {picking && (
-        <Dialog open onOpenChange={(o) => !o && setPicking(false)} title="Which part of the organisation is it for?" description="The request is raised, numbered and paid in that unit.">
+        <Dialog
+          open
+          size="sm"
+          onOpenChange={(o) => !o && setPicking(false)}
+          title="Which part of the organisation is it for?"
+          description="The request is raised, numbered and paid in that unit."
+          footer={
+            <div className="flex w-full justify-end">
+              <Button variant="secondary" onClick={() => setPicking(false)}>
+                Cancel
+              </Button>
+            </div>
+          }
+        >
           <div className="grid gap-2">
             {writable.map((u) => (
               <Button key={u.id} variant={u.id === unitId ? "primary" : "secondary"} onClick={() => pickPart(u.id)} className="justify-start">
@@ -411,10 +441,11 @@ function Expenditure() {
   );
 }
 
-function ListItem({ r, current, onOpen }: { r: ExpenseSummary; current: boolean; onOpen: () => void }) {
+function ListItem({ r, current, onOpen, kbProps }: { r: ExpenseSummary; current: boolean; onOpen: () => void; kbProps?: Record<string, unknown> }) {
   return (
     <button
       type="button"
+      {...kbProps}
       role="listitem"
       aria-current={current}
       onClick={onOpen}
@@ -705,7 +736,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
     <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 xl:p-8">
       <div className="mx-auto grid max-w-4xl gap-5">
         {/* Action toolbar (scrolls naturally with the sheet) */}
-        <div className="rounded-xl border border-border bg-surface px-5 py-3.5 shadow-xs">
+        <div className="rounded-xl border border-border bg-surface px-5 py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <Button type="button" size="sm" variant="ghost" className="-ml-2 shrink-0 lg:hidden" onClick={onBack} aria-label="Back to list">
@@ -775,8 +806,8 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
               <li key={key} className="flex items-center gap-2 text-xs">
                 <span
                   className={cn(
-                    "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-bold",
-                    done ? "bg-success-bg text-success" : active ? "bg-accent text-white" : "bg-surface-2 text-muted",
+                    "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold",
+                    done ? "bg-success-bg text-success" : active ? "bg-primary text-white" : "bg-surface-2 text-muted",
                   )}
                 >
                   {done ? "✓" : idx + 1}
@@ -792,7 +823,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
       <Card className="p-5 shadow-sm md:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">{data.settings?.serviceOf ? `${unit.name}, a service of ${data.settings.serviceOf}` : data.settings?.legalName || unit.name}</p>
+            <p className="text-xs font-semibold text-muted">{data.settings?.serviceOf ? `${unit.name}, a service of ${data.settings.serviceOf}` : data.settings?.legalName || unit.name}</p>
             <h2 className="mt-1 text-xl font-bold tracking-tight text-text">Internal Expenditure Request &amp; Approval</h2>
           </div>
           <div className="grid justify-items-end gap-1">
@@ -803,7 +834,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
 
         <fieldset disabled={locked} className="mt-6 grid gap-6">
           <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-2/60 p-3.5 text-sm", ring("types"))}>
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Transaction type</span>
+            <span className="text-xs font-semibold text-muted">Transaction type</span>
             {TYPE_CHOICES.map(([value, title]) => (
               <label key={value} className="flex items-center gap-1.5">
                 <input type="checkbox" checked={form.types.includes(value)} onChange={(e) => change({ types: TYPE_CHOICES.map(([v]) => v).filter((v) => (v === value ? e.target.checked : form.types.includes(v))) })} />
@@ -870,7 +901,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Expenditure details</h3>
+            <h3 className="text-xs font-semibold text-muted">Expenditure details</h3>
             <div className="cx-actions flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" disabled={count >= MAX_ITEMS} onClick={() => change({ items: [...form.items, { description: "", qty: "", unit: "" }] })}>
                 Add a line
@@ -882,7 +913,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
           </div>
           <div className={cn("overflow-x-auto rounded-lg border border-border", ring("items"))}>
             <table className="w-full min-w-[520px] text-sm">
-              <thead className="bg-surface-2 text-left text-xs uppercase tracking-wider text-muted">
+              <thead className="bg-surface-2 text-left text-xs text-muted">
                 <tr className="border-b border-border">
                   <th className="px-3 py-2.5 font-semibold">Description / purpose</th>
                   <th className="w-24 px-3 py-2.5 text-right font-semibold">Qty</th>
@@ -913,7 +944,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
                       <td className="px-3 py-2">
                         <Input inputMode="decimal" aria-label={`Line ${i + 1} unit price in GHS`} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} className={cn("h-9 text-right", badU && "border-danger")} />
                       </td>
-                      <td className="px-3 py-2 text-right font-medium tabular-nums">{badQ || badU ? "?" : total === null ? "—" : money(total)}</td>
+                      <td className="px-3 py-2 text-right font-medium tabular-nums">{badQ || badU ? "?" : total === null ? "–" : money(total)}</td>
                     </tr>
                   );
                 })}
@@ -934,7 +965,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
               : `Add more lines if you need them (up to ${MAX_ITEMS}). Past ${ITEM_ROWS}, the printed form adds a schedule page.`}
           </p>
 
-          <h3 className="border-t border-border pt-5 text-xs font-semibold uppercase tracking-wider text-muted">Business purpose and evidence</h3>
+          <h3 className="border-t border-border pt-5 text-xs font-semibold text-muted">Business purpose and evidence</h3>
           <Field label="Reason for request, how it supports approved work and any urgency *" htmlFor="x-reason">
             <textarea id="x-reason" rows={3} value={form.reason} onChange={(e) => change({ reason: e.target.value })} className={cn(AREA, ring("reason"))} />
           </Field>
@@ -1133,14 +1164,14 @@ function StepPanel({ record, me, unit, data, busy, guarded, onShow, qc }: { reco
   return (
     <Card className="grid gap-4 p-6">
       <div>
-        <h2 className="text-lg font-semibold">{STATUS_LABEL[status] || status}</h2>
+        <h2 className="text-sm font-semibold tracking-[-0.01em]">{STATUS_LABEL[status] || status}</h2>
         <p className="mt-1 text-sm text-muted">{`${STEP_LEAD[status] || ""}${who}${overNote}`}</p>
       </div>
       {(needed.length > 0 || given.length > 0) && (
         <div className="grid gap-2 rounded-md border border-border p-3 text-sm">
           <p className="font-medium">{needed.length ? "Its amount needs these sign-offs before finance authorises it." : "Sign-offs given"}</p>
           {given.map((s, i) => (
-            <p key={i} className="text-success">{`✓ ${s.tier}: ${s.decision} — ${s.by}${s.onBehalfOf ? ` for ${s.onBehalfOf}` : ""}, ${s.on}`}</p>
+            <p key={i} className="text-success">{`✓ ${s.tier}: ${s.decision} by ${s.by}${s.onBehalfOf ? ` for ${s.onBehalfOf}` : ""}, ${s.on}`}</p>
           ))}
           {needed.map((t) => (
             <div key={t.label} className="flex flex-wrap items-center justify-between gap-2">
@@ -1269,7 +1300,7 @@ function AdvancePanel({ record, unit, onShow, guarded }: { record: ExpenseReques
   const retirements = (record.retirements as { date: string; spent: string | number; returned: string | number; note?: string; by: string }[] | undefined) || [];
   return (
     <Card className="grid gap-3 p-6">
-      <h2 className="text-lg font-semibold">Staff advance</h2>
+      <h2 className="text-sm font-semibold tracking-[-0.01em]">Staff advance</h2>
       <p className="text-sm">
         {left > 0
           ? `GHS ${money(left)} of the GHS ${money(advanced)} advanced is still to be accounted for. Upload the receipts under Files, then finance records the retirement.`
@@ -1298,8 +1329,24 @@ function RetireDialog({ record, left, unitId, onClose, onSaved }: { record: Expe
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Retire ${record.number}`} description={`GHS ${money(left)} is still to be accounted for. Enter what the receipts show was spent, and any cash handed back.`}>
+    <Dialog
+      open
+      onOpenChange={(o) => !o && !busy && onClose()}
+      title={`Retire ${record.number}`}
+      description={`GHS ${money(left)} is still to be accounted for. Enter what the receipts show was spent, and any cash handed back.`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" form="x-retire-form" loading={busy}>
+            Record retirement
+          </Button>
+        </>
+      }
+    >
       <form
+        id="x-retire-form"
         className="grid gap-4"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -1327,15 +1374,11 @@ function RetireDialog({ record, left, unitId, onClose, onSaved }: { record: Expe
         <Field label="Note" htmlFor="x-ret-note">
           <Input id="x-ret-note" maxLength={300} placeholder="Fuel and per diem, receipts attached" value={v.note} onChange={(e) => setV({ ...v, note: e.target.value })} />
         </Field>
-        {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={busy}>
-            Record retirement
-          </Button>
-        </div>
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
       </form>
     </Dialog>
   );
@@ -1379,7 +1422,7 @@ function FilesPanel({ record, unit, beforeUpload, onChange }: { record: ExpenseR
     toast(`Saved ${await saveBlob(new Blob([bytes as BlobPart]), a.name, ["Expenditure"])}.`);
   };
   const remove = async (a: Attachment) => {
-    if (!confirm(`Remove ${a.name} from this request?`)) return;
+    if (!(await askConfirm(`Remove ${a.name} from this request?`, { title: "Remove attachment?", confirmLabel: "Remove", danger: true }))) return;
     try {
       await call("POST", `/api/attachments/${encodeURIComponent(a.id)}/remove`, {}, unit.id);
       await refresh();
@@ -1392,8 +1435,8 @@ function FilesPanel({ record, unit, beforeUpload, onChange }: { record: ExpenseR
     <Card className="grid gap-3 p-6" aria-label="Files on this request">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Files</h2>
-          <p className="text-xs text-muted">Receipts, quotes, contracts and delivery notes. PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
+          <h2 className="text-sm font-semibold tracking-[-0.01em]">Files</h2>
+          <p className="text-xs text-muted">PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
         </div>
         {canWrite && d?.storage && !d.closed && (
           <>
@@ -1453,9 +1496,9 @@ function CommentsPanel({ record, unit }: { record: ExpenseRequest; unit: Unit })
   };
   return (
     <Card className="grid gap-3 p-6" aria-label="Comments on this request">
-      <h2 className="text-lg font-semibold">Comments</h2>
+      <h2 className="text-sm font-semibold tracking-[-0.01em]">Comments</h2>
       {list.error && <p className="text-sm text-danger">{list.error.message}</p>}
-      {list.data && !list.data.comments.length && <p className="text-sm text-muted">No comments yet. Write one to ask a question or leave a note; @name tells someone.</p>}
+      {list.data && !list.data.comments.length && <p className="text-sm text-muted">No comments yet.</p>}
       <ul className="grid gap-2 text-sm">
         {list.data?.comments.map((c) => (
           <li key={c.id} className="rounded-md bg-surface-2 px-3 py-2">
@@ -1497,7 +1540,9 @@ function CopyLinesDialog({ requests, unitId, onClose }: { requests: ExpenseSumma
   const earlier = requests.slice(0, 40);
   const [id, setId] = useState(earlier[0]?.id ?? "");
   const [error, setError] = useState(earlier.length ? "" : "There is no earlier request to copy from yet.");
+  const [busy, setBusy] = useState(false);
   const go = async () => {
+    setBusy(true);
     try {
       const r = await api("GET /api/expenses/:id", { params: { id }, unit: unitId });
       const lines = (r.items || []).filter((i) => i.description || i.unit).map((i) => ({ description: i.description, qty: i.qty, unit: i.unit }));
@@ -1505,10 +1550,27 @@ function CopyLinesDialog({ requests, unitId, onClose }: { requests: ExpenseSumma
       onClose(lines);
     } catch (e) {
       setError(errText(e));
+    } finally {
+      setBusy(false);
     }
   };
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose(null)} title="Copy lines from an earlier request" description="Its lines are added after the ones you have. Change the amounts if prices moved.">
+    <Dialog
+      open
+      onOpenChange={(o) => !o && !busy && onClose(null)}
+      title="Copy lines from an earlier request"
+      description="Its lines are added after the ones you have. Change the amounts if prices moved."
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onClose(null)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button disabled={!earlier.length} loading={busy} onClick={() => void go()}>
+            Copy lines
+          </Button>
+        </>
+      }
+    >
       <div className="grid gap-4">
         {earlier.length > 0 && (
           <Field label="Request" htmlFor="x-copy-from">
@@ -1519,15 +1581,11 @@ function CopyLinesDialog({ requests, unitId, onClose }: { requests: ExpenseSumma
             </Select>
           </Field>
         )}
-        {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => onClose(null)}>
-            Cancel
-          </Button>
-          <Button disabled={!earlier.length} onClick={go}>
-            Copy lines
-          </Button>
-        </div>
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
       </div>
     </Dialog>
   );
@@ -1537,29 +1595,48 @@ function CopyLinesDialog({ requests, unitId, onClose }: { requests: ExpenseSumma
 function TemplateDialog({ suggested, request, unitId, onClose }: { suggested: string; request: Record<string, unknown>; unitId: string; onClose: (done: { name: string; replaced?: boolean } | null) => void }) {
   const [name, setName] = useState(suggested);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose(null)} title="Save as a template" description="Next time, start a request from it with the payee, lines and reason already filled in.">
+    <Dialog
+      open
+      size="sm"
+      onOpenChange={(o) => !o && !busy && onClose(null)}
+      title="Save as a template"
+      description="Next time, start a request from it with the payee, lines and reason already filled in."
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onClose(null)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" form="x-template-form" loading={busy}>
+            Save template
+          </Button>
+        </>
+      }
+    >
       <form
+        id="x-template-form"
         className="grid gap-4"
         onSubmit={async (e) => {
           e.preventDefault();
+          setBusy(true);
           try {
             onClose(await api("POST /api/me/templates", { body: { unitId, name, request }, unit: "" }));
           } catch (err) {
             setError(errText(err));
+          } finally {
+            setBusy(false);
           }
         }}
       >
         <Field label="Template name" htmlFor="x-template-name">
           <Input id="x-template-name" required maxLength={60} placeholder="e.g. Office rent" autoFocus value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        {error && <p className="text-sm text-danger">{error}</p>}
-        <div className="cx-actions flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => onClose(null)}>
-            Cancel
-          </Button>
-          <Button type="submit">Save template</Button>
-        </div>
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
       </form>
     </Dialog>
   );
@@ -1591,8 +1668,6 @@ type WizData = {
   documents: string;
   missingEvidence: string;
 };
-type Step = { label: string; title: string; lead?: string; body: ReactNode; check?: () => void };
-
 function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record: ExpenseRequest; me: Me; unit: Unit; data: UnitData; requests: ExpenseSummary[]; onDone: (saved: ExpenseRequest | null, how: "finish" | "skip" | "close") => void }) {
   const raw = record as Record<string, unknown>;
   const s = (k: string) => String(raw[k] ?? "");
@@ -1623,8 +1698,7 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
   }));
   const set = (patch: Partial<WizData>) => setD((old) => ({ ...old, ...patch }));
   const templates = useQuery({ queryKey: ["expenses", unit.id, "templates"], queryFn: () => api("GET /api/me/templates", { query: { unit: unit.id }, unit: "" }).then((t) => t.templates).catch(() => [] as ExpenseTemplate[]) });
-  const [at, setAt] = useState(0);
-  const [error, setError] = useState("");
+  const [submitError, setSubmitError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copying, setCopying] = useState(false);
   const qc = useQueryClient();
@@ -1641,6 +1715,7 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
     if (Array.isArray(tpl.types) && tpl.types.length) patch.types = [...tpl.types];
     if (Array.isArray(tpl.items) && tpl.items.length) patch.lines = tpl.items.map((i) => ({ description: i.description || "", qty: i.qty || "1", unitPrice: i.unit || "" }));
     patch.appliedTemplate = tpl.id;
+    patch.templateId = tpl.id;
     set(patch);
   };
   const addLines = (lines: WizLine[]) =>
@@ -1656,283 +1731,297 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
     ...(lm && !data.colleagues.some((p) => String(p.email).toLowerCase() === lm.email.toLowerCase()) ? [[lm.email, lm.name || lm.email] as [string, string]] : []),
   ];
   const typeName = (t: string) => (t === "other" ? d.typeOther : TYPE_CHOICES.find(([v]) => v === t)?.[1] ?? t);
-
   const tpls = templates.data ?? [];
-  const steps: Step[] = [
-    ...(tpls.length
-      ? [
-          {
-            label: "Start",
-            title: "Start from a template?",
-            lead: "Your saved templates fill in the payee, lines and reason. You can change anything after.",
-            body: (
-              <div className="grid gap-2">
-                {[["", "A blank request", "Fill in each step yourself."] as [string, string, string], ...tpls.map((t): [string, string, string] => [t.id, t.name, [t.payee, t.items?.length ? `${t.items.length} line${t.items.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")])].map(([id, title, sub]) => (
-                  <label key={id || "blank"} className="flex items-start gap-3 rounded-md border border-border p-3">
-                    <input type="radio" name="wiz-template" className="mt-1" checked={d.templateId === id} onChange={() => set({ templateId: id })} />
-                    <span className="grid flex-1">
-                      <strong>{title}</strong>
-                      <span className="text-xs text-muted">{sub}</span>
-                    </span>
-                    {id && (
-                      <button
-                        type="button"
-                        className="text-xs text-accent hover:underline"
-                        onClick={async (e) => {
-                          e.preventDefault();
-                          await api("DELETE /api/me/templates/:id", { params: { id }, unit: "" }).catch(() => undefined);
-                          qc.setQueryData(["expenses", unit.id, "templates"], tpls.filter((t) => t.id !== id));
-                        }}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </label>
-                ))}
+
+  const steps: StepModalStep[] = [
+    {
+      id: "details",
+      title: "Unit, Payee & Purpose",
+      subtitle: "Identify the request type, requester, payee, and business purpose.",
+      content: (
+        <div className="grid gap-5">
+          {tpls.length > 0 && (
+            <div className="rounded-lg border border-border bg-surface-2/40 p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-muted">Start from a saved template</span>
+                {d.templateId && (
+                  <button
+                    type="button"
+                    className="text-xs text-accent hover:underline"
+                    onClick={async () => {
+                      const id = d.templateId;
+                      await api("DELETE /api/me/templates/:id", { params: { id }, unit: "" }).catch(() => undefined);
+                      qc.setQueryData(["expenses", unit.id, "templates"], tpls.filter((t) => t.id !== id));
+                      set({ templateId: "", appliedTemplate: "" });
+                    }}
+                  >
+                    Remove selected template
+                  </button>
+                )}
               </div>
-            ),
-            check: () => {
-              const tpl = tpls.find((t) => t.id === d.templateId);
-              if (tpl && d.appliedTemplate !== tpl.id) useTemplate(tpl);
-            },
-          },
-        ]
-      : []),
-    {
-      label: "Type",
-      title: "What kind of payment is this?",
-      lead: "Tick all that apply.",
-      body: (
-        <div className="grid gap-2">
-          {TYPE_CHOICES.map(([value, title, sub]) => (
-            <label key={value} className="flex items-start gap-3 rounded-md border border-border p-3">
-              <input type="checkbox" className="mt-1" checked={d.types.includes(value)} onChange={(e) => set({ types: TYPE_CHOICES.map(([v]) => v).filter((v) => (v === value ? e.target.checked : d.types.includes(v))) })} />
-              <span className="grid">
-                <strong>{title}</strong>
-                <span className="text-xs text-muted">{sub}</span>
-              </span>
-            </label>
-          ))}
-          {d.types.includes("other") && (
-            <Field label="What is it?" htmlFor="w-other">
-              <Input id="w-other" maxLength={60} value={d.typeOther} onChange={(e) => set({ typeOther: e.target.value })} />
-            </Field>
-          )}
-        </div>
-      ),
-      check: () => {
-        if (!d.types.length) throw new Error("Choose at least one kind of payment.");
-        if (d.types.includes("other") && !d.typeOther.trim()) throw new Error("Say what 'Other' means.");
-      },
-    },
-    {
-      label: "You",
-      title: "Who is asking?",
-      lead: "These carry over to your next request.",
-      body: (
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Requesting officer and position" htmlFor="w-requester">
-            <Input id="w-requester" placeholder="Name, position" value={d.requester} onChange={(e) => set({ requester: e.target.value })} />
-          </Field>
-          <Field label="Department or component" htmlFor="w-department">
-            <Input id="w-department" value={d.department} onChange={(e) => set({ department: e.target.value })} />
-          </Field>
-          <Field label="Your line manager (approves it first)" htmlFor="w-manager" hint={lm ? "Filled in from your reporting line on the Organisation page. Choose someone else if they are away." : undefined}>
-            <Select
-              id="w-manager"
-              value={d.lineManagerEmail}
-              onChange={(e) => {
-                const p = data.colleagues.find((x) => x.email === e.target.value);
-                set({ lineManagerEmail: e.target.value, lineManager: p ? `${p.name || p.email}${p.title ? `, ${p.title}` : ""}` : "" });
-              }}
-            >
-              <option value="">Choose your line manager</option>
-              {managerOptions.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Cost centre or project" htmlFor="w-project" hint="Every request is charged to a cost centre. Over its budget, the Company MD must approve.">
-            <Input id="w-project" list="w-project-list" maxLength={200} placeholder="e.g. GIL-MKT" value={d.project} onChange={(e) => set({ project: e.target.value })} />
-            <datalist id="w-project-list">
-              {data.projects.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name}
-                </option>
-              ))}
-            </datalist>
-          </Field>
-        </div>
-      ),
-      check: () => {
-        if (!d.requester.trim()) throw new Error("Enter the requesting officer.");
-        if (!d.department.trim()) throw new Error("Enter the department or component.");
-        if (!d.lineManagerEmail) throw new Error("Choose your line manager. They approve the request first.");
-        if (!d.project.trim()) throw new Error("Choose the cost centre or project it is charged to.");
-      },
-    },
-    {
-      label: "Payee",
-      title: "Who gets paid, and when?",
-      body: (
-        <div className="grid gap-4">
-          {data.suppliers.length > 0 && (
-            <Field label="Supplier from the register" htmlFor="w-supplier" hint="Suppliers in the register carry their TIN and withholding.">
               <Select
-                id="w-supplier"
-                value={d.supplierId}
+                aria-label="Template"
+                value={d.templateId}
                 onChange={(e) => {
-                  const x = data.suppliers.find((y) => y.id === e.target.value);
-                  set({ supplierId: e.target.value, ...(x ? { payee: x.name } : {}) });
+                  const id = e.target.value;
+                  const tpl = tpls.find((t) => t.id === id);
+                  if (tpl) useTemplate(tpl);
+                  else set({ templateId: "", appliedTemplate: "" });
                 }}
               >
-                <option value="">One-off payee (not in the register)</option>
-                {data.suppliers.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.tin ? `${x.name} (${x.tin})` : x.name}
+                <option value="">Blank request</option>
+                {tpls.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {[t.name, t.payee, t.items?.length ? `${t.items.length} line${t.items.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
+
+          <div className="grid gap-2">
+            <span className="text-xs font-semibold text-muted">Payment type *</span>
+            <div className="flex flex-wrap gap-2">
+              {TYPE_CHOICES.map(([value, title]) => (
+                <label
+                  key={value}
+                  className={cn(
+                    "inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-xs transition-colors",
+                    d.types.includes(value) ? "border-accent bg-accent/10 text-text font-medium" : "border-border bg-surface text-muted hover:bg-surface-2",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={d.types.includes(value)}
+                    onChange={(e) => set({ types: TYPE_CHOICES.map(([v]) => v).filter((v) => (v === value ? e.target.checked : d.types.includes(v))) })}
+                  />
+                  {title}
+                </label>
+              ))}
+            </div>
+            {d.types.includes("other") && (
+              <Field label="Specify 'Other'" htmlFor="w-other">
+                <Input id="w-other" maxLength={60} value={d.typeOther} onChange={(e) => set({ typeOther: e.target.value })} />
+              </Field>
+            )}
+          </div>
+
+          <div className="grid gap-3 border-t border-border pt-4 sm:grid-cols-2">
+            <Field label="Requesting officer *" htmlFor="w-requester">
+              <Input id="w-requester" placeholder="Name, position" value={d.requester} onChange={(e) => set({ requester: e.target.value })} />
+            </Field>
+            <Field label="Department / component *" htmlFor="w-department">
+              <Input id="w-department" value={d.department} onChange={(e) => set({ department: e.target.value })} />
+            </Field>
+            <Field label="Line manager *" htmlFor="w-manager" hint={lm ? "Pre-filled from your reporting line." : undefined}>
+              <Select
+                id="w-manager"
+                value={d.lineManagerEmail}
+                onChange={(e) => {
+                  const p = data.colleagues.find((x) => x.email === e.target.value);
+                  set({ lineManagerEmail: e.target.value, lineManager: p ? `${p.name || p.email}${p.title ? `, ${p.title}` : ""}` : "" });
+                }}
+              >
+                <option value="">Choose your line manager</option>
+                {managerOptions.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
                   </option>
                 ))}
               </Select>
             </Field>
-          )}
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Payee or recipient" htmlFor="w-payee">
-              <Input id="w-payee" value={d.payee} onChange={(e) => set({ payee: e.target.value })} />
-            </Field>
-            <Field label="Date funds are needed" htmlFor="w-date">
-              <Input id="w-date" type="date" value={d.dateRequired} onChange={(e) => set({ dateRequired: e.target.value })} />
+            <Field label="Cost centre or project *" htmlFor="w-project">
+              <Input id="w-project" list="w-project-list" maxLength={200} placeholder="e.g. GIL-MKT" value={d.project} onChange={(e) => set({ project: e.target.value })} />
+              <datalist id="w-project-list">
+                {data.projects.map((p) => (
+                  <option key={p.code} value={p.code}>
+                    {p.name}
+                  </option>
+                ))}
+              </datalist>
             </Field>
           </div>
-          <Field label="Payment route or account details" htmlFor="w-route">
-            <textarea id="w-route" rows={2} placeholder="e.g. MoMo number (name), or bank and account" value={d.paymentRoute} onChange={(e) => set({ paymentRoute: e.target.value })} className={AREA} />
-          </Field>
-          <div className="grid gap-4 md:grid-cols-3">
-            <Field label="The supplier's bill is in" htmlFor="w-currency" hint="For a bill in another currency, the lines are entered in cedis at the rate.">
-              <Select id="w-currency" value={d.billCurrency} onChange={(e) => set({ billCurrency: e.target.value, billRate: e.target.value === "GHS" ? "" : cedisPer(data.rates, e.target.value) })}>
-                <option value="GHS">Cedis</option>
-                <option value="USD">US dollars</option>
-                <option value="EUR">Euros</option>
-                <option value="GBP">Pounds sterling</option>
-              </Select>
+
+          <div className="grid gap-3 border-t border-border pt-4">
+            {data.suppliers.length > 0 && (
+              <Field label="Supplier from register" htmlFor="w-supplier" hint="Carries TIN, payment route, and withholding rate.">
+                <Select
+                  id="w-supplier"
+                  value={d.supplierId}
+                  onChange={(e) => {
+                    const x = data.suppliers.find((y) => y.id === e.target.value);
+                    const route = x ? routeOf(x) : "";
+                    set({ supplierId: e.target.value, ...(x ? { payee: x.name, ...(route && !d.paymentRoute ? { paymentRoute: route } : {}) } : {}) });
+                  }}
+                >
+                  <option value="">One-off payee (not in register)</option>
+                  {data.suppliers.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.tin ? `${x.name} (${x.tin})` : x.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Payee / recipient *" htmlFor="w-payee">
+                <Input id="w-payee" value={d.payee} onChange={(e) => set({ payee: e.target.value })} />
+              </Field>
+              <Field label="Date funds needed *" htmlFor="w-date">
+                <Input id="w-date" type="date" value={d.dateRequired} onChange={(e) => set({ dateRequired: e.target.value })} />
+              </Field>
+            </div>
+            <Field label="Payment route / account details" htmlFor="w-route">
+              <Input id="w-route" placeholder="e.g. MoMo number (name), or bank and account" value={d.paymentRoute} onChange={(e) => set({ paymentRoute: e.target.value })} />
             </Field>
-            {foreign && (
-              <Field label="Bill amount" htmlFor="w-bill">
-                <Input id="w-bill" inputMode="decimal" placeholder="As on the supplier's bill" value={d.billAmount} onChange={(e) => set({ billAmount: e.target.value })} />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Bill currency" htmlFor="w-currency">
+                <Select id="w-currency" value={d.billCurrency} onChange={(e) => set({ billCurrency: e.target.value, billRate: e.target.value === "GHS" ? "" : cedisPer(data.rates, e.target.value) })}>
+                  <option value="GHS">Cedis (GHS)</option>
+                  <option value="USD">US dollars (USD)</option>
+                  <option value="EUR">Euros (EUR)</option>
+                  <option value="GBP">Pounds (GBP)</option>
+                </Select>
+              </Field>
+              {foreign && (
+                <Field label="Bill amount *" htmlFor="w-bill">
+                  <Input id="w-bill" inputMode="decimal" placeholder="As on supplier bill" value={d.billAmount} onChange={(e) => set({ billAmount: e.target.value })} />
+                </Field>
+              )}
+              {foreign && (
+                <Field label="Cedis per 1 unit" htmlFor="w-rate">
+                  <Input id="w-rate" inputMode="decimal" value={d.billRate} onChange={(e) => set({ billRate: e.target.value })} />
+                </Field>
+              )}
+            </div>
+          </div>
+
+          <div className="grid gap-3 border-t border-border pt-4">
+            <Field label="Business purpose & urgency *" htmlFor="w-reason">
+              <textarea id="w-reason" rows={3} maxLength={2000} placeholder="Why is this needed and how does it support approved work?" value={d.reason} onChange={(e) => set({ reason: e.target.value })} className={AREA} />
+            </Field>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <span className="font-medium text-muted">Supporting documents:</span>
+              {[
+                ["attached", "Attached (add files next)"],
+                ["pending", "To follow"],
+                ["not_available", "Not available"],
+              ].map(([value, title]) => (
+                <label key={value} className="flex items-center gap-1.5">
+                  <input type="radio" name="wiz-docs" checked={d.documents === value} onChange={() => set({ documents: value! })} /> {title}
+                </label>
+              ))}
+            </div>
+            {d.documents === "not_available" && (
+              <Field label="Why are documents not available? *" htmlFor="w-missing">
+                <textarea id="w-missing" rows={2} value={d.missingEvidence} onChange={(e) => set({ missingEvidence: e.target.value })} className={AREA} />
               </Field>
             )}
-            {foreign && (
-              <Field label="Cedis for 1 unit" htmlFor="w-rate" hint="Bank of Ghana rate today; change it to the rate you will pay at.">
-                <Input id="w-rate" inputMode="decimal" value={d.billRate} onChange={(e) => set({ billRate: e.target.value })} />
-              </Field>
-            )}
+          </div>
+
+          <div className="flex justify-end">
+            <button type="button" className="text-xs text-accent hover:underline" disabled={busy} onClick={() => onDone(record, "skip")}>
+              Skip wizard and fill in the full form directly →
+            </button>
           </div>
         </div>
       ),
-      check: () => {
-        if (foreign && !(Number(String(d.billAmount).replace(/,/g, "")) > 0)) throw new Error("Enter the bill's amount in its currency.");
-        if (!d.payee.trim()) throw new Error("Enter who gets paid.");
-        if (!d.dateRequired) throw new Error("Enter the date the funds are needed.");
+      validate: () => {
+        if (!d.types.length) return "Choose at least one payment type.";
+        if (d.types.includes("other") && !d.typeOther.trim()) return "Specify what 'Other' means.";
+        if (!d.requester.trim()) return "Enter the requesting officer.";
+        if (!d.department.trim()) return "Enter the department or component.";
+        if (!d.lineManagerEmail) return "Choose your line manager. They approve the request first.";
+        if (!d.project.trim()) return "Choose the cost centre or project it is charged to.";
+        if (foreign && !(Number(String(d.billAmount).replace(/,/g, "")) > 0)) return "Enter the bill's amount in its currency.";
+        if (!d.payee.trim()) return "Enter who gets paid.";
+        if (!d.dateRequired) return "Enter the date the funds are needed.";
+        if (!d.reason.trim()) return "Say why the money is needed.";
+        if (d.documents === "not_available" && !d.missingEvidence.trim()) return "Explain why the supporting documents are not available.";
+        return null;
       },
     },
     {
-      label: "Lines",
-      title: "What is the money for?",
-      lead: `One line per cost. Up to ${MAX_ITEMS} lines; past ${ITEM_ROWS}, the printed form adds a schedule page.`,
-      body: (
+      id: "lines",
+      title: "Line Items & Budget",
+      subtitle: `Add one line per cost (up to ${MAX_ITEMS} lines) and link to a budget line if applicable.`,
+      content: (
         <div className="grid gap-4">
           {foreign && Number(d.billAmount) > 0 && Number(d.billRate) > 0 && (
-            <p className="rounded-md bg-surface-2 px-3 py-2 text-sm">{`The bill is ${d.billCurrency} ${d.billAmount} at ${d.billRate}: GHS ${(Number(String(d.billAmount).replace(/,/g, "")) * Number(d.billRate)).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Enter the lines in cedis so they add up to this.`}</p>
+            <p className="rounded-md bg-surface-2 px-3 py-2 text-xs text-text">{`The bill is ${d.billCurrency} ${d.billAmount} at ${d.billRate}: GHS ${(Number(String(d.billAmount).replace(/,/g, "")) * Number(d.billRate)).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Enter the lines in cedis so they add up to this.`}</p>
           )}
           <div className="grid gap-2">
+            <div className="grid grid-cols-[1fr_5rem_8rem_2rem] gap-2 px-0.5 text-[11px] font-medium text-muted">
+              <span>Description</span>
+              <span className="text-right">Qty</span>
+              <span className="text-right">Unit (GHS)</span>
+              <span />
+            </div>
             {lines.map((l, i) => (
               <div key={i} className="grid grid-cols-[1fr_5rem_8rem_auto] items-center gap-2">
                 <Input aria-label={`Line ${i + 1} description`} placeholder="Description" value={l.description} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, description: e.target.value } : x)))} />
-                <Input aria-label={`Line ${i + 1} quantity`} inputMode="decimal" placeholder="Qty" value={l.qty} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, qty: e.target.value } : x)))} className="text-right" />
-                <Input aria-label={`Line ${i + 1} unit price in GHS`} inputMode="decimal" placeholder="Unit (GHS)" value={l.unitPrice} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, unitPrice: e.target.value } : x)))} className="text-right" />
+                <Input aria-label={`Line ${i + 1} quantity`} inputMode="decimal" placeholder="Qty" value={l.qty} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, qty: e.target.value } : x)))} className="text-right tabular-nums" />
+                <Input aria-label={`Line ${i + 1} unit price in GHS`} inputMode="decimal" placeholder="0.00" value={l.unitPrice} onChange={(e) => setLines(lines.map((x, n) => (n === i ? { ...x, unitPrice: e.target.value } : x)))} className="text-right tabular-nums" />
                 <button type="button" aria-label={`Remove line ${i + 1}`} className="rounded p-1 text-muted hover:text-danger disabled:opacity-30" disabled={lines.length === 1} onClick={() => setLines(lines.filter((_, n) => n !== i))}>
                   <X className="h-4 w-4" />
                 </button>
               </div>
             ))}
-            <div className="flex items-center justify-between text-sm">
-              <Button size="sm" variant="secondary" disabled={lines.length >= MAX_ITEMS} onClick={() => setLines([...lines, { description: "", qty: "1", unitPrice: "" }])}>
-                Add a line
-              </Button>
-              <span className="tabular-nums">Total GHS {money(total)}</span>
+            <div className="mt-1 flex items-center justify-between border-t border-border pt-2.5 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="secondary" disabled={lines.length >= MAX_ITEMS} onClick={() => setLines([...lines, { description: "", qty: "1", unitPrice: "" }])}>
+                  Add a line
+                </Button>
+                {requests.length > 0 && (
+                  <Button size="sm" variant="secondary" onClick={() => setCopying(true)}>
+                    Copy earlier lines
+                  </Button>
+                )}
+              </div>
+              <span className="font-semibold tabular-nums">Total: GHS {money(total)}</span>
             </div>
           </div>
-          {me.receiptReading && <ReadReceipt d={d} set={set} addLines={addLines} rates={data.rates} record={record} unitId={unit.id} />}
-          {requests.length > 0 && (
-            <div>
-              <Button size="sm" variant="secondary" onClick={() => setCopying(true)}>
-                Copy lines from an earlier request
-              </Button>
+
+          {me.receiptReading && (
+            <div className="border-t border-border pt-3">
+              <ReadReceipt d={d} set={set} addLines={addLines} rates={data.rates} record={record} unitId={unit.id} />
             </div>
           )}
-          <Field label="Budget line or funding source (optional)" htmlFor="w-budget">
-            <Input id="w-budget" list="w-budget-lines" maxLength={200} placeholder={data.budgetLines.length ? "Choose a line from this year's budget" : ""} value={d.budgetLine} onChange={(e) => set({ budgetLine: e.target.value })} />
-            <datalist id="w-budget-lines">
-              {data.budgetLines.map((l) => (
-                <option key={l.name} value={l.name}>{`${l.name} (GHS ${money(Number(l.left))} left this year)`}</option>
-              ))}
-            </datalist>
-          </Field>
+
+          <div className="border-t border-border pt-3">
+            <Field label="Budget line or funding source (optional)" htmlFor="w-budget">
+              <Input id="w-budget" list="w-budget-lines" maxLength={200} placeholder={data.budgetLines.length ? "Choose a line from this year's budget" : "Optional funding source"} value={d.budgetLine} onChange={(e) => set({ budgetLine: e.target.value })} />
+              <datalist id="w-budget-lines">
+                {data.budgetLines.map((l) => (
+                  <option key={l.name} value={l.name}>{`${l.name} (GHS ${money(Number(l.left))} left this year)`}</option>
+                ))}
+              </datalist>
+            </Field>
+          </div>
         </div>
       ),
-      check: () => {
+      validate: () => {
         for (const [i, l] of lines.entries()) {
           if (!l.description && !l.unitPrice) continue;
-          if (Number.isNaN(toNumber(l.qty)) || Number.isNaN(toNumber(l.unitPrice))) throw new Error(`Check the numbers on line ${i + 1}.`);
+          if (Number.isNaN(toNumber(l.qty)) || Number.isNaN(toNumber(l.unitPrice))) return `Check the numbers on line ${i + 1}.`;
         }
         const kept = lines.filter((l) => l.description.trim() || l.unitPrice);
-        if (!kept.some((l) => l.description.trim() && (toNumber(l.unitPrice) ?? 0) > 0)) throw new Error("Add at least one line with a description and an amount.");
+        if (!kept.some((l) => l.description.trim() && (toNumber(l.unitPrice) ?? 0) > 0)) return "Add at least one line with a description and an amount.";
         set({ lines: kept });
+        return null;
       },
     },
     {
-      label: "Purpose",
-      title: "Why is it needed?",
-      body: (
-        <div className="grid gap-4">
-          <Field label="Reason, how it supports approved work, and any urgency" htmlFor="w-reason">
-            <textarea id="w-reason" rows={4} maxLength={2000} value={d.reason} onChange={(e) => set({ reason: e.target.value })} className={AREA} />
-          </Field>
-          <p className="text-sm font-medium">Supporting documents</p>
-          <div className="grid gap-2">
-            {[
-              ["attached", "Attached (add the files after this)"],
-              ["pending", "To follow"],
-              ["not_available", "Not available"],
-            ].map(([value, title]) => (
-              <label key={value} className="flex items-center gap-2 text-sm">
-                <input type="radio" name="wiz-docs" checked={d.documents === value} onChange={() => set({ documents: value! })} /> {title}
-              </label>
-            ))}
-          </div>
-          {d.documents === "not_available" && (
-            <Field label="Why are they not available?" htmlFor="w-missing">
-              <textarea id="w-missing" rows={2} value={d.missingEvidence} onChange={(e) => set({ missingEvidence: e.target.value })} className={AREA} />
-            </Field>
-          )}
-        </div>
-      ),
-      check: () => {
-        if (!d.reason.trim()) throw new Error("Say why the money is needed.");
-        if (d.documents === "not_available" && !d.missingEvidence.trim()) throw new Error("Explain why the documents are not available.");
-      },
-    },
-    {
-      label: "Review",
-      title: "Check it over",
-      lead: "Next you see the request on the official form. Change anything there, add receipts, then submit it.",
-      body: (
+      id: "review",
+      title: "Review & Save Draft",
+      subtitle: "Review your request before opening it on the official form where you can attach receipts and submit.",
+      content: (
         <div className="grid gap-4 text-sm">
-          <dl className="grid grid-cols-[10rem_1fr] gap-x-4 gap-y-1">
+          <dl className="grid grid-cols-[9rem_1fr] gap-x-4 gap-y-1.5 rounded-lg border border-border bg-surface-2/40 p-3.5 text-xs">
             {(
               [
-                ["Kind", d.types.map(typeName).join(", ")],
+                ["Unit", unit.name],
+                ["Type", d.types.map(typeName).join(", ")],
                 ["Requested by", d.requester],
                 ["Department", d.department],
                 ["Line manager", d.lineManager || d.lineManagerEmail],
@@ -1947,123 +2036,102 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
               .map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt className="text-muted">{k}</dt>
-                  <dd className="whitespace-pre-wrap">{v}</dd>
+                  <dd className="whitespace-pre-wrap font-medium text-text">{v}</dd>
                 </div>
               ))}
           </dl>
-          <table className="w-full">
-            <thead className="text-left text-xs text-muted">
-              <tr>
-                <th className="py-1 font-medium">Line</th>
-                <th className="py-1 text-right font-medium">Qty</th>
-                <th className="py-1 text-right font-medium">Unit (GHS)</th>
-                <th className="py-1 text-right font-medium">Total (GHS)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.lines.map((l, i) => {
-                const q = toNumber(l.qty) || 0;
-                const u = toNumber(l.unitPrice) || 0;
-                return (
-                  <tr key={i} className="border-t border-border">
-                    <td className="py-1">{l.description}</td>
-                    <td className="py-1 text-right">{String(l.qty)}</td>
-                    <td className="py-1 text-right tabular-nums">{money(u)}</td>
-                    <td className="py-1 text-right tabular-nums">{money(Math.round(q * u * 100) / 100)}</td>
-                  </tr>
-                );
-              })}
-              <tr className="border-t border-border font-semibold">
-                <td className="py-1">Total requested</td>
-                <td />
-                <td />
-                <td className="py-1 text-right tabular-nums">{money(total)}</td>
-              </tr>
-            </tbody>
-          </table>
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full text-xs">
+              <thead className="border-b border-border bg-surface-2/50 text-left text-muted">
+                <tr>
+                  <th className="px-3 py-2 font-medium">Line</th>
+                  <th className="px-3 py-2 text-right font-medium">Qty</th>
+                  <th className="px-3 py-2 text-right font-medium">Unit (GHS)</th>
+                  <th className="px-3 py-2 text-right font-medium">Total (GHS)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {d.lines.map((l, i) => {
+                  const q = toNumber(l.qty) || 0;
+                  const u = toNumber(l.unitPrice) || 0;
+                  return (
+                    <tr key={i}>
+                      <td className="px-3 py-2">{l.description}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{String(l.qty)}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{money(u)}</td>
+                      <td className="px-3 py-2 text-right font-medium tabular-nums">{money(Math.round(q * u * 100) / 100)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="border-t border-border bg-surface-2/40 font-semibold">
+                <tr>
+                  <td colSpan={3} className="px-3 py-2">
+                    Total requested
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">GHS {money(total)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          {submitError && (
+            <p role="alert" className="text-sm text-danger">
+              {submitError}
+            </p>
+          )}
         </div>
       ),
     },
   ];
-  const step = steps[Math.min(at, steps.length - 1)]!;
-  const last = at >= steps.length - 1;
 
-  const finish = async () => {
-    const body = {
-      expectedUpdatedAt: record.updatedAt || undefined,
-      types: d.types,
-      typeOther: d.typeOther.trim(),
-      requester: d.requester.trim(),
-      department: d.department.trim(),
-      lineManager: d.lineManager.trim(),
-      lineManagerEmail: d.lineManagerEmail,
-      project: d.project.trim(),
-      supplierId: d.supplierId,
-      payee: d.payee.trim(),
-      billCurrency: d.billCurrency,
-      billAmount: d.billCurrency === "GHS" ? "" : String(d.billAmount).replace(/,/g, ""),
-      billRate: d.billCurrency === "GHS" ? "" : String(d.billRate).replace(/,/g, ""),
-      paymentRoute: d.paymentRoute.trim(),
-      dateRequired: d.dateRequired,
-      budgetLine: d.budgetLine.trim(),
-      reason: d.reason.trim(),
-      documents: d.documents,
-      missingEvidence: d.documents === "not_available" ? d.missingEvidence.trim() : "",
-      items: d.lines.map((l) => ({ description: l.description.trim(), qty: String(l.qty || "").trim(), unit: String(l.unitPrice || "").trim() })),
-    };
-    return api("PUT /api/expenses/:id", { params: { id: record.id }, body, unit: unit.id });
-  };
-
-  const next = async () => {
-    setError("");
+  const handleFinish = async () => {
+    setSubmitError("");
+    setBusy(true);
     try {
-      step.check?.();
-      if (!last) return setAt(at + 1);
-      setBusy(true);
-      onDone(await finish(), "finish");
+      const body = {
+        expectedUpdatedAt: record.updatedAt || undefined,
+        types: d.types,
+        typeOther: d.typeOther.trim(),
+        requester: d.requester.trim(),
+        department: d.department.trim(),
+        lineManager: d.lineManager.trim(),
+        lineManagerEmail: d.lineManagerEmail,
+        project: d.project.trim(),
+        supplierId: d.supplierId,
+        payee: d.payee.trim(),
+        billCurrency: d.billCurrency,
+        billAmount: d.billCurrency === "GHS" ? "" : String(d.billAmount).replace(/,/g, ""),
+        billRate: d.billCurrency === "GHS" ? "" : String(d.billRate).replace(/,/g, ""),
+        paymentRoute: d.paymentRoute.trim(),
+        dateRequired: d.dateRequired,
+        budgetLine: d.budgetLine.trim(),
+        reason: d.reason.trim(),
+        documents: d.documents,
+        missingEvidence: d.documents === "not_available" ? d.missingEvidence.trim() : "",
+        items: d.lines.map((l) => ({ description: l.description.trim(), qty: String(l.qty || "").trim(), unit: String(l.unitPrice || "").trim() })),
+      };
+      const saved = await api("PUT /api/expenses/:id", { params: { id: record.id }, body, unit: unit.id });
+      onDone(saved, "finish");
     } catch (e) {
-      setError(errText(e));
+      setSubmitError(errText(e));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onDone(null, "close")} title="New expenditure request" description={`Step ${at + 1} of ${steps.length}: ${step.label}`}>
-      <div className="grid gap-4">
-        <ol className="flex flex-wrap gap-1 text-xs" aria-label="Steps">
-          {steps.map((st, n) => (
-            <li key={st.label} className={cn("rounded-full px-2 py-0.5", n === at ? "bg-primary text-white" : n < at ? "bg-surface-2 text-text" : "text-muted")}>
-              {st.label}
-            </li>
-          ))}
-        </ol>
-        <div>
-          <h3 className="text-base font-semibold">{step.title}</h3>
-          {step.lead && <p className="mt-1 text-sm text-muted">{step.lead}</p>}
-        </div>
-        {step.body}
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" className="text-sm text-accent hover:underline" disabled={busy} onClick={() => onDone(record, "skip")}>
-            Fill in the form instead
-          </button>
-          <div className="flex gap-2">
-            {at > 0 && (
-              <Button variant="secondary" disabled={busy} onClick={() => setAt(at - 1)}>
-                Back
-              </Button>
-            )}
-            <Button disabled={busy} onClick={next}>
-              {last ? "Open it on the form" : "Next"}
-            </Button>
-          </div>
-        </div>
-      </div>
+    <>
+      <StepModal
+        open
+        onOpenChange={(o) => !o && !busy && onDone(null, "close")}
+        title="New expenditure request"
+        description={`Raising in ${unit.name}.`}
+        size="lg"
+        steps={steps}
+        onFinish={handleFinish}
+        finishLabel="Save draft & open form"
+        loading={busy}
+      />
       {copying && (
         <CopyLinesDialog
           requests={requests.filter((r) => r.id !== record.id)}
@@ -2074,7 +2142,7 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
           }}
         />
       )}
-    </Dialog>
+    </>
   );
 }
 

@@ -203,9 +203,8 @@ function ProfilePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 md:px-8">
       <header>
-        <p className="text-xs font-medium uppercase tracking-wide text-muted">Account</p>
-        <h1 className="text-2xl font-semibold">Your profile</h1>
-        <p className="mt-1 text-sm text-muted">How colleagues see you in Centra: on requests, approvals, the activity log and notices.</p>
+        <p className="text-xs font-medium text-muted">Account</p>
+        <h1 className="text-base font-semibold tracking-[-0.02em]">Your profile</h1>
       </header>
 
       <ProfileDetailsCard me={me} />
@@ -297,8 +296,11 @@ function ProfileDetailsCard({ me }: { me: Me }) {
           (saved.title ? `${saved.name}, ${saved.title}.` : `${saved.name}.`) +
           (saved.digest === "daily" ? " Emails come once a day." : ""),
       );
+      toast("Profile saved.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -324,7 +326,6 @@ function ProfileDetailsCard({ me }: { me: Me }) {
                 <Camera className="h-4 w-4" aria-hidden />
                 Change photo
               </Button>
-              <p className="text-xs text-muted">A clear photo of your face. Colleagues see it on requests, approvals and comments.</p>
             </div>
             <input
               ref={fileRef}
@@ -363,11 +364,10 @@ function ProfileDetailsCard({ me }: { me: Me }) {
               <input type="radio" name="digest" value="daily" checked={digest === "daily"} onChange={() => setDigest("daily")} />
               One email a day at 6:00 with everything since the last one
             </label>
-            <p className="text-xs text-muted">Notices always appear in Centra under the bell either way.</p>
           </fieldset>
 
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" loading={saving}>
               {saving ? "Saving…" : "Save"}
             </Button>
             {status && <p className="text-sm text-muted">{status}</p>}
@@ -409,8 +409,11 @@ function NoticePrefsCard({ me }: { me: Me }) {
       await api("PUT /api/me", { body: { noticePrefs: prefs }, unit: "" });
       await qc.invalidateQueries({ queryKey: ["me"] });
       setStatus("Saved.");
+      toast("Preferences saved.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -421,7 +424,7 @@ function NoticePrefsCard({ me }: { me: Me }) {
       <CardHeader>
         <div>
           <CardTitle>Which notices come by email</CardTitle>
-          <p className="mt-1 text-xs text-muted">Every notice shows under the bell in Centra. Choose which also come by email. If you chose one email a day, these choose what goes in it.</p>
+          <p className="mt-1 text-xs text-muted">Every notice shows under the bell. Choose which also come by email.</p>
         </div>
       </CardHeader>
       <CardBody className="space-y-4">
@@ -442,7 +445,7 @@ function NoticePrefsCard({ me }: { me: Me }) {
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={() => void save()} disabled={saving}>
+          <Button type="button" onClick={() => void save()} loading={saving}>
             {saving ? "Saving…" : "Save choices"}
           </Button>
           {status && <p className="text-sm text-muted">{status}</p>}
@@ -463,7 +466,7 @@ function ReportingLinesCard({ me }: { me: Me }) {
       <CardHeader>
         <div>
           <CardTitle>Who you report to</CardTitle>
-          <p className="mt-1 text-xs text-muted">From the Organisation page. Your expenditure requests go to your line manager unless you choose someone else. Ask HR or an admin if this is wrong.</p>
+          <p className="mt-1 text-xs text-muted">Ask HR or an admin if this is wrong.</p>
         </div>
       </CardHeader>
       <CardBody>
@@ -519,8 +522,11 @@ function PrivateVaultCard() {
       for (const [k, v] of Object.entries(values)) body[k] = v.trim();
       const saved = await api("PUT /api/me/vault", { body, unit: "" });
       setStatus(saved.updatedAt ? `Saved (${String(saved.updatedAt).slice(0, 10)}).` : "Saved.");
+      toast("Private details saved.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -535,7 +541,7 @@ function PrivateVaultCard() {
             Your private details
           </CardTitle>
           <p className="mt-1 text-xs text-muted">
-            Kept in the restricted vault, apart from your ordinary record: only you and the few people the group has named can see them, and each time one of them opens your record it is logged. HR uses them for payroll, statutory returns and emergencies.
+            Only you and the people the group has named can see these. Each view is logged.
           </p>
         </div>
       </CardHeader>
@@ -570,7 +576,7 @@ function PrivateVaultCard() {
               ))}
             </datalist>
             <div className="flex flex-wrap items-center gap-3">
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" loading={saving}>
                 {saving ? "Saving…" : "Save private details"}
               </Button>
               {status && <p className="text-sm text-muted">{status}</p>}
@@ -610,8 +616,11 @@ function SignatureCard() {
       qc.setQueryData(["me", "signature"], res.signature);
       setResetKey((k) => k + 1);
       setStatus("Saved. Your approvals are signed with it.");
+      toast("Signature saved.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -625,8 +634,11 @@ function SignatureCard() {
       qc.setQueryData(["me", "signature"], res.signature);
       setResetKey((k) => k + 1);
       setStatus("Removed. You will sign each approval by hand.");
+      toast("Signature removed.");
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -637,13 +649,12 @@ function SignatureCard() {
       <CardHeader>
         <div>
           <CardTitle>Your signature</CardTitle>
-          <p className="mt-1 text-xs text-muted">Used to sign your approvals and printed on the expenditure form. You can still sign fresh on any step.</p>
         </div>
       </CardHeader>
       <CardBody className="space-y-4">
         <SignatureField key={resetKey} onChange={onChange} />
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" onClick={() => void save()} disabled={saving}>
+          <Button type="button" onClick={() => void save()} loading={saving}>
             {saving ? "Saving…" : "Save signature"}
           </Button>
           {Boolean(saved) && (
@@ -693,10 +704,13 @@ function StandInsCard({ me }: { me: Me }) {
     try {
       const saved = await rawApi<StandIn>("POST", "/api/stand-ins", { standIn, startsOn, endsOn, note }, "");
       setStatus(`${saved.standInName || saved.standIn} will stand in for you from ${saved.startsOn} to ${saved.endsOn}. They have been told.`);
+      toast("Stand-in saved.");
       setNote("");
       await qc.invalidateQueries({ queryKey: ["stand-ins"] });
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSaving(false);
     }
@@ -721,7 +735,7 @@ function StandInsCard({ me }: { me: Me }) {
             When you are away
           </CardTitle>
           <p className="mt-1 text-xs text-muted">
-            Name a stand-in for the days you are away. They receive your notices and can act with your roles (never admin) and give your sign-offs. Everything they do is recorded under their own name.
+            They act with your roles, never admin, and are recorded under their own name.
           </p>
         </div>
       </CardHeader>
@@ -747,7 +761,7 @@ function StandInsCard({ me }: { me: Me }) {
             <Input id="away-note" maxLength={200} placeholder="Annual leave" value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2 lg:col-span-4">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" loading={saving}>
               {saving ? "Saving…" : "Set stand-in"}
             </Button>
             {status && <p className="text-sm text-muted">{status}</p>}
@@ -824,7 +838,7 @@ function SessionsCard() {
             <Laptop className="h-4 w-4 text-muted" aria-hidden />
             Where you are signed in
           </CardTitle>
-          <p className="mt-1 text-xs text-muted">Each sign-in lasts 12 hours. End any you do not recognise, or that are on a computer you no longer use.</p>
+          <p className="mt-1 text-xs text-muted">Each sign-in lasts 12 hours.</p>
         </div>
         {othersCount > 0 && (
           <Button type="button" variant="secondary" size="sm" onClick={() => void endOthers()}>
@@ -941,9 +955,6 @@ function PushNoticesCard() {
             <Bell className="h-4 w-4 text-muted" aria-hidden />
             Lock-screen notices
           </CardTitle>
-          <p className="mt-1 text-xs text-muted">
-            Get Centra&apos;s notices on this phone or computer&apos;s lock screen, even with Centra closed: approvals waiting for you, requests sent back, payments made. On an iPhone, first add Centra to the home screen (Share, then Add to Home Screen) and open it from there.
-          </p>
         </div>
       </CardHeader>
       <CardBody className="space-y-4">
@@ -1234,7 +1245,7 @@ function AuthenticatorCard() {
                 <Button type="button" variant="secondary" onClick={() => setSetupData(null)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={busy}>
+                <Button type="submit" loading={busy}>
                   {busy ? "Checking…" : "Turn it on"}
                 </Button>
               </div>
@@ -1260,7 +1271,7 @@ function AuthenticatorCard() {
               <Button type="button" variant="secondary" onClick={() => setRemoveOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="danger" disabled={busy}>
+              <Button type="submit" variant="danger" loading={busy}>
                 {busy ? "Removing…" : "Remove it"}
               </Button>
             </div>
@@ -1305,8 +1316,11 @@ function ReportsByEmailCard() {
     try {
       await rawApi("POST", "/api/reports/send", { report: r.report }, unit?.id);
       setStatus(`${r.label} sent to your email.`);
+      toast(`${r.label} sent to your email.`);
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : String(err));
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(msg);
+      toast(msg, "warn");
     } finally {
       setSending(null);
     }
@@ -1320,11 +1334,9 @@ function ReportsByEmailCard() {
             <Mail className="h-4 w-4 text-muted" aria-hidden />
             Reports by email
           </CardTitle>
-          <p className="mt-1 text-xs text-muted">
-            {data.allowed
-              ? `For ${data.company}, sent to you with a PDF. Only people with the finance role on the company can have them; they stop by themselves if that changes.`
-              : `You do not have the finance role on ${data.company}, so its reports cannot be sent to you.`}
-          </p>
+          {!data.allowed && (
+            <p className="mt-1 text-xs text-muted">{`You do not have the finance role on ${data.company}, so its reports cannot be sent to you.`}</p>
+          )}
         </div>
       </CardHeader>
       <CardBody className="space-y-3">
@@ -1339,7 +1351,7 @@ function ReportsByEmailCard() {
                     {r.lastSentAt ? ` (last sent ${String(r.lastSentAt).slice(0, 10)})` : ""}
                   </span>
                 </label>
-                <Button type="button" variant="secondary" size="sm" disabled={sending === r.report} onClick={() => void sendNow(r)}>
+                <Button type="button" variant="secondary" size="sm" loading={sending === r.report} onClick={() => void sendNow(r)}>
                   {sending === r.report ? "Sending…" : "Send me one now"}
                 </Button>
               </li>
@@ -1365,7 +1377,7 @@ function AccessCard({ units }: { units: Unit[] }) {
         <div>
           <CardTitle>Your access</CardTitle>
           <p className="mt-1 text-xs text-muted">
-            {units.length ? "Each role covers the unit and every unit beneath it. An admin changes these." : "This account has no role on any unit yet. Ask an admin to add you."}
+            {units.length ? null : "This account has no role on any unit yet. Ask an admin to add you."}
           </p>
         </div>
       </CardHeader>
@@ -1387,7 +1399,7 @@ function AccessCard({ units }: { units: Unit[] }) {
                     <td className="py-2 pr-3">{u.path && u.path.length ? u.path.join(" / ") : u.name}</td>
                     <td className="whitespace-nowrap py-2 pr-3">{KIND_LABEL[u.kind] || u.kind}</td>
                     <td className="whitespace-nowrap py-2 pr-3">
-                      {u.role ? <Badge tone={u.role === "admin" ? "warn" : u.role === "finance" ? "ok" : "neutral"}>{u.role}</Badge> : <span className="text-muted">—</span>}
+                      {u.role ? <Badge tone={u.role === "admin" ? "warn" : u.role === "finance" ? "ok" : "neutral"}>{u.role}</Badge> : <span className="text-muted">–</span>}
                     </td>
                     <td className="py-2 text-muted">{u.role ? ROLE_CAN[u.role] || "" : ""}</td>
                   </tr>

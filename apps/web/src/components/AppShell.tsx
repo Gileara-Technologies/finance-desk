@@ -1,167 +1,87 @@
-import * as Drawer from "@radix-ui/react-dialog";
-import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
-import { Archive, Bell, CalendarRange, FolderKanban, GraduationCap, Kanban, BookOpenCheck, FileSignature, Megaphone, MessageSquarePlus, MessagesSquare, Network, UsersRound, Stamp, Banknote, Briefcase, Target, Gauge, Clock3, ShieldAlert, FileBarChart, ListChecks, ListTodo, Waypoints, ArrowLeft, ArrowRight, ArrowLeftRight, Boxes, Building, CircleHelp, CalendarDays, CalendarCheck, ClipboardCheck, Contact, FileClock, TreePalm, Settings2, Home, IdCard, Laptop, LogOut, Menu as MenuIcon, Monitor, Moon, ListChecks as TrackerIcon, LineChart, Landmark, FileText, Wallet, PiggyBank, BookOpen, Coins, ReceiptText, CreditCard, Calculator, FileSpreadsheet, Network as GroupIcon, Inbox, ClipboardList, Gavel, Truck, Handshake, Scale, Receipt, Sparkles, Sun, User, Users, X, RefreshCw } from "lucide-react";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { api, auth, serverUrl } from "@/lib/api";
-import { address, requestInit } from "@/lib/platform";
-import { MODULES, type ModuleKey } from "@/lib/modules";
-import { clearSeen } from "@/lib/news";
+import { ConfirmHost } from "@/lib/confirm";
+import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { AiAssistant } from "@/components/AiAssistant";
+import { OfflineBanner } from "@/components/OfflineScreen";
+import { CommandPalette, ShortcutsModal } from "@/components/shell/CommandPalette";
+import { MobileDrawer } from "@/components/shell/MobileDrawer";
+import { ModuleRail } from "@/components/shell/ModuleRail";
+import { ModuleSidebar } from "@/components/shell/ModuleSidebar";
+import { StatusBar } from "@/components/shell/StatusBar";
+import { TitleBar } from "@/components/shell/TitleBar";
+import { WorkspaceTabs } from "@/components/shell/WorkspaceTabs";
+import { sortTables } from "@/lib/sortTables";
+import { fitTables } from "@/lib/fitTables";
+import { api } from "@/lib/api";
+import type { ModuleKey } from "@/lib/modules";
+import { accessibleModules, findBreadcrumb, MODULE_HOME, navForModule } from "@/lib/nav";
+import { address, desktop, onTrayNavigate, requestInit } from "@/lib/platform";
 import { useCurrentUnit, useMe } from "@/lib/session";
-import { useTheme } from "@/lib/theme";
-import { checkForUpdates, VersionLine } from "./DesktopUpdate";
-import { NotificationsBell } from "./NotificationsBell";
-import { OfflineBanner } from "./OfflineScreen";
-import { UnitPicker } from "./UnitPicker";
-import { Toaster, toast } from "@/lib/toast";
-import { canSee, type FinancePage } from "@/lib/access";
+import { closeTab, reopenClosedTab, syncActiveTab, useWorkspaceTabs } from "@/lib/tabs";
+import { Toaster } from "@/lib/toast";
 
-/** A sidebar entry. Entries that share a group sit under one heading. */
-type NavItem = { label: string; icon: ReactNode; to?: string; href?: string; group?: string };
+const SIDEBAR_OPEN_KEY = "centra.sidebar.open";
+const SIDEBAR_WIDTH_KEY = "centra.sidebar.width";
+const DEFAULT_SIDEBAR_WIDTH = 224;
+const MIN_SIDEBAR_WIDTH = 188;
+const MAX_SIDEBAR_WIDTH = 304;
 
-/** Centra's own menu. */
-function centraNav(isAdmin: boolean): NavItem[] {
-  return [
-    { label: "Centra home", icon: <Home className="h-4 w-4" />, to: "/", group: "Group" },
-    { label: "Organisation", icon: <Building className="h-4 w-4" />, to: "/org", group: "Group" },
-    ...(isAdmin ? [{ label: "People and access", icon: <Users className="h-4 w-4" />, to: "/people", group: "Group" }] : []),
-    { label: "Your profile", icon: <User className="h-4 w-4" />, to: "/profile", group: "You" },
-    { label: "What's new", icon: <Sparkles className="h-4 w-4" />, to: "/changes", group: "You" },
-    { label: "Help", icon: <CircleHelp className="h-4 w-4" />, to: "/help", group: "You" },
-  ];
+function loadBool(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === "1";
+  } catch {
+    return fallback;
+  }
 }
 
-/** Centra HR's menu. The People list is for HR officers and admins. */
-function hrNav(keepsRecords: boolean): NavItem[] {
-  return [
-    { label: "HR home", icon: <Home className="h-4 w-4" />, to: "/hr", group: "Me" },
-    { label: "My record", icon: <IdCard className="h-4 w-4" />, to: "/hr/me", group: "Me" },
-    { label: "My leave", icon: <TreePalm className="h-4 w-4" />, to: "/hr/leave", group: "Me" },
-    { label: "My tasks", icon: <ListTodo className="h-4 w-4" />, to: "/hr/tasks", group: "Me" },
-    { label: "My training", icon: <GraduationCap className="h-4 w-4" />, to: "/hr/training/me", group: "Me" },
-    { label: "Leave to approve", icon: <CalendarCheck className="h-4 w-4" />, to: "/hr/leave/approvals", group: "Team" },
-    { label: "Leave calendar", icon: <CalendarDays className="h-4 w-4" />, to: "/hr/leave/calendar", group: "Team" },
-    { label: "My team", icon: <UsersRound className="h-4 w-4" />, to: "/hr/team", group: "Team" },
-    { label: "HR approvals", icon: <Stamp className="h-4 w-4" />, to: "/hr/approvals", group: "Team" },
-    { label: "Reviews and goals", icon: <Target className="h-4 w-4" />, to: "/hr/reviews", group: "Team" },
-    { label: "Attendance", icon: <Clock3 className="h-4 w-4" />, to: "/hr/attendance", group: "Team" },
-    { label: "Timesheets", icon: <FileClock className="h-4 w-4" />, to: "/hr/timesheets", group: "Team" },
-    { label: "Cases", icon: <ShieldAlert className="h-4 w-4" />, to: "/hr/cases", group: "Team" },
-    { label: "Contract documents", icon: <FileSignature className="h-4 w-4" />, to: "/hr/documents", group: "Team" },
-    { label: "Open roles", icon: <Megaphone className="h-4 w-4" />, to: "/hr/open-roles", group: "Hiring" },
-    { label: "My interviews", icon: <MessagesSquare className="h-4 w-4" />, to: "/hr/interviews", group: "Hiring" },
-    { label: "Recruitment", icon: <Briefcase className="h-4 w-4" />, to: "/hr/recruitment", group: "Hiring" },
-    ...(keepsRecords
-      ? [
-          { label: "People", icon: <Contact className="h-4 w-4" />, to: "/hr/people", group: "Records" },
-          { label: "Reporting lines", icon: <Network className="h-4 w-4" />, to: "/hr/lines", group: "Records" },
-          { label: "Due and expiring", icon: <FileClock className="h-4 w-4" />, to: "/hr/contracts", group: "Records" },
-          { label: "Detail changes", icon: <ClipboardCheck className="h-4 w-4" />, to: "/hr/changes", group: "Records" },
-          { label: "Onboarding and exits", icon: <Waypoints className="h-4 w-4" />, to: "/hr/lifecycle", group: "Records" },
-          { label: "Pay", icon: <Banknote className="h-4 w-4" />, to: "/hr/pay", group: "Pay and performance" },
-          { label: "Performance", icon: <Gauge className="h-4 w-4" />, to: "/hr/performance", group: "Pay and performance" },
-          { label: "Training", icon: <BookOpenCheck className="h-4 w-4" />, to: "/hr/training", group: "Pay and performance" },
-          { label: "Reports", icon: <FileBarChart className="h-4 w-4" />, to: "/hr/reports", group: "Pay and performance" },
-          { label: "Leave settings", icon: <Settings2 className="h-4 w-4" />, to: "/hr/leave/settings", group: "Settings" },
-          { label: "Checklist settings", icon: <ListChecks className="h-4 w-4" />, to: "/hr/checklists", group: "Settings" },
-        ]
-      : []),
-  ];
+function loadWidth(): number {
+  try {
+    const n = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
+    if (Number.isFinite(n) && n >= MIN_SIDEBAR_WIDTH && n <= MAX_SIDEBAR_WIDTH) return n;
+  } catch {
+    // ignore
+  }
+  return DEFAULT_SIDEBAR_WIDTH;
 }
 
-/**
- * Centra Finance's menu — strictly Finance pages.
- */
-function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
-  const i = (C: typeof Home) => <C className="h-4 w-4" />;
-  const items: (NavItem & { page: FinancePage })[] = [
-    { page: "home", label: "Finance home", icon: i(Home), to: "/finance", group: "Overview" },
-    { page: "tracker", label: "Tracker", icon: i(TrackerIcon), to: "/finance/tracker", group: "Overview" },
-    { page: "insights", label: "Insights", icon: i(LineChart), to: "/finance/insights", group: "Overview" },
-    { page: "group", label: "Group", icon: i(GroupIcon), to: "/finance/group", group: "Overview" },
-    { page: "request", label: "Invoice tickets", icon: i(Inbox), to: "/finance/request", group: "Sales" },
-    { page: "quotes", label: "Quotes", icon: i(FileText), to: "/finance/quotes", group: "Sales" },
-    { page: "invoices", label: "Invoices", icon: i(ReceiptText), to: "/finance/invoices", group: "Sales" },
-    { page: "statements", label: "Client statements", icon: i(FileSpreadsheet), to: "/finance/statements", group: "Sales" },
-    { page: "online", label: "Online payments", icon: i(CreditCard), to: "/finance/online", group: "Sales" },
-    { page: "expenditure", label: "Expenditure", icon: i(Wallet), to: "/finance/expenditure", group: "Spending" },
-    { page: "budget", label: "Budget", icon: i(PiggyBank), to: "/finance/budget", group: "Spending" },
-    { page: "suppliers", label: "Suppliers", icon: i(Truck), to: "/finance/payables", group: "Spending" },
-    { page: "petty", label: "Petty cash", icon: i(Coins), to: "/finance/petty", group: "Spending" },
-    { page: "payroll", label: "Payroll", icon: i(Banknote), to: "/finance/payroll", group: "Spending" },
-    { page: "payroll", label: "Internal billing", icon: i(ArrowLeftRight), to: "/finance/internal-billing", group: "Spending" },
-    { page: "bank", label: "Bank", icon: i(Landmark), to: "/finance/bank", group: "Accounts" },
-    { page: "tax", label: "Tax", icon: i(Calculator), to: "/finance/tax", group: "Accounts" },
-    { page: "books", label: "Books", icon: i(BookOpen), to: "/finance/books", group: "Accounts" },
-    { page: "settings", label: "Company settings", icon: i(Settings2), to: "/finance/settings", group: "Settings" },
-  ];
-  return items.filter((n) => see(n.page));
+function isEditableTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
 }
-
-/** Centra Procurement's menu — strictly Procurement pages. */
-function procurementNav(): NavItem[] {
-  return [
-    { label: "Procurement home", icon: <Home className="h-4 w-4" />, to: "/procurement", group: "Work" },
-    { label: "Requisitions", icon: <ClipboardList className="h-4 w-4" />, to: "/procurement/requisitions", group: "Work" },
-    { label: "Sourcing", icon: <Gavel className="h-4 w-4" />, to: "/procurement/sourcing", group: "Work" },
-    { label: "Procurement approvals", icon: <Stamp className="h-4 w-4" />, to: "/procurement/approvals", group: "Work" },
-    { label: "Suppliers", icon: <Truck className="h-4 w-4" />, to: "/procurement/suppliers", group: "Suppliers and orders" },
-    { label: "Framework agreements", icon: <Handshake className="h-4 w-4" />, to: "/procurement/frameworks", group: "Suppliers and orders" },
-    { label: "Purchase orders", icon: <Receipt className="h-4 w-4" />, to: "/procurement/orders", group: "Suppliers and orders" },
-    { label: "Reports", icon: <FileBarChart className="h-4 w-4" />, to: "/procurement/reports", group: "Rules" },
-    { label: "Policy", icon: <Scale className="h-4 w-4" />, to: "/procurement/policy", group: "Rules" },
-  ];
-}
-
-/** Centra Inventory's menu — strictly Inventory & Assets pages. */
-function inventoryNav(): NavItem[] {
-  return [
-    { label: "Overview", icon: <Home className="h-4 w-4" />, to: "/inventory", group: "Overview" },
-    { label: "Stock & Catalogue", icon: <Boxes className="h-4 w-4" />, to: "/inventory/stock", group: "Stock" },
-    { label: "Movements & GRNs", icon: <ArrowLeftRight className="h-4 w-4" />, to: "/inventory/movements", group: "Stock" },
-    { label: "Requisitions", icon: <ClipboardList className="h-4 w-4" />, to: "/inventory/requisitions", group: "Operations" },
-    { label: "Stocktakes", icon: <ClipboardCheck className="h-4 w-4" />, to: "/inventory/stocktakes", group: "Operations" },
-    { label: "Fixed Assets", icon: <Laptop className="h-4 w-4" />, to: "/inventory/assets", group: "Assets" },
-  ];
-}
-
-/** Centra Projects' menu — strictly Projects & Tasks pages. */
-function projectsNav(): NavItem[] {
-  return [
-    { label: "Overview", icon: <Home className="h-4 w-4" />, to: "/projects", group: "Overview" },
-    { label: "All Tasks", icon: <ListChecks className="h-4 w-4" />, to: "/projects/tasks", group: "Work" },
-    { label: "Board", icon: <Kanban className="h-4 w-4" />, to: "/projects/board", group: "Work" },
-    { label: "Archive", icon: <Archive className="h-4 w-4" />, to: "/projects/archive", group: "Work" },
-    { label: "Projects", icon: <FolderKanban className="h-4 w-4" />, to: "/projects/projects", group: "Planning" },
-    { label: "Roadmap", icon: <CalendarRange className="h-4 w-4" />, to: "/projects/roadmap", group: "Planning" },
-    { label: "Teams", icon: <UsersRound className="h-4 w-4" />, to: "/projects/teams", group: "Planning" },
-    { label: "Notifications", icon: <Bell className="h-4 w-4" />, to: "/projects/notifications", group: "Workspace" },
-    { label: "Feedback", icon: <MessageSquarePlus className="h-4 w-4" />, to: "/projects/feedback", group: "Workspace" },
-  ];
-}
-
-const navClass = "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-side-text hover:bg-white/5 hover:text-white";
 
 export function AppShell({ module = "centra", children }: { module?: ModuleKey; children: ReactNode }) {
   const me = useMe().data;
   const unit = useCurrentUnit();
-  const mod = MODULES[module];
-  const isAdmin = (me?.units ?? []).some((u) => u.role === "admin");
-  const keepsRecords = (me?.units ?? []).some((u) => u.hr === "officer" || u.hr === "admin");
-  const nav =
-    module === "hr"
-      ? hrNav(keepsRecords)
-      : module === "procurement"
-        ? procurementNav()
-        : module === "finance"
-          ? financeNav((page) => canSee(page, me, unit))
-          : module === "inventory"
-            ? inventoryNav()
-            : module === "projects"
-              ? projectsNav()
-              : centraNav(isAdmin);
-  const [theme, setTheme] = useTheme();
+  const nav = navForModule(module, me, unit);
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const router = useRouter();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const { tabs, activeId } = useWorkspaceTabs();
+  const tabCount = tabs.length;
+  const cleanPath = pathname.replace(/^\/next(?=\/|$)/, "") || "/";
+  const crumb = findBreadcrumb(pathname, module, nav);
+  const pageTitle =
+    crumb.pageLabel === "Overview"
+      ? `${crumb.moduleTitle} overview`
+      : crumb.pageLabel === "Home"
+        ? "Centra home"
+        : (crumb.pageLabel ?? crumb.moduleTitle);
+
+  const [sidebarOpen, setSidebarOpen] = useState(() => loadBool(SIDEBAR_OPEN_KEY, true));
+  const [sidebarWidth, setSidebarWidth] = useState(loadWidth);
+  const [resizing, setResizing] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshTimerRef = useRef<number | null>(null);
+
   const { data: health } = useQuery({
     queryKey: ["health"],
     queryFn: async () => {
@@ -173,21 +93,40 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     gcTime: Infinity,
     retry: false,
   });
-  const winEnv = typeof window !== "undefined" ? (window as { CENTRA_CONFIG?: { environment?: string } }).CENTRA_CONFIG?.environment : undefined;
+  const winEnv =
+    typeof window !== "undefined" ? (window as { CENTRA_CONFIG?: { environment?: string } }).CENTRA_CONFIG?.environment : undefined;
   const isSandbox = (health?.environment ?? winEnv) === "sandbox";
-  const qc = useQueryClient();
-  const navigate = useNavigate();
-  const router = useRouter();
-  const signOut = async () => {
-    await auth.signOut().catch(() => undefined);
-    clearSeen();
-    qc.clear();
-    navigate({ to: "/signin" });
-  };
   const isHolding = unit?.kind === "holding";
   const myEmail = (me?.email ?? "").toLowerCase();
 
-  // Apply the active module theme hue (centra, finance, hr, procurement, inventory) on <html>
+  const toggleSidebar = useCallback(() => {
+    setSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_OPEN_KEY, next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  /** Soft data refresh: invalidates active queries cleanly instead of flashing a full page reload. */
+  const softRefresh = useCallback(() => {
+    setRefreshing(true);
+    void qc.invalidateQueries().finally(() => {
+      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = window.setTimeout(() => setRefreshing(false), 450);
+    });
+  }, [qc]);
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current) window.clearTimeout(refreshTimerRef.current);
+    };
+  }, []);
+
+  // Apply the active module theme hue (centra, finance, hr, procurement, inventory, projects) on <html>
   // so light and dark tokens adapt cleanly to each module while Centra Home stays default dark blue.
   useEffect(() => {
     const root = document.documentElement;
@@ -197,8 +136,43 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     };
   }, [module]);
 
-  // Other people's changes arrive every 15 seconds while the app is visible, as the old pages did:
-  // the lists refresh, and screens that listen for "centra:changed" (invoices) update their open record.
+  // Keep the active workspace tab and recent routes list synced with route changes.
+  useEffect(() => {
+    syncActiveTab(cleanPath, pageTitle, module);
+  }, [cleanPath, pageTitle, module]);
+
+  // Drag-to-resize sidebar width (Linear-style)
+  const startResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = sidebarWidth;
+    setResizing(true);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const onMove = (ev: MouseEvent) => {
+      const next = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, startW + (ev.clientX - startX)));
+      setSidebarWidth(next);
+    };
+    const onUp = (ev: MouseEvent) => {
+      const finalW = Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, startW + (ev.clientX - startX)));
+      setSidebarWidth(finalW);
+      setResizing(false);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      try {
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(finalW));
+      } catch {
+        // ignore
+      }
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  };
+
+  // Other people's changes arrive every 15 seconds while the app is visible.
   useEffect(() => {
     let since = new Date().toISOString();
     const tick = async () => {
@@ -227,15 +201,15 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     };
   }, [myEmail, qc]);
 
-  // On a phone every table reads as a list of records (styles.css). Each cell is told its column's
-  // name; the first cell is the record's heading, and a nameless cell of buttons is its action row.
+  // Records stay tables at every width, sortable by their headings. A table that is a form stacks on a phone (styles.css).
   useEffect(() => {
     const mark = (cell: Element, name: string, on: boolean) => {
       if (cell.hasAttribute(name) !== on) cell.toggleAttribute(name, on);
     };
     const stack = () => {
       document.querySelectorAll("table").forEach((table) => {
-        table.classList.add("stack-table");
+        const form = Boolean(table.querySelector('tbody :is(input:not([type="checkbox"], [type="radio"]), select, textarea)'));
+        table.classList.toggle("stack-table", form);
         const heads = [...table.querySelectorAll("thead th")].map((th) => th.textContent?.trim() ?? "");
         if (!heads.length) return;
         table.querySelectorAll("tbody tr, tfoot tr").forEach((tr) => {
@@ -260,186 +234,204 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     return () => observer.disconnect();
   }, []);
 
-  // The refresh button and F5 reload the page, as in the old app.
-  const refresh = () => window.location.reload();
+  useEffect(() => sortTables(), []);
+  useEffect(() => fitTables(), []);
+
+  // System tray quick-launch navigation (Windows/macOS/Linux Tauri)
   useEffect(() => {
+    return onTrayNavigate((path) => {
+      void navigate({ to: path });
+    });
+  }, [navigate]);
+
+  // Desktop-native context menu guard: suppress browser right-click menu on UI chrome in Tauri,
+  // while preserving copy/paste menus inside inputs and when text is selected.
+  useEffect(() => {
+    if (!desktop) return;
+    const onContextMenu = (e: MouseEvent) => {
+      if (isEditableTarget(e.target)) return;
+      const selection = window.getSelection()?.toString();
+      if (selection && selection.length > 0) return;
+      e.preventDefault();
+    };
+    window.addEventListener("contextmenu", onContextMenu);
+    return () => window.removeEventListener("contextmenu", onContextMenu);
+  }, []);
+
+  // Global desktop keyboard shortcuts (Ctrl/Cmd+K, Ctrl/Cmd+B, Ctrl/Cmd+J, Ctrl/Cmd+W, Ctrl/Cmd+Shift+T, Ctrl/Cmd+1..6, Alt+Left/Right, F5, ?)
+  useEffect(() => {
+    const mods = accessibleModules(me, unit);
     const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+
+      if (mod && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      if (mod && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+
+      if (mod && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setAiOpen((prev) => !prev);
+        return;
+      }
+
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "w") {
+        if (tabCount > 1 && activeId) {
+          e.preventDefault();
+          const next = closeTab(activeId);
+          if (next) void navigate({ to: next.path });
+        }
+        return;
+      }
+
+      if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "t") {
+        const restored = reopenClosedTab();
+        if (restored) {
+          e.preventDefault();
+          void navigate({ to: restored.path });
+        }
+        return;
+      }
+
+      if (mod && !e.shiftKey && !e.altKey && e.key >= "1" && e.key <= "6") {
+        const target = mods[Number(e.key) - 1];
+        if (target) {
+          e.preventDefault();
+          void navigate({ to: MODULE_HOME[target] });
+        }
+        return;
+      }
+
+      if (e.altKey && e.key === "ArrowLeft") {
+        e.preventDefault();
+        router.history.back();
+        return;
+      }
+      if (e.altKey && e.key === "ArrowRight") {
+        e.preventDefault();
+        router.history.forward();
+        return;
+      }
+
       if (e.key === "F5") {
         e.preventDefault();
-        refresh();
+        if (e.shiftKey) window.location.reload();
+        else softRefresh();
+        return;
+      }
+
+      if (desktop && mod && e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        if (e.shiftKey) window.location.reload();
+        else softRefresh();
+        return;
+      }
+
+      if (e.key === "?" && !mod && !e.altKey && !isEditableTarget(e.target)) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [me, unit, navigate, router, toggleSidebar, softRefresh, tabCount, activeId]);
+
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden" style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}>
-      {isSandbox && (
-        <div
-          role="status"
-          className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/40 bg-amber-400 px-4 py-1.5 text-center text-xs font-semibold tracking-wide text-amber-950"
-        >
-          <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>SANDBOX ENVIRONMENT — Test data only (isolated from live production)</span>
-        </div>
-      )}
+    <div
+      className="cx-rail flex h-full w-full flex-col overflow-hidden"
+      style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}
+    >
+      {isSandbox && <div className="h-[2px] w-full shrink-0 bg-amber-400" aria-hidden="true" />}
+
+      {/* Unified 38px Desktop Titlebar / 48px Mobile Top Bar */}
+      <TitleBar
+        module={module}
+        nav={nav}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={toggleSidebar}
+        onOpenMobileMenu={() => setMobileOpen(true)}
+        onOpenPalette={() => setPaletteOpen(true)}
+        onToggleAi={() => setAiOpen((prev) => !prev)}
+        aiOpen={aiOpen}
+        onRefresh={softRefresh}
+        refreshing={refreshing}
+        isSandbox={isSandbox}
+      />
+
       <OfflineBanner />
+
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <Toaster />
-        <aside className="cx-sidebar hidden w-62 shrink-0 select-none flex-col border-r border-white/5 md:flex">
-          <SideNav module={module} nav={nav} />
-        </aside>
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-15 shrink-0 select-none items-center gap-3 border-b border-border bg-surface px-4 shadow-[0_1px_2px_rgba(16,24,40,0.04)] md:px-6">
-          <PhoneMenu module={module} nav={nav} isHolding={isHolding} />
-          <UnitPicker />
-          <div className="flex-1" />
-          <button type="button" title="Back" aria-label="Back" onClick={() => router.history.back()} className="hidden min-[480px]:inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <button type="button" title="Forward" aria-label="Forward" onClick={() => router.history.forward()} className="hidden min-[480px]:inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
-            <ArrowRight className="h-4 w-4" />
-          </button>
-          <button type="button" title="Refresh (F5)" aria-label="Refresh" onClick={refresh} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text">
-            <RefreshCw className="h-4 w-4" />
-          </button>
-          <NotificationsBell />
-          <Menu.Root>
-            <Menu.Trigger aria-label="Your account" className="inline-flex h-9 items-center gap-2 rounded-md px-2 hover:bg-surface-2">
-              {me?.photoAt ? (
-                <Photo src={`/api/people/photo?email=${encodeURIComponent(me.email)}&v=${encodeURIComponent(me.photoAt)}`} alt="" className="h-8 w-8 rounded-full object-cover" />
-              ) : (
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white">{(me?.name || me?.email || "?").slice(0, 1).toUpperCase()}</span>
-              )}
-              <span className="hidden text-sm sm:inline">{me?.name || me?.email}</span>
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border border-border bg-surface p-1 shadow-lg">
-                <div className="px-2 py-2">
-                  <p className="text-sm font-medium">{me?.name || me?.email}</p>
-                  {me?.title && <p className="text-xs text-muted">{me.title}</p>}
-                </div>
-                <Menu.Separator className="my-1 h-px bg-border" />
-                <Menu.Item onSelect={() => navigate({ to: "/changes" })} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2">
-                  <Sparkles className="h-4 w-4" />
-                  What's new
-                </Menu.Item>
-                <Menu.Separator className="my-1 h-px bg-border" />
-                <Menu.Label className="px-2 py-1 text-xs text-muted">Look</Menu.Label>
-                {(
-                  [
-                    ["light", "Light", <Sun key="s" className="h-4 w-4" />],
-                    ["dark", "Dark", <Moon key="m" className="h-4 w-4" />],
-                    ["system", "Auto", <Monitor key="a" className="h-4 w-4" />],
-                  ] as const
-                ).map(([value, label, icon]) => (
-                  <Menu.Item key={value} onSelect={() => setTheme(value)} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2">
-                    {icon}
-                    <span className="flex-1">{label}</span>
-                    {theme === value && <span className="text-xs text-accent">On</span>}
-                  </Menu.Item>
-                ))}
-                <Menu.Separator className="my-1 h-px bg-border" />
-                <Menu.Item onSelect={() => void checkForUpdates()} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm outline-none data-[highlighted]:bg-surface-2">
-                  <RefreshCw className="h-4 w-4" />
-                  Check for updates
-                </Menu.Item>
-                <Menu.Separator className="my-1 h-px bg-border" />
-                <Menu.Item onSelect={signOut} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-danger outline-none data-[highlighted]:bg-surface-2">
-                  <LogOut className="h-4 w-4" />
-                  Sign out
-                </Menu.Item>
-              </Menu.Content>
-            </Menu.Portal>
-          </Menu.Root>
-        </header>
-          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain">{children}</main>
+        <ConfirmHost />
+
+        {/* Discord-style 56px Persistent Module Rail (desktop) */}
+        <div className="hidden md:flex">
+          <ModuleRail activeModule={module} onOpenShortcuts={() => setShortcutsOpen(true)} />
+        </div>
+
+        {/* Linear-style Resizable & Collapsible Sidebar (desktop) */}
+        {sidebarOpen && (
+          <aside
+            style={{ width: sidebarWidth }}
+            className="cx-sidebar relative hidden shrink-0 flex-col border-r border-white/[0.06] md:flex"
+          >
+            <ModuleSidebar module={module} nav={nav} />
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize sidebar"
+              onMouseDown={startResize}
+              className={`absolute inset-y-0 right-0 z-20 w-1 cursor-col-resize transition-colors ${
+                resizing ? "bg-[var(--cx-module)]" : "hover:bg-[var(--cx-module)]/60"
+              }`}
+            />
+          </aside>
+        )}
+
+        {/* Inset Rounded Workspace Canvas */}
+        <div className="cx-canvas flex min-w-0 flex-1 overflow-hidden">
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <WorkspaceTabs />
+            <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain">{children}</main>
+          </div>
+          <AiAssistant open={aiOpen} onOpenChange={setAiOpen} />
         </div>
       </div>
+
+      {/* Slim 24px Desktop OS Status Bar */}
+      <StatusBar
+        onOpenPalette={() => setPaletteOpen(true)}
+        onToggleAi={() => setAiOpen((prev) => !prev)}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        aiOpen={aiOpen}
+      />
+
+      {/* Mobile Dual-Pane Drawer (Rail + Sidebar) */}
+      <MobileDrawer
+        open={mobileOpen}
+        onOpenChange={setMobileOpen}
+        module={module}
+        nav={nav}
+        isHolding={isHolding}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+      />
+
+      {/* Linear-style Command Palette & Shortcuts Overlay */}
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        onToggleSidebar={toggleSidebar}
+        onRefresh={softRefresh}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+      />
+      <ShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
     </div>
   );
-}
-
-/** The module's name and menu: the sidebar on wide screens, and the phone menu's panel. */
-function SideNav({ module, nav }: { module: ModuleKey; nav: NavItem[] }) {
-  const mod = MODULES[module];
-  return (
-    <>
-      <div className="flex items-center gap-3 px-5 py-5">
-        <img src={mod.mark} alt="" className="h-8 w-8" />
-        <span className="text-base font-semibold text-white">{mod.title}</span>
-      </div>
-      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-4" aria-label={mod.title}>
-        {module !== "centra" && (
-          <Link to="/" className={`${navClass} mb-2 text-side-muted`}>
-            <ArrowLeft className="h-4 w-4" />
-            All of Centra
-          </Link>
-        )}
-        {nav.map((item, i) => (
-          <Fragment key={item.label}>
-            {item.group && item.group !== nav[i - 1]?.group && <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-side-muted first:pt-0">{item.group}</p>}
-            {item.to ? (
-              <Link to={item.to} className={navClass} activeProps={{ className: "bg-white/10 !text-white shadow-[inset_3px_0_0_var(--cx-module)]" }} activeOptions={{ exact: item.to === "/" || item.to === "/hr" || item.to === "/finance" || item.to === "/procurement" || item.to === "/inventory" || item.to === "/projects" }}>
-                {item.icon}
-                {item.label}
-              </Link>
-            ) : (
-              <a href={item.href} className={navClass}>
-                {item.icon}
-                {item.label}
-              </a>
-            )}
-          </Fragment>
-        ))}
-      </nav>
-      <div className="px-5 pb-4">
-        <VersionLine />
-      </div>
-    </>
-  );
-}
-
-/** On a phone the menu opens from a button in the header and closes when a page is chosen. */
-function PhoneMenu({ module, nav, isHolding }: { module: ModuleKey; nav: NavItem[]; isHolding: boolean }) {
-  const [open, setOpen] = useState(false);
-  const path = useRouterState({ select: (s) => s.location.pathname });
-  useEffect(() => setOpen(false), [path]);
-  return (
-    <Drawer.Root open={open} onOpenChange={setOpen}>
-      <Drawer.Trigger aria-label="Menu" className="-ml-2 inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-surface-2 md:hidden">
-        <MenuIcon className="h-5 w-5" />
-      </Drawer.Trigger>
-      <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40 md:hidden" />
-        <Drawer.Content className="cx-sidebar fixed inset-y-0 left-0 z-50 flex w-[min(18rem,85vw)] flex-col bg-side shadow-xl md:hidden" style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}>
-          <Drawer.Title className="sr-only">{MODULES[module].title} menu</Drawer.Title>
-          <Drawer.Description className="sr-only">Pages in {MODULES[module].title}</Drawer.Description>
-          <Drawer.Close aria-label="Close the menu" className="absolute right-3 top-5 rounded-md p-1 text-side-muted hover:text-white">
-            <X className="h-5 w-5" />
-          </Drawer.Close>
-          <div className="flex min-h-0 flex-1 flex-col" onClick={(e) => (e.target as HTMLElement).closest("a") && setOpen(false)}>
-            <SideNav module={module} nav={nav} />
-          </div>
-        </Drawer.Content>
-      </Drawer.Portal>
-    </Drawer.Root>
-  );
-}
-
-/** A picture from the server; on the desktop it is fetched with the sign-in token. */
-function Photo({ src, ...rest }: { src: string; alt: string; className?: string }) {
-  const [url, setUrl] = useState(() => serverUrl(src).direct);
-  useEffect(() => {
-    const { direct, fetchBlob } = serverUrl(src);
-    if (direct) return setUrl(direct);
-    let gone = false;
-    let made = "";
-    fetchBlob().then((u) => (gone ? URL.revokeObjectURL(u) : setUrl((made = u))), () => undefined);
-    return () => {
-      gone = true;
-      if (made) URL.revokeObjectURL(made);
-    };
-  }, [src]);
-  return url ? <img src={url} {...rest} /> : <span className={rest.className} />;
 }

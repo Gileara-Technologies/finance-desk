@@ -1,11 +1,23 @@
 import type { LinePerson } from "@finance-desk/contracts";
 import { createFileRoute } from "@tanstack/react-router";
-import { UserCog } from "lucide-react";
+import { UserCog, Users } from "lucide-react";
 import { useState } from "react";
 import { ActingDialog, ActingList, LineDialog, Managers, PersonLink, RequestList } from "@/components/hr/LineParts";
+import {
+  EmptyState,
+  FlatSection,
+  InspectorRail,
+  InspectorSection,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  SplitCanvas,
+  StatStrip,
+} from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton, StatStripSkeleton } from "@/components/ui/skeleton";
 import { useMyTeam } from "@/lib/hr";
 
 export const Route = createFileRoute("/_app/hr/team")({ component: Team });
@@ -21,75 +33,96 @@ function Team() {
   const functional = data?.people.filter(functionalOnly) ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 md:px-8">
-      <h1 className="text-2xl font-semibold">My team</h1>
-      <p className="mt-1 text-sm text-muted">The people who report to you. To change who someone reports to, ask HR; they approve it.</p>
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-      {error && <p className="mt-6 text-sm text-danger">{error.message}</p>}
-      {data && (
-        <>
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Report to you</CardTitle>
-              <Badge>{direct.length}</Badge>
-            </CardHeader>
-            <PeopleList rows={direct} empty="Nobody reports to you on Centra." onAsk={setAsking} />
-          </Card>
+    <PageShell>
+      <PageHeader
+        icon={<Users />}
+        title="My team"
+        actions={
+          data?.me ? (
+            <Button size="sm" variant="primary" onClick={() => setActing(true)}>
+              <UserCog className="h-3.5 w-3.5" /> Name acting
+            </Button>
+          ) : undefined
+        }
+      />
+      <PageBody flush>
+        {isLoading && (
+          <div className="space-y-6" role="status" aria-label="Loading your team">
+            <StatStripSkeleton cols={3} />
+            <Skeleton className="h-44 w-full" />
+          </div>
+        )}
+        {error && <p className="text-sm text-danger">{error.message}</p>}
+        {data && (
+          <>
+            <StatStrip cols={3}>
+              <MetricTile label="Direct reports" value={direct.length} tone="accent" />
+              <MetricTile label="Functional reports" value={functional.length} tone="default" />
+              <MetricTile label="Standing in for you" value={data.coveredBy.length} tone="default" />
+            </StatStrip>
 
-          {functional.length > 0 && (
-            <Card className="mt-6">
-              <CardHeader>
-                <CardTitle>Functional reports</CardTitle>
-                <Badge>{functional.length}</Badge>
-              </CardHeader>
-              <PeopleList rows={functional} empty="" onAsk={setAsking} />
-            </Card>
-          )}
+            <SplitCanvas
+              rail={
+                <InspectorRail>
+                  <InspectorSection
+                    title="Standing in for you"
+                    action={
+                      data.me ? (
+                        <Button size="sm" variant="secondary" onClick={() => setActing(true)}>
+                          <UserCog className="h-3.5 w-3.5" /> Name one
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    <ActingList rows={data.coveredBy} empty="Nobody." />
+                  </InspectorSection>
 
-          <Card className="mt-6">
-            <CardHeader>
-              <CardTitle>Standing in for you</CardTitle>
-              {data.me && (
-                <Button size="sm" variant="secondary" onClick={() => setActing(true)}>
-                  <UserCog className="h-4 w-4" /> Name someone
-                </Button>
+                  {data.covering.length > 0 && (
+                    <InspectorSection title="You stand in for">
+                      <ActingList rows={data.covering} empty="" />
+                    </InspectorSection>
+                  )}
+                </InspectorRail>
+              }
+            >
+              <FlatSection title="Report to you" badge={<Badge>{direct.length}</Badge>}>
+                <PeopleList rows={direct} empty="Nobody reports to you on Centra." onAsk={setAsking} />
+              </FlatSection>
+
+              {functional.length > 0 && (
+                <FlatSection title="Functional reports" badge={<Badge>{functional.length}</Badge>}>
+                  <PeopleList rows={functional} empty="" onAsk={setAsking} />
+                </FlatSection>
               )}
-            </CardHeader>
-            <ActingList rows={data.coveredBy} empty="Nobody. Name someone before you go on leave, and your team's approvals go to them." />
-          </Card>
 
-          {data.covering.length > 0 && (
-            <Card className="mt-6">
-              <CardHeader>
-                <CardTitle>You stand in for</CardTitle>
-              </CardHeader>
-              <ActingList rows={data.covering} empty="" />
-            </Card>
-          )}
+              {data.requests.length > 0 && (
+                <FlatSection title="Changes you asked for">
+                  <RequestList rows={data.requests} empty="" />
+                </FlatSection>
+              )}
+            </SplitCanvas>
 
-          {data.requests.length > 0 && (
-            <Card className="mt-6">
-              <CardHeader>
-                <CardTitle>Changes you asked for</CardTitle>
-              </CardHeader>
-              <RequestList rows={data.requests} empty="" />
-            </Card>
-          )}
-
-          <LineDialog person={asking} choices={data.choices} mode="ask" onClose={() => setAsking(null)} />
-          {data.me && <ActingDialog open={acting} managerId={data.me} choices={data.choices} onClose={() => setActing(false)} />}
-        </>
-      )}
-    </div>
+            <LineDialog person={asking} choices={data.choices} mode="ask" onClose={() => setAsking(null)} />
+            {data.me && <ActingDialog open={acting} managerId={data.me} choices={data.choices} onClose={() => setActing(false)} />}
+          </>
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
 function PeopleList({ rows, empty, onAsk }: { rows: LinePerson[]; empty: string; onAsk: (p: LinePerson) => void }) {
-  if (!rows.length) return <p className="px-5 py-4 text-sm text-muted">{empty}</p>;
+  if (!rows.length) {
+    return (
+      <div className="py-4">
+        <EmptyState compact title={empty} />
+      </div>
+    );
+  }
   return (
-    <ul>
+    <ul className="divide-y divide-border">
       {rows.map((p) => (
-        <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3 last:border-0">
+        <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3 transition-colors hover:bg-surface-2/40">
           <div className="min-w-0">
             <p className="text-sm">
               <PersonLink id={p.id} name={p.name} /> <span className="text-muted">· {p.jobTitle}</span>

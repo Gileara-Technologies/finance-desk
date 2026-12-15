@@ -1,7 +1,8 @@
 import { useEffect } from "react";
+import { StandaloneWindowBar } from "@/components/shell/WindowControls";
 import { MODULES, type ModuleKey } from "@/lib/modules";
 
-const MODULE_PATTERN = /[\/#](finance|hr|procurement|inventory)(?:\/|$|\s)/i;
+const MODULE_PATTERN = /[\/#](finance|hr|procurement|inventory|projects)(?:\/|$|\s)/i;
 
 /** Detects the active Centra module from a route path or the current browser location. */
 export function detectModuleFromLocation(path?: string): ModuleKey {
@@ -27,6 +28,9 @@ export function BootScreen({ module, text }: { module?: ModuleKey; text?: string
 
   return (
     <div className="fd-boot" data-module={modKey} role="status" aria-live="polite">
+      <div className="fixed inset-x-0 top-0 z-[10000]">
+        <StandaloneWindowBar />
+      </div>
       <div className="fd-boot-spin" aria-hidden="true">
         <svg className="fd-boot-ring" viewBox="0 0 100 100">
           <circle className="fd-boot-track" cx="50" cy="50" r="46" />

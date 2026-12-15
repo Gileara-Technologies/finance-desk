@@ -1,17 +1,17 @@
-import { SectionTabs } from "@/components/ui/section-tabs";
 import type { PettyAccount, PettyBox, PettyEntryKind } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, Plus } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Coins, Download, Plus } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { EmptyState, FilterBar, InspectorRail, InspectorRow, InspectorSection, MetricTile, PageBody, PageHeader, PageShell, SplitCanvas, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { SectionTabs } from "@/components/ui/section-tabs";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/cn";
 import { exportCsv } from "@/lib/export";
 import { cedis, day } from "@/lib/hr";
 import { useCurrentUnit } from "@/lib/session";
@@ -21,6 +21,8 @@ export const Route = createFileRoute("/_app/finance/petty")({ component: PettyCa
 
 const gh = (v: string | number | null | undefined) => Number(v || 0).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const todayAccra = () => new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Accra" });
+
+type PettyEntry = PettyBox["entries"][number];
 
 /** Petty cash on the imprest system: fixed-float boxes, small payments with receipts, top-ups and cash counts. */
 function PettyCashPage() {
@@ -45,6 +47,78 @@ function PettyCashPage() {
 
   const accountNames = useMemo(() => new Map((data?.accounts ?? []).map((a) => [a.code, a.name])), [data?.accounts]);
 
+  const entryColumns = useMemo<DataGridColumn<PettyEntry>[]>(
+    () => [
+      {
+        key: "date",
+        header: "Date",
+        minWidth: 105,
+        sortable: true,
+        sortValue: (e) => e.date,
+        render: (e) => <span className="whitespace-nowrap tabular-nums">{e.date}</span>,
+      },
+      {
+        key: "what",
+        header: "What",
+        minWidth: 230,
+        render: (e) => {
+          const varianceNum = e.variance ? Number(e.variance) : 0;
+          const hasVariance = e.kind === "count" && varianceNum !== 0;
+          const what =
+            e.kind === "count"
+              ? `${e.description}: counted ${gh(e.amount)}${hasVariance ? `, ${varianceNum < 0 ? "short" : "over"} by ${gh(Math.abs(varianceNum))}` : ", agrees"}`
+              : e.description;
+          return (
+            <div className="flex flex-wrap items-center gap-2">
+              <span>{what}</span>
+              {e.kind === "count" &&
+                (hasVariance ? (
+                  <Badge tone="warn">
+                    {varianceNum < 0 ? "Short" : "Over"} GHS {gh(Math.abs(varianceNum))}
+                  </Badge>
+                ) : (
+                  <Badge tone="ok">Agrees</Badge>
+                ))}
+            </div>
+          );
+        },
+      },
+      {
+        key: "account",
+        header: "Account",
+        minWidth: 150,
+        render: (e) => <span className="text-xs text-muted">{e.account ? `${e.account} ${accountNames.get(e.account) || ""}` : ""}</span>,
+      },
+      {
+        key: "reference",
+        header: "Receipt",
+        minWidth: 110,
+        render: (e) => <span className="whitespace-nowrap font-mono text-xs">{e.reference}</span>,
+      },
+      {
+        key: "in",
+        header: "In",
+        align: "right",
+        minWidth: 95,
+        render: (e) => <span className="whitespace-nowrap tabular-nums text-success">{e.kind === "topup" ? gh(e.amount) : ""}</span>,
+      },
+      {
+        key: "out",
+        header: "Out",
+        align: "right",
+        minWidth: 95,
+        render: (e) => <span className="whitespace-nowrap tabular-nums">{e.kind === "spend" ? gh(e.amount) : ""}</span>,
+      },
+      {
+        key: "by",
+        header: "By",
+        minWidth: 120,
+        render: (e) => <span className="text-xs text-muted">{e.recordedBy}</span>,
+      },
+    ],
+    [accountNames],
+  );
+
   const handleExport = async () => {
     if (!current) {
       toast("Choose a box first.", "warn");
@@ -64,183 +138,180 @@ function PettyCashPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">{data ? `Petty cash · ${data.company}` : "Petty cash"}</p>
-      <h1 className="text-2xl font-semibold">Petty cash</h1>
-      <p className="mt-1 max-w-3xl text-sm text-muted">
-        Each box is kept at a fixed float by its custodian. Record every small payment with its receipt number; finance tops the box back up to the float and counts it. A count that does not match is posted straight away, so the books match the box.
-      </p>
-
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        {boxes.length > 0 && (
-          <div className="w-full min-w-0 sm:w-auto">
-            <SectionTabs label="Petty cash boxes" items={boxes.map((b) => ({ id: b.id, label: `${b.name}${b.active ? "" : " (closed)"}` }))} value={current?.id ?? ""} onChange={setSelectedId} />
-          </div>
-        )}
-        <div className="hidden flex-1 sm:block" />
-        <div className="cx-actions cx-panel flex flex-wrap items-center gap-2">
-        {current && (
-          <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
-            <Download className="h-4 w-4" aria-hidden /> Export CSV
-          </Button>
-        )}
-        {data?.finance && (
-          <Button variant="secondary" size="sm" onClick={() => setBoxModal({ open: true, editing: null })}>
-            <Plus className="h-4 w-4" aria-hidden /> New box
-          </Button>
-        )}
-        </div>
-      </div>
-
-      {error && <p className="mt-6 text-sm text-danger">{(error as Error).message}</p>}
-      {isLoading && <p className="mt-6 text-sm text-muted">Loading…</p>}
-
-      {data && !boxes.length && (
-        <Card className="mt-6">
-          <CardBody>
-            <p className="text-sm text-muted">{data.finance ? "No petty cash boxes yet. Press New box." : "You do not keep a petty cash box."}</p>
-          </CardBody>
-        </Card>
-      )}
-
-      {data && current && (
-        <>
-          <section aria-label="Box figures" className="mt-6 grid gap-4 sm:grid-cols-3">
-            <Kpi label="In the box (books)" value={cedis(current.balance)} detail={current.lastCountOn ? `Last counted ${day(current.lastCountOn)}` : "Not counted yet"} />
-            <Kpi
-              label="Float"
-              value={cedis(current.float)}
-              detail={`Kept by ${current.custodianName}`}
-              badge={!current.active ? <Badge tone="neutral">Closed</Badge> : undefined}
-            />
-            <Kpi label="Top-up due" value={cedis(current.topUpDue)} detail="What was spent since the last top-up" />
-          </section>
-
-          <div className="cx-actions cx-panel mt-5 flex flex-wrap items-center gap-2">
-            {current.active && current.canSpend && <Button onClick={() => setEntryModal("spend")}>Record a payment</Button>}
-            {current.active && data.finance && (
-              <>
-                <Button variant="secondary" onClick={() => setEntryModal("topup")}>
-                  Top up
-                </Button>
-                <Button variant="secondary" onClick={() => setEntryModal("count")}>
-                  Count the cash
-                </Button>
-              </>
-            )}
-            {data.finance && (
-              <Button variant="secondary" onClick={() => setBoxModal({ open: true, editing: current })}>
-                Change
+    <PageShell>
+      <PageHeader
+        icon={<Coins />}
+        title="Petty cash"
+        badge={data?.company ? <Badge tone="neutral">{data.company}</Badge> : undefined}
+        actions={
+          <>
+            {current && (
+              <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
+                <Download className="h-3.5 w-3.5" aria-hidden /> Export CSV
               </Button>
             )}
+            {data?.finance && (
+              <Button size="sm" onClick={() => setBoxModal({ open: true, editing: null })}>
+                <Plus className="h-3.5 w-3.5" aria-hidden /> New box
+              </Button>
+            )}
+          </>
+        }
+        tabs={
+          boxes.length > 0 ? (
+            <SectionTabs label="Petty cash boxes" items={boxes.map((b) => ({ id: b.id, label: `${b.name}${b.active ? "" : " (closed)"}` }))} value={current?.id ?? ""} onChange={setSelectedId} />
+          ) : undefined
+        }
+      />
+
+      <PageBody flush>
+        {error && <p className="px-5 py-3 text-sm text-danger md:px-6">{(error as Error).message}</p>}
+        {isLoading && <p className="px-5 py-6 text-sm text-muted md:px-6">Loading…</p>}
+
+        {data && !boxes.length && (
+          <div className="px-5 py-12 md:px-6">
+            <EmptyState
+              icon={<Coins />}
+              title="No petty cash boxes yet"
+              description={data.finance ? "Create a fixed-float box for a custodian to start tracking small cash payments." : "You do not keep a petty cash box."}
+              action={
+                data.finance ? (
+                  <Button size="sm" onClick={() => setBoxModal({ open: true, editing: null })}>
+                    <Plus className="h-3.5 w-3.5" aria-hidden /> New box
+                  </Button>
+                ) : undefined
+              }
+            />
           </div>
+        )}
 
-          <Card className="mt-6">
-            <CardHeader>
-              <h2 className="font-semibold">Entries</h2>
-              <span className="text-xs text-muted">Latest {current.entries.length}</span>
-            </CardHeader>
-            <CardBody className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border text-left text-xs text-muted">
-                      <th className="px-4 py-2.5 font-medium">Date</th>
-                      <th className="px-4 py-2.5 font-medium">What</th>
-                      <th className="px-4 py-2.5 font-medium">Account</th>
-                      <th className="px-4 py-2.5 font-medium">Receipt</th>
-                      <th className="px-4 py-2.5 text-right font-medium">In</th>
-                      <th className="px-4 py-2.5 text-right font-medium">Out</th>
-                      <th className="px-4 py-2.5 font-medium">By</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {current.entries.map((e) => {
-                      const varianceNum = e.variance ? Number(e.variance) : 0;
-                      const hasVariance = e.kind === "count" && varianceNum !== 0;
-                      const what =
-                        e.kind === "count"
-                          ? `${e.description}: counted ${gh(e.amount)}${hasVariance ? `, ${varianceNum < 0 ? "short" : "over"} by ${gh(Math.abs(varianceNum))}` : ", agrees"}`
-                          : e.description;
-                      return (
-                        <tr key={e.id} className={cn("border-b border-border last:border-0", hasVariance && "bg-warn-bg/40")}>
-                          <td className="whitespace-nowrap px-4 py-2.5">{e.date}</td>
-                          <td className="px-4 py-2.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span>{what}</span>
-                              {e.kind === "count" &&
-                                (hasVariance ? (
-                                  <Badge tone="warn">
-                                    {varianceNum < 0 ? "Short" : "Over"} GHS {gh(Math.abs(varianceNum))}
-                                  </Badge>
-                                ) : (
-                                  <Badge tone="ok">Agrees</Badge>
-                                ))}
-                            </div>
-                          </td>
-                          <td className="px-4 py-2.5 text-muted">{e.account ? `${e.account} ${accountNames.get(e.account) || ""}` : ""}</td>
-                          <td className="whitespace-nowrap px-4 py-2.5">{e.reference}</td>
-                          <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{e.kind === "topup" ? gh(e.amount) : ""}</td>
-                          <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{e.kind === "spend" ? gh(e.amount) : ""}</td>
-                          <td className="px-4 py-2.5 text-muted">{e.recordedBy}</td>
-                        </tr>
-                      );
-                    })}
-                    {!current.entries.length && (
-                      <tr>
-                        <td colSpan={7} className="px-4 py-6 text-center text-muted">
-                          Nothing yet. Top the box up to its float first.
-                        </td>
-                      </tr>
+        {data && current && (
+          <SplitCanvas
+            rail={
+              <InspectorRail>
+                <InspectorSection
+                  title="Custodian & float"
+                  action={
+                    data.finance ? (
+                      <Button size="sm" variant="ghost" onClick={() => setBoxModal({ open: true, editing: current })}>
+                        Edit
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  <div className="divide-y divide-border/60">
+                    <InspectorRow label="Box" value={current.name} />
+                    <InspectorRow label="Custodian" value={current.custodianName} />
+                    <InspectorRow
+                      label="Status"
+                      value={<Badge tone={current.active ? "ok" : "neutral"}>{current.active ? "Active" : "Closed"}</Badge>}
+                    />
+                    <InspectorRow label="Fixed float" value={<span className="tabular-nums">{cedis(current.float)}</span>} />
+                    <InspectorRow label="Book balance" value={<span className="font-semibold tabular-nums">{cedis(current.balance)}</span>} />
+                    <InspectorRow label="Top-up due" value={<span className="tabular-nums">{cedis(current.topUpDue)}</span>} />
+                    <InspectorRow label="Last counted" value={current.lastCountOn ? day(current.lastCountOn) : "Not counted yet"} />
+                  </div>
+                </InspectorSection>
+
+                <InspectorSection title="Box actions">
+                  <div className="grid gap-2">
+                    {current.active && current.canSpend && (
+                      <Button size="sm" className="w-full justify-center" onClick={() => setEntryModal("spend")}>
+                        Record a payment
+                      </Button>
                     )}
-                  </tbody>
-                </table>
-              </div>
-            </CardBody>
-          </Card>
-        </>
-      )}
+                    {current.active && data.finance && (
+                      <>
+                        <Button size="sm" variant="secondary" className="w-full justify-center" onClick={() => setEntryModal("topup")}>
+                          Top up to float
+                        </Button>
+                        <Button size="sm" variant="secondary" className="w-full justify-center" onClick={() => setEntryModal("count")}>
+                          Count the cash
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </InspectorSection>
+              </InspectorRail>
+            }
+          >
+            <StatStrip aria-label="Box figures" cols={3}>
+              <MetricTile label="In the box (books)" value={cedis(current.balance)} hint={current.lastCountOn ? `Last counted ${day(current.lastCountOn)}` : "Not counted yet"} tone="accent" />
+              <MetricTile
+                label="Float"
+                value={cedis(current.float)}
+                hint={`Kept by ${current.custodianName}`}
+                badge={!current.active ? <Badge tone="neutral">Closed</Badge> : undefined}
+              />
+              <MetricTile label="Top-up due" value={cedis(current.topUpDue)} tone={Number(current.topUpDue) > 0 ? "warn" : "ok"} />
+            </StatStrip>
 
-      {boxModal.open && (
-        <BoxDialog
-          editing={boxModal.editing}
-          unitId={unit?.id}
-          onClose={() => setBoxModal({ open: false, editing: null })}
-          onSaved={(id) => {
-            setSelectedId(id);
-            setBoxModal({ open: false, editing: null });
-            void qc.invalidateQueries({ queryKey: ["petty", unit?.id] });
-          }}
-        />
-      )}
+            <FilterBar
+              actions={
+                <>
+                  {current.active && current.canSpend && (
+                    <Button size="sm" onClick={() => setEntryModal("spend")}>
+                      Record payment
+                    </Button>
+                  )}
+                  {current.active && data.finance && (
+                    <>
+                      <Button size="sm" variant="secondary" onClick={() => setEntryModal("topup")}>
+                        Top up
+                      </Button>
+                      <Button size="sm" variant="secondary" onClick={() => setEntryModal("count")}>
+                        Count cash
+                      </Button>
+                    </>
+                  )}
+                </>
+              }
+            >
+              <span className="text-xs font-medium text-muted">
+                Entries · Latest {current.entries.length} for {current.name}
+              </span>
+            </FilterBar>
 
-      {entryModal && current && (
-        <EntryDialog
-          kind={entryModal}
-          box={current}
-          accounts={data?.accounts ?? []}
-          unitId={unit?.id}
-          onClose={() => setEntryModal(null)}
-          onSaved={() => {
-            setEntryModal(null);
-            void qc.invalidateQueries({ queryKey: ["petty", unit?.id] });
-          }}
-        />
-      )}
-    </div>
-  );
-}
+            <DataGrid
+              id="petty-entries"
+              flush
+              columns={entryColumns}
+              rows={current.entries}
+              rowKey={(e) => e.id}
+              rowClassName={(e) => (e.kind === "count" && e.variance && Number(e.variance) !== 0 ? "bg-warn-bg/35" : "")}
+              empty={<EmptyState compact title="No entries yet" description="Top the box up to its float first." />}
+            />
+          </SplitCanvas>
+        )}
 
-function Kpi({ label, value, detail, badge }: { label: string; value: string; detail: string; badge?: ReactNode }) {
-  return (
-    <div className="rounded-lg border border-border bg-surface p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted">{label}</span>
-        {badge}
-      </div>
-      <strong className="mt-1 block text-2xl font-semibold tabular-nums">{value}</strong>
-      <span className="text-sm text-muted">{detail}</span>
-    </div>
+        {boxModal.open && (
+          <BoxDialog
+            editing={boxModal.editing}
+            unitId={unit?.id}
+            onClose={() => setBoxModal({ open: false, editing: null })}
+            onSaved={(id) => {
+              setSelectedId(id);
+              setBoxModal({ open: false, editing: null });
+              void qc.invalidateQueries({ queryKey: ["petty", unit?.id] });
+            }}
+          />
+        )}
+
+        {entryModal && current && (
+          <EntryDialog
+            kind={entryModal}
+            box={current}
+            accounts={data?.accounts ?? []}
+            unitId={unit?.id}
+            onClose={() => setEntryModal(null)}
+            onSaved={() => {
+              setEntryModal(null);
+              void qc.invalidateQueries({ queryKey: ["petty", unit?.id] });
+            }}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -286,11 +357,21 @@ function BoxDialog({ editing, unitId, onClose, onSaved }: { editing: PettyBox | 
   return (
     <Dialog
       open
-      onOpenChange={(o) => !o && onClose()}
-      title={editing ? `Change ${editing.name}` : "New petty cash box"}
+      onOpenChange={(o) => !o && !mutation.isPending && onClose()}
+      title={editing ? `Edit ${editing.name}` : "New petty cash box"}
       description="The custodian keeps the cash and records each payment. The float is what the box is topped back up to."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="petty-box-form" loading={mutation.isPending}>
+            {editing ? "Save changes" : "Create box"}
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={submit} className="grid gap-4">
+      <form id="petty-box-form" onSubmit={submit} className="grid gap-4">
         <Field label="Name" htmlFor="pc-name">
           <Input id="pc-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} placeholder="e.g. Front office" autoFocus />
         </Field>
@@ -322,14 +403,6 @@ function BoxDialog({ editing, unitId, onClose, onSaved }: { editing: PettyBox | 
             {formError}
           </p>
         )}
-        <div className="cx-actions mt-2 flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : "Save"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -404,8 +477,23 @@ function EntryDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={meta.title} description={meta.lead}>
-      <form onSubmit={submit} className="grid gap-4">
+    <Dialog
+      open
+      onOpenChange={(o) => !o && !mutation.isPending && onClose()}
+      title={meta.title}
+      description={meta.lead}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="petty-entry-form" loading={mutation.isPending}>
+            {meta.accept}
+          </Button>
+        </>
+      }
+    >
+      <form id="petty-entry-form" onSubmit={submit} className="grid gap-4">
         {kind === "spend" && (
           <Field label="What for" htmlFor="pe-desc">
             <Input id="pe-desc" value={description} onChange={(e) => setDescription(e.target.value)} required maxLength={200} placeholder="e.g. Drinking water for the office" autoFocus />
@@ -418,7 +506,7 @@ function EntryDialog({
             countDiff !== null
               ? Math.abs(countDiff) < 0.005
                 ? "Agrees with the books."
-                : `${countDiff < 0 ? "Short" : "Over"} by ${cedis(Math.abs(countDiff))} — this difference will be posted straight away.`
+                : `${countDiff < 0 ? "Short" : "Over"} by ${cedis(Math.abs(countDiff))}. This difference will be posted straight away.`
               : undefined
           }
         >
@@ -453,14 +541,6 @@ function EntryDialog({
             {formError}
           </p>
         )}
-        <div className="cx-actions mt-2 flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : meta.accept}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );

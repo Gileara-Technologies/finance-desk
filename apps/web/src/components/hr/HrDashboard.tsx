@@ -12,7 +12,6 @@ export function HrDashboard() {
   if (!data) return null;
   const f = data.figures;
   const tiles: [string, string | number, string?][] = [
-    ["Headcount", f.headcount],
     ["Joined this month", f.joinersThisMonth],
     ["Left this month", f.leaversThisMonth],
     ["Turnover, 12 months", `${f.turnover12m}%`],
@@ -20,7 +19,6 @@ export function HrDashboard() {
     ["On leave today", f.onLeaveToday, "/hr/leave/calendar"],
     ["Clocked in today", `${f.presentToday}${f.lateToday ? ` (${f.lateToday} late)` : ""}`, "/hr/attendance"],
     ["Reviews in progress", f.reviewsInProgress, "/hr/performance"],
-    ["Onboarding and exits", f.openChecklists, "/hr/lifecycle"],
     ...(f.openCases !== null ? ([["Open cases", f.openCases, "/hr/cases"]] as [string, number, string][]) : []),
   ];
   const peak = Math.max(1, ...data.movements.flatMap((m) => [m.joiners, m.leavers]));
@@ -54,11 +52,11 @@ export function HrDashboard() {
               </>
             );
             return link ? (
-              <Link key={label} to={link} className="rounded-lg border border-border p-3 hover:border-accent">
+              <Link key={label} to={link} className="rounded-lg border border-transparent bg-surface-2 p-3 hover:border-accent">
                 {body}
               </Link>
             ) : (
-              <div key={label} className="rounded-lg border border-border p-3">
+              <div key={label} className="rounded-lg bg-surface-2 p-3">
                 {body}
               </div>
             );
@@ -74,11 +72,11 @@ export function HrDashboard() {
                     <span className="w-1/2 rounded-t bg-primary" style={{ height: `${(m.joiners / peak) * 100}%` }} />
                     <span className="w-1/2 rounded-t bg-danger/70" style={{ height: `${(m.leavers / peak) * 100}%` }} />
                   </div>
-                  <span className="text-[10px] text-muted">{new Date(`${m.month}-01T12:00:00`).toLocaleDateString("en-GB", { month: "short" })}</span>
+                  <span className="text-[11px] text-muted">{new Date(`${m.month}-01T12:00:00`).toLocaleDateString("en-GB", { month: "short" })}</span>
                 </div>
               ))}
             </div>
-            <p className="mt-2 flex gap-4 text-xs text-muted">
+            <p className="mt-2 flex gap-4 text-xs text-muted max-sm:justify-center">
               <span className="flex items-center gap-1">
                 <span className="h-2 w-2 rounded-sm bg-primary" /> Joined
               </span>
@@ -88,16 +86,7 @@ export function HrDashboard() {
             </p>
           </div>
           <div>
-            <p className="text-sm font-medium">By company</p>
-            <ul className="mt-2 grid gap-1 text-sm">
-              {data.byCompany.map((c) => (
-                <li key={c.name} className="flex justify-between">
-                  <span>{c.name}</span>
-                  <span className="font-medium">{c.headcount}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-sm font-medium">By category</p>
+            <p className="text-sm font-medium">By category</p>
             <ul className="mt-2 grid gap-1 text-sm">
               {data.byCategory.map((c) => (
                 <li key={c.category} className="flex justify-between">

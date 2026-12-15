@@ -92,7 +92,7 @@ function Help() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted">Help</p>
+      <p className="text-xs font-medium text-muted">Help</p>
       <h1 className="text-2xl font-semibold">How to use Centra</h1>
       <p className="mt-1 text-sm text-muted">
         Guides for what you do in Centra as {unit?.role ?? "a user"} on {unit?.name ?? "this unit"}: {mine.length} topics.
@@ -121,12 +121,12 @@ function Help() {
             ))}
           </ul>
         </nav>
-        <div className="grid gap-4">
-          {shown.length === 0 && <p className="text-sm text-muted">Nothing matches. Try another word.</p>}
+        <Card className="divide-y divide-border self-start">
+          {shown.length === 0 && <p className="px-5 py-4 text-sm text-muted md:px-6">Nothing matches. Try another word.</p>}
           {shown.map((d) => (
             <Guide key={d.id} doc={d} finance={finance} />
           ))}
-        </div>
+        </Card>
       </div>
     </div>
   );
@@ -134,7 +134,7 @@ function Help() {
 
 function Guide({ doc, finance }: { doc: ExtendedHelpDoc; finance: boolean }) {
   return (
-    <Card id={`help-${doc.id}`} className="scroll-mt-6">
+    <section id={`help-${doc.id}`} className="scroll-mt-6">
       <CardBody className="grid gap-3">
         <div>
           <h2 className="text-lg font-semibold">{doc.title}</h2>
@@ -144,7 +144,7 @@ function Guide({ doc, finance }: { doc: ExtendedHelpDoc; finance: boolean }) {
           if (block[0] === "p") return <p key={n} className="text-sm">{block[1]}</p>;
           if (block[0] === "finance")
             return finance ? (
-              <p key={n} className="rounded-md border-l-4 border-accent bg-surface-2 px-3 py-2 text-sm">
+              <p key={n} className="rounded-md border border-accent/30 bg-surface-2 px-3 py-2 text-sm">
                 {block[1]}
               </p>
             ) : null;
@@ -167,6 +167,6 @@ function Guide({ doc, finance }: { doc: ExtendedHelpDoc; finance: boolean }) {
           </div>
         )}
       </CardBody>
-    </Card>
+    </section>
   );
 }

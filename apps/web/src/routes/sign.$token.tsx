@@ -58,7 +58,7 @@ function SignByLink() {
                       <Paperclip className="h-4 w-4 text-accent" />
                       <div>
                         <p className="font-medium">{data.attachment.name}</p>
-                        <p className="text-xs text-muted">Attached document — please review before signing</p>
+                        <p className="text-xs text-muted">Attached document. Please review before signing</p>
                       </div>
                     </div>
                     <a

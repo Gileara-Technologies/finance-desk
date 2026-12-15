@@ -1,10 +1,12 @@
 import {
   DEFAULT_PM_WORKFLOW_STAGES,
+  PM_ASSIGNMENT_STATUS_LABEL,
   PM_RECURRENCE_RULE_LABEL,
   PM_TASK_CATEGORY_LABEL,
   PM_TASK_PRIORITY_LABEL,
   PM_TASK_STATUS_LABEL,
   PM_TASK_VISIBILITY_LABEL,
+  type PmAssignmentStatus,
   type PmOptions,
   type PmRecurrenceRule,
   type PmTask,
@@ -15,16 +17,29 @@ import {
 } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { AlertCircle, Download, ListChecks, Plus, Repeat, ShieldAlert, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  Download,
+  ExternalLink,
+  ListChecks,
+  MessageSquare,
+  Paperclip,
+  Plus,
+  Repeat,
+  ShieldAlert,
+  Trash2,
+} from "lucide-react";
 import { useMemo, useState } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { DetailSheet, EmptyState, FilterBar, InspectorRow, PageBody, PageHeader, PageShell } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
-import { Toolbar } from "@/components/ui/toolbar";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { api } from "../../../lib/api";
@@ -40,6 +55,36 @@ const ALL_PRIORITIES: PmTaskPriority[] = ["P0", "P1", "P2", "P3"];
 const ALL_CATEGORIES: PmTaskCategory[] = ["INDIVIDUAL", "DEPARTMENT", "CROSS_DEPARTMENT"];
 const ALL_VISIBILITIES: PmTaskVisibility[] = ["PUBLIC", "DEPARTMENT", "PRIVATE"];
 const ALL_RECURRENCE_RULES: PmRecurrenceRule[] = ["none", "weekly", "biweekly", "monthly", "quarterly"];
+
+const PRIORITY_OPTIONS: ComboboxOption[] = [
+  { value: "", label: "All priorities" },
+  ...ALL_PRIORITIES.map((p) => ({ value: p, label: PM_TASK_PRIORITY_LABEL[p] })),
+];
+
+const CATEGORY_OPTIONS: ComboboxOption[] = [
+  { value: "", label: "All categories" },
+  ...ALL_CATEGORIES.map((c) => ({ value: c, label: PM_TASK_CATEGORY_LABEL[c] })),
+];
+
+const PRIORITY_RANK: Record<PmTaskPriority, number> = {
+  P0: 0,
+  P1: 1,
+  P2: 2,
+  P3: 3,
+};
+
+const STATUS_RANK: Record<PmTaskStatus, number> = {
+  BLOCKED: 0,
+  BACKLOG: 1,
+  NEW: 2,
+  TODO: 3,
+  IN_PROGRESS: 4,
+  IN_REVIEW: 5,
+  TESTING: 6,
+  BUSINESS_ACCEPTANCE: 7,
+  COMPLETED: 8,
+  CLOSED: 9,
+};
 
 function statusTone(status: PmTaskStatus): "neutral" | "ok" | "warn" | "danger" {
   switch (status) {
@@ -69,7 +114,7 @@ function priorityTone(priority: PmTaskPriority): "neutral" | "ok" | "warn" | "da
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const d = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return iso;
   return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", {
@@ -97,6 +142,7 @@ function ProjectsTasksPage() {
   const [projectFilter, setProjectFilter] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [previewTaskId, setPreviewTaskId] = useState<string | null>(null);
 
   const optionsQuery = useQuery({
     queryKey: ["projects", "options", currentUnit?.id ?? ""],
@@ -111,6 +157,11 @@ function ProjectsTasksPage() {
 
   const options = optionsQuery.data;
   const allTasks = tasksQuery.data?.tasks ?? [];
+
+  const previewTask = useMemo(
+    () => (previewTaskId ? allTasks.find((t) => t.id === previewTaskId) ?? null : null),
+    [allTasks, previewTaskId],
+  );
 
   const departmentNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -180,6 +231,22 @@ function ProjectsTasksPage() {
     });
   }, [allTasks, tab, priorityFilter, categoryFilter, projectFilter, departmentFilter, search, departmentNameById, projectNameById]);
 
+  const projectOptions = useMemo<ComboboxOption[]>(
+    () => [
+      { value: "", label: "All projects" },
+      ...(options?.projects ?? []).map((p) => ({ value: p.id, label: p.name })),
+    ],
+    [options?.projects],
+  );
+
+  const departmentOptions = useMemo<ComboboxOption[]>(
+    () => [
+      { value: "", label: "All departments" },
+      ...(options?.departments ?? []).map((d) => ({ value: d.id, label: d.name })),
+    ],
+    [options?.departments],
+  );
+
   const defaultEntityId = useMemo(() => {
     const units = options?.units ?? [];
     if (currentUnit) {
@@ -201,8 +268,166 @@ function ProjectsTasksPage() {
     }
     if (task.departmentName) return task.departmentName;
     if (task.departmentId) return departmentNameById.get(task.departmentId) || task.departmentId;
-    return "—";
+    return "–";
   }
+
+  const columns = useMemo<DataGridColumn<PmTask>[]>(
+    () => [
+      {
+        key: "task",
+        header: "Task",
+        stickyLeft: true,
+        hideable: false,
+        sortable: true,
+        sortValue: (task) => task.title,
+        minWidth: 260,
+        render: (task) => {
+          const projectLabel =
+            task.projectName || (task.projectId ? projectNameById.get(task.projectId) : null);
+          return (
+            <div className="min-w-0">
+              <div className="font-medium text-text">
+                <Link
+                  to="/projects/tasks/$id"
+                  params={{ id: task.id }}
+                  className="hover:underline"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {task.title}
+                </Link>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                <span>{PM_TASK_CATEGORY_LABEL[task.category]}</span>
+                {projectLabel && (
+                  <>
+                    <span>·</span>
+                    <span>{projectLabel}</span>
+                  </>
+                )}
+                {(task.subtaskCount ?? 0) > 0 && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-text"
+                    title={`${task.subtaskDoneCount ?? 0} of ${task.subtaskCount} subtasks completed`}
+                  >
+                    <ListChecks className="h-3 w-3 text-muted" aria-hidden />
+                    {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
+                  </span>
+                )}
+                {task.recurrenceRule && task.recurrenceRule !== "none" && (
+                  <Badge tone="neutral">
+                    <Repeat className="mr-1 h-3 w-3" aria-hidden />
+                    {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
+                  </Badge>
+                )}
+                {(task.blockerCount ?? 0) > 0 && (
+                  <Badge tone="warn">
+                    <ShieldAlert className="mr-1 h-3 w-3" aria-hidden />
+                    Blocked by {task.blockerCount}
+                  </Badge>
+                )}
+                {task.labels.slice(0, 3).map((lbl) => (
+                  <span
+                    key={lbl}
+                    className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted"
+                  >
+                    {lbl}
+                  </span>
+                ))}
+                {task.labels.length > 3 && (
+                  <span className="text-[11px] text-muted">+{task.labels.length - 3}</span>
+                )}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        key: "status",
+        header: "Status",
+        sortable: true,
+        sortValue: (task) => STATUS_RANK[task.status] ?? 99,
+        width: 140,
+        minWidth: 110,
+        render: (task) => (
+          <Badge tone={statusTone(task.status)}>{PM_TASK_STATUS_LABEL[task.status]}</Badge>
+        ),
+      },
+      {
+        key: "priority",
+        header: "Priority",
+        sortable: true,
+        sortValue: (task) => PRIORITY_RANK[task.priority] ?? 99,
+        width: 96,
+        minWidth: 80,
+        render: (task) => <Badge tone={priorityTone(task.priority)}>{task.priority}</Badge>,
+      },
+      {
+        key: "department",
+        header: "Department",
+        sortable: true,
+        sortValue: (task) => departmentLabel(task),
+        width: 160,
+        minWidth: 110,
+        render: (task) => <span className="text-muted">{departmentLabel(task)}</span>,
+      },
+      {
+        key: "assignees",
+        header: "Assignees",
+        sortable: true,
+        sortValue: (task) => task.assignees.map((a) => a.name).join(", "),
+        width: 170,
+        minWidth: 120,
+        render: (task) =>
+          task.assignees.length === 0
+            ? "Unassigned"
+            : task.assignees.length <= 2
+              ? task.assignees.map((a) => a.name).join(", ")
+              : `${task.assignees[0].name}, ${task.assignees[1].name} +${task.assignees.length - 2}`,
+      },
+      {
+        key: "dueDate",
+        header: "Due date",
+        sortable: true,
+        sortValue: (task) => (task.dueDate ? task.dueDate.slice(0, 10) : "9999-99-99"),
+        width: 132,
+        minWidth: 110,
+        render: (task) => {
+          const overdue = isOverdue(task);
+          return (
+            <span
+              className={
+                overdue
+                  ? "inline-flex items-center gap-1 whitespace-nowrap font-medium text-danger"
+                  : "whitespace-nowrap"
+              }
+            >
+              {overdue && <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+              {formatDay(task.dueDate)}
+            </span>
+          );
+        },
+      },
+      {
+        key: "action",
+        header: "Action",
+        align: "right",
+        hideable: false,
+        width: 88,
+        minWidth: 76,
+        render: (task) => (
+          <Link
+            to="/projects/tasks/$id"
+            params={{ id: task.id }}
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex h-7 items-center justify-center rounded-md border border-border-strong bg-surface px-2.5 text-xs font-medium text-text transition-colors hover:bg-surface-2"
+          >
+            Open
+          </Link>
+        ),
+      },
+    ],
+    [departmentNameById, projectNameById],
+  );
 
   async function handleExportCsv() {
     if (filtered.length === 0) {
@@ -236,7 +461,7 @@ function ProjectsTasksPage() {
           PM_TASK_CATEGORY_LABEL[t.category],
           t.assignees.map((a) => a.name).join("; ") || "Unassigned",
           proj,
-          dept === "—" ? "" : dept,
+          dept === "–" ? "" : dept,
           t.dueDate ? t.dueDate.slice(0, 10) : "",
           subtaskProgress,
           recurrence,
@@ -250,252 +475,172 @@ function ProjectsTasksPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8">
-      {/* Zone 1: Heading */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold">All Tasks</h1>
-          <p className="mt-1 text-sm text-muted">
-            Track individual, departmental, and cross-department work across projects and teams.
-          </p>
-        </div>
-        <div className="cx-actions">
-          <Button onClick={() => setCreateOpen(true)} disabled={!options}>
+    <PageShell>
+      <PageHeader
+        icon={<ListChecks />}
+        title="All tasks"
+        actions={
+          <Button size="sm" onClick={() => setCreateOpen(true)} disabled={!options}>
             <Plus className="h-4 w-4" /> New task
           </Button>
-        </div>
-      </div>
-
-      {/* Zone 2: Sections */}
-      <div className="mt-5">
-        <SectionTabs<TabId>
-          label="Task views"
-          value={tab}
-          onChange={setTab}
-          items={[
-            { id: "active", label: `Active (${counts.active})` },
-            {
-              id: "blocked",
-              label: (
-                <span className="inline-flex items-center gap-1.5">
-                  Blocked
-                  {counts.blocked > 0 && <Badge tone="danger">{counts.blocked}</Badge>}
-                </span>
-              ),
-            },
-            { id: "completed", label: `Completed (${counts.completed})` },
-            { id: "all", label: `All (${counts.all})` },
-          ]}
-        />
-      </div>
-
-      {/* Zones 3 & 4: Fields & Actions */}
-      <Toolbar
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void handleExportCsv()}
-            disabled={filtered.length === 0}
-          >
-            <Download className="h-4 w-4" aria-hidden /> Export CSV
-          </Button>
         }
-      >
-        <Field label="Search" htmlFor="tasks-search" className="cx-wide min-w-[200px] flex-1">
-          <Input
-            id="tasks-search"
-            placeholder="Title, label, assignee, project…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+        tabs={
+          <SectionTabs<TabId>
+            label="Task views"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { id: "active", label: `Active (${counts.active})` },
+              {
+                id: "blocked",
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    Blocked
+                    {counts.blocked > 0 && <Badge tone="danger">{counts.blocked}</Badge>}
+                  </span>
+                ),
+              },
+              { id: "completed", label: `Completed (${counts.completed})` },
+              { id: "all", label: `All (${counts.all})` },
+            ]}
           />
-        </Field>
-        <Field label="Priority" htmlFor="tasks-priority" className="min-w-[140px]">
-          <Select id="tasks-priority" value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)}>
-            <option value="">All priorities</option>
-            {ALL_PRIORITIES.map((p) => (
-              <option key={p} value={p}>
-                {PM_TASK_PRIORITY_LABEL[p]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Category" htmlFor="tasks-category" className="min-w-[160px]">
-          <Select id="tasks-category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-            <option value="">All categories</option>
-            {ALL_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {PM_TASK_CATEGORY_LABEL[c]}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Project" htmlFor="tasks-project" className="min-w-[170px]">
-          <Select id="tasks-project" value={projectFilter} onChange={(e) => setProjectFilter(e.target.value)}>
-            <option value="">All projects</option>
-            {(options?.projects ?? []).map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Department" htmlFor="tasks-dept" className="min-w-[170px]">
-          <Select id="tasks-dept" value={departmentFilter} onChange={(e) => setDepartmentFilter(e.target.value)}>
-            <option value="">All departments</option>
-            {(options?.departments ?? []).map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </Toolbar>
+        }
+      />
 
-      {/* Zone 5: Records */}
-      {tasksQuery.error && (
-        <p role="alert" className="mt-4 rounded-md border border-danger/40 bg-danger-bg px-4 py-3 text-sm text-danger">
-          {tasksQuery.error.message}
-        </p>
-      )}
+      <PageBody flush>
+        <FilterBar
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleExportCsv()}
+              disabled={filtered.length === 0}
+            >
+              <Download className="h-4 w-4" aria-hidden /> Export CSV
+            </Button>
+          }
+        >
+          <Field label="Search" htmlFor="tasks-search" className="cx-wide min-w-[200px] flex-1">
+            <Input
+              id="tasks-search"
+              className="h-8"
+              placeholder="Title, label, assignee, project…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </Field>
+          <Field label="Priority" htmlFor="tasks-priority" className="min-w-[140px]">
+            <Combobox
+              id="tasks-priority"
+              aria-label="Filter by priority"
+              options={PRIORITY_OPTIONS}
+              value={priorityFilter}
+              onChange={setPriorityFilter}
+              placeholder="All priorities"
+              searchPlaceholder="Search priorities…"
+              className="h-8"
+            />
+          </Field>
+          <Field label="Category" htmlFor="tasks-category" className="min-w-[160px]">
+            <Combobox
+              id="tasks-category"
+              aria-label="Filter by category"
+              options={CATEGORY_OPTIONS}
+              value={categoryFilter}
+              onChange={setCategoryFilter}
+              placeholder="All categories"
+              searchPlaceholder="Search categories…"
+              className="h-8"
+            />
+          </Field>
+          <Field label="Project" htmlFor="tasks-project" className="min-w-[170px]">
+            <Combobox
+              id="tasks-project"
+              aria-label="Filter by project"
+              options={projectOptions}
+              value={projectFilter}
+              onChange={setProjectFilter}
+              placeholder="All projects"
+              searchPlaceholder="Search projects…"
+              className="h-8"
+            />
+          </Field>
+          <Field label="Department" htmlFor="tasks-dept" className="min-w-[170px]">
+            <Combobox
+              id="tasks-dept"
+              aria-label="Filter by department"
+              options={departmentOptions}
+              value={departmentFilter}
+              onChange={setDepartmentFilter}
+              placeholder="All departments"
+              searchPlaceholder="Search departments…"
+              className="h-8"
+            />
+          </Field>
+        </FilterBar>
 
-      <Card className="mt-4 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="stack-table w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
-                <th className="px-4 py-3 font-semibold">Task</th>
-                <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 font-semibold">Priority</th>
-                <th className="px-4 py-3 font-semibold">Department</th>
-                <th className="px-4 py-3 font-semibold">Assignees</th>
-                <th className="px-4 py-3 font-semibold">Due date</th>
-                <th className="px-4 py-3 text-right font-semibold">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tasksQuery.isLoading ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-muted">
-                    Loading tasks…
-                  </td>
-                </tr>
-              ) : filtered.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-muted">
-                    No tasks match this view.
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((task) => {
-                  const overdue = isOverdue(task);
-                  const projectLabel =
-                    task.projectName || (task.projectId ? projectNameById.get(task.projectId) : null);
-                  const assigneeSummary =
-                    task.assignees.length === 0
-                      ? "Unassigned"
-                      : task.assignees.length <= 2
-                        ? task.assignees.map((a) => a.name).join(", ")
-                        : `${task.assignees[0].name}, ${task.assignees[1].name} +${task.assignees.length - 2}`;
+        {tasksQuery.error && (
+          <div className="border-b border-danger/30 bg-danger-bg px-5 py-3 md:px-6">
+            <p role="alert" className="text-sm text-danger">
+              {tasksQuery.error.message}
+            </p>
+          </div>
+        )}
 
-                  return (
-                    <tr
-                      key={task.id}
-                      className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-surface-2/60"
-                      onClick={() => navigate({ to: "/projects/tasks/$id", params: { id: task.id } })}
-                    >
-                      <td data-stack-title="" className="px-4 py-3">
-                        <div className="font-medium text-text">
-                          <Link
-                            to="/projects/tasks/$id"
-                            params={{ id: task.id }}
-                            className="hover:underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            {task.title}
-                          </Link>
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                          <span>{PM_TASK_CATEGORY_LABEL[task.category]}</span>
-                          {projectLabel && (
-                            <>
-                              <span>·</span>
-                              <span>{projectLabel}</span>
-                            </>
-                          )}
-                          {(task.subtaskCount ?? 0) > 0 && (
-                            <span
-                              className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-text"
-                              title={`${task.subtaskDoneCount ?? 0} of ${task.subtaskCount} subtasks completed`}
-                            >
-                              <ListChecks className="h-3 w-3 text-muted" aria-hidden />
-                              {task.subtaskDoneCount ?? 0}/{task.subtaskCount}
-                            </span>
-                          )}
-                          {task.recurrenceRule && task.recurrenceRule !== "none" && (
-                            <Badge tone="neutral">
-                              <Repeat className="mr-1 h-3 w-3" aria-hidden />
-                              {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
-                            </Badge>
-                          )}
-                          {(task.blockerCount ?? 0) > 0 && (
-                            <Badge tone="warn">
-                              <ShieldAlert className="mr-1 h-3 w-3" aria-hidden />
-                              Blocked by {task.blockerCount}
-                            </Badge>
-                          )}
-                          {task.labels.slice(0, 3).map((lbl) => (
-                            <span
-                              key={lbl}
-                              className="rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted border border-border"
-                            >
-                              {lbl}
-                            </span>
-                          ))}
-                          {task.labels.length > 3 && (
-                            <span className="text-[11px] text-muted">+{task.labels.length - 3}</span>
-                          )}
-                        </div>
-                      </td>
-                      <td data-label="Status" className="px-4 py-3">
-                        <Badge tone={statusTone(task.status)}>{PM_TASK_STATUS_LABEL[task.status]}</Badge>
-                      </td>
-                      <td data-label="Priority" className="px-4 py-3">
-                        <Badge tone={priorityTone(task.priority)}>{task.priority}</Badge>
-                      </td>
-                      <td data-label="Department" className="px-4 py-3">
-                        {departmentLabel(task)}
-                      </td>
-                      <td data-label="Assignees" className="px-4 py-3">
-                        {assigneeSummary}
-                      </td>
-                      <td data-label="Due date" className="px-4 py-3">
-                        <span className={overdue ? "inline-flex items-center gap-1 font-medium text-danger" : ""}>
-                          {overdue && <AlertCircle className="h-3.5 w-3.5 shrink-0" />}
-                          {formatDay(task.dueDate)}
-                        </span>
-                      </td>
-                      <td
-                        data-actions=""
-                        className="px-4 py-3 text-right"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Link
-                          to="/projects/tasks/$id"
-                          params={{ id: task.id }}
-                          className="inline-flex h-8 items-center justify-center rounded-md border border-border-strong bg-surface px-3 text-sm font-medium text-text transition-colors hover:bg-surface-2"
-                        >
-                          Open
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+        {tasksQuery.isLoading ? (
+          <div className="px-5 py-4 md:px-6">
+            <TableSkeleton rows={6} />
+          </div>
+        ) : (
+          <DataGrid
+            flush
+            id="projects-tasks"
+            columns={columns}
+            rows={filtered}
+            rowKey={(task) => task.id}
+            onRowOpen={(task) => setPreviewTaskId(task.id)}
+            rowClassName={(task) => (previewTaskId === task.id ? "bg-[var(--cx-accent-tint)]/50" : "")}
+            toolbarLeft={
+              <span className="text-xs font-medium tabular-nums text-muted">
+                {filtered.length.toLocaleString("en-GB")} {filtered.length === 1 ? "task" : "tasks"}
+              </span>
+            }
+            empty={
+              <EmptyState
+                icon={<ListChecks className="h-5 w-5" />}
+                title="No tasks match this view"
+                description={
+                  search || priorityFilter || categoryFilter || projectFilter || departmentFilter
+                    ? "Try adjusting or clearing your filters."
+                    : "Create a new task to get work moving."
+                }
+                action={
+                  options ? (
+                    <Button size="sm" onClick={() => setCreateOpen(true)}>
+                      <Plus className="h-4 w-4" /> New task
+                    </Button>
+                  ) : undefined
+                }
+              />
+            }
+          />
+        )}
+      </PageBody>
+
+      <TaskPreviewSheet
+        task={previewTask}
+        projectLabel={
+          previewTask
+            ? previewTask.projectName || (previewTask.projectId ? projectNameById.get(previewTask.projectId) ?? null : null)
+            : null
+        }
+        departmentLabel={previewTask ? departmentLabel(previewTask) : "–"}
+        onClose={() => setPreviewTaskId(null)}
+        onPopOut={(id) => {
+          setPreviewTaskId(null);
+          void navigate({ to: "/projects/tasks/$id", params: { id } });
+        }}
+      />
 
       {createOpen && options && (
         <CreateTaskDialog
@@ -509,7 +654,243 @@ function ProjectsTasksPage() {
           }}
         />
       )}
-    </div>
+    </PageShell>
+  );
+}
+
+function assignmentStatusTone(status: PmAssignmentStatus): "neutral" | "ok" | "warn" | "danger" {
+  switch (status) {
+    case "COMPLETED":
+      return "ok";
+    case "BLOCKED":
+      return "danger";
+    case "IN_PROGRESS":
+      return "warn";
+    default:
+      return "neutral";
+  }
+}
+
+function TaskPreviewSheet({
+  task,
+  projectLabel,
+  departmentLabel,
+  onClose,
+  onPopOut,
+}: {
+  task: PmTask | null;
+  projectLabel: string | null;
+  departmentLabel: string;
+  onClose: () => void;
+  onPopOut: (taskId: string) => void;
+}) {
+  const subtaskTotal = task?.subtaskCount ?? 0;
+  const subtaskDone = task?.subtaskDoneCount ?? 0;
+  const subtaskPct = subtaskTotal > 0 ? Math.round((subtaskDone / subtaskTotal) * 100) : 0;
+  const overdue = task ? isOverdue(task) : false;
+
+  return (
+    <DetailSheet
+      open={Boolean(task)}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={task?.title ?? ""}
+      subtitle={
+        task
+          ? [PM_TASK_CATEGORY_LABEL[task.category], projectLabel].filter(Boolean).join(" · ")
+          : undefined
+      }
+      badge={
+        task ? (
+          <>
+            <Badge tone={statusTone(task.status)}>{PM_TASK_STATUS_LABEL[task.status]}</Badge>
+            <Badge tone={priorityTone(task.priority)}>{PM_TASK_PRIORITY_LABEL[task.priority]}</Badge>
+          </>
+        ) : undefined
+      }
+      copyUrl={task ? `/projects/tasks/${task.id}` : undefined}
+      onPopOut={task ? () => onPopOut(task.id) : undefined}
+      popOutLabel="Pop out"
+      width="md"
+    >
+      {task && (
+        <div className="space-y-5">
+          {(task.blockerCount ?? 0) > 0 && (
+            <div className="flex items-center gap-2 rounded-lg border border-warn/40 bg-warn-bg px-3.5 py-2.5 text-xs font-medium text-text">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+              <span>
+                Blocked by {task.blockerCount} {task.blockerCount === 1 ? "task" : "tasks"}
+              </span>
+            </div>
+          )}
+
+          {/* Core metadata inspector */}
+          <section aria-label="Task metadata">
+            <h3 className="mb-2 text-[11px] font-semibold text-muted">
+              Details
+            </h3>
+            <div className="rounded-lg border border-border bg-surface-2/40 px-3.5 py-1">
+              <InspectorRow
+                label="Status"
+                value={<Badge tone={statusTone(task.status)}>{PM_TASK_STATUS_LABEL[task.status]}</Badge>}
+              />
+              <InspectorRow
+                label="Priority"
+                value={<Badge tone={priorityTone(task.priority)}>{PM_TASK_PRIORITY_LABEL[task.priority]}</Badge>}
+              />
+              <InspectorRow label="Project" value={projectLabel ?? "–"} />
+              <InspectorRow label="Department" value={departmentLabel} />
+              <InspectorRow label="Category" value={PM_TASK_CATEGORY_LABEL[task.category]} />
+              <InspectorRow label="Visibility" value={PM_TASK_VISIBILITY_LABEL[task.visibility]} />
+              <InspectorRow
+                label="Due date"
+                value={
+                  <span
+                    className={
+                      overdue
+                        ? "inline-flex items-center gap-1 whitespace-nowrap font-medium text-danger"
+                        : "whitespace-nowrap"
+                    }
+                  >
+                    {overdue && <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                    {formatDay(task.dueDate)}
+                  </span>
+                }
+              />
+              {task.startDate && <InspectorRow label="Start date" value={formatDay(task.startDate)} />}
+              {task.recurrenceRule && task.recurrenceRule !== "none" && (
+                <InspectorRow
+                  label="Recurrence"
+                  value={
+                    <span className="inline-flex items-center gap-1">
+                      <Repeat className="h-3 w-3 shrink-0 text-muted" aria-hidden="true" />
+                      {PM_RECURRENCE_RULE_LABEL[task.recurrenceRule]}
+                    </span>
+                  }
+                />
+              )}
+              {task.creatorName && <InspectorRow label="Created by" value={task.creatorName} />}
+            </div>
+          </section>
+
+          {/* Subtask progress */}
+          {subtaskTotal > 0 && (
+            <section aria-label="Subtask progress">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold text-muted">
+                  Subtasks
+                </h3>
+                <span className="text-xs font-medium tabular-nums text-text">
+                  {subtaskDone}/{subtaskTotal} ({subtaskPct}%)
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-valuenow={subtaskPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Subtask completion"
+                className="h-2 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-inset ring-border"
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-200"
+                  style={{ width: `${subtaskPct}%` }}
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Assignees */}
+          <section aria-label="Assignees">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-[11px] font-semibold text-muted">
+                Assignees
+              </h3>
+              <span className="text-xs tabular-nums text-muted">{task.assignees.length}</span>
+            </div>
+            {task.assignees.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-3.5 py-2.5 text-xs text-muted">
+                Unassigned
+              </p>
+            ) : (
+              <ul className="divide-y divide-border/70 rounded-lg border border-border bg-surface-2/30">
+                {task.assignees.map((assignee) => (
+                  <li key={assignee.assignmentId || assignee.id} className="flex items-start justify-between gap-3 px-3.5 py-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-medium text-text">{assignee.name}</div>
+                      {assignee.responsibility && (
+                        <div className="mt-0.5 text-xs text-muted">{assignee.responsibility}</div>
+                      )}
+                    </div>
+                    <Badge tone={assignmentStatusTone(assignee.status)}>
+                      {PM_ASSIGNMENT_STATUS_LABEL[assignee.status]}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Labels */}
+          {task.labels.length > 0 && (
+            <section aria-label="Labels">
+              <h3 className="mb-2 text-[11px] font-semibold text-muted">
+                Labels
+              </h3>
+              <div className="flex flex-wrap gap-1.5">
+                {task.labels.map((lbl) => (
+                  <span
+                    key={lbl}
+                    className="rounded-md border border-border bg-surface-2 px-2 py-0.5 text-xs text-text"
+                  >
+                    {lbl}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Description */}
+          <section aria-label="Description">
+            <h3 className="mb-2 text-[11px] font-semibold text-muted">
+              Description
+            </h3>
+            {task.description.trim() ? (
+              <div className="whitespace-pre-wrap break-words rounded-lg border border-border bg-bg/60 px-3.5 py-3 text-[13px] leading-relaxed text-text">
+                {task.description}
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed border-border px-3.5 py-3 text-xs text-muted">
+                No description provided.
+              </p>
+            )}
+          </section>
+
+          {/* Footer summary & full page link */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <div className="flex items-center gap-3 text-xs text-muted tabular-nums">
+              {typeof task.commentCount === "number" && (
+                <span className="inline-flex items-center gap-1">
+                  <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {task.commentCount} {task.commentCount === 1 ? "comment" : "comments"}
+                </span>
+              )}
+              {typeof task.attachmentCount === "number" && (
+                <span className="inline-flex items-center gap-1">
+                  <Paperclip className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {task.attachmentCount} {task.attachmentCount === 1 ? "file" : "files"}
+                </span>
+              )}
+            </div>
+            <Button size="sm" variant="primary" onClick={() => onPopOut(task.id)}>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              Open full task
+            </Button>
+          </div>
+        </div>
+      )}
+    </DetailSheet>
   );
 }
 
@@ -654,8 +1035,19 @@ function CreateTaskDialog({
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
+      size="lg"
       title="New task"
       description="Create a task, assign team members with responsibilities, and link it to a project or department."
+      footer={
+        <>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={create.isPending}>
+            Cancel
+          </Button>
+          <Button type="button" disabled={create.isPending} onClick={handleSubmit}>
+            {create.isPending ? "Creating…" : "Create task"}
+          </Button>
+        </>
+      }
     >
       <div className="grid gap-4">
         <Field label="Title" htmlFor="nt-title">
@@ -861,7 +1253,7 @@ function CreateTaskDialog({
             </Button>
           </div>
           {assignees.length === 0 ? (
-            <p className="text-xs text-muted">No assignees added yet. You can assign people now or after creating the task.</p>
+            <p className="text-xs text-muted">No assignees yet.</p>
           ) : (
             assignees.map((row, idx) => (
               <div
@@ -883,7 +1275,7 @@ function CreateTaskDialog({
                       {options.people.map((person) => (
                         <option key={person.id} value={person.id}>
                           {person.name}
-                          {person.title ? ` — ${person.title}` : ""} ({person.email})
+                          {person.title ? `, ${person.title}` : ""} ({person.email})
                         </option>
                       ))}
                     </Select>
@@ -924,15 +1316,6 @@ function CreateTaskDialog({
             {validationError || create.error?.message}
           </p>
         )}
-
-        <div className="cx-actions flex flex-wrap justify-end gap-2 pt-2">
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button disabled={create.isPending} onClick={handleSubmit}>
-            {create.isPending ? "Creating…" : "Create task"}
-          </Button>
-        </div>
       </div>
     </Dialog>
   );

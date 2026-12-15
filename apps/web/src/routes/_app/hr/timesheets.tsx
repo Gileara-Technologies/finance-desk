@@ -2,14 +2,25 @@ import { TIMESHEET_STATUS_LABEL, type TimesheetEntry, type TimesheetStatus } fro
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowRightLeft, Check, ChevronLeft, ChevronRight, Clock, Pencil, Plus, Send, Trash2, X } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import {
+  EmptyState,
+  FilterBar,
+  FlatSection,
+  MetricTile,
+  PageBody,
+  PageHeader,
+  PageShell,
+  StatStrip,
+} from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Select } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { SectionTabs } from "@/components/ui/section-tabs";
+import { TableSkeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { day, today } from "@/lib/hr";
 import { useCurrentUnit, useMe } from "@/lib/session";
@@ -31,7 +42,12 @@ function shiftIso(iso: string, days: number): string {
 
 function formatWeekRange(start: string, end: string): string {
   const s = new Date(`${start}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  const e = new Date(`${end}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const e = new Date(`${end}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
   return `${s} – ${e}`;
 }
 
@@ -64,7 +80,15 @@ function TimesheetsPage() {
 
   const canApprove = Boolean(
     mineQuery.data?.canApproveAny ||
-      me?.units.some((u) => u.role === "approver" || u.role === "finance" || u.role === "admin" || u.hr === "manager" || u.hr === "officer" || u.hr === "admin"),
+      me?.units.some(
+        (u) =>
+          u.role === "approver" ||
+          u.role === "finance" ||
+          u.role === "admin" ||
+          u.hr === "manager" ||
+          u.hr === "officer" ||
+          u.hr === "admin",
+      ),
   );
 
   const approvalsQuery = useQuery({
@@ -77,45 +101,49 @@ function TimesheetsPage() {
   const pendingCount = approvalsQuery.data?.entries.length ?? 0;
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">HR · Timesheets</p>
-          <h1 className="text-2xl font-semibold">Weekly Timesheets</h1>
-          <p className="mt-1 text-sm text-muted">
-            Log hours for your home company or cross-subsidiary assignments. Approved cross-subsidiary hours flow to Finance for monthly internal billing.
-          </p>
-        </div>
-      </div>
-
-      {canApprove && (
-        <div className="mt-5">
-          <SectionTabs
-            label="Timesheet views"
-            value={tab}
-            onChange={setTab}
-            items={[
-              { id: "mine", label: "My Timesheet" },
-              {
-                id: "approvals",
-                label: (
-                  <span className="inline-flex items-center gap-1.5">
-                    Approvals
-                    {pendingCount > 0 && <Badge tone="warn">{pendingCount}</Badge>}
-                  </span>
-                ),
-              },
-            ]}
+    <PageShell>
+      <PageHeader
+        title="Weekly timesheets"
+        tabs={
+          canApprove ? (
+            <SectionTabs
+              label="Timesheet views"
+              value={tab}
+              onChange={setTab}
+              items={[
+                { id: "mine", label: "My Timesheet" },
+                {
+                  id: "approvals",
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      Approvals
+                      {pendingCount > 0 && <Badge tone="warn">{pendingCount}</Badge>}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          ) : undefined
+        }
+      />
+      <PageBody flush>
+        {tab === "mine" ? (
+          <MyTimesheetTab
+            weekStart={weekStart}
+            onWeekChange={setWeekStart}
+            data={mineQuery.data}
+            isLoading={mineQuery.isLoading}
+            error={mineQuery.error}
           />
-        </div>
-      )}
-
-      {tab === "mine" ? (
-        <MyTimesheetTab weekStart={weekStart} onWeekChange={setWeekStart} data={mineQuery.data} isLoading={mineQuery.isLoading} error={mineQuery.error} />
-      ) : (
-        <ApprovalsTab data={approvalsQuery.data} isLoading={approvalsQuery.isLoading} error={approvalsQuery.error} />
-      )}
-    </div>
+        ) : (
+          <ApprovalsTab
+            data={approvalsQuery.data}
+            isLoading={approvalsQuery.isLoading}
+            error={approvalsQuery.error}
+          />
+        )}
+      </PageBody>
+    </PageShell>
   );
 }
 
@@ -153,7 +181,6 @@ function MyTimesheetTab({
   }, [homeEntityId, companies, targetEntityId]);
 
   useEffect(() => {
-    // Keep default form date inside the selected week when switching weeks
     const weekEnd = shiftIso(weekStart, 6);
     if (workDate < weekStart || workDate > weekEnd) {
       const t = today();
@@ -219,200 +246,252 @@ function MyTimesheetTab({
   const weekEnd = data?.weekEnd ?? shiftIso(weekStart, 6);
   const totals = data?.totals ?? { totalHours: 0, homeHours: 0, crossSubsidiaryHours: 0, draftCount: 0 };
 
+  const columns = useMemo<DataGridColumn<TimesheetEntry>[]>(
+    () => [
+      {
+        key: "date",
+        header: "Date",
+        sortable: true,
+        sortValue: (e) => e.workDate,
+        render: (e) => <span className="whitespace-nowrap">{day(e.workDate)}</span>,
+      },
+      {
+        key: "company",
+        header: "Unit",
+        sortable: true,
+        sortValue: (e) => e.targetEntityName,
+        render: (e) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-medium">{e.targetEntityName}</span>
+            {e.isCrossSubsidiary && <Badge tone="warn">Cross-subsidiary</Badge>}
+          </div>
+        ),
+      },
+      {
+        key: "costCenter",
+        header: "Cost center",
+        sortable: true,
+        sortValue: (e) => e.costCenter || "General",
+        render: (e) => <span className="text-muted">{e.costCenter || "General"}</span>,
+      },
+      {
+        key: "description",
+        header: "Description",
+        render: (e) => (
+          <div className="max-w-xs">
+            <p className="truncate">{e.description || "–"}</p>
+            {e.status === "rejected" && e.rejectedReason && (
+              <p className="mt-0.5 text-xs text-danger">Rejected: {e.rejectedReason}</p>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "hours",
+        header: "Hours",
+        align: "right",
+        sortable: true,
+        sortValue: (e) => e.hours,
+        render: (e) => <span className="whitespace-nowrap font-mono font-medium tabular-nums">{e.hours.toFixed(2)}h</span>,
+      },
+      {
+        key: "status",
+        header: "Status",
+        sortable: true,
+        sortValue: (e) => e.status,
+        render: (e) => <Badge tone={statusTone(e.status)}>{TIMESHEET_STATUS_LABEL[e.status]}</Badge>,
+      },
+      {
+        key: "actions",
+        header: "Actions",
+        align: "right",
+        hideable: false,
+        render: (e) =>
+          e.canEdit ? (
+            <div className="inline-flex items-center gap-1">
+              <Button variant="ghost" size="icon" aria-label="Edit entry" onClick={() => setEditing(e)}>
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Delete entry"
+                disabled={deleteMut.isPending}
+                onClick={() => deleteMut.mutate(e.id)}
+              >
+                <Trash2 className="h-3.5 w-3.5 text-danger" />
+              </Button>
+            </div>
+          ) : (
+            <span className="text-xs text-muted">Locked</span>
+          ),
+      },
+    ],
+    [deleteMut],
+  );
+
   return (
-    <div className="mt-6 space-y-6">
-      {/* Week selector + Submit button */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="icon" aria-label="Previous week" onClick={() => onWeekChange(shiftIso(weekStart, -7))}>
+    <div className="flex flex-col gap-6">
+      <FilterBar
+        actions={
+          <Button
+            size="sm"
+            loading={submitWeekMut.isPending}
+            disabled={totals.draftCount === 0}
+            onClick={() => submitWeekMut.mutate()}
+          >
+            <Send className="h-3.5 w-3.5" />
+            {submitWeekMut.isPending
+              ? "Submitting…"
+              : `Submit week${totals.draftCount > 0 ? ` (${totals.draftCount})` : ""}`}
+          </Button>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Previous week"
+            onClick={() => onWeekChange(shiftIso(weekStart, -7))}
+          >
             <ChevronLeft className="h-4 w-4" />
           </Button>
-          <Button variant={weekStart === currentWeek ? "secondary" : "ghost"} size="sm" onClick={() => onWeekChange(currentWeek)}>
+          <Button
+            variant={weekStart === currentWeek ? "secondary" : "ghost"}
+            size="sm"
+            onClick={() => onWeekChange(currentWeek)}
+          >
             Current week
           </Button>
-          <Button variant="secondary" size="icon" aria-label="Next week" onClick={() => onWeekChange(shiftIso(weekStart, 7))}>
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Next week"
+            onClick={() => onWeekChange(shiftIso(weekStart, 7))}
+          >
             <ChevronRight className="h-4 w-4" />
           </Button>
-          <span className="ml-2 text-sm font-medium">{formatWeekRange(weekStart, weekEnd)}</span>
+          <span className="ml-2 text-sm font-medium text-text">{formatWeekRange(weekStart, weekEnd)}</span>
         </div>
-
-        <Button
-          disabled={totals.draftCount === 0 || submitWeekMut.isPending}
-          onClick={() => submitWeekMut.mutate()}
-        >
-          <Send className="h-4 w-4" />
-          {submitWeekMut.isPending ? "Submitting..." : `Submit week for approval${totals.draftCount > 0 ? ` (${totals.draftCount})` : ""}`}
-        </Button>
-      </div>
+      </FilterBar>
 
       {error && <p className="text-sm text-danger">{error.message}</p>}
 
       {data && !data.employeeId && (
-        <Card>
-          <CardBody>
-            <p className="text-sm text-muted">Your sign-in is not linked to an active staff record yet, so you cannot log timesheet hours.</p>
-          </CardBody>
-        </Card>
+        <EmptyState
+          title="Not linked to a staff record"
+          description="Your sign-in is not linked to an active staff record yet, so you cannot log timesheet hours."
+        />
       )}
 
-      {/* Weekly Totals Summary */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardBody>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted">Total hours</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{totals.totalHours.toFixed(2)}h</p>
-            <p className="mt-0.5 text-xs text-muted">{data?.entries.length ?? 0} logged entr{(data?.entries.length ?? 0) === 1 ? "y" : "ies"}</p>
-          </CardBody>
-        </Card>
-        <Card>
-          <CardBody>
-            <p className="text-xs font-medium uppercase tracking-wide text-muted">Home company hours</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{totals.homeHours.toFixed(2)}h</p>
-            <p className="mt-0.5 text-xs text-muted">{data?.homeEntityName || "Home company"}</p>
-          </CardBody>
-        </Card>
-        <Card>
-          <CardBody>
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">Cross-subsidiary hours</p>
-              {totals.crossSubsidiaryHours > 0 && <Badge tone="warn">Billable</Badge>}
-            </div>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{totals.crossSubsidiaryHours.toFixed(2)}h</p>
-            <p className="mt-0.5 text-xs text-muted">Dual approval & internal recharge</p>
-          </CardBody>
-        </Card>
-      </div>
+      <StatStrip cols={3}>
+        <MetricTile
+          label="Total hours"
+          value={`${totals.totalHours.toFixed(2)}h`}
+          hint={`${data?.entries.length ?? 0} logged entr${(data?.entries.length ?? 0) === 1 ? "y" : "ies"}`}
+        />
+        <MetricTile
+          label="Home company hours"
+          value={`${totals.homeHours.toFixed(2)}h`}
+          hint={data?.homeEntityName || "Home company"}
+        />
+        <MetricTile
+          label="Cross-subsidiary hours"
+          value={`${totals.crossSubsidiaryHours.toFixed(2)}h`}
+          hint={totals.crossSubsidiaryHours > 0 ? "Billable · Dual approval & recharge" : "Dual approval & internal recharge"}
+          tone={totals.crossSubsidiaryHours > 0 ? "warn" : "default"}
+        />
+      </StatStrip>
 
-      {/* Quick Log Hours Form */}
       {data?.employeeId && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="h-4 w-4 text-muted" />
-              Log hours
-            </CardTitle>
-            {isFormCross && (
+        <FlatSection
+          title="Log hours"
+          icon={<Clock />}
+          badge={
+            isFormCross ? (
               <Badge tone="warn" className="gap-1">
                 <ArrowRightLeft className="h-3 w-3" /> Cross-subsidiary
               </Badge>
-            )}
-          </CardHeader>
-          <CardBody>
-            <form onSubmit={onCreateSubmit} className="grid gap-4 md:grid-cols-12">
-              <Field label="Date" htmlFor="ts-date" className="md:col-span-2">
-                <Input id="ts-date" type="date" value={workDate} onChange={(e) => setWorkDate(e.target.value)} required />
-              </Field>
+            ) : undefined
+          }
+          padded
+        >
+          <form onSubmit={onCreateSubmit} className="grid gap-4 md:grid-cols-12">
+            <Field label="Date" htmlFor="ts-date" className="md:col-span-2">
+              <Input id="ts-date" type="date" value={workDate} onChange={(e) => setWorkDate(e.target.value)} required />
+            </Field>
 
-              <Field label="Company / Subsidiary" htmlFor="ts-company" className="md:col-span-4">
-                <Select id="ts-company" value={targetEntityId} onChange={(e) => setTargetEntityId(e.target.value)} required>
-                  {companies.map((c) => {
-                    const cross = Boolean(homeLegalEntityId && c.legalEntityId !== homeLegalEntityId);
-                    return (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {cross ? " (Cross-subsidiary)" : " (Home)"}
-                      </option>
-                    );
-                  })}
-                </Select>
-              </Field>
+            <Field label="Unit" htmlFor="ts-company" className="md:col-span-4">
+              <Select id="ts-company" value={targetEntityId} onChange={(e) => setTargetEntityId(e.target.value)} required>
+                {companies.map((c) => {
+                  const cross = Boolean(homeLegalEntityId && c.legalEntityId !== homeLegalEntityId);
+                  return (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                      {cross ? " (Cross-subsidiary)" : " (Home)"}
+                    </option>
+                  );
+                })}
+              </Select>
+            </Field>
 
-              <Field label="Cost center / Project" htmlFor="ts-cc" className="md:col-span-3">
-                <Input id="ts-cc" placeholder="e.g. Engineering, Audit, Retail" value={costCenter} onChange={(e) => setCostCenter(e.target.value)} />
-              </Field>
+            <Field label="Cost center / Project" htmlFor="ts-cc" className="md:col-span-3">
+              <Input
+                id="ts-cc"
+                placeholder="e.g. Engineering, Audit, Retail"
+                value={costCenter}
+                onChange={(e) => setCostCenter(e.target.value)}
+              />
+            </Field>
 
-              <Field label="Hours" htmlFor="ts-hours" className="md:col-span-3">
-                <Input id="ts-hours" type="number" step="0.25" min="0.25" max="24" value={hours} onChange={(e) => setHours(e.target.value)} required />
-              </Field>
+            <Field label="Hours" htmlFor="ts-hours" className="md:col-span-3">
+              <Input
+                id="ts-hours"
+                type="number"
+                step="0.25"
+                min="0.25"
+                max="24"
+                value={hours}
+                onChange={(e) => setHours(e.target.value)}
+                required
+              />
+            </Field>
 
-              <Field label="Work description" htmlFor="ts-desc" className="md:col-span-9">
-                <Input id="ts-desc" placeholder="Briefly describe the work performed" value={description} onChange={(e) => setDescription(e.target.value)} />
-              </Field>
+            <Field label="Work description" htmlFor="ts-desc" className="md:col-span-9">
+              <Input
+                id="ts-desc"
+                placeholder="Briefly describe the work performed"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </Field>
 
-              <div className="flex items-end md:col-span-3">
-                <Button type="submit" className="w-full" disabled={createMut.isPending}>
-                  <Plus className="h-4 w-4" />
-                  {createMut.isPending ? "Saving..." : "Log hours"}
-                </Button>
-              </div>
-            </form>
-          </CardBody>
-        </Card>
+            <div className="flex items-end md:col-span-3">
+              <Button type="submit" className="w-full" loading={createMut.isPending}>
+                <Plus className="h-3.5 w-3.5" />
+                {createMut.isPending ? "Saving…" : "Log hours"}
+              </Button>
+            </div>
+          </form>
+        </FlatSection>
       )}
 
-      {/* Entries Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Entries for {formatWeekRange(weekStart, weekEnd)}</CardTitle>
-        </CardHeader>
-        <CardBody className="p-0">
-          {isLoading && !data ? (
-            <p className="px-5 py-6 text-sm text-muted">Loading timesheet...</p>
-          ) : (data?.entries.length ?? 0) === 0 ? (
-            <p className="px-5 py-6 text-sm text-muted">No hours logged for this week yet.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="px-5 py-3 font-medium">Date</th>
-                    <th className="px-4 py-3 font-medium">Company / Subsidiary</th>
-                    <th className="px-4 py-3 font-medium">Cost center</th>
-                    <th className="px-4 py-3 font-medium">Description</th>
-                    <th className="px-4 py-3 text-right font-medium">Hours</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-5 py-3 text-right font-medium">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data?.entries.map((entry) => (
-                    <tr key={entry.id} className="border-t border-border">
-                      <td className="whitespace-nowrap px-5 py-3">{day(entry.workDate)}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-medium">{entry.targetEntityName}</span>
-                          {entry.isCrossSubsidiary && <Badge tone="warn">Cross-subsidiary</Badge>}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-muted">{entry.costCenter || "General"}</td>
-                      <td className="max-w-xs px-4 py-3">
-                        <p className="truncate">{entry.description || "–"}</p>
-                        {entry.status === "rejected" && entry.rejectedReason && (
-                          <p className="mt-0.5 text-xs text-danger">Rejected: {entry.rejectedReason}</p>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-medium tabular-nums">{entry.hours.toFixed(2)}h</td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <Badge tone={statusTone(entry.status)}>{TIMESHEET_STATUS_LABEL[entry.status]}</Badge>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-3 text-right">
-                        {entry.canEdit ? (
-                          <div className="inline-flex items-center gap-1">
-                            <Button variant="ghost" size="icon" aria-label="Edit entry" onClick={() => setEditing(entry)}>
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Delete entry"
-                              disabled={deleteMut.isPending}
-                              onClick={() => deleteMut.mutate(entry.id)}
-                            >
-                              <Trash2 className="h-4 w-4 text-danger" />
-                            </Button>
-                          </div>
-                        ) : (
-                          <span className="text-xs text-muted">Locked</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardBody>
-      </Card>
+      <FlatSection title={`Entries for ${formatWeekRange(weekStart, weekEnd)}`}>
+        {isLoading && !data ? (
+          <div className="py-4">
+            <TableSkeleton rows={4} />
+          </div>
+        ) : (
+          <DataGrid
+            id="hr-timesheets-mine"
+            flush
+            columns={columns}
+            rows={data?.entries ?? []}
+            rowKey={(e) => e.id}
+            empty={<EmptyState compact title="No hours logged for this week yet." />}
+          />
+        )}
+      </FlatSection>
 
       {editing && (
         <EditEntryDialog
@@ -474,19 +553,49 @@ function EditEntryDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} title="Edit timesheet entry" description="Rejected entries move back to draft when saved so you can resubmit them.">
-      <form onSubmit={onSubmit} className="space-y-4">
+    <Dialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title="Edit timesheet entry"
+      description="Rejected entries move back to draft when saved so you can resubmit them."
+      size="md"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={saveMut.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" form="edit-timesheet-form" loading={saveMut.isPending}>
+            {saveMut.isPending ? "Saving…" : "Save changes"}
+          </Button>
+        </>
+      }
+    >
+      <form id="edit-timesheet-form" onSubmit={onSubmit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Date" htmlFor="edit-ts-date">
             <Input id="edit-ts-date" type="date" value={workDate} onChange={(e) => setWorkDate(e.target.value)} required />
           </Field>
           <Field label="Hours" htmlFor="edit-ts-hours">
-            <Input id="edit-ts-hours" type="number" step="0.25" min="0.25" max="24" value={hours} onChange={(e) => setHours(e.target.value)} required />
+            <Input
+              id="edit-ts-hours"
+              type="number"
+              step="0.25"
+              min="0.25"
+              max="24"
+              value={hours}
+              onChange={(e) => setHours(e.target.value)}
+              required
+            />
           </Field>
         </div>
 
-        <Field label="Company / Subsidiary" htmlFor="edit-ts-company">
-          <Select id="edit-ts-company" value={targetEntityId} onChange={(e) => setTargetEntityId(e.target.value)} required>
+        <Field label="Unit" htmlFor="edit-ts-company">
+          <Select
+            id="edit-ts-company"
+            value={targetEntityId}
+            onChange={(e) => setTargetEntityId(e.target.value)}
+            required
+          >
             {companies.map((c) => {
               const cross = Boolean(homeLegalEntityId && c.legalEntityId !== homeLegalEntityId);
               return (
@@ -500,21 +609,17 @@ function EditEntryDialog({
         </Field>
 
         <Field label="Cost center / Project" htmlFor="edit-ts-cc">
-          <Input id="edit-ts-cc" value={costCenter} onChange={(e) => setCostCenter(e.target.value)} placeholder="e.g. Engineering" />
+          <Input
+            id="edit-ts-cc"
+            value={costCenter}
+            onChange={(e) => setCostCenter(e.target.value)}
+            placeholder="e.g. Engineering"
+          />
         </Field>
 
         <Field label="Description" htmlFor="edit-ts-desc">
           <Textarea id="edit-ts-desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saveMut.isPending}>
-            {saveMut.isPending ? "Saving..." : "Save changes"}
-          </Button>
-        </div>
       </form>
     </Dialog>
   );
@@ -551,97 +656,131 @@ function ApprovalsTab({
     onError: (e: Error) => toast(e.message, "warn"),
   });
 
-  if (error) return <p className="mt-6 text-sm text-danger">{error.message}</p>;
-
   const entries = data?.entries ?? [];
 
+  const columns = useMemo<DataGridColumn<TimesheetEntry>[]>(
+    () => [
+      {
+        key: "staff",
+        header: "Staff",
+        sortable: true,
+        sortValue: (e) => e.employeeName,
+        render: (e) => (
+          <div>
+            <p className="font-medium">{e.employeeName}</p>
+            {e.description && <p className="max-w-xs truncate text-xs text-muted">{e.description}</p>}
+          </div>
+        ),
+      },
+      {
+        key: "date",
+        header: "Date",
+        sortable: true,
+        sortValue: (e) => e.workDate,
+        render: (e) => <span className="whitespace-nowrap">{day(e.workDate)}</span>,
+      },
+      {
+        key: "route",
+        header: "Home → Target",
+        render: (e) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span>{e.homeEntityName}</span>
+            {e.isCrossSubsidiary && (
+              <>
+                <span className="text-muted">→</span>
+                <span className="font-medium">{e.targetEntityName}</span>
+                <Badge tone="warn">Cross-subsidiary</Badge>
+              </>
+            )}
+          </div>
+        ),
+      },
+      {
+        key: "costCenter",
+        header: "Cost center",
+        sortable: true,
+        sortValue: (e) => e.costCenter || "General",
+        render: (e) => <span className="text-muted">{e.costCenter || "General"}</span>,
+      },
+      {
+        key: "hours",
+        header: "Hours",
+        align: "right",
+        sortable: true,
+        sortValue: (e) => e.hours,
+        render: (e) => <span className="whitespace-nowrap font-mono font-medium tabular-nums">{e.hours.toFixed(2)}h</span>,
+      },
+      {
+        key: "stage",
+        header: "Stage",
+        sortable: true,
+        sortValue: (e) => e.status,
+        render: (e) => <Badge tone={statusTone(e.status)}>{TIMESHEET_STATUS_LABEL[e.status]}</Badge>,
+      },
+      {
+        key: "decision",
+        header: "Decision",
+        align: "right",
+        hideable: false,
+        render: (e) => (
+          <div className="inline-flex items-center gap-1.5">
+            {e.canApprove && (
+              <Button
+                size="sm"
+                disabled={decideMut.isPending}
+                onClick={() => decideMut.mutate({ id: e.id, decision: "approve" })}
+              >
+                <Check className="h-3.5 w-3.5" /> Approve
+              </Button>
+            )}
+            {e.canReject && (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={decideMut.isPending}
+                onClick={() => {
+                  setRejecting(e);
+                  setRejectReason("");
+                }}
+              >
+                <X className="h-3.5 w-3.5" /> Reject
+              </Button>
+            )}
+          </div>
+        ),
+      },
+    ],
+    [decideMut],
+  );
+
+  if (error) return <p className="text-sm text-danger">{error.message}</p>;
+
   return (
-    <div className="mt-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Pending Timesheet Approvals</CardTitle>
-          <span className="text-sm text-muted">
+    <>
+      <FlatSection
+        title="Pending timesheet approvals"
+        badge={<Badge tone={entries.length ? "warn" : "ok"}>{entries.length}</Badge>}
+        action={
+          <span className="text-xs text-muted">
             {entries.length} entr{entries.length === 1 ? "y" : "ies"} awaiting action
           </span>
-        </CardHeader>
-        <CardBody className="p-0">
-          {isLoading && !data ? (
-            <p className="px-5 py-6 text-sm text-muted">Loading pending approvals...</p>
-          ) : entries.length === 0 ? (
-            <p className="px-5 py-6 text-sm text-muted">No timesheet entries are waiting for your approval right now.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-xs text-muted">
-                    <th className="px-5 py-3 font-medium">Staff</th>
-                    <th className="px-4 py-3 font-medium">Date</th>
-                    <th className="px-4 py-3 font-medium">Home → Target</th>
-                    <th className="px-4 py-3 font-medium">Cost center</th>
-                    <th className="px-4 py-3 text-right font-medium">Hours</th>
-                    <th className="px-4 py-3 font-medium">Stage</th>
-                    <th className="px-5 py-3 text-right font-medium">Decision</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.map((entry) => (
-                    <tr key={entry.id} className="border-t border-border">
-                      <td className="px-5 py-3">
-                        <p className="font-medium">{entry.employeeName}</p>
-                        {entry.description && <p className="max-w-xs truncate text-xs text-muted">{entry.description}</p>}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">{day(entry.workDate)}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span>{entry.homeEntityName}</span>
-                          {entry.isCrossSubsidiary && (
-                            <>
-                              <span className="text-muted">→</span>
-                              <span className="font-medium">{entry.targetEntityName}</span>
-                              <Badge tone="warn">Cross-subsidiary</Badge>
-                            </>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-muted">{entry.costCenter || "General"}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right font-mono font-medium tabular-nums">{entry.hours.toFixed(2)}h</td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <Badge tone={statusTone(entry.status)}>{TIMESHEET_STATUS_LABEL[entry.status]}</Badge>
-                      </td>
-                      <td className="whitespace-nowrap px-5 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {entry.canApprove && (
-                            <Button
-                              size="sm"
-                              disabled={decideMut.isPending}
-                              onClick={() => decideMut.mutate({ id: entry.id, decision: "approve" })}
-                            >
-                              <Check className="h-3.5 w-3.5" /> Approve
-                            </Button>
-                          )}
-                          {entry.canReject && (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={decideMut.isPending}
-                              onClick={() => {
-                                setRejecting(entry);
-                                setRejectReason("");
-                              }}
-                            >
-                              <X className="h-3.5 w-3.5" /> Reject
-                            </Button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardBody>
-      </Card>
+        }
+      >
+        {isLoading && !data ? (
+          <div className="py-4">
+            <TableSkeleton rows={4} />
+          </div>
+        ) : (
+          <DataGrid
+            id="hr-timesheets-approvals"
+            flush
+            columns={columns}
+            rows={entries}
+            rowKey={(e) => e.id}
+            empty={<EmptyState compact title="No timesheet entries are waiting for your approval right now." />}
+          />
+        )}
+      </FlatSection>
 
       {rejecting && (
         <Dialog
@@ -649,34 +788,43 @@ function ApprovalsTab({
           onOpenChange={(open) => !open && setRejecting(null)}
           title="Reject timesheet entry"
           description={`${rejecting.employeeName} · ${day(rejecting.workDate)} · ${rejecting.hours.toFixed(2)}h (${rejecting.targetEntityName})`}
+          size="sm"
+          footer={
+            <>
+              <Button variant="ghost" onClick={() => setRejecting(null)} disabled={decideMut.isPending}>
+                Cancel
+              </Button>
+              <Button type="submit" form="reject-timesheet-form" variant="danger" loading={decideMut.isPending}>
+                {decideMut.isPending ? "Rejecting…" : "Confirm reject"}
+              </Button>
+            </>
+          }
         >
           <form
+            id="reject-timesheet-form"
             onSubmit={(e) => {
               e.preventDefault();
               decideMut.mutate({ id: rejecting.id, decision: "reject", reason: rejectReason });
             }}
             className="space-y-4"
           >
-            <Field label="Reason for rejection" htmlFor="reject-reason" hint="The staff member will see this note and can edit and resubmit.">
+            <Field
+              label="Reason for rejection"
+              htmlFor="reject-reason"
+              hint="The staff member will see this note and can edit and resubmit."
+            >
               <Textarea
                 id="reject-reason"
                 rows={3}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
                 placeholder="e.g. Wrong cost center or hours need adjustment"
+                autoFocus
               />
             </Field>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setRejecting(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={decideMut.isPending}>
-                {decideMut.isPending ? "Rejecting..." : "Confirm reject"}
-              </Button>
-            </div>
           </form>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }

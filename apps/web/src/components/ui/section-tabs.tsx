@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
  */
 export function SectionTabs<T extends string>({ label, items, value, onChange }: { label: string; items: { id: T; label: ReactNode }[]; value: T; onChange: (id: T) => void }) {
   return (
-    <div role="tablist" aria-label={label} className="flex gap-1 overflow-x-auto border-b border-border">
+    <div role="tablist" aria-label={label} className="flex select-none gap-0.5 overflow-x-auto border-b border-border">
       {items.map((item) => {
         const active = value === item.id;
         return (
@@ -18,7 +18,7 @@ export function SectionTabs<T extends string>({ label, items, value, onChange }:
             aria-selected={active}
             onClick={() => onChange(item.id)}
             className={cn(
-              "relative inline-flex shrink-0 items-center gap-2 whitespace-nowrap px-3 pb-2.5 pt-2 text-sm font-medium transition-colors",
+              "relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 pb-2 pt-1.5 text-[13px] font-medium transition-colors",
               active ? "text-text after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full after:bg-accent" : "text-muted hover:text-text",
             )}
           >
