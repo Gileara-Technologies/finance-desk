@@ -44,7 +44,6 @@ function Changes() {
     <PageShell>
       <PageHeader
         title="Detail changes"
-        subtitle="People asked for these changes to their own records. Check each against their documents before approving."
         badge={data?.pending.length ? <Badge tone="warn">{data.pending.length} waiting</Badge> : undefined}
       />
       <PageBody flush>

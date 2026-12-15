@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ConfirmHost } from "@/lib/confirm";
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AiAssistant } from "@/components/AiAssistant";
@@ -10,6 +11,8 @@ import { ModuleSidebar } from "@/components/shell/ModuleSidebar";
 import { StatusBar } from "@/components/shell/StatusBar";
 import { TitleBar } from "@/components/shell/TitleBar";
 import { WorkspaceTabs } from "@/components/shell/WorkspaceTabs";
+import { sortTables } from "@/lib/sortTables";
+import { fitTables } from "@/lib/fitTables";
 import { api } from "@/lib/api";
 import type { ModuleKey } from "@/lib/modules";
 import { accessibleModules, findBreadcrumb, MODULE_HOME, navForModule } from "@/lib/nav";
@@ -62,7 +65,12 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   const tabCount = tabs.length;
   const cleanPath = pathname.replace(/^\/next(?=\/|$)/, "") || "/";
   const crumb = findBreadcrumb(pathname, module, nav);
-  const pageTitle = crumb.pageLabel ?? crumb.moduleTitle;
+  const pageTitle =
+    crumb.pageLabel === "Overview"
+      ? `${crumb.moduleTitle} overview`
+      : crumb.pageLabel === "Home"
+        ? "Centra home"
+        : (crumb.pageLabel ?? crumb.moduleTitle);
 
   const [sidebarOpen, setSidebarOpen] = useState(() => loadBool(SIDEBAR_OPEN_KEY, true));
   const [sidebarWidth, setSidebarWidth] = useState(loadWidth);
@@ -193,14 +201,15 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     };
   }, [myEmail, qc]);
 
-  // On a phone every table reads as a list of records (styles.css).
+  // Records stay tables at every width, sortable by their headings. A table that is a form stacks on a phone (styles.css).
   useEffect(() => {
     const mark = (cell: Element, name: string, on: boolean) => {
       if (cell.hasAttribute(name) !== on) cell.toggleAttribute(name, on);
     };
     const stack = () => {
       document.querySelectorAll("table").forEach((table) => {
-        table.classList.add("stack-table");
+        const form = Boolean(table.querySelector('tbody :is(input:not([type="checkbox"], [type="radio"]), select, textarea)'));
+        table.classList.toggle("stack-table", form);
         const heads = [...table.querySelectorAll("thead th")].map((th) => th.textContent?.trim() ?? "");
         if (!heads.length) return;
         table.querySelectorAll("tbody tr, tfoot tr").forEach((tr) => {
@@ -224,6 +233,9 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => sortTables(), []);
+  useEffect(() => fitTables(), []);
 
   // System tray quick-launch navigation (Windows/macOS/Linux Tauri)
   useEffect(() => {
@@ -357,6 +369,7 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <Toaster />
+        <ConfirmHost />
 
         {/* Discord-style 56px Persistent Module Rail (desktop) */}
         <div className="hidden md:flex">

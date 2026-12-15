@@ -78,7 +78,7 @@ function todayIso() {
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const day = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return iso;
   return new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", {
@@ -251,17 +251,15 @@ function TeamDetailPage() {
             tone={dept.headUserId ? "ok" : "warn"}
             hint={headPerson?.title || (dept.headUserId ? "Assigned lead" : "No lead assigned")}
           />
-          <MetricTile label="Members" value={memberCount} tone="accent" hint="Active roster" />
+          <MetricTile label="Members" value={memberCount} tone="accent" />
           <MetricTile
             label="Workflow stages"
             value={dept.workflowStatuses.length}
-            hint="Configured Kanban columns"
           />
           <MetricTile
             label="Open tasks"
             value={openTaskCount}
             tone={openTaskCount > 0 ? "warn" : "default"}
-            hint="Department workload"
           />
         </StatStrip>
 
@@ -302,7 +300,7 @@ function TeamDetailPage() {
                 <ol className="grid gap-1.5">
                   {dept.workflowStatuses.map((s, idx) => (
                     <li key={s.id} className="flex items-center gap-2 text-xs">
-                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[10px] font-semibold tabular-nums text-muted">
+                      <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-semibold tabular-nums text-muted">
                         {idx + 1}
                       </span>
                       <span className="truncate font-medium text-text">{s.label}</span>
@@ -643,7 +641,7 @@ function TeamMembersTab({
         sortable: true,
         sortValue: (m) => (m.title ?? "").toLowerCase(),
         minWidth: 140,
-        render: (member) => <span className="text-muted">{member.title || "—"}</span>,
+        render: (member) => <span className="text-muted">{member.title || "–"}</span>,
       },
       {
         key: "email",

@@ -174,7 +174,7 @@ function VacancyPage() {
                     {v.description && <p className="whitespace-pre-line text-text/90">{v.description}</p>}
                     {v.requirements && (
                       <div>
-                        <p className="text-xs font-medium uppercase tracking-wide text-muted">Requirements</p>
+                        <p className="text-xs font-medium text-muted">Requirements</p>
                         <p className="mt-1 whitespace-pre-line text-text/90">{v.requirements}</p>
                       </div>
                     )}
@@ -733,13 +733,13 @@ function Advert({ v }: { v: Vacancy }) {
           <p className="whitespace-pre-line">{a.summary}</p>
           {a.duties && (
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">What the role does</p>
+              <p className="text-xs font-medium text-muted">What the role does</p>
               <p className="mt-1 whitespace-pre-line">{a.duties}</p>
             </div>
           )}
           {a.requirements && (
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">What we are looking for</p>
+              <p className="text-xs font-medium text-muted">What we are looking for</p>
               <p className="mt-1 whitespace-pre-line">{a.requirements}</p>
             </div>
           )}

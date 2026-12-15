@@ -53,7 +53,6 @@ function Approvals() {
     <PageShell>
       <PageHeader
         title="Procurement approvals"
-        subtitle="Requisitions and contract awards, each decided through its chain by value. Chains are kept on the Organisation page."
         icon={<Stamp />}
       />
       <PageBody flush>
@@ -174,7 +173,7 @@ function ApprovalSection({
         <ul className="divide-y divide-border">
           {items.map((a) => (
             <li key={a.id} className="flex flex-wrap items-start justify-between gap-4 py-3.5 transition-colors hover:bg-surface-2/30">
-              <div className="min-w-0 flex-1 text-sm">
+              <div className="min-w-0 flex-1 max-sm:basis-full text-sm">
                 <p className="flex flex-wrap items-center gap-2">
                   {a.kind === "requisition" ? (
                     <Link to="/procurement/requisitions/$id" params={{ id: a.recordId }} className="font-medium text-text hover:underline">

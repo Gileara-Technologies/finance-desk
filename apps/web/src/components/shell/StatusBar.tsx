@@ -1,5 +1,5 @@
 import { describeAccess } from "@finance-desk/contracts";
-import { Sparkles, WifiOff } from "lucide-react";
+import { MessageSquareText, WifiOff } from "lucide-react";
 import { UnitAvatar } from "@/components/ui/unit-avatar";
 import { appVersion } from "@/lib/news";
 import { useOfflineQueueCount, useOfflineSyncState, useOnlineStatus } from "@/lib/offline";
@@ -69,7 +69,7 @@ export function StatusBar({ onOpenPalette, onToggleAi, onOpenShortcuts, aiOpen }
           className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-side-muted transition-colors hover:bg-white/10 hover:text-white"
         >
           <span>Command</span>
-          <span className="text-[10px] opacity-75">{modKey}K</span>
+          <span className="text-[11px] opacity-75">{modKey}K</span>
         </button>
         <button
           type="button"
@@ -78,9 +78,9 @@ export function StatusBar({ onOpenPalette, onToggleAi, onOpenShortcuts, aiOpen }
             aiOpen ? "text-white" : "text-side-muted"
           }`}
         >
-          <Sparkles className="h-3 w-3 text-[var(--cx-module)]" aria-hidden="true" />
+          <MessageSquareText className="h-3 w-3 text-[var(--cx-module)]" aria-hidden="true" />
           <span>AI</span>
-          <span className="text-[10px] opacity-75">{modKey}J</span>
+          <span className="text-[11px] opacity-75">{modKey}J</span>
         </button>
         <button
           type="button"

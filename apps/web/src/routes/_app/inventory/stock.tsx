@@ -59,7 +59,7 @@ function fmtQty(n: number) {
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const day = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return iso;
   return new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -275,7 +275,7 @@ function StockOnHandTab({
         hideable: false,
         sortable: true,
         sortValue: (row) => row.itemName || row.sku || row.itemId,
-        minWidth: 230,
+        minWidth: 130,
         render: (row) => {
           const isOut = row.qtyOnHand <= 0;
           const isLow = Boolean(row.lowStock) || (!isOut && row.reorderPoint > 0 && row.qtyOnHand <= row.reorderPoint);
@@ -290,7 +290,7 @@ function StockOnHandTab({
                   </Badge>
                 )}
               </div>
-              <span className="block font-mono text-xs text-muted">{row.sku || "—"}</span>
+              <span className="block font-mono text-xs text-muted">{row.sku || "–"}</span>
             </div>
           );
         },
@@ -300,8 +300,8 @@ function StockOnHandTab({
         header: "Warehouse",
         sortable: true,
         sortValue: (row) => row.warehouseName || row.warehouseId,
-        width: 155,
-        minWidth: 115,
+        width: 110,
+        minWidth: 90,
         render: (row) => (
           <div>
             <span>{row.warehouseName || row.warehouseId}</span>
@@ -399,7 +399,7 @@ function StockOnHandTab({
               {abbr}
             </span>
           ) : (
-            <span className="tabular-nums text-muted">—</span>
+            <span className="tabular-nums text-muted">–</span>
           );
         },
       },
@@ -526,7 +526,7 @@ function StockOnHandTab({
               description={
                 q || warehouseId || stockFilter !== "all"
                   ? "Try clearing your search, warehouse, or stock level filter."
-                  : "Post a Goods Receipt Note in Movements & GRNs to receive stock."
+                  : "Post a goods receipt in Movements and receipts to receive stock."
               }
             />
           }
@@ -636,7 +636,7 @@ function ItemCatalogueTab({
         sortValue: (item) => item.categoryName || "",
         width: 140,
         minWidth: 100,
-        render: (item) => <span className="text-muted">{item.categoryName || "—"}</span>,
+        render: (item) => <span className="text-muted">{item.categoryName || "–"}</span>,
       },
       {
         key: "itemType",
@@ -654,7 +654,7 @@ function ItemCatalogueTab({
         sortValue: (item) => item.unitAbbr || item.unitName || "",
         width: 84,
         minWidth: 70,
-        render: (item) => <span className="text-muted">{item.unitAbbr || item.unitName || "—"}</span>,
+        render: (item) => <span className="text-muted">{item.unitAbbr || item.unitName || "–"}</span>,
       },
       {
         key: "reorderPoint",
@@ -1051,7 +1051,7 @@ function WarehousesTab({
   }, [warehouses, deferredQ]);
 
   const personName = (email: string | null) => {
-    if (!email) return "—";
+    if (!email) return "–";
     return people.find((p) => p.email.toLowerCase() === email.toLowerCase())?.name || email;
   };
 
@@ -1118,7 +1118,7 @@ function WarehousesTab({
             <div className="overflow-x-auto">
               <table className="stack-table w-full text-sm">
                 <thead>
-                  <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
+                  <tr className="border-b border-border text-left text-xs text-muted">
                     <th className="py-2.5 pr-4 font-medium">Warehouse</th>
                     <th className="px-3 py-2.5 font-medium">Location</th>
                     <th className="px-3 py-2.5 font-medium">Manager</th>
@@ -1134,7 +1134,7 @@ function WarehousesTab({
                         <span className="font-medium">{wh.name}</span>
                         <span className="block font-mono text-xs text-muted">{wh.code}</span>
                       </td>
-                      <td className="px-3 py-2.5 text-muted" data-label="Location">{wh.location || "—"}</td>
+                      <td className="px-3 py-2.5 text-muted" data-label="Location">{wh.location || "–"}</td>
                       <td className="px-3 py-2.5 text-muted" data-label="Manager">{personName(wh.managerUserId)}</td>
                       <td className="px-3 py-2.5" data-label="Access">
                         <Badge tone={wh.isShared ? "warn" : "neutral"}>{wh.isShared ? "Shared store" : "Company only"}</Badge>
@@ -1384,7 +1384,7 @@ function BinsDialog({
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="stack-table w-full text-sm">
               <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
+                <tr className="border-b border-border text-left text-xs text-muted">
                   <th className="px-3 py-2 font-medium">Bin code</th>
                   <th className="px-3 py-2 font-medium">Label</th>
                   <th className="px-3 py-2 font-medium">Status</th>
@@ -1394,7 +1394,7 @@ function BinsDialog({
                 {bins.map((b) => (
                   <tr key={b.id} className="border-b border-border last:border-0">
                     <td className="px-3 py-2 font-mono font-medium" data-stack-title>{b.code}</td>
-                    <td className="px-3 py-2 text-muted" data-label="Label">{b.name || "—"}</td>
+                    <td className="px-3 py-2 text-muted" data-label="Label">{b.name || "–"}</td>
                     <td className="px-3 py-2" data-label="Status">
                       <Badge tone={b.active ? "ok" : "neutral"}>{b.active ? "Active" : "Inactive"}</Badge>
                     </td>
@@ -1527,7 +1527,7 @@ function CategoriesUnitsTab({
               <div className="overflow-x-auto">
                 <table className="stack-table w-full text-sm">
                   <thead>
-                    <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
+                    <tr className="border-b border-border text-left text-xs text-muted">
                       <th className="py-2.5 pr-4 font-medium">Category</th>
                       <th className="px-3 py-2.5 font-medium">Code</th>
                       <th className="px-3 py-2.5 font-medium">Status</th>
@@ -1544,7 +1544,7 @@ function CategoriesUnitsTab({
                           </span>
                           {parentName && <span className="block text-xs text-muted">Under {parentName}</span>}
                         </td>
-                        <td className="px-3 py-2.5 font-mono text-xs text-muted" data-label="Code">{category.code || "—"}</td>
+                        <td className="px-3 py-2.5 font-mono text-xs text-muted" data-label="Code">{category.code || "–"}</td>
                         <td className="px-3 py-2.5" data-label="Status">
                           <Badge tone={category.active ? "ok" : "neutral"}>{category.active ? "Active" : "Inactive"}</Badge>
                         </td>
@@ -1586,7 +1586,7 @@ function CategoriesUnitsTab({
               <div className="overflow-x-auto">
                 <table className="stack-table w-full text-sm">
                   <thead>
-                    <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
+                    <tr className="border-b border-border text-left text-xs text-muted">
                       <th className="py-2.5 pr-4 font-medium">Unit</th>
                       <th className="px-3 py-2.5 font-medium">Abbreviation</th>
                       <th className="py-2.5 pl-4 font-medium">Added</th>

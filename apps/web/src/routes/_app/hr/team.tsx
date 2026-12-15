@@ -37,7 +37,6 @@ function Team() {
       <PageHeader
         icon={<Users />}
         title="My team"
-        subtitle="The people who report to you. To change who someone reports to, ask HR; they approve it."
         actions={
           data?.me ? (
             <Button size="sm" variant="primary" onClick={() => setActing(true)}>
@@ -75,7 +74,7 @@ function Team() {
                       ) : undefined
                     }
                   >
-                    <ActingList rows={data.coveredBy} empty="Nobody. Name someone before you go on leave, and your team's approvals go to them." />
+                    <ActingList rows={data.coveredBy} empty="Nobody." />
                   </InspectorSection>
 
                   {data.covering.length > 0 && (

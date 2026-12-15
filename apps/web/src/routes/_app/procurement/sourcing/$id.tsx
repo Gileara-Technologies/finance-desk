@@ -511,7 +511,7 @@ function EventPage() {
           }
         >
           <p className="text-sm text-muted">
-            <span className="font-mono text-text">{e.number}</span> — <strong className="text-text">{e.title}</strong> will be marked as cancelled.
+            <span className="font-mono text-text">{e.number}</span>: <strong className="text-text">{e.title}</strong> will be marked as cancelled.
           </p>
         </Dialog>
       </PageBody>
@@ -950,7 +950,7 @@ function PortalInvitesSection({ e }: { e: ProcEvent }) {
                           </Button>
                         </div>
                       ) : (
-                        <span className="text-muted">—</span>
+                        <span className="text-muted">–</span>
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">
@@ -958,7 +958,7 @@ function PortalInvitesSection({ e }: { e: ProcEvent }) {
                         ? `Submitted ${day(inv.submittedAt)}`
                         : inv?.expiresAt
                           ? `Expires ${day(inv.expiresAt)}`
-                          : "—"}
+                          : "–"}
                     </td>
                     <td className="whitespace-nowrap py-2.5 pl-3 text-right">
                       <div className="inline-flex items-center gap-2">
@@ -984,7 +984,7 @@ function PortalInvitesSection({ e }: { e: ProcEvent }) {
                             {busyInvite === inv.id ? "Revoking…" : "Revoke"}
                           </Button>
                         )}
-                        {!canCreate && !canRevoke && <span className="text-muted">—</span>}
+                        {!canCreate && !canRevoke && <span className="text-muted">–</span>}
                       </div>
                     </td>
                   </tr>

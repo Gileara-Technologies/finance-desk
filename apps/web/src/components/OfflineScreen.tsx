@@ -36,7 +36,7 @@ export function OfflineScreen({
 
   return (
     <div className="flex min-h-screen w-full flex-col items-center justify-center bg-bg px-6 py-12 text-text">
-      <div className="flex w-full max-w-md flex-col items-center rounded-2xl border border-border bg-surface px-8 py-12 text-center shadow-sm">
+      <div className="flex w-full max-w-md flex-col items-center rounded-2xl border border-border bg-surface px-8 py-12 text-center">
         <img
           src="/brand/centra-logo.svg"
           alt="Centra"
@@ -106,7 +106,7 @@ export function OfflineBanner() {
         <span className="inline-flex items-center gap-1.5">
           <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
-            You are offline — viewing saved data
+            You are offline. Viewing saved data
             {queuedCount > 0 ? ` (${queuedCount} saved change${queuedCount === 1 ? "" : "s"} queued)` : ""}
           </span>
         </span>
@@ -133,8 +133,8 @@ export function OfflineBanner() {
         <CloudUpload className={`h-3.5 w-3.5 shrink-0 ${syncing ? "animate-pulse" : ""}`} aria-hidden="true" />
         <span>
           {syncing
-            ? `Back online — syncing ${queuedCount || 1} saved change${queuedCount === 1 ? "" : "s"}…`
-            : `Back online — syncing ${queuedCount} saved change${queuedCount === 1 ? "" : "s"}…`}
+            ? `Back online: syncing ${queuedCount || 1} saved change${queuedCount === 1 ? "" : "s"}…`
+            : `Back online: syncing ${queuedCount} saved change${queuedCount === 1 ? "" : "s"}…`}
         </span>
       </span>
       <button

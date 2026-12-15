@@ -27,7 +27,6 @@ function Settings() {
     <PageShell>
       <PageHeader
         title="Checklist settings"
-        subtitle="A checklist copies these steps when it starts: the group's, then the person's company's own. Changes apply to checklists started from now on."
         actions={
           <Link
             to="/hr/lifecycle"

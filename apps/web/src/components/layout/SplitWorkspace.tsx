@@ -84,13 +84,13 @@ export function InspectorRow({ label, value, mono = false, className, ...props }
   return (
     <div
       className={cn(
-        "flex items-baseline justify-between gap-4 border-b border-border/70 py-1.5 text-[12.5px] last:border-b-0",
+        "flex items-baseline justify-between gap-4 border-b border-border/70 py-1.5 text-[13px] last:border-b-0",
         className,
       )}
       {...props}
     >
       <span className="shrink-0 text-muted">{label}</span>
-      <span className={cn("min-w-0 text-right font-medium text-text tabular-nums", mono && "font-mono text-[12px]")}>
+      <span className={cn("min-w-0 text-right font-medium text-text tabular-nums", mono && "font-mono text-xs")}>
         {value}
       </span>
     </div>

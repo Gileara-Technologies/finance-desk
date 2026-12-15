@@ -38,7 +38,7 @@ export function Dialog({
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
-        <D.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px]" />
+        <D.Overlay className="fixed inset-0 z-40 bg-black/50" />
         <D.Content
           className={cn(
             "fixed left-1/2 top-1/2 z-50 flex max-h-[88vh] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-2xl focus:outline-none",
@@ -47,7 +47,7 @@ export function Dialog({
         >
           <div className="flex shrink-0 items-start justify-between gap-4 border-b border-border px-5 py-4">
             <div className="min-w-0">
-              <D.Title className="text-[15px] font-semibold leading-5 tracking-[-0.015em] text-text">
+              <D.Title className="text-sm font-semibold leading-5 tracking-[-0.015em] text-text">
                 {title}
               </D.Title>
               {description ? (

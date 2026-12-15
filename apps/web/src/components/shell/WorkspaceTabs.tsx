@@ -60,7 +60,7 @@ export function WorkspaceTabs() {
                 handleClose(tab.id);
               }
             }}
-            className={`group relative flex h-[26px] max-w-[200px] min-w-[96px] shrink-0 cursor-pointer items-center gap-2 rounded-md border px-2 text-[12px] transition-colors ${
+            className={`group relative flex h-[26px] max-w-[200px] min-w-[96px] shrink-0 cursor-pointer items-center gap-2 rounded-md border px-2 text-xs transition-colors ${
               isActive
                 ? "border-border bg-surface font-medium text-text shadow-[inset_0_-2px_0_var(--cx-module)]"
                 : "border-transparent text-muted hover:bg-surface/65 hover:text-text"

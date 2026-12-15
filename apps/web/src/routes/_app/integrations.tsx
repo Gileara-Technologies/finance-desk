@@ -303,8 +303,8 @@ function WebhookFormDialog({
         });
         toast(
           isDiscord
-            ? "Discord channel connected — click Test to verify"
-            : "Outgoing webhook created with HMAC-SHA256 signing secret",
+            ? "Discord channel connected. Click Test to verify"
+            : "Outgoing webhook created with a signing secret",
         );
       }
       onOpenChange(false);
@@ -330,7 +330,7 @@ function WebhookFormDialog({
       description={
         isDiscord
           ? "Centra posts formatted embeds to this Discord channel for subscribed events. Holdings-level connections receive subsidiary events."
-          : "Centra sends HMAC-SHA256 signed JSON POST requests to this endpoint (Zapier, Make, n8n, or custom services)."
+          : "Centra sends signed JSON requests to this endpoint (Zapier, Make, n8n, or custom services)."
       }
       footer={
         <>
@@ -359,7 +359,7 @@ function WebhookFormDialog({
             />
           </Field>
 
-          <Field label="Company / Unit scope" htmlFor="wh-entity">
+          <Field label="Unit" htmlFor="wh-entity">
             <Select
               id="wh-entity"
               value={entityId}
@@ -410,7 +410,7 @@ function WebhookFormDialog({
               return (
                 <div key={group.module} className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted">
+                    <span className="text-[11px] font-semibold text-muted">
                       {group.label}
                     </span>
                     <button
@@ -560,7 +560,7 @@ function CreateApiKeyDialog({
             />
           </Field>
 
-          <Field label="Company / Unit scope" htmlFor="key-entity">
+          <Field label="Unit" htmlFor="key-entity">
             <Select
               id="key-entity"
               value={entityId}
@@ -651,7 +651,7 @@ function ConnectionRow({
         <div className="flex min-w-0 items-start gap-3">
           <div
             className={cn(
-              "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border",
+              "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center",
               isDiscord ? "bg-[#5865F2]/10 text-[#5865F2]" : "bg-surface-2 text-muted",
             )}
           >
@@ -660,7 +660,7 @@ function ConnectionRow({
 
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="truncate text-[13.5px] font-semibold text-text">{wh.name}</h3>
+              <h3 className="truncate text-sm font-semibold text-text">{wh.name}</h3>
               <Badge variant="soft" tone={wh.active ? "ok" : "neutral"} dot>
                 {wh.active ? "Active" : "Paused"}
               </Badge>
@@ -711,7 +711,7 @@ function ConnectionRow({
       {/* Generic webhook signing secret strip */}
       {!isDiscord && wh.secret && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-surface-2/40 px-3 py-1.5 text-xs">
-          <span className="font-medium text-muted">HMAC secret:</span>
+          <span className="font-medium text-muted">Signing secret:</span>
           <code className="font-mono text-text">
             {showSecret ? wh.secret : `${wh.secret.slice(0, 10)}••••••••••••••••`}
           </code>
@@ -944,10 +944,10 @@ function IntegrationsPage() {
         <PageHeader icon={<Plug />} title="Integrations" />
         <PageBody>
           <div className="mx-auto mt-4 max-w-lg rounded-xl border border-border/60 bg-surface-2/50 px-8 py-10 text-center">
-            <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-warn">
+            <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center text-warn">
               <ShieldAlert className="h-5 w-5" />
             </div>
-            <h2 className="text-[15px] font-semibold text-text">
+            <h2 className="text-sm font-semibold tracking-[-0.01em] text-text">
               Administrator access required
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-muted">
@@ -1076,7 +1076,7 @@ function IntegrationsPage() {
             onClick={() => setTab("discord")}
           />
           <MetricTile
-            label="Outgoing Webhooks"
+            label="Outgoing webhooks"
             value={activeWebhookCount}
             hint={webhookHealth.label}
             tone={
@@ -1162,7 +1162,7 @@ function IntegrationsPage() {
                     Connect at Holdings level to stream subsidiary alerts automatically, or scope
                     to a single company.
                   </p>
-                  <div className="mt-3 grid gap-2.5 md:grid-cols-3">
+                  <div className="mt-3 grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))]">
                     {[
                       {
                         step: "1",
@@ -1182,7 +1182,7 @@ function IntegrationsPage() {
                     ].map((s) => (
                       <div
                         key={s.step}
-                        className="flex items-start gap-2.5 rounded-lg border border-border/60 bg-surface px-3 py-2.5"
+                        className="flex items-start gap-2.5 py-1"
                       >
                         <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-2 text-[11px] font-semibold tabular-nums text-text">
                           {s.step}
@@ -1204,16 +1204,12 @@ function IntegrationsPage() {
                 </div>
               ) : discordChannels.length === 0 ? (
                 <div className="mt-4 rounded-xl border border-border/60 bg-surface-2/50 px-8 py-10 text-center">
-                  <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-[#5865F2]">
+                  <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center text-[#5865F2]">
                     <DiscordLogo className="h-5 w-5" />
                   </div>
                   <h3 className="text-sm font-semibold text-text">
                     No Discord channels connected
                   </h3>
-                  <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted">
-                    Stream live invoice, expense, HR onboarding, procurement, and project embeds
-                    directly into your team&apos;s Discord channels.
-                  </p>
                   <Button
                     className="mt-4"
                     onClick={() =>
@@ -1272,7 +1268,7 @@ function IntegrationsPage() {
                 </div>
               ) : genericWebhooks.length === 0 ? (
                 <div className="mt-4 rounded-xl border border-border/60 bg-surface-2/50 px-8 py-10 text-center">
-                  <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-muted">
+                  <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center text-muted">
                     <Webhook className="h-5 w-5" />
                   </div>
                   <h3 className="text-sm font-semibold text-text">
@@ -1339,14 +1335,10 @@ function IntegrationsPage() {
                 </div>
               ) : apiKeys.length === 0 ? (
                 <div className="mt-4 rounded-xl border border-border/60 bg-surface-2/50 px-8 py-10 text-center">
-                  <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-surface text-muted">
+                  <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center text-muted">
                     <KeyRound className="h-5 w-5" />
                   </div>
                   <h3 className="text-sm font-semibold text-text">No API keys yet</h3>
-                  <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-muted">
-                    Generate module-scoped API keys to connect external reporting tools or internal
-                    scripts to Centra.
-                  </p>
                   <Button className="mt-4" onClick={() => setCreateKeyOpen(true)}>
                     <Plus className="h-3.5 w-3.5" />
                     New API key
@@ -1355,7 +1347,7 @@ function IntegrationsPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-border text-[11px] uppercase tracking-[0.04em] text-muted">
+                    <thead className="border-b border-border text-[11px] text-muted">
                       <tr>
                         <th className="py-2.5 pr-4 font-semibold">Name</th>
                         <th className="px-3 py-2.5 font-semibold">Prefix</th>

@@ -34,13 +34,13 @@ export function MiniBarChart({ title, items, className }: MiniBarChartProps) {
   return (
     <div className={cn("flex min-w-0 flex-col", className)}>
       {title && (
-        <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">
+        <div className="mb-3 text-[11px] font-semibold text-text/65">
           {title}
         </div>
       )}
 
       {safeItems.length === 0 ? (
-        <div className="py-3 text-[12px] text-muted">No data yet</div>
+        <div className="py-3 text-xs text-muted">No data yet</div>
       ) : (
         <div className="flex flex-col gap-2.5">
           {safeItems.map((item, idx) => {
@@ -51,11 +51,11 @@ export function MiniBarChart({ title, items, className }: MiniBarChartProps) {
                 <div className="mb-1 flex items-baseline justify-between gap-3">
                   <span
                     title={item.label}
-                    className="min-w-0 truncate text-[12px] font-medium text-text-2"
+                    className="min-w-0 truncate text-xs font-medium text-text-2"
                   >
                     {item.label}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap text-[12px] font-semibold text-text tabular-nums">
+                  <span className="shrink-0 whitespace-nowrap text-xs font-semibold text-text tabular-nums">
                     {item.formatted ?? item.safeValue.toLocaleString()}
                   </span>
                 </div>

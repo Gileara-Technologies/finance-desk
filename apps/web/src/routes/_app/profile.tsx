@@ -203,9 +203,8 @@ function ProfilePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 md:px-8">
       <header>
-        <p className="text-xs font-medium uppercase tracking-wide text-muted">Account</p>
-        <h1 className="text-2xl font-semibold">Your profile</h1>
-        <p className="mt-1 text-sm text-muted">How colleagues see you in Centra: on requests, approvals, the activity log and notices.</p>
+        <p className="text-xs font-medium text-muted">Account</p>
+        <h1 className="text-base font-semibold tracking-[-0.02em]">Your profile</h1>
       </header>
 
       <ProfileDetailsCard me={me} />
@@ -327,7 +326,6 @@ function ProfileDetailsCard({ me }: { me: Me }) {
                 <Camera className="h-4 w-4" aria-hidden />
                 Change photo
               </Button>
-              <p className="text-xs text-muted">A clear photo of your face. Colleagues see it on requests, approvals and comments.</p>
             </div>
             <input
               ref={fileRef}
@@ -366,7 +364,6 @@ function ProfileDetailsCard({ me }: { me: Me }) {
               <input type="radio" name="digest" value="daily" checked={digest === "daily"} onChange={() => setDigest("daily")} />
               One email a day at 6:00 with everything since the last one
             </label>
-            <p className="text-xs text-muted">Notices always appear in Centra under the bell either way.</p>
           </fieldset>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -427,7 +424,7 @@ function NoticePrefsCard({ me }: { me: Me }) {
       <CardHeader>
         <div>
           <CardTitle>Which notices come by email</CardTitle>
-          <p className="mt-1 text-xs text-muted">Every notice shows under the bell in Centra. Choose which also come by email. If you chose one email a day, these choose what goes in it.</p>
+          <p className="mt-1 text-xs text-muted">Every notice shows under the bell. Choose which also come by email.</p>
         </div>
       </CardHeader>
       <CardBody className="space-y-4">
@@ -469,7 +466,7 @@ function ReportingLinesCard({ me }: { me: Me }) {
       <CardHeader>
         <div>
           <CardTitle>Who you report to</CardTitle>
-          <p className="mt-1 text-xs text-muted">From the Organisation page. Your expenditure requests go to your line manager unless you choose someone else. Ask HR or an admin if this is wrong.</p>
+          <p className="mt-1 text-xs text-muted">Ask HR or an admin if this is wrong.</p>
         </div>
       </CardHeader>
       <CardBody>
@@ -544,7 +541,7 @@ function PrivateVaultCard() {
             Your private details
           </CardTitle>
           <p className="mt-1 text-xs text-muted">
-            Kept in the restricted vault, apart from your ordinary record: only you and the few people the group has named can see them, and each time one of them opens your record it is logged. HR uses them for payroll, statutory returns and emergencies.
+            Only you and the people the group has named can see these. Each view is logged.
           </p>
         </div>
       </CardHeader>
@@ -652,7 +649,6 @@ function SignatureCard() {
       <CardHeader>
         <div>
           <CardTitle>Your signature</CardTitle>
-          <p className="mt-1 text-xs text-muted">Used to sign your approvals and printed on the expenditure form. You can still sign fresh on any step.</p>
         </div>
       </CardHeader>
       <CardBody className="space-y-4">
@@ -739,7 +735,7 @@ function StandInsCard({ me }: { me: Me }) {
             When you are away
           </CardTitle>
           <p className="mt-1 text-xs text-muted">
-            Name a stand-in for the days you are away. They receive your notices and can act with your roles (never admin) and give your sign-offs. Everything they do is recorded under their own name.
+            They act with your roles, never admin, and are recorded under their own name.
           </p>
         </div>
       </CardHeader>
@@ -842,7 +838,7 @@ function SessionsCard() {
             <Laptop className="h-4 w-4 text-muted" aria-hidden />
             Where you are signed in
           </CardTitle>
-          <p className="mt-1 text-xs text-muted">Each sign-in lasts 12 hours. End any you do not recognise, or that are on a computer you no longer use.</p>
+          <p className="mt-1 text-xs text-muted">Each sign-in lasts 12 hours.</p>
         </div>
         {othersCount > 0 && (
           <Button type="button" variant="secondary" size="sm" onClick={() => void endOthers()}>
@@ -959,9 +955,6 @@ function PushNoticesCard() {
             <Bell className="h-4 w-4 text-muted" aria-hidden />
             Lock-screen notices
           </CardTitle>
-          <p className="mt-1 text-xs text-muted">
-            Get Centra&apos;s notices on this phone or computer&apos;s lock screen, even with Centra closed: approvals waiting for you, requests sent back, payments made. On an iPhone, first add Centra to the home screen (Share, then Add to Home Screen) and open it from there.
-          </p>
         </div>
       </CardHeader>
       <CardBody className="space-y-4">
@@ -1341,11 +1334,9 @@ function ReportsByEmailCard() {
             <Mail className="h-4 w-4 text-muted" aria-hidden />
             Reports by email
           </CardTitle>
-          <p className="mt-1 text-xs text-muted">
-            {data.allowed
-              ? `For ${data.company}, sent to you with a PDF. Only people with the finance role on the company can have them; they stop by themselves if that changes.`
-              : `You do not have the finance role on ${data.company}, so its reports cannot be sent to you.`}
-          </p>
+          {!data.allowed && (
+            <p className="mt-1 text-xs text-muted">{`You do not have the finance role on ${data.company}, so its reports cannot be sent to you.`}</p>
+          )}
         </div>
       </CardHeader>
       <CardBody className="space-y-3">
@@ -1386,7 +1377,7 @@ function AccessCard({ units }: { units: Unit[] }) {
         <div>
           <CardTitle>Your access</CardTitle>
           <p className="mt-1 text-xs text-muted">
-            {units.length ? "Each role covers the unit and every unit beneath it. An admin changes these." : "This account has no role on any unit yet. Ask an admin to add you."}
+            {units.length ? null : "This account has no role on any unit yet. Ask an admin to add you."}
           </p>
         </div>
       </CardHeader>
@@ -1408,7 +1399,7 @@ function AccessCard({ units }: { units: Unit[] }) {
                     <td className="py-2 pr-3">{u.path && u.path.length ? u.path.join(" / ") : u.name}</td>
                     <td className="whitespace-nowrap py-2 pr-3">{KIND_LABEL[u.kind] || u.kind}</td>
                     <td className="whitespace-nowrap py-2 pr-3">
-                      {u.role ? <Badge tone={u.role === "admin" ? "warn" : u.role === "finance" ? "ok" : "neutral"}>{u.role}</Badge> : <span className="text-muted">—</span>}
+                      {u.role ? <Badge tone={u.role === "admin" ? "warn" : u.role === "finance" ? "ok" : "neutral"}>{u.role}</Badge> : <span className="text-muted">–</span>}
                     </td>
                     <td className="py-2 text-muted">{u.role ? ROLE_CAN[u.role] || "" : ""}</td>
                   </tr>

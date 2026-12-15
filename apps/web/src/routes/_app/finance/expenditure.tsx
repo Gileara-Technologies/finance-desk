@@ -1,4 +1,5 @@
 import type { ExpenseAction, ExpenseRequest, ExpenseSummary, ExpenseTemplate, Me, Unit } from "@finance-desk/contracts";
+import { askConfirm } from "@/lib/confirm";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Download, Plus, Receipt, X } from "lucide-react";
@@ -281,13 +282,13 @@ function Expenditure() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-bg lg:flex-row lg:gap-3 lg:p-3">
       {/* Left rail: expenditure request list & filters */}
-      <aside aria-label="Requests" className={cn("min-h-0 flex-col overflow-y-auto border-border bg-surface lg:flex lg:w-84 lg:flex-none lg:shrink-0 lg:overflow-hidden lg:border-r", current ? "hidden" : "flex", !current && !gone && "flex-1")}>
+      <aside aria-label="Requests" className={cn("min-h-0 flex-col overflow-y-auto border-border bg-surface lg:flex lg:w-84 lg:flex-none lg:shrink-0 lg:overflow-hidden lg:rounded-xl lg:border lg:shadow-xs", current ? "hidden" : "flex", !current && !gone && "flex-1")}>
         <div className="grid gap-3 border-b border-border p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-lg font-bold tracking-tight text-text">Expenditure</h1>
+              <h1 className="text-base font-semibold tracking-[-0.02em] text-text">Expenditure</h1>
               <p className="truncate text-xs text-muted">{unit.path?.length ? unit.path.join(" · ") : unit.name}</p>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
@@ -334,7 +335,7 @@ function Expenditure() {
       <main className={cn("min-h-0 flex-col overflow-hidden bg-bg lg:flex lg:flex-1", current ? "flex flex-1" : gone ? "flex shrink-0" : "hidden")}>
         {gone && (
           <div className="shrink-0 px-4 pt-4 md:px-6 lg:px-8">
-            <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm shadow-xs" role="status">
+            <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm" role="status">
               <span>Deleted the draft{gone.record.payee ? ` for ${gone.record.payee}` : ""}.</span>
               <Button size="sm" variant="secondary" onClick={undoDelete}>
                 Undo
@@ -379,7 +380,7 @@ function Expenditure() {
               <EmptyState
                 icon={<Receipt />}
                 title="No request open"
-                description="Pick a request from the list or start a new one. Centra prints it on the official expenditure form with this unit's brand."
+                description="Pick a request or start a new one."
                 action={
                   <Button size="sm" onClick={newRequest} disabled={!canWrite || busy}>
                     <Plus className="h-3.5 w-3.5" /> New request
@@ -735,7 +736,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
     <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 xl:p-8">
       <div className="mx-auto grid max-w-4xl gap-5">
         {/* Action toolbar (scrolls naturally with the sheet) */}
-        <div className="rounded-xl border border-border bg-surface px-5 py-3.5 shadow-xs">
+        <div className="rounded-xl border border-border bg-surface px-5 py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2">
             <Button type="button" size="sm" variant="ghost" className="-ml-2 shrink-0 lg:hidden" onClick={onBack} aria-label="Back to list">
@@ -805,8 +806,8 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
               <li key={key} className="flex items-center gap-2 text-xs">
                 <span
                   className={cn(
-                    "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-bold",
-                    done ? "bg-success-bg text-success" : active ? "bg-accent text-white" : "bg-surface-2 text-muted",
+                    "grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold",
+                    done ? "bg-success-bg text-success" : active ? "bg-primary text-white" : "bg-surface-2 text-muted",
                   )}
                 >
                   {done ? "✓" : idx + 1}
@@ -822,7 +823,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
       <Card className="p-5 shadow-sm md:p-8">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">{data.settings?.serviceOf ? `${unit.name}, a service of ${data.settings.serviceOf}` : data.settings?.legalName || unit.name}</p>
+            <p className="text-xs font-semibold text-muted">{data.settings?.serviceOf ? `${unit.name}, a service of ${data.settings.serviceOf}` : data.settings?.legalName || unit.name}</p>
             <h2 className="mt-1 text-xl font-bold tracking-tight text-text">Internal Expenditure Request &amp; Approval</h2>
           </div>
           <div className="grid justify-items-end gap-1">
@@ -833,7 +834,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
 
         <fieldset disabled={locked} className="mt-6 grid gap-6">
           <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-2/60 p-3.5 text-sm", ring("types"))}>
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted">Transaction type</span>
+            <span className="text-xs font-semibold text-muted">Transaction type</span>
             {TYPE_CHOICES.map(([value, title]) => (
               <label key={value} className="flex items-center gap-1.5">
                 <input type="checkbox" checked={form.types.includes(value)} onChange={(e) => change({ types: TYPE_CHOICES.map(([v]) => v).filter((v) => (v === value ? e.target.checked : form.types.includes(v))) })} />
@@ -900,7 +901,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-5">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Expenditure details</h3>
+            <h3 className="text-xs font-semibold text-muted">Expenditure details</h3>
             <div className="cx-actions flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" disabled={count >= MAX_ITEMS} onClick={() => change({ items: [...form.items, { description: "", qty: "", unit: "" }] })}>
                 Add a line
@@ -912,7 +913,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
           </div>
           <div className={cn("overflow-x-auto rounded-lg border border-border", ring("items"))}>
             <table className="w-full min-w-[520px] text-sm">
-              <thead className="bg-surface-2 text-left text-xs uppercase tracking-wider text-muted">
+              <thead className="bg-surface-2 text-left text-xs text-muted">
                 <tr className="border-b border-border">
                   <th className="px-3 py-2.5 font-semibold">Description / purpose</th>
                   <th className="w-24 px-3 py-2.5 text-right font-semibold">Qty</th>
@@ -943,7 +944,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
                       <td className="px-3 py-2">
                         <Input inputMode="decimal" aria-label={`Line ${i + 1} unit price in GHS`} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} className={cn("h-9 text-right", badU && "border-danger")} />
                       </td>
-                      <td className="px-3 py-2 text-right font-medium tabular-nums">{badQ || badU ? "?" : total === null ? "—" : money(total)}</td>
+                      <td className="px-3 py-2 text-right font-medium tabular-nums">{badQ || badU ? "?" : total === null ? "–" : money(total)}</td>
                     </tr>
                   );
                 })}
@@ -964,7 +965,7 @@ function RequestView({ record, me, unit, data, requests, banner, say, clearBanne
               : `Add more lines if you need them (up to ${MAX_ITEMS}). Past ${ITEM_ROWS}, the printed form adds a schedule page.`}
           </p>
 
-          <h3 className="border-t border-border pt-5 text-xs font-semibold uppercase tracking-wider text-muted">Business purpose and evidence</h3>
+          <h3 className="border-t border-border pt-5 text-xs font-semibold text-muted">Business purpose and evidence</h3>
           <Field label="Reason for request, how it supports approved work and any urgency *" htmlFor="x-reason">
             <textarea id="x-reason" rows={3} value={form.reason} onChange={(e) => change({ reason: e.target.value })} className={cn(AREA, ring("reason"))} />
           </Field>
@@ -1163,14 +1164,14 @@ function StepPanel({ record, me, unit, data, busy, guarded, onShow, qc }: { reco
   return (
     <Card className="grid gap-4 p-6">
       <div>
-        <h2 className="text-lg font-semibold">{STATUS_LABEL[status] || status}</h2>
+        <h2 className="text-sm font-semibold tracking-[-0.01em]">{STATUS_LABEL[status] || status}</h2>
         <p className="mt-1 text-sm text-muted">{`${STEP_LEAD[status] || ""}${who}${overNote}`}</p>
       </div>
       {(needed.length > 0 || given.length > 0) && (
         <div className="grid gap-2 rounded-md border border-border p-3 text-sm">
           <p className="font-medium">{needed.length ? "Its amount needs these sign-offs before finance authorises it." : "Sign-offs given"}</p>
           {given.map((s, i) => (
-            <p key={i} className="text-success">{`✓ ${s.tier}: ${s.decision} — ${s.by}${s.onBehalfOf ? ` for ${s.onBehalfOf}` : ""}, ${s.on}`}</p>
+            <p key={i} className="text-success">{`✓ ${s.tier}: ${s.decision} by ${s.by}${s.onBehalfOf ? ` for ${s.onBehalfOf}` : ""}, ${s.on}`}</p>
           ))}
           {needed.map((t) => (
             <div key={t.label} className="flex flex-wrap items-center justify-between gap-2">
@@ -1299,7 +1300,7 @@ function AdvancePanel({ record, unit, onShow, guarded }: { record: ExpenseReques
   const retirements = (record.retirements as { date: string; spent: string | number; returned: string | number; note?: string; by: string }[] | undefined) || [];
   return (
     <Card className="grid gap-3 p-6">
-      <h2 className="text-lg font-semibold">Staff advance</h2>
+      <h2 className="text-sm font-semibold tracking-[-0.01em]">Staff advance</h2>
       <p className="text-sm">
         {left > 0
           ? `GHS ${money(left)} of the GHS ${money(advanced)} advanced is still to be accounted for. Upload the receipts under Files, then finance records the retirement.`
@@ -1421,7 +1422,7 @@ function FilesPanel({ record, unit, beforeUpload, onChange }: { record: ExpenseR
     toast(`Saved ${await saveBlob(new Blob([bytes as BlobPart]), a.name, ["Expenditure"])}.`);
   };
   const remove = async (a: Attachment) => {
-    if (!confirm(`Remove ${a.name} from this request?`)) return;
+    if (!(await askConfirm(`Remove ${a.name} from this request?`, { title: "Remove attachment?", confirmLabel: "Remove", danger: true }))) return;
     try {
       await call("POST", `/api/attachments/${encodeURIComponent(a.id)}/remove`, {}, unit.id);
       await refresh();
@@ -1434,8 +1435,8 @@ function FilesPanel({ record, unit, beforeUpload, onChange }: { record: ExpenseR
     <Card className="grid gap-3 p-6" aria-label="Files on this request">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">Files</h2>
-          <p className="text-xs text-muted">Receipts, quotes, contracts and delivery notes. PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
+          <h2 className="text-sm font-semibold tracking-[-0.01em]">Files</h2>
+          <p className="text-xs text-muted">PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
         </div>
         {canWrite && d?.storage && !d.closed && (
           <>
@@ -1495,9 +1496,9 @@ function CommentsPanel({ record, unit }: { record: ExpenseRequest; unit: Unit })
   };
   return (
     <Card className="grid gap-3 p-6" aria-label="Comments on this request">
-      <h2 className="text-lg font-semibold">Comments</h2>
+      <h2 className="text-sm font-semibold tracking-[-0.01em]">Comments</h2>
       {list.error && <p className="text-sm text-danger">{list.error.message}</p>}
-      {list.data && !list.data.comments.length && <p className="text-sm text-muted">No comments yet. Write one to ask a question or leave a note; @name tells someone.</p>}
+      {list.data && !list.data.comments.length && <p className="text-sm text-muted">No comments yet.</p>}
       <ul className="grid gap-2 text-sm">
         {list.data?.comments.map((c) => (
           <li key={c.id} className="rounded-md bg-surface-2 px-3 py-2">
@@ -1742,7 +1743,7 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
           {tpls.length > 0 && (
             <div className="rounded-lg border border-border bg-surface-2/40 p-3">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-muted">Start from a saved template</span>
+                <span className="text-xs font-semibold text-muted">Start from a saved template</span>
                 {d.templateId && (
                   <button
                     type="button"
@@ -1779,7 +1780,7 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
           )}
 
           <div className="grid gap-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-muted">Payment type *</span>
+            <span className="text-xs font-semibold text-muted">Payment type *</span>
             <div className="flex flex-wrap gap-2">
               {TYPE_CHOICES.map(([value, title]) => (
                 <label
@@ -1950,7 +1951,7 @@ function NewRequestWizard({ record, me, unit, data, requests, onDone }: { record
             <p className="rounded-md bg-surface-2 px-3 py-2 text-xs text-text">{`The bill is ${d.billCurrency} ${d.billAmount} at ${d.billRate}: GHS ${(Number(String(d.billAmount).replace(/,/g, "")) * Number(d.billRate)).toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Enter the lines in cedis so they add up to this.`}</p>
           )}
           <div className="grid gap-2">
-            <div className="grid grid-cols-[1fr_5rem_8rem_2rem] gap-2 px-0.5 text-[11px] font-medium uppercase tracking-wide text-muted">
+            <div className="grid grid-cols-[1fr_5rem_8rem_2rem] gap-2 px-0.5 text-[11px] font-medium text-muted">
               <span>Description</span>
               <span className="text-right">Qty</span>
               <span className="text-right">Unit (GHS)</span>

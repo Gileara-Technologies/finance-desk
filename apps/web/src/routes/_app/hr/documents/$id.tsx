@@ -153,7 +153,7 @@ function DocumentSheet({ d }: { d: ContractDoc }) {
     <article className="rounded-lg border border-border bg-surface px-6 py-6 sm:px-9 sm:py-8">
       <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-wider text-muted">{d.reference}</p>
+          <p className="font-mono text-[11px] text-muted">{d.reference}</p>
           <h2 className="mt-1 text-base font-semibold tracking-[-0.015em] text-text">{d.title}</h2>
         </div>
         {d.unfilled.length > 0 && (
@@ -299,9 +299,6 @@ function HrActions({ d, editing, onEdit }: { d: ContractDoc; editing: boolean; o
         </div>
       )}
       {d.can.submit && d.unfilled.length > 0 && <p className="mt-2 text-xs text-muted">Fill in the highlighted fields first.</p>}
-      {d.status === "draft" && d.can.submit && (
-        <p className="mt-2 text-xs text-muted">It goes for approval where its kind needs it, then to {d.employeeName} to sign (with an optional live signing link).</p>
-      )}
       {err && <p className="mt-2 text-sm text-danger">{err.message}</p>}
       {cancelling && <CancelDialog d={d} onClose={() => setCancelling(false)} />}
       {paper && <PaperDialog d={d} onClose={() => setPaper(false)} />}
@@ -499,7 +496,7 @@ function SignatureSummary({ d }: { d: ContractDoc }) {
     <InspectorSection title="Signatures">
       <div className="space-y-3 text-xs">
         <div>
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted">Employee</p>
+          <p className="text-[11px] font-medium text-muted">Employee</p>
           {d.employeeSigned ? (
             <p className="mt-1 text-text">
               {d.employeeSigned.name} · {when(d.employeeSigned.at)}
@@ -518,7 +515,7 @@ function SignatureSummary({ d }: { d: ContractDoc }) {
           )}
         </div>
         <div className="border-t border-border pt-3">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted">For the company · {d.signatory.title}</p>
+          <p className="text-[11px] font-medium text-muted">For the company · {d.signatory.title}</p>
           {d.companySigned ? (
             <p className="mt-1 text-text">
               {d.companySigned.name} · {when(d.companySigned.at)}

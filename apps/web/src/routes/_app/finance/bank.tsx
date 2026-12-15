@@ -10,7 +10,7 @@ import type {
 } from "@finance-desk/contracts";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Building, Download, Plus, Sparkles, Upload } from "lucide-react";
+import { Building, Download, GitMerge, Plus, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { DataGrid, type DataGridColumn } from "@/components/data-grid";
 import {
@@ -336,7 +336,6 @@ function BankPage() {
         icon={<Building />}
         title="Bank and MoMo"
         badge={accountsQuery.data?.company ? <Badge tone="neutral">{accountsQuery.data.company}</Badge> : undefined}
-        subtitle="Import statements from the bank or MoMo as CSV and match each line to a payment received or a request paid."
         actions={
           <Button size="sm" onClick={() => setAccountDialog({ open: true, existing: null })}>
             <Plus className="h-3.5 w-3.5" aria-hidden /> Add account
@@ -398,7 +397,7 @@ function BankPage() {
               <EmptyState
                 icon={<Building />}
                 title="No accounts yet"
-                description="Add the company's bank and MoMo accounts with their opening balances."
+                description="Add a bank or MoMo account."
                 action={
                   <Button size="sm" onClick={() => setAccountDialog({ open: true, existing: null })}>
                     <Plus className="h-3.5 w-3.5" aria-hidden /> Add account
@@ -410,7 +409,7 @@ function BankPage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-border bg-surface-2/60 text-left text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted">
+                  <tr className="border-b border-border bg-surface-2/60 text-left text-xs font-semibold text-muted">
                     <th className="py-2 pl-5 pr-3 md:pl-6">Account</th>
                     <th className="px-3 py-2">Kind</th>
                     <th className="px-3 py-2 text-right">Balance (GHS)</th>
@@ -460,7 +459,7 @@ function BankPage() {
                               {a.unmatched ? `${a.unmatched} to match` : "All matched"}
                             </Badge>
                           ) : (
-                            <span className="text-xs text-muted">—</span>
+                            <span className="text-xs text-muted">–</span>
                           )}
                         </td>
                         <td
@@ -498,7 +497,7 @@ function BankPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-5 py-2.5 md:px-6">
               <div className="min-w-0">
                 <h2 className="text-[13px] font-semibold tracking-[-0.01em] text-text">
-                  {selectedAccount.name} — Statement lines
+                  {selectedAccount.name} · Statement lines
                 </h2>
                 <p className="mt-0.5 text-xs text-muted">
                   Balance GHS {money(selectedAccount.balance)} from opening GHS {money(selectedAccount.opening)} on{" "}
@@ -516,7 +515,7 @@ function BankPage() {
                   disabled={autoMatchMutation.isPending || !selectedAccount.unmatched}
                   onClick={() => autoMatchMutation.mutate()}
                 >
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                  <GitMerge className="h-3.5 w-3.5" aria-hidden />
                   {autoMatchMutation.isPending ? "Matching…" : "Match obvious"}
                 </Button>
                 <input
@@ -964,7 +963,7 @@ function ImportDialog({
       <form id="bank-import-form" onSubmit={handleSubmit} className="grid gap-4">
         {preview.sample.length > 0 && (
           <div className="rounded-lg border border-border bg-surface-2/50 p-3">
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">First lines detected</p>
+            <p className="mb-2 text-xs font-medium text-muted">First lines detected</p>
             <div className="max-h-36 overflow-auto">
               <table className="w-full text-xs">
                 <tbody>

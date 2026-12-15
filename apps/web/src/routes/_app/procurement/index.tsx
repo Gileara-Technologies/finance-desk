@@ -1,6 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertCircle, AlertTriangle, ClipboardList, FileSignature, Gavel, Plus, ShieldCheck, Stamp } from "lucide-react";
-import { DonutChart, MiniBarChart } from "@/components/charts";
 import {
   EmptyState,
   FlatSection,
@@ -103,66 +102,9 @@ function ProcurementHome() {
                 </InspectorRail>
               }
             >
-              <FlatSection title="Procurement overview" padded>
-                <div className="grid gap-6 md:grid-cols-2 md:divide-x md:divide-border">
-                  <DonutChart
-                    title="Open requisitions & sourcing"
-                    totalLabel="Active"
-                    segments={[
-                      { label: "Your open reqs", value: data.counts.myOpen, tone: "accent" },
-                      { label: "Awaiting approval", value: data.counts.toApprove, tone: "warn" },
-                      { label: "Open for bids", value: data.counts.openEvents, tone: "info" },
-                      { label: "In evaluation", value: data.counts.evaluating, tone: "ok" },
-                      ...(data.team
-                        ? [{ label: "To source", value: data.counts.withProcurement, tone: "neutral" as const }]
-                        : []),
-                    ]}
-                  />
-                  <div className="md:pl-6">
-                    {data.team ? (
-                      <MiniBarChart
-                        title={`Spend mix (${data.spend.year})`}
-                        items={[
-                          {
-                            label: "Competed awards",
-                            value: Math.max(0, (Number(data.spend.awarded) || 0) - (Number(data.spend.direct) || 0)),
-                            formatted: cedis(
-                              Math.max(0, (Number(data.spend.awarded) || 0) - (Number(data.spend.direct) || 0)),
-                            ),
-                            tone: "accent",
-                          },
-                          {
-                            label: "Direct / single source",
-                            value: Number(data.spend.direct) || 0,
-                            formatted: cedis(data.spend.direct),
-                            tone: data.spend.directShare > 20 ? "warn" : "neutral",
-                          },
-                          {
-                            label: "Saved vs estimates",
-                            value: Number(data.spend.savings) || 0,
-                            formatted: cedis(data.spend.savings),
-                            tone: "ok",
-                          },
-                        ]}
-                      />
-                    ) : (
-                      <MiniBarChart
-                        title="Pipeline summary"
-                        items={[
-                          { label: "Your open requisitions", value: data.counts.myOpen, tone: "accent" },
-                          { label: "Waiting for approval", value: data.counts.toApprove, tone: "warn" },
-                          { label: "Open for bids", value: data.counts.openEvents, tone: "neutral" },
-                          { label: "In evaluation", value: data.counts.evaluating, tone: "ok" },
-                        ]}
-                      />
-                    )}
-                  </div>
-                </div>
-              </FlatSection>
-
               {data.team && (
                 <FlatSection title="Procurement team queue">
-                  <StatStrip cols={3} className="border-t-0">
+                  <StatStrip cols={3}>
                     <MetricTile
                       to="/procurement/requisitions"
                       label="Approved, to source"
@@ -190,7 +132,7 @@ function ProcurementHome() {
 
               {data.team && (
                 <FlatSection title={`Awarded in ${data.spend.year}`}>
-                  <StatStrip cols={3} className="border-t-0">
+                  <StatStrip cols={3}>
                     <MetricTile label="Awarded" value={cedis(data.spend.awarded)} tone="accent" />
                     <MetricTile
                       label="Direct / single source"
@@ -198,12 +140,7 @@ function ProcurementHome() {
                       hint={`${data.spend.directShare}% of awarded spend`}
                       tone={data.spend.directShare > 20 ? "warn" : "default"}
                     />
-                    <MetricTile
-                      label="Saved against estimates"
-                      value={cedis(data.spend.savings)}
-                      hint="Competed awards"
-                      tone="ok"
-                    />
+                    <MetricTile label="Saved against estimates" value={cedis(data.spend.savings)} tone="ok" />
                   </StatStrip>
                 </FlatSection>
               )}

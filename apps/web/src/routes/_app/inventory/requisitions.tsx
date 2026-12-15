@@ -51,7 +51,7 @@ const ALL_STATUSES: InvRequisitionStatus[] = [
 ];
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const d = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return iso;
   return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", {
@@ -145,7 +145,7 @@ function InventoryRequisitionsPage() {
       map.set(p.email.toLowerCase(), p.name || p.email);
     }
     return (email?: string | null) => {
-      if (!email) return "—";
+      if (!email) return "–";
       return map.get(email.toLowerCase()) || email;
     };
   }, [options?.people]);
@@ -155,7 +155,7 @@ function InventoryRequisitionsPage() {
     for (const u of options?.units ?? []) {
       map.set(u.id, u.name);
     }
-    return (id?: string | null) => (id ? map.get(id) || id : "—");
+    return (id?: string | null) => (id ? map.get(id) || id : "–");
   }, [options?.units]);
 
   const warehouseName = useMemo(() => {
@@ -221,7 +221,7 @@ function InventoryRequisitionsPage() {
     () => [
       {
         key: "requisition",
-        header: "Requisition",
+        header: "Request",
         stickyLeft: true,
         hideable: false,
         sortable: true,
@@ -312,17 +312,16 @@ function InventoryRequisitionsPage() {
     <PageShell>
       <PageHeader
         icon={<ClipboardCheck />}
-        title="Stock Requisitions"
-        subtitle="Request consumables and spare parts from a warehouse, approve departmental requests, issue stock, and confirm receipt."
+        title="Stock requests"
         badge={<Badge tone="neutral">{counts.all}</Badge>}
         actions={
           <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" /> New requisition
+            <Plus className="h-4 w-4" /> New request
           </Button>
         }
         tabs={
           <SectionTabs<TabId>
-            label="Requisition views"
+            label="Request views"
             value={tab}
             onChange={setTab}
             items={[
@@ -410,16 +409,16 @@ function InventoryRequisitionsPage() {
               <EmptyState
                 compact
                 icon={<ClipboardCheck />}
-                title="No stock requisitions match this view"
+                title="No stock requests match this view"
                 description={
                   search || warehouseFilter || statusFilter
                     ? "Try clearing your search or filter criteria."
-                    : "Create a requisition to request consumables or spare parts from a warehouse."
+                    : "Create a request for consumables or spare parts."
                 }
                 action={
                   !search && !warehouseFilter && !statusFilter ? (
                     <Button size="sm" onClick={() => setCreateOpen(true)}>
-                      <Plus className="h-4 w-4" /> New requisition
+                      <Plus className="h-4 w-4" /> New request
                     </Button>
                   ) : undefined
                 }
@@ -440,7 +439,7 @@ function InventoryRequisitionsPage() {
             invalidateAll();
             setCreateOpen(false);
             setSelectedId(created.id);
-            toast(`Requisition ${created.reqNo} created.`);
+            toast(`Stock request ${created.reqNo} created.`);
           }}
         />
       )}
@@ -540,7 +539,7 @@ function CreateRequisitionDialog({
       title: "Request details",
       subtitle: "Choose the issuing warehouse, department, target date, and purpose.",
       validate: () => {
-        if (!entityId) return "Choose the company for this requisition.";
+        if (!entityId) return "Choose the company for this request.";
         if (!warehouseId) return "Choose the issuing warehouse.";
         if (purpose.trim().length < 3) return "Describe the purpose of this request (at least 3 characters).";
         return null;
@@ -643,7 +642,7 @@ function CreateRequisitionDialog({
                     <option value="">Select item…</option>
                     {availableItems.map((it) => (
                       <option key={it.id} value={it.id}>
-                        {it.sku} — {it.name}
+                        {it.sku} · {it.name}
                         {it.unitAbbr ? ` (${it.unitAbbr})` : ""}
                       </option>
                     ))}
@@ -710,7 +709,7 @@ function CreateRequisitionDialog({
     <StepModal
       open
       onOpenChange={(o) => !o && onClose()}
-      title="New stock requisition"
+      title="New stock request"
       description="Request consumable stock or spare parts from a warehouse for your department."
       size="lg"
       steps={steps}
@@ -767,7 +766,7 @@ function RequisitionDetailDialog({
     mutationFn: () => api("POST /api/inventory/requisitions/:id/submit", { params: { id } }),
     onSuccess: (u) => {
       refresh(u);
-      toast(`Requisition ${u.reqNo} submitted for approval.`);
+      toast(`Stock request ${u.reqNo} submitted for approval.`);
     },
   });
 
@@ -788,7 +787,7 @@ function RequisitionDetailDialog({
     onSuccess: (u, decision) => {
       setConfirmReject(false);
       refresh(u);
-      toast(decision === "approve" ? `Requisition ${u.reqNo} approved.` : `Requisition ${u.reqNo} rejected.`);
+      toast(decision === "approve" ? `Stock request ${u.reqNo} approved.` : `Stock request ${u.reqNo} rejected.`);
     },
   });
 
@@ -835,7 +834,7 @@ function RequisitionDetailDialog({
     onSuccess: (u) => {
       setConfirmCancel(false);
       refresh(u);
-      toast(`Requisition ${u.reqNo} cancelled.`);
+      toast(`Stock request ${u.reqNo} cancelled.`);
     },
   });
 
@@ -852,7 +851,7 @@ function RequisitionDetailDialog({
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={req ? `${req.reqNo} — Stock requisition` : "Stock requisition"}
+      title={req ? `${req.reqNo}: Stock request` : "Stock request"}
       description={req ? req.purpose : undefined}
       size="lg"
       footer={
@@ -860,11 +859,11 @@ function RequisitionDetailDialog({
           <div>
             {req && canCancel && !confirmCancel ? (
               <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(true)}>
-                <Ban className="h-4 w-4" /> Cancel requisition
+                <Ban className="h-4 w-4" /> Cancel request
               </Button>
             ) : req && confirmCancel ? (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-danger">Cancel this requisition?</span>
+                <span className="text-xs text-danger">Cancel this request?</span>
                 <Button variant="secondary" size="sm" onClick={() => setConfirmCancel(false)}>
                   No
                 </Button>
@@ -908,24 +907,24 @@ function RequisitionDetailDialog({
 
           <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">Requester</dt>
+              <dt className="text-xs text-muted">Requester</dt>
               <dd className="font-medium">{personName(req.requestedBy)}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">Issuing warehouse</dt>
+              <dt className="text-xs text-muted">Issuing warehouse</dt>
               <dd className="font-medium">{req.warehouseName || req.warehouseId}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">Department</dt>
+              <dt className="text-xs text-muted">Department</dt>
               <dd>{unitName(req.unitId)}</dd>
             </div>
             <div>
-              <dt className="text-xs uppercase tracking-wide text-muted">Needed by</dt>
+              <dt className="text-xs text-muted">Needed by</dt>
               <dd>{formatDay(req.neededBy)}</dd>
             </div>
             {req.approvedBy && (
               <div>
-                <dt className="text-xs uppercase tracking-wide text-muted">
+                <dt className="text-xs text-muted">
                   {req.status === "rejected" ? "Rejected by" : "Approved by"}
                 </dt>
                 <dd>
@@ -935,7 +934,7 @@ function RequisitionDetailDialog({
             )}
             {req.issuedBy && (
               <div>
-                <dt className="text-xs uppercase tracking-wide text-muted">Issued by</dt>
+                <dt className="text-xs text-muted">Issued by</dt>
                 <dd>
                   {personName(req.issuedBy)} · {formatDateTime(req.issuedAt)}
                 </dd>
@@ -943,7 +942,7 @@ function RequisitionDetailDialog({
             )}
             {req.acknowledgedBy && (
               <div className="sm:col-span-2">
-                <dt className="text-xs uppercase tracking-wide text-muted">Acknowledged by</dt>
+                <dt className="text-xs text-muted">Acknowledged by</dt>
                 <dd>
                   {personName(req.acknowledgedBy)} · {formatDateTime(req.acknowledgedAt)}
                 </dd>
@@ -960,7 +959,7 @@ function RequisitionDetailDialog({
           <div className="overflow-x-auto rounded-md border border-border">
             <table className="stack-table w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-border bg-surface-2 text-xs uppercase tracking-wide text-muted">
+                <tr className="border-b border-border bg-surface-2 text-xs text-muted">
                   <th className="px-3 py-2 font-semibold">Item</th>
                   <th className="px-3 py-2 text-right font-semibold">Requested</th>
                   <th className="px-3 py-2 text-right font-semibold">Approved</th>
@@ -1055,7 +1054,7 @@ function RequisitionDetailDialog({
                     <XCircle className="h-4 w-4" /> Reject
                   </Button>
                   <Button disabled={decideMut.isPending} onClick={() => decideMut.mutate("approve")}>
-                    <CheckCircle2 className="h-4 w-4" /> Approve requisition
+                    <CheckCircle2 className="h-4 w-4" /> Approve request
                   </Button>
                 </div>
               )}

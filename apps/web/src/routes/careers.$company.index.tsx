@@ -48,7 +48,7 @@ export function CareersFrame({ company, children }: { company?: string; children
   return (
     <div className="h-full overflow-y-auto overflow-x-hidden overscroll-contain bg-side p-4 sm:p-8">
       <div className="mx-auto w-full max-w-3xl rounded-xl bg-surface p-6 shadow-lg sm:p-10">
-        {company && <p className="text-sm font-semibold uppercase tracking-wide text-muted">{company}</p>}
+        {company && <p className="text-sm font-semibold text-muted">{company}</p>}
         {children}
         <p className="mt-10 border-t border-border pt-4 text-xs text-muted">
           Careers page hosted by <img src="/brand/centra-logo.svg" alt="Centra" className="inline h-4 align-text-bottom dark:hidden" />

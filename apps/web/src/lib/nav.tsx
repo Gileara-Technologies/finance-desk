@@ -39,7 +39,6 @@ import {
   LineChart,
   ListChecks,
   ListTodo,
-  Megaphone,
   MessageSquarePlus,
   MessagesSquare,
   Network,
@@ -49,7 +48,7 @@ import {
   Scale,
   Settings2,
   ShieldAlert,
-  Sparkles,
+  Megaphone,
   Stamp,
   Target,
   TreePalm,
@@ -93,7 +92,7 @@ const icon = (C: typeof Home) => <C className="h-4 w-4 shrink-0" />;
 
 function centraNav(isAdmin: boolean): NavItem[] {
   return [
-    { label: "Centra home", icon: icon(Home), to: "/", group: "Group", module: "centra", exact: true, keywords: ["dashboard", "hub", "overview"] },
+    { label: "Home", icon: icon(Home), to: "/", group: "Group", module: "centra", exact: true, keywords: ["dashboard", "hub", "overview"] },
     { label: "Organisation", icon: icon(Building), to: "/org", group: "Group", module: "centra", keywords: ["companies", "units", "structure"] },
     ...(isAdmin
       ? [
@@ -102,14 +101,14 @@ function centraNav(isAdmin: boolean): NavItem[] {
         ]
       : []),
     { label: "Your profile", icon: icon(User), to: "/profile", group: "You", module: "centra", keywords: ["account", "digest", "passkey"] },
-    { label: "What's new", icon: icon(Sparkles), to: "/changes", group: "You", module: "centra", keywords: ["changelog", "releases", "updates"] },
+    { label: "What's new", icon: icon(Megaphone), to: "/changes", group: "You", module: "centra", keywords: ["changelog", "releases", "updates"] },
     { label: "Help", icon: icon(CircleHelp), to: "/help", group: "You", module: "centra", keywords: ["docs", "guide", "support"] },
   ];
 }
 
 function hrNav(keepsRecords: boolean): NavItem[] {
   return [
-    { label: "HR home", icon: icon(Home), to: "/hr", group: "Me", module: "hr", exact: true },
+    { label: "Overview", icon: icon(Home), to: "/hr", group: "Me", module: "hr", exact: true },
     { label: "My record", icon: icon(IdCard), to: "/hr/me", group: "Me", module: "hr" },
     { label: "My leave", icon: icon(TreePalm), to: "/hr/leave", group: "Me", module: "hr", keywords: ["vacation", "time off", "pto"] },
     { label: "My tasks", icon: icon(ListTodo), to: "/hr/tasks", group: "Me", module: "hr" },
@@ -129,7 +128,7 @@ function hrNav(keepsRecords: boolean): NavItem[] {
     ...(keepsRecords
       ? [
           { label: "People", icon: icon(Contact), to: "/hr/people", group: "Records", module: "hr" as const, keywords: ["staff", "employees", "directory"] },
-          { label: "ID Cards", icon: icon(IdCard), to: "/hr/id-cards", group: "Records", module: "hr" as const },
+          { label: "ID cards", icon: icon(IdCard), to: "/hr/id-cards", group: "Records", module: "hr" as const },
           { label: "Reporting lines", icon: icon(Network), to: "/hr/lines", group: "Records", module: "hr" as const, keywords: ["org chart"] },
           { label: "Due and expiring", icon: icon(FileClock), to: "/hr/contracts", group: "Records", module: "hr" as const },
           { label: "Detail changes", icon: icon(ClipboardCheck), to: "/hr/changes", group: "Records", module: "hr" as const },
@@ -147,7 +146,7 @@ function hrNav(keepsRecords: boolean): NavItem[] {
 
 function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
   const items: (NavItem & { page: FinancePage })[] = [
-    { page: "home", label: "Finance home", icon: icon(Home), to: "/finance", group: "Overview", module: "finance", exact: true },
+    { page: "home", label: "Overview", icon: icon(Home), to: "/finance", group: "Overview", module: "finance", exact: true },
     { page: "tracker", label: "Tracker", icon: icon(ListChecks), to: "/finance/tracker", group: "Overview", module: "finance", keywords: ["approvals", "waiting"] },
     { page: "insights", label: "Insights", icon: icon(LineChart), to: "/finance/insights", group: "Overview", module: "finance", keywords: ["analytics", "charts"] },
     { page: "group", label: "Group", icon: icon(Network), to: "/finance/group", group: "Overview", module: "finance", keywords: ["consolidated", "holdings"] },
@@ -172,7 +171,7 @@ function financeNav(see: (page: FinancePage) => boolean): NavItem[] {
 
 function procurementNav(): NavItem[] {
   return [
-    { label: "Procurement home", icon: icon(Home), to: "/procurement", group: "Work", module: "procurement", exact: true },
+    { label: "Overview", icon: icon(Home), to: "/procurement", group: "Work", module: "procurement", exact: true },
     { label: "Requisitions", icon: icon(ClipboardList), to: "/procurement/requisitions", group: "Work", module: "procurement" },
     { label: "Sourcing", icon: icon(Gavel), to: "/procurement/sourcing", group: "Work", module: "procurement", keywords: ["rfq", "bids", "tenders"] },
     { label: "Procurement approvals", icon: icon(Stamp), to: "/procurement/approvals", group: "Work", module: "procurement" },
@@ -187,18 +186,18 @@ function procurementNav(): NavItem[] {
 function inventoryNav(): NavItem[] {
   return [
     { label: "Overview", icon: icon(Home), to: "/inventory", group: "Overview", module: "inventory", exact: true },
-    { label: "Stock & Catalogue", icon: icon(Boxes), to: "/inventory/stock", group: "Stock", module: "inventory", keywords: ["items", "sku", "warehouse"] },
-    { label: "Movements & GRNs", icon: icon(ArrowLeftRight), to: "/inventory/movements", group: "Stock", module: "inventory", keywords: ["transfers", "receipts"] },
-    { label: "Requisitions", icon: icon(ClipboardList), to: "/inventory/requisitions", group: "Operations", module: "inventory" },
+    { label: "Stock and catalogue", icon: icon(Boxes), to: "/inventory/stock", group: "Stock", module: "inventory", keywords: ["items", "sku", "warehouse"] },
+    { label: "Movements and receipts", icon: icon(ArrowLeftRight), to: "/inventory/movements", group: "Stock", module: "inventory", keywords: ["transfers", "receipts"] },
+    { label: "Stock requests", icon: icon(ClipboardList), to: "/inventory/requisitions", group: "Operations", module: "inventory" },
     { label: "Stocktakes", icon: icon(ClipboardCheck), to: "/inventory/stocktakes", group: "Operations", module: "inventory", keywords: ["counts", "audit"] },
-    { label: "Fixed Assets", icon: icon(Laptop), to: "/inventory/assets", group: "Assets", module: "inventory", keywords: ["equipment", "custody", "depreciation"] },
+    { label: "Fixed assets", icon: icon(Laptop), to: "/inventory/assets", group: "Assets", module: "inventory", keywords: ["equipment", "custody", "depreciation"] },
   ];
 }
 
 function projectsNav(): NavItem[] {
   return [
     { label: "Overview", icon: icon(Home), to: "/projects", group: "Overview", module: "projects", exact: true },
-    { label: "All Tasks", icon: icon(ListChecks), to: "/projects/tasks", group: "Work", module: "projects", keywords: ["issues", "tickets"] },
+    { label: "All tasks", icon: icon(ListChecks), to: "/projects/tasks", group: "Work", module: "projects", keywords: ["issues", "tickets"] },
     { label: "Board", icon: icon(Kanban), to: "/projects/board", group: "Work", module: "projects", keywords: ["kanban", "columns"] },
     { label: "Archive", icon: icon(Archive), to: "/projects/archive", group: "Work", module: "projects" },
     { label: "Projects", icon: icon(FolderKanban), to: "/projects/projects", group: "Planning", module: "projects" },

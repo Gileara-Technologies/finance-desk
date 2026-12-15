@@ -586,7 +586,7 @@ function ProjectsOverviewPage() {
               <div className="overflow-x-auto">
                 <table className="stack-table w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                    <tr className="border-b border-border text-xs text-muted">
                       <th className="px-5 py-2.5 font-semibold md:px-6">Task</th>
                       <th className="px-4 py-2.5 font-semibold">Status</th>
                       <th className="px-4 py-2.5 font-semibold">Priority</th>
@@ -663,7 +663,7 @@ function ProjectsOverviewPage() {
                                 overdue ? "font-medium text-danger" : "text-muted"
                               }`}
                             >
-                              {task.dueDate ? formatDate(task.dueDate) : "—"}
+                              {task.dueDate ? formatDate(task.dueDate) : "–"}
                             </td>
                           </tr>
                         );
@@ -678,7 +678,7 @@ function ProjectsOverviewPage() {
       )}
 
       {tab === "overview" && (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 md:gap-6">
           {dashboard.isLoading && (
             <div>
               <StatStripSkeleton cols={4} />
@@ -705,14 +705,12 @@ function ProjectsOverviewPage() {
                   onClick={() => setTab("assigned")}
                   label="Assigned to me"
                   value={kpis.assigned}
-                  hint="Active items in your queue"
                   badge={<ListTodo className="h-3.5 w-3.5 text-muted" aria-hidden />}
                 />
                 <MetricTile
                   onClick={() => setTab("attention")}
                   label="Overdue"
                   value={kpis.overdue}
-                  hint="Past due date"
                   badge={<AlertTriangle className={`h-3.5 w-3.5 ${kpis.overdue > 0 ? "text-danger" : "text-muted"}`} aria-hidden />}
                   tone={kpis.overdue > 0 ? "danger" : "default"}
                 />
@@ -825,7 +823,7 @@ function ProjectsOverviewPage() {
 
                 {managedReportsTasks.length > 0 && (
                   <FlatSection
-                    title="Your Direct & Functional Reports' Tasks"
+                    title="Tasks of your direct and functional reports"
                     icon={<Users />}
                     badge={<Badge tone="neutral">{filteredReportsTasks.length}</Badge>}
                     action={
@@ -839,7 +837,7 @@ function ProjectsOverviewPage() {
                     <div className="overflow-x-auto">
                       <table className="stack-table w-full text-left text-sm">
                         <thead>
-                          <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                          <tr className="border-b border-border text-xs text-muted">
                             <th className="px-5 py-2.5 font-semibold md:px-6">Task</th>
                             <th className="px-4 py-2.5 font-semibold">Assignee</th>
                             <th className="px-4 py-2.5 font-semibold">Status</th>
@@ -917,7 +915,7 @@ function ProjectsOverviewPage() {
                                       overdue ? "font-medium text-danger" : "text-muted"
                                     }`}
                                   >
-                                    {task.dueDate ? formatDate(task.dueDate) : "—"}
+                                    {task.dueDate ? formatDate(task.dueDate) : "–"}
                                   </td>
                                 </tr>
                               );
@@ -945,7 +943,7 @@ function ProjectsOverviewPage() {
                   <div className="overflow-x-auto">
                     <table className="stack-table w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                        <tr className="border-b border-border text-xs text-muted">
                           <th className="px-5 py-2.5 font-semibold md:px-6">Task</th>
                           <th className="px-4 py-2.5 font-semibold">Status</th>
                           <th className="px-4 py-2.5 font-semibold">Priority</th>
@@ -1005,7 +1003,7 @@ function ProjectsOverviewPage() {
                                     overdue ? "font-medium text-danger" : "text-muted"
                                   }`}
                                 >
-                                  {task.dueDate ? formatDate(task.dueDate) : "—"}
+                                  {task.dueDate ? formatDate(task.dueDate) : "–"}
                                 </td>
                               </tr>
                             );
@@ -1029,7 +1027,7 @@ function ProjectsOverviewPage() {
                   <div className="overflow-x-auto">
                     <table className="stack-table w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                        <tr className="border-b border-border text-xs text-muted">
                           <th className="px-5 py-2.5 font-semibold md:px-6">Team</th>
                           <th className="px-4 py-2.5 text-right font-semibold">Members</th>
                           <th className="px-4 py-2.5 text-right font-semibold">Open</th>

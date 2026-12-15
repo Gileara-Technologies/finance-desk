@@ -60,7 +60,7 @@ function todayIso() {
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const day = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return iso;
   return new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", {
@@ -300,7 +300,6 @@ function ProjectsRoadmapPage() {
       <PageHeader
         icon={<Calendar />}
         title="Roadmap & schedule"
-        subtitle="Review project date spans, task completion progress, and milestone deadlines across active initiatives."
         actions={
           <Button variant="secondary" size="sm" onClick={() => void navigate({ to: "/projects/projects" })}>
             <FolderKanban className="h-3.5 w-3.5" aria-hidden /> Manage projects
@@ -428,7 +427,7 @@ function ProjectsRoadmapPage() {
               <ProjectRoadmapSection
                 key={project.id}
                 project={project}
-                managerName={project.managerName || peopleById.get(project.managerUserId)?.name || "—"}
+                managerName={project.managerName || peopleById.get(project.managerUserId)?.name || "–"}
                 tasks={groupTasks}
                 totalCount={totalCount}
                 completedCount={completedCount}
@@ -503,7 +502,7 @@ function ProjectRoadmapSection({
       }
     >
       {/* Project summary & progress bars */}
-      <div className="border-b border-border/70 bg-surface-2/25 px-0 py-3.5">
+      <div className="border-b border-border/70 bg-surface-2/25 px-5 py-3.5 md:px-6">
         <p className="mb-3 text-xs text-muted">
           Manager: <span className="font-medium text-text">{managerName}</span>
           {project.description ? ` · ${project.description}` : ""}
@@ -555,7 +554,7 @@ function ProjectRoadmapSection({
         <div className="overflow-x-auto">
           <table className="stack-table w-full text-sm">
             <thead>
-              <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
+              <tr className="border-b border-border text-left text-xs text-muted">
                 <th className="py-2.5 pr-3 font-medium">Milestone / task</th>
                 <th className="px-3 py-2.5 font-medium">Priority</th>
                 <th className="px-3 py-2.5 font-medium">Status</th>

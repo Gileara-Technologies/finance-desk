@@ -16,7 +16,6 @@ function MyTasks() {
     <PageShell>
       <PageHeader
         title="My tasks"
-        subtitle="Onboarding and exit steps that are yours to do: as the person joining or leaving, their line manager, an office holder, or because HR handed you one."
         badge={
           data ? (
             <Badge tone={overdueCount ? "warn" : data.tasks.length ? "neutral" : "ok"}>{data.tasks.length}</Badge>

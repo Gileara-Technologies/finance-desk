@@ -389,7 +389,7 @@ function StatementsPage() {
         minWidth: 120,
         sortable: true,
         sortValue: (r) => r.number || "",
-        render: (r) => <span className="whitespace-nowrap font-mono text-xs">{r.number || "—"}</span>,
+        render: (r) => <span className="whitespace-nowrap font-mono text-xs">{r.number || "–"}</span>,
       },
       {
         key: "client",
@@ -454,7 +454,7 @@ function StatementsPage() {
         key: "sourceNumber",
         header: "Pattern",
         minWidth: 110,
-        render: (r) => <span className="whitespace-nowrap font-mono text-xs">{r.sourceNumber || "—"}</span>,
+        render: (r) => <span className="whitespace-nowrap font-mono text-xs">{r.sourceNumber || "–"}</span>,
       },
       {
         key: "client",
@@ -665,9 +665,9 @@ function StatementsPage() {
       <PageBody flush>
         <StatStrip cols={4} className="print:hidden">
           <MetricTile label="Invoiced" value={`GHS ${amt(totals.invoiced)}`} hint={`${clients.length} clients`} tone="accent" />
-          <MetricTile label="Received" value={`GHS ${amt(totals.received)}`} hint="Collected to date" tone="ok" />
-          <MetricTile label="Owed" value={`GHS ${amt(totals.owed)}`} hint="Open balance" tone={totals.owed > 0 ? "warn" : "default"} />
-          <MetricTile label="Overdue" value={`GHS ${amt(totals.overdue)}`} hint="Past due date" tone={totals.overdue > 0 ? "danger" : "default"} />
+          <MetricTile label="Received" value={`GHS ${amt(totals.received)}`} tone="ok" />
+          <MetricTile label="Owed" value={`GHS ${amt(totals.owed)}`} tone={totals.owed > 0 ? "warn" : "default"} />
+          <MetricTile label="Overdue" value={`GHS ${amt(totals.overdue)}`} tone={totals.overdue > 0 ? "danger" : "default"} />
         </StatStrip>
 
         <FilterBar className="print:hidden">
@@ -739,8 +739,8 @@ function StatementsPage() {
                 <>
                   <StatStrip cols={4}>
                     <MetricTile label="Opening balance" value={`GHS ${amt(statement.opening)}`} hint={`On ${longDay(statement.from)}`} />
-                    <MetricTile label="Invoiced" value={`GHS ${amt(statement.invoiced)}`} hint="In this period" tone="accent" />
-                    <MetricTile label="Paid" value={`GHS ${amt(statement.paid)}`} hint="In this period" tone="ok" />
+                    <MetricTile label="Invoiced" value={`GHS ${amt(statement.invoiced)}`} tone="accent" />
+                    <MetricTile label="Paid" value={`GHS ${amt(statement.paid)}`} tone="ok" />
                     <MetricTile label="Owed at the end" value={`GHS ${amt(statement.closing)}`} hint={`On ${longDay(statement.to)}`} tone={Number(statement.closing) > 0 ? "warn" : "default"} />
                   </StatStrip>
 
@@ -784,7 +784,7 @@ function StatementsPage() {
 
                     {/* Ageing breakdown */}
                     <div>
-                      <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.05em] text-text/65">What is owed, by age</h3>
+                      <h3 className="mb-2 text-xs font-semibold text-text/65">What is owed, by age</h3>
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                           <thead>
@@ -813,7 +813,7 @@ function StatementsPage() {
 
                     {statement.open.length > 0 && (
                       <div>
-                        <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.05em] text-text/65">Open invoices</h3>
+                        <h3 className="mb-2 text-xs font-semibold text-text/65">Open invoices</h3>
                         <div className="overflow-x-auto">
                           <table className="w-full text-sm">
                             <thead>

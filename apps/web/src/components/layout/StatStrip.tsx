@@ -4,11 +4,12 @@ import { cn } from "@/lib/cn";
 
 export type StatStripCols = 2 | 3 | 4 | 5;
 
+// Figure cards sit two to a phone row; an odd last card takes the whole row, so no hole is left.
 const COLS_CLASS: Record<StatStripCols, string> = {
-  2: "sm:grid-cols-2",
-  3: "sm:grid-cols-2 lg:grid-cols-3",
-  4: "sm:grid-cols-2 lg:grid-cols-4",
-  5: "sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5",
+  2: "grid-cols-2",
+  3: "grid-cols-2 max-sm:[&>*:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3",
+  4: "grid-cols-2 lg:grid-cols-4",
+  5: "grid-cols-2 max-xl:[&>*:last-child:nth-child(odd)]:col-span-2 xl:grid-cols-5",
 };
 
 export interface StatStripProps extends HTMLAttributes<HTMLDivElement> {
@@ -20,7 +21,7 @@ export function StatStrip({ cols = 4, className, children, ...props }: StatStrip
   return (
     <div
       className={cn(
-        "grid divide-y divide-border border-y border-border bg-surface sm:divide-x sm:divide-y-0",
+        "grid gap-3 sm:gap-4 [[data-card]_&]:p-4",
         COLS_CLASS[cols],
         className,
       )}
@@ -73,9 +74,9 @@ export function MetricTile({
   const labelText = typeof label === "string" ? label : undefined;
   const hintText = typeof hint === "string" ? hint : undefined;
   const tileClass = cn(
-    "relative block w-full overflow-hidden bg-surface px-4 py-4 text-left first:pl-1 sm:px-5",
+    "relative block w-full min-w-0 overflow-hidden rounded-xl border border-border bg-surface px-4 py-4 text-left [[data-card]_&]:border-transparent [[data-card]_&]:bg-surface-2",
     interactive &&
-      "cursor-pointer transition-colors hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
+      "cursor-pointer transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
     className,
   );
 
@@ -91,7 +92,7 @@ export function MetricTile({
           )}
           <span
             title={labelText}
-            className="truncate text-[10.5px] font-semibold uppercase tracking-[0.05em] text-text/65"
+            className="line-clamp-2 text-[11px] font-semibold text-text/65"
           >
             {label}
           </span>
@@ -100,14 +101,14 @@ export function MetricTile({
       </div>
       <div
         className={cn(
-          "mt-0.5 truncate text-[17px] font-semibold leading-6 tracking-[-0.02em] tabular-nums",
+          "mt-1 break-words text-[18px] font-bold leading-6 tracking-[-0.02em] tabular-nums",
           TONE_VALUE_CLASS[tone],
         )}
       >
         {value}
       </div>
       {hint && (
-        <div title={hintText} className="truncate text-[11px] leading-4 text-muted">
+        <div title={hintText} className="line-clamp-2 text-xs leading-4 text-muted">
           {hint}
         </div>
       )}

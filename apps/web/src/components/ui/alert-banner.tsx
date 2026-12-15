@@ -84,7 +84,7 @@ export function AlertBanner({
     <div
       role={tone === "danger" || tone === "warn" ? "alert" : "status"}
       className={cn(
-        "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border px-3.5 py-2.5 text-[12.5px] leading-5 text-text",
+        "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border px-3.5 py-2.5 text-[13px] leading-5 text-text",
         container,
         className,
       )}

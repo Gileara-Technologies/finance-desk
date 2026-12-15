@@ -172,7 +172,7 @@ hr.post("/people", async (c) => {
         description: `**${saved.name}** (${saved.id}) has been added to **${companyName}**.`,
         fields: [
           { name: "Staff ID", value: saved.id, inline: true },
-          { name: "Job Title", value: saved.current?.jobTitle || "—", inline: true },
+          { name: "Job Title", value: saved.current?.jobTitle || "–", inline: true },
           { name: "Company", value: companyName, inline: true },
           { name: "Added by", value: email, inline: true },
         ],
@@ -508,7 +508,7 @@ hr.post("/contract-docs/:id/sign", async (c) => {
       description:
         d.status === "signed"
           ? `**${d.title}** (${d.reference}) has been countersigned for **${companyName}** and filed.`
-          : `**${d.employeeName || d.employeeId}** signed **${d.title}** (${d.reference}) — awaiting company countersignature.`,
+          : `**${d.employeeName || d.employeeId}** signed **${d.title}** (${d.reference}), awaiting company countersignature.`,
       fields: [
         { name: "Reference", value: d.reference, inline: true },
         { name: "Employee", value: d.employeeName || d.employeeId, inline: true },
@@ -1204,7 +1204,7 @@ hr.post("/intake/:id/approve", async (c) => {
       description: `Self-service intake approved for **${approved.employee.name}** (${approved.employee.id}) at **${companyName}**.`,
       fields: [
         { name: "Staff ID", value: approved.employee.id, inline: true },
-        { name: "Job Title", value: approved.employee.current?.jobTitle || input.jobTitle || "—", inline: true },
+        { name: "Job Title", value: approved.employee.current?.jobTitle || input.jobTitle || "–", inline: true },
         { name: "Company", value: companyName, inline: true },
         { name: "Approved by", value: email, inline: true },
       ],

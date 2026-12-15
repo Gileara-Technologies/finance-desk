@@ -49,7 +49,7 @@ export function NotificationsBell({ variant = "default" }: { variant?: "default"
         {unread > 0 && (
           <span
             className={cn(
-              "absolute min-w-4 rounded-full bg-danger px-1 text-[10px] font-semibold leading-4 text-white",
+              "absolute min-w-4 rounded-full bg-[#b42318] px-1 text-[11px] font-semibold leading-4 text-white",
               variant === "chrome" ? "-right-0.5 -top-0.5" : "right-1 top-1",
             )}
           >

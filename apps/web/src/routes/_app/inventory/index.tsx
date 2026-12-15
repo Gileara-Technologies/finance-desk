@@ -191,7 +191,7 @@ function InventoryOverviewPage() {
               size="sm"
               icon={<MoreHorizontal className="h-4 w-4" />}
               items={[
-                { label: "Receive goods (GRN)", to: "/inventory/movements", icon: <ArrowLeftRight /> },
+                { label: "Receive goods", to: "/inventory/movements", icon: <ArrowLeftRight /> },
                 { label: "Stock on hand", to: "/inventory/stock", icon: <Boxes /> },
                 { label: "Physical stocktakes", to: "/inventory/stocktakes", icon: <ClipboardCheck /> },
                 { label: "Fixed assets", to: "/inventory/assets", icon: <ShieldCheck /> },
@@ -200,7 +200,7 @@ function InventoryOverviewPage() {
             />
             <Link to={"/inventory/requisitions" as "/inventory"}>
               <Button size="sm">
-                <Plus className="h-4 w-4" /> New requisition
+                <Plus className="h-4 w-4" /> New request
               </Button>
             </Link>
           </>
@@ -261,7 +261,7 @@ function InventoryOverviewPage() {
                 to="/inventory/requisitions"
                 label="Pending operations"
                 value={String(kpis.pendingRequisitions + kpis.inTransitTransfers + kpis.openStocktakes)}
-                hint={`${kpis.pendingRequisitions} req · ${kpis.inTransitTransfers} transit · ${kpis.openStocktakes} counts`}
+                hint={`${kpis.pendingRequisitions} requests · ${kpis.inTransitTransfers} transit · ${kpis.openStocktakes} counts`}
                 tone={kpis.waitingForMe > 0 ? "warn" : "default"}
               />
               <MetricTile
@@ -298,45 +298,12 @@ function InventoryOverviewPage() {
             <SplitCanvas
               rail={
                 <InspectorRail>
-                  <InspectorSection
-                    title="Warehouse valuation"
-                    action={
-                      <Link
-                        to={"/inventory/stock" as "/inventory"}
-                        className="inline-flex items-center gap-0.5 text-[11px] font-medium text-accent hover:underline"
-                      >
-                        Stock <ArrowUpRight className="h-3 w-3" />
-                      </Link>
-                    }
-                  >
-                    {data.valuationByWarehouse.length === 0 ? (
-                      <p className="text-xs text-muted">No stocked warehouses yet.</p>
-                    ) : (
-                      <ul className="divide-y divide-border/70">
-                        {data.valuationByWarehouse.slice(0, 6).map((wh) => (
-                          <li key={wh.warehouseId} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
-                            <div className="min-w-0">
-                              <div className="truncate text-[13px] font-medium text-text">{wh.warehouseName}</div>
-                              <div className="text-[11px] text-muted tabular-nums">
-                                {wh.skuCount} SKU{wh.skuCount === 1 ? "" : "s"}
-                                {wh.lowStockCount > 0 ? ` · ${wh.lowStockCount} low` : ""}
-                              </div>
-                            </div>
-                            <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-text">
-                              {pesewasToCedis(wh.totalValuePesewas)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </InspectorSection>
-
                   <InspectorSection title="Operations">
                     <nav aria-label="Inventory workspaces" className="grid gap-1">
                       {[
                         { label: "Stock & catalogue", to: "/inventory/stock", icon: <Boxes className="h-3.5 w-3.5" /> },
-                        { label: "Movements & GRNs", to: "/inventory/movements", icon: <ArrowLeftRight className="h-3.5 w-3.5" /> },
-                        { label: "Stock requisitions", to: "/inventory/requisitions", icon: <ClipboardList className="h-3.5 w-3.5" /> },
+                        { label: "Movements and receipts", to: "/inventory/movements", icon: <ArrowLeftRight className="h-3.5 w-3.5" /> },
+                        { label: "Stock requests", to: "/inventory/requisitions", icon: <ClipboardList className="h-3.5 w-3.5" /> },
                         { label: "Physical stocktakes", to: "/inventory/stocktakes", icon: <ClipboardCheck className="h-3.5 w-3.5" /> },
                         { label: "Fixed assets & custody", to: "/inventory/assets", icon: <ShieldCheck className="h-3.5 w-3.5" /> },
                       ].map((item) => (
@@ -399,7 +366,7 @@ function InventoryOverviewPage() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                        <tr className="border-b border-border text-xs text-muted">
                           <th className="py-2.5 pr-4 font-semibold">Alert</th>
                           <th className="px-3 py-2.5 font-semibold">Type</th>
                           <th className="px-3 py-2.5 font-semibold">Severity</th>
@@ -439,14 +406,14 @@ function InventoryOverviewPage() {
                       compact
                       icon={<ArrowLeftRight />}
                       title="No stock movements match the current filter"
-                      description="Adjust your warehouse or search filter, or post a receipt in Movements & GRNs."
+                      description="Adjust your warehouse or search filter, or post a receipt in Movements and receipts."
                     />
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                        <tr className="border-b border-border text-xs text-muted">
                           <th className="py-2.5 pr-4 font-semibold">Item</th>
                           <th className="px-3 py-2.5 font-semibold">Movement</th>
                           <th className="px-3 py-2.5 font-semibold">Warehouse</th>
@@ -472,7 +439,7 @@ function InventoryOverviewPage() {
                             </td>
                             <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums text-muted">{pesewasToCedis(m.unitCostPesewas)}</td>
                             <td className="whitespace-nowrap px-3 py-2.5 text-muted">{formatDateTime(m.createdAt)}</td>
-                            <td className="max-w-xs truncate py-2.5 pl-3 text-muted">{m.note || "—"}</td>
+                            <td className="max-w-xs truncate py-2.5 pl-3 text-muted">{m.note || "–"}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -550,7 +517,7 @@ function InventoryOverviewPage() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                        <tr className="border-b border-border text-xs text-muted">
                           <th className="py-2.5 pr-4 font-semibold">Alert</th>
                           <th className="px-3 py-2.5 font-semibold">Type</th>
                           <th className="px-3 py-2.5 font-semibold">Severity</th>
@@ -616,7 +583,7 @@ function InventoryOverviewPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                      <tr className="border-b border-border text-xs text-muted">
                         <th className="py-2.5 pr-4 font-semibold">Warehouse</th>
                         <th className="px-3 py-2.5 text-right font-semibold">SKUs</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Total qty</th>
@@ -658,14 +625,14 @@ function InventoryOverviewPage() {
                     compact
                     icon={<ClipboardList />}
                     title="No consumption activity recorded in the last 30 days"
-                    description="Issued requisitions and outbound movements will appear here."
+                    description="Issued requests and outbound movements will appear here."
                   />
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                      <tr className="border-b border-border text-xs text-muted">
                         <th className="py-2.5 pr-4 font-semibold">Item</th>
                         <th className="px-3 py-2.5 text-right font-semibold">On hand</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Issued (30d)</th>
@@ -694,7 +661,7 @@ function InventoryOverviewPage() {
                             <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono tabular-nums">{formatQty(item.avgDailyBurn)}/day</td>
                             <td className="py-2.5 pl-4 text-right">
                               {item.daysRemaining === null ? (
-                                <span className="text-muted">—</span>
+                                <span className="text-muted">–</span>
                               ) : (
                                 <Badge tone={daysTone}>{Math.round(item.daysRemaining)} d</Badge>
                               )}
@@ -722,7 +689,7 @@ function InventoryOverviewPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                      <tr className="border-b border-border text-xs text-muted">
                         <th className="py-2.5 pr-4 font-semibold">Item</th>
                         <th className="px-3 py-2.5 font-semibold">Warehouse</th>
                         <th className="px-3 py-2.5 text-right font-semibold">On hand</th>

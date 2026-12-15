@@ -376,23 +376,23 @@ function AddSupplier({ entityId, onClose }: { entityId: string; onClose: () => v
     },
     {
       id: "review",
-      title: "Review & Save",
+      title: "Review and save",
       subtitle: "Confirm the details below. The supplier starts as prospective until vetted and approved.",
       content: (
         <div className="space-y-4 text-sm">
           <div className="border-b border-border pb-3">
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">
+            <h3 className="mb-2 text-[11px] font-semibold text-text/65">
               Company &amp; Contacts
             </h3>
             <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1.5 text-xs">
               <dt className="text-muted">Name</dt>
-              <dd className="font-medium text-text">{v.name || "—"}</dd>
+              <dd className="font-medium text-text">{v.name || "–"}</dd>
               <dt className="text-muted">Phone</dt>
-              <dd className="text-text">{v.phone || "—"}</dd>
+              <dd className="text-text">{v.phone || "–"}</dd>
               <dt className="text-muted">Email</dt>
-              <dd className="text-text">{v.email || "—"}</dd>
+              <dd className="text-text">{v.email || "–"}</dd>
               <dt className="text-muted">Address</dt>
-              <dd className="text-text">{v.address || "—"}</dd>
+              <dd className="text-text">{v.address || "–"}</dd>
               <dt className="text-muted">Supplies</dt>
               <dd className="text-text">
                 {categories.length ? categories.map((c) => PROC_CATEGORY_LABEL[c]).join(", ") : "None selected"}
@@ -406,29 +406,29 @@ function AddSupplier({ entityId, onClose }: { entityId: string; onClose: () => v
             </dl>
           </div>
           <div>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">
+            <h3 className="mb-2 text-[11px] font-semibold text-text/65">
               Payment &amp; Tax
             </h3>
             <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1.5 text-xs">
               <dt className="text-muted">TIN / PIN</dt>
-              <dd className="font-mono text-text">{v.tin || "—"}</dd>
+              <dd className="font-mono text-text">{v.tin || "–"}</dd>
               <dt className="text-muted">VAT registered</dt>
               <dd className="text-text">{v.vatRegistered ? "Yes" : "No"}</dd>
               <dt className="text-muted">Bank</dt>
               <dd className="text-text">
-                {v.bankName ? `${v.bankName}${v.bankBranch ? ` · ${v.bankBranch}` : ""}` : "—"}
+                {v.bankName ? `${v.bankName}${v.bankBranch ? ` · ${v.bankBranch}` : ""}` : "–"}
               </dd>
               <dt className="text-muted">Bank account</dt>
               <dd className="font-mono text-text">
                 {v.bankAccountNumber
                   ? `${v.bankAccountNumber}${v.bankAccountName ? ` (${v.bankAccountName})` : ""}`
-                  : "—"}
+                  : "–"}
               </dd>
               <dt className="text-muted">Mobile Money</dt>
               <dd className="text-text">
                 {v.momoNumber
                   ? `${v.momoNetwork ? `${v.momoNetwork} · ` : ""}${v.momoNumber}${v.momoName ? ` (${v.momoName})` : ""}`
-                  : "—"}
+                  : "–"}
               </dd>
             </dl>
           </div>

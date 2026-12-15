@@ -18,12 +18,12 @@ import {
   Power,
   Send,
   ShieldCheck,
-  Sparkles,
+  MessageSquareText,
   SquarePen,
   Trash2,
   X,
   XCircle,
-  Zap,
+  Wrench,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAiChat, useAiConfirm, useAiDecline, useAiLevel, useAiStatus, useToggleAiSettings } from "@/lib/ai";
@@ -765,7 +765,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
       <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--cx-module)]/12 text-[var(--cx-module)]">
-            <Sparkles className="h-3.5 w-3.5" />
+            <MessageSquareText className="h-3.5 w-3.5" />
           </div>
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
@@ -795,7 +795,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                 {history.length > 0 && (
                   <>
                     <DropdownMenu.Separator className="my-1 h-px bg-border" />
-                    <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+                    <div className="px-2.5 py-1 text-[11px] font-semibold text-muted">
                       Recent
                     </div>
                     <div className="max-h-[240px] overflow-y-auto">
@@ -811,7 +811,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                           >
                             <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted" />
                             <span className="min-w-0 flex-1 truncate">{conv.title}</span>
-                            <span className="shrink-0 text-[10.5px] tabular-nums text-muted group-hover:hidden">
+                            <span className="shrink-0 text-[11px] tabular-nums text-muted group-hover:hidden">
                               {formatHistoryTime(conv.updatedAt)}
                             </span>
                             <button
@@ -847,7 +847,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                   : "border-border bg-surface-2/60 text-muted hover:text-text"
               }`}
             >
-              <Zap className="h-3 w-3 shrink-0 text-[var(--cx-module)]" />
+              <ListChecks className="h-3 w-3 shrink-0 text-[var(--cx-module)]" />
               <span className="hidden sm:inline">Capabilities</span>
             </button>
           )}
@@ -907,7 +907,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" />
           <span className="truncate">{privacyNote}</span>
         </span>
-        {unit && <span className="hidden shrink-0 text-[10.5px] text-muted/80 sm:inline">{unit.name}</span>}
+        {unit && <span className="hidden shrink-0 text-[11px] text-muted sm:inline">{unit.name}</span>}
       </div>
 
       {/* Toggleable Capability Shelf when conversation is active */}
@@ -940,23 +940,23 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
         ) : messages.length === 0 ? (
           <div className="my-auto flex flex-col items-center px-5 py-6">
             <div className="flex flex-col items-center text-center">
-              <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-border/80 bg-surface-2/80 text-[var(--cx-module)] shadow-sm">
-                <Sparkles className="h-4 w-4" />
+              <div className="mb-3 flex h-9 w-9 items-center justify-center text-[var(--cx-module)]">
+                <MessageSquareText className="h-4 w-4" />
               </div>
-              <h3 className="max-w-[300px] text-[16px] font-semibold leading-snug tracking-[-0.02em] text-text">
+              <h3 className="max-w-[300px] text-base font-semibold leading-snug tracking-[-0.02em] text-text">
                 What would you like to understand about your workspace today?
               </h3>
               <button
                 type="button"
                 onClick={() => setShowCapabilities((v) => !v)}
                 aria-expanded={showCapabilities}
-                className={`mt-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition active:translate-y-[0.5px] ${
+                className={`mt-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition active:translate-y-[0.5px] ${
                   showCapabilities
                     ? "border-[var(--cx-module)]/50 bg-[var(--cx-module)]/10 text-text"
                     : "border-border bg-surface-2/60 text-muted hover:border-border-strong hover:text-text"
                 }`}
               >
-                <Zap className="h-3 w-3 shrink-0 text-[var(--cx-module)]" />
+                <ListChecks className="h-3 w-3 shrink-0 text-[var(--cx-module)]" />
                 <span>Capabilities</span>
                 <ChevronDown
                   className={`h-3 w-3 shrink-0 transition-transform ${showCapabilities ? "rotate-180" : ""}`}
@@ -1069,6 +1069,8 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
           <textarea
             ref={textareaRef}
             rows={1}
+            aria-label="Ask Centra AI"
+            data-plain-focus
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onFocus={() => setIsComposerFocused(true)}
@@ -1160,13 +1162,13 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
             aria-label="Open Centra AI Assistant"
             className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-primary px-3.5 py-2 text-xs font-medium text-white shadow-lg ring-1 ring-black/10 transition hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden sm:inline">Centra AI</span>
           </button>
         </Dialog.Trigger>
       )}
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex h-[min(680px,86vh)] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-strong bg-surface text-text shadow-2xl focus:outline-none">
           <Dialog.Title className="sr-only">Centra AI</Dialog.Title>
           <Dialog.Description className="sr-only">Private workspace agent</Dialog.Description>
@@ -1191,7 +1193,7 @@ function CapabilityShelf({
   return (
     <div className="flex flex-col">
       <div className="flex items-center justify-between gap-2 px-5 py-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">What I can do here</span>
+        <span className="text-[11px] font-semibold text-muted">What I can do here</span>
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-medium text-[var(--cx-module)]">{moduleName}</span>
           {onClose && (
@@ -1215,8 +1217,8 @@ function CapabilityShelf({
             className="group flex w-full items-center justify-between gap-3 px-5 py-2.5 text-left transition-colors hover:bg-surface-2/70 focus-visible:bg-surface-2/70 focus-visible:outline-none active:translate-y-[0.5px]"
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[12.5px] font-medium text-text">{item.title}</p>
-              <p className="truncate text-[11.5px] text-muted">{item.hint}</p>
+              <p className="truncate text-[13px] font-medium text-text">{item.title}</p>
+              <p className="truncate text-xs text-muted">{item.hint}</p>
             </div>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted transition-colors group-hover:text-[var(--cx-module)]" />
           </button>
@@ -1235,7 +1237,7 @@ function AgentStepsAccordion({ steps }: { steps: AiToolTraceItem[] }) {
         onClick={() => setExpanded((v) => !v)}
         className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition hover:border-accent/50 hover:text-text"
       >
-        <Zap className="h-3 w-3 text-accent" />
+        <Wrench className="h-3 w-3 text-accent" />
         <span>
           Ran {steps.length} agent step{steps.length === 1 ? "" : "s"}
         </span>
@@ -1287,7 +1289,7 @@ function ProposalCard({
       case "submit_leave_request":
         return <CalendarDays className="h-4 w-4 text-accent" />;
       default:
-        return <Sparkles className="h-4 w-4 text-accent" />;
+        return <MessageSquareText className="h-4 w-4 text-accent" />;
     }
   })();
   // What the card shows is built by the server from the stored proposal, not written by the model.
@@ -1365,7 +1367,7 @@ function ProposalCard({
         {state.status === "cancelled" && (
           <span className="inline-flex items-center gap-1 text-xs text-muted">
             <XCircle className="h-3.5 w-3.5" />
-            Declined: no changes made
+            Declined. No changes made
           </span>
         )}
 

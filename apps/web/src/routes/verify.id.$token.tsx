@@ -41,7 +41,7 @@ function VerifyStaffIdPage() {
               <span>{data?.companyName || "Staff ID Verification"}</span>
             </div>
           )}
-          <span className="text-[11px] font-medium uppercase tracking-wider text-muted">ID Verification</span>
+          <span className="text-[11px] font-medium text-muted">ID Verification</span>
         </div>
 
         <div className="p-6">

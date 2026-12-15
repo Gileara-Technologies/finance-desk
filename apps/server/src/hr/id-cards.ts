@@ -595,7 +595,7 @@ export function registerHrIdCardRoutes(app: Hono<AppEnv>) {
         description: `An official Centra virtual staff ID card was ${body.reissue ? "reissued" : "issued"} for **${card.fullName}** (${card.employeeId}).`,
         fields: [
           { name: "Staff ID", value: card.employeeId, inline: true },
-          { name: "Job Title", value: card.jobTitle || "—", inline: true },
+          { name: "Job Title", value: card.jobTitle || "–", inline: true },
           { name: "Company", value: companyName, inline: true },
           { name: "Issued by", value: email, inline: true },
         ],

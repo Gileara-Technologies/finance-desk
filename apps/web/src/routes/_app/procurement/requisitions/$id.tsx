@@ -247,7 +247,7 @@ function RequisitionPage() {
               <InspectorSection title="Context">
                 <dl className="grid gap-3 text-xs">
                   {r.number && <Item label="Number" value={r.number} mono />}
-                  <Item label="Company / unit" value={r.entityName} />
+                  <Item label="Unit" value={r.entityName} />
                   <Item label="Requested by" value={r.requestedByName} />
                   <Item label="Raised on" value={day(r.createdAt)} />
                   {r.costCentre && <Item label="Cost centre" value={r.costCentre} mono />}
@@ -361,7 +361,7 @@ function RequisitionPage() {
           }
         >
           <p className="text-sm text-muted">
-            {r.number ? <span className="font-mono text-text">{r.number}</span> : "This draft"} — <strong className="text-text">{r.title}</strong> ({cedis(r.estimate)}) will be marked as cancelled.
+            {r.number ? <span className="font-mono text-text">{r.number}</span> : "This draft"}: <strong className="text-text">{r.title}</strong> ({cedis(r.estimate)}) will be marked as cancelled.
           </p>
         </Dialog>
       </PageBody>

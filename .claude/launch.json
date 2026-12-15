@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "centra-next-gen",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "E:/finance-desk/.claude/worktrees/next-gen-ui", "--filter", "@finance-desk/server", "dev"],
+      "port": 8787
+    }
+  ]
+}
