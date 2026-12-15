@@ -243,7 +243,7 @@ function InternalBillingPage() {
   if (unit && !isFinance) {
     return (
       <PageShell>
-        <PageHeader icon={<ReceiptText />} title="Internal Billing & Cost Center Recharges" />
+        <PageHeader icon={<ReceiptText />} title="Internal billing and cost centre recharges" />
         <PageBody maxWidth="3xl" className="py-12">
           <EmptyState icon={<ReceiptText />} title="Finance access required" description="This page requires Finance or Admin access." />
         </PageBody>
@@ -262,7 +262,6 @@ function InternalBillingPage() {
       <PageHeader
         icon={<ReceiptText />}
         title="Internal billing"
-        subtitle="Recharge approved cross-subsidiary staff hours between group companies using proportional salary shares. Raw salaries are never exposed."
         actions={
           <Button variant="secondary" size="sm" onClick={() => void exportAllCsv()} disabled={recharges.length === 0}>
             <Download className="h-3.5 w-3.5" aria-hidden /> Export CSV
@@ -364,7 +363,7 @@ function InternalBillingPage() {
 
                   <div className="mt-4 grid gap-4 lg:grid-cols-2">
                     <div className="overflow-x-auto border-t border-border pt-2">
-                      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">Cost center breakdown</p>
+                      <p className="mb-1.5 text-[11px] font-semibold text-muted">Cost center breakdown</p>
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="border-b border-border text-left text-muted">
@@ -388,7 +387,7 @@ function InternalBillingPage() {
                     </div>
 
                     <div className="border-t border-border pt-2">
-                      <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">Staff allocation</p>
+                      <p className="mb-1.5 text-[11px] font-semibold text-muted">Staff allocation</p>
                       <div className="divide-y divide-border/60 text-xs">
                         {group.lineItems.map((li) => (
                           <div key={`${li.employeeId}-${li.costCenter}`} className="flex items-center justify-between gap-2 py-1.5">

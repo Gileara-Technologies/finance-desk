@@ -180,7 +180,6 @@ function OrganisationPage() {
       <PageHeader
         icon={<Building />}
         title="Organisation"
-        subtitle="Companies, leadership offices, reporting lines, and approval chains."
       />
       <PageBody>
         {error && <p className="text-sm text-danger">{(error as Error).message}</p>}
@@ -217,9 +216,6 @@ function OrgChartTab({ org }: { org: OrgView }) {
       <CardHeader>
         <div>
           <h2 className="font-semibold">Org chart</h2>
-          <p className="mt-0.5 text-sm text-muted">
-            Companies, components, group functions and the independent offices, each with its leadership office holders. Independent offices report to the Board Chairperson, never through operational management.
-          </p>
         </div>
       </CardHeader>
       <CardBody>
@@ -278,7 +274,7 @@ function ChartNode({ entity, org, depth }: { entity: OrgEntity; org: OrgView; de
       <div className={cn("rounded-lg border p-4 shadow-sm", toneBorder)}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <span className="block text-[11px] font-medium uppercase tracking-wide text-muted">
+            <span className="block text-[11px] font-medium text-muted">
               {KIND_LABEL[entity.kind] || entity.kind}
             </span>
             <strong className="text-base font-semibold">{entity.name}</strong>
@@ -295,7 +291,7 @@ function ChartNode({ entity, org, depth }: { entity: OrgEntity; org: OrgView; de
         <div className="ml-4 mt-3 grid gap-3 border-l-2 border-border pl-4 md:ml-6 md:grid-cols-2 md:pl-5">
           {independent.length > 0 && (
             <div className="rounded-lg border border-warn/40 bg-surface-2/40 p-3.5">
-              <span className="block text-[11px] font-medium uppercase tracking-wide text-warn">
+              <span className="block text-[11px] font-medium text-warn">
                 Independent offices
               </span>
               <strong className="text-sm font-semibold">Report to the Board Chairperson</strong>
@@ -308,7 +304,7 @@ function ChartNode({ entity, org, depth }: { entity: OrgEntity; org: OrgView; de
           )}
           {others.length > 0 && (
             <div className="rounded-lg border border-border bg-surface-2/40 p-3.5">
-              <span className="block text-[11px] font-medium uppercase tracking-wide text-muted">
+              <span className="block text-[11px] font-medium text-muted">
                 {entity.kind === "holding" ? "Group functions" : "Units"}
               </span>
               <strong className="text-sm font-semibold">
@@ -352,9 +348,6 @@ function OfficesTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise
         <CardHeader className="flex-wrap gap-3">
           <div>
             <h2 className="font-semibold">Offices and holders</h2>
-            <p className="mt-0.5 text-sm text-muted">
-              Leadership offices, each held by a named person. Appoint someone from a date: whoever held it hands over that day. The Company MD office is the same as the Company MD on Settings.
-            </p>
           </div>
           <Select
             aria-label="Company"
@@ -623,9 +616,6 @@ function LinesTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise<v
         <CardHeader className="flex-wrap gap-3">
           <div>
             <h2 className="font-semibold">Reporting lines</h2>
-            <p className="mt-0.5 text-sm text-muted">
-              Each person&apos;s operational manager (who approves their requests, leave and reviews), and a functional supervisor where they are dual-hatted, e.g. a subsidiary accountant whose functional head is the Head of Finance. Expenditure requests go to the operational manager unless the requester names someone else.
-            </p>
           </div>
           <div className="flex items-center gap-2">
             <Input
@@ -860,9 +850,6 @@ function UnitsTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise<v
         <CardHeader className="flex-wrap gap-3">
           <div>
             <h2 className="font-semibold">Org units and departments</h2>
-            <p className="mt-0.5 text-sm text-muted">
-              Group functions, independent offices and business units inside Centra&apos;s companies. Companies and components themselves are added under People. Departments are the shared list every company uses; each department&apos;s code is also its cost centre code (e.g. GIL-FIN).
-            </p>
           </div>
           {keepsAny && (
             <Button size="sm" onClick={() => setEditing("new")}>
@@ -1119,9 +1106,6 @@ function ChainsTab({ org, unitId, unitName }: { org: OrgView; unitId: string; un
         <CardHeader className="flex-wrap gap-3">
           <div>
             <h2 className="font-semibold">Approval chains</h2>
-            <p className="mt-0.5 text-sm text-muted">
-              From the group&apos;s authority matrix: for each kind of decision, who initiates, reviews, recommends and approves, and who keeps the record. Where a decision has more than one chain, the first whose conditions hold is used. Every change is recorded.
-            </p>
           </div>
           <Select
             aria-label="Module"
@@ -1149,7 +1133,7 @@ function ChainsTab({ org, unitId, unitName }: { org: OrgView; unitId: string; un
                   return (
                     <section key={area} className="space-y-3">
                       <div className="flex flex-wrap items-center gap-2 border-b border-border pb-2">
-                        <h3 className="text-base font-semibold">{info.title}</h3>
+                        <h3 className="text-sm font-semibold tracking-[-0.01em]">{info.title}</h3>
                         <Badge tone="neutral">{MODULE_LABEL[info.module] || info.module}</Badge>
                         <div className="flex-1" />
                         {chains.editable[info.module] && (
@@ -1711,7 +1695,7 @@ function VaultTab({
           <div>
             <h2 className="font-semibold">Restricted records</h2>
             <p className="mt-0.5 text-sm text-muted">
-              Personal and pay details (date of birth, identification, bank, SSNIT and TIN, emergency contacts, confidential notes) are kept apart from the ordinary record. Everyone keeps their own under Profile. Only people named here can open someone else&apos;s, and each time they give a reason. Every opening is logged for the quarterly access audit.
+              Only people named here can open someone else&apos;s, with a reason each time. Every opening is logged.
             </p>
           </div>
         </CardHeader>
@@ -1812,7 +1796,7 @@ function VaultOpenSection({
   return (
     <section className="space-y-3">
       <div>
-        <h3 className="text-base font-semibold">Open a person&apos;s restricted record</h3>
+        <h3 className="text-sm font-semibold tracking-[-0.01em]">Open a person&apos;s restricted record</h3>
         <p className="text-xs text-muted">
           {canEdit
             ? "You can open and correct every field."
@@ -1911,7 +1895,7 @@ function VaultGrantsSection({ onGiveAccess }: { onGiveAccess: () => void }) {
   return (
     <section className="space-y-3 border-t border-border pt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold">Who can open restricted records</h3>
+        <h3 className="text-sm font-semibold tracking-[-0.01em]">Who can open restricted records</h3>
         {data?.canGrant && (
           <Button variant="secondary" size="sm" onClick={onGiveAccess}>
             Give access
@@ -2059,10 +2043,7 @@ function VaultAuditSection({ unit }: { unit: ReturnType<typeof useCurrentUnit> }
   return (
     <section className="space-y-3 border-t border-border pt-6">
       <div>
-        <h3 className="text-base font-semibold">Access audit</h3>
-        <p className="text-xs text-muted">
-          Every opening and change of someone else&apos;s restricted record, for the CISO and Internal Audit. The last three months by default.
-        </p>
+        <h3 className="text-sm font-semibold tracking-[-0.01em]">Access audit</h3>
       </div>
       <form
         onSubmit={(e) => {

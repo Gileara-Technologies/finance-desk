@@ -602,9 +602,11 @@ async function visibleStaff(env: Env, tree: Tree, email: string) {
 }
 
 export async function leaveCalendar(env: Env, tree: Tree, email: string, month: string) {
-  if (!/^\d{4}-\d{2}$/.test(month)) month = isoToday().slice(0, 7);
-  const from = `${month}-01`;
-  const to = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  // "YYYY-MM" is one month; "YYYY" is the whole year, for the year view.
+  if (!/^\d{4}(-\d{2})?$/.test(month)) month = isoToday().slice(0, 7);
+  const whole = month.length === 4;
+  const from = whole ? `${month}-01-01` : `${month}-01`;
+  const to = whole ? `${month}-12-31` : new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
   const staff = await visibleStaff(env, tree, email);
   const ids = [...staff.keys()];
   const rows = ids.length

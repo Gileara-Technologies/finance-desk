@@ -99,13 +99,13 @@ Centra Route Map (use ONLY in the \`navigation\` array — NEVER print raw paths
 - Purchase Orders: /procurement/orders
 - Procurement Policy: /procurement/policy
 - Inventory Overview: /inventory
-- Stock & Catalogue: /inventory/stock
-- Stock Movements & GRNs: /inventory/movements
-- Inventory Requisitions: /inventory/requisitions
+- Stock and catalogue: /inventory/stock
+- Movements and receipts: /inventory/movements
+- Stock requests: /inventory/requisitions
 - Stocktakes: /inventory/stocktakes
-- Fixed Assets: /inventory/assets
+- Fixed assets: /inventory/assets
 - Projects Overview: /projects
-- All Tasks: /projects/tasks
+- All tasks: /projects/tasks
 - Kanban Board: /projects/board
 - Task Archive: /projects/archive
 - Projects List: /projects/projects

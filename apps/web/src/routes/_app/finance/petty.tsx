@@ -143,7 +143,6 @@ function PettyCashPage() {
         icon={<Coins />}
         title="Petty cash"
         badge={data?.company ? <Badge tone="neutral">{data.company}</Badge> : undefined}
-        subtitle="Fixed-float imprest boxes kept by custodians. Record small payments with receipts; finance tops up and counts cash."
         actions={
           <>
             {current && (
@@ -244,7 +243,7 @@ function PettyCashPage() {
                 hint={`Kept by ${current.custodianName}`}
                 badge={!current.active ? <Badge tone="neutral">Closed</Badge> : undefined}
               />
-              <MetricTile label="Top-up due" value={cedis(current.topUpDue)} hint="Spent since last top-up" tone={Number(current.topUpDue) > 0 ? "warn" : "ok"} />
+              <MetricTile label="Top-up due" value={cedis(current.topUpDue)} tone={Number(current.topUpDue) > 0 ? "warn" : "ok"} />
             </StatStrip>
 
             <FilterBar
@@ -507,7 +506,7 @@ function EntryDialog({
             countDiff !== null
               ? Math.abs(countDiff) < 0.005
                 ? "Agrees with the books."
-                : `${countDiff < 0 ? "Short" : "Over"} by ${cedis(Math.abs(countDiff))} — this difference will be posted straight away.`
+                : `${countDiff < 0 ? "Short" : "Over"} by ${cedis(Math.abs(countDiff))}. This difference will be posted straight away.`
               : undefined
           }
         >

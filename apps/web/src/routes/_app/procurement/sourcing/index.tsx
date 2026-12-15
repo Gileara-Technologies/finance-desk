@@ -132,7 +132,7 @@ function Sourcing() {
         width: 120,
         sortable: true,
         sortValue: (e) => e.closesOn ?? "",
-        render: (e) => <span className="whitespace-nowrap text-muted">{e.closesOn ? day(e.closesOn) : "—"}</span>,
+        render: (e) => <span className="whitespace-nowrap text-muted">{e.closesOn ? day(e.closesOn) : "–"}</span>,
       },
       {
         key: "value",
@@ -143,7 +143,7 @@ function Sourcing() {
         sortValue: (e) => Number(e.recommendation?.amount ?? e.estimate ?? 0) || 0,
         render: (e) => (
           <span className="whitespace-nowrap font-medium tabular-nums">
-            {e.recommendation ? cedis(e.recommendation.amount) : e.estimate ? `est. ${cedis(e.estimate)}` : "—"}
+            {e.recommendation ? cedis(e.recommendation.amount) : e.estimate ? `est. ${cedis(e.estimate)}` : "–"}
           </span>
         ),
       },
@@ -155,7 +155,6 @@ function Sourcing() {
     <PageShell>
       <PageHeader
         title="Sourcing"
-        subtitle="Quotes, tenders, proposals, direct purchases and call-offs. Most start from an approved requisition."
         icon={<Gavel />}
         actions={
           data?.team ? (
@@ -588,8 +587,8 @@ function StartSourcingStepModal({
           )}
           <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-muted">Company / unit</dt>
-              <dd className="mt-0.5 font-medium">{selectedUnit ? selectedUnit.path.join(" › ") : "—"}</dd>
+              <dt className="text-xs text-muted">Unit</dt>
+              <dd className="mt-0.5 font-medium">{selectedUnit ? selectedUnit.path.join(" › ") : "–"}</dd>
             </div>
             <div>
               <dt className="text-xs text-muted">Method</dt>
@@ -651,8 +650,8 @@ function StartSourcingStepModal({
               <div className="sm:col-span-2">
                 <dt className="text-xs text-muted">Sets up framework agreement</dt>
                 <dd className="mt-0.5 tabular-nums">
-                  {fw.months} months · {fw.perOrder ? cedis(fw.perOrder) : "—"} per order · ceiling{" "}
-                  {fw.ceiling ? cedis(fw.ceiling) : "—"}
+                  {fw.months} months · {fw.perOrder ? cedis(fw.perOrder) : "–"} per order · ceiling{" "}
+                  {fw.ceiling ? cedis(fw.ceiling) : "–"}
                 </dd>
               </div>
             )}

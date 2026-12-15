@@ -1,4 +1,5 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
+import { askConfirm } from "@/lib/confirm";
 import { endpoints, type Unit } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -600,17 +601,18 @@ function InvoicesPage() {
     void qc.invalidateQueries({ queryKey: ["invoices", unitId] });
   };
 
-  const guard = () => !dirty.current || window.confirm("This draft has unsaved changes. Leave it without saving?");
+  const guard = async () => !dirty.current || askConfirm("This draft has unsaved changes. Leave it without saving?", { title: "Unsaved changes", confirmLabel: "Leave without saving", cancelLabel: "Keep editing", danger: true });
 
-  const openInvoice = (id: string) => {
+  const openInvoice = async (id: string) => {
     if (id === openId) return;
-    if (!guard()) return;
+    if (!(await guard())) return;
     dirty.current = false;
     setOpenId(id);
   };
 
   const createBlank = async () => {
-    if (!unitId || creating || !guard()) return;
+    if (!unitId || creating) return;
+    if (!(await guard())) return;
     setCreating(true);
     dirty.current = false;
     try {
@@ -671,18 +673,18 @@ function InvoicesPage() {
     s === "paid" ? "bg-success-bg text-success" : s === "issued" ? "bg-info-bg text-info" : s === "void" ? "bg-danger-bg text-danger" : "bg-surface-2 text-muted";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-bg lg:flex-row lg:gap-3 lg:p-3">
       {/* Left rail: invoice list, filters, and export */}
-      <aside className={cn("min-h-0 flex-col overflow-y-auto border-border bg-surface lg:flex lg:w-84 lg:flex-none lg:shrink-0 lg:overflow-hidden lg:border-r", openId ? "hidden" : "flex flex-1")}>
+      <aside className={cn("min-h-0 flex-col overflow-y-auto border-border bg-surface lg:flex lg:w-84 lg:flex-none lg:shrink-0 lg:overflow-hidden lg:rounded-xl lg:border lg:shadow-xs", openId ? "hidden" : "flex flex-1")}>
         <div className="grid gap-3 border-b border-border p-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-text">Invoices</h1>
+              <h1 className="text-base font-semibold tracking-[-0.02em] text-text">Invoices</h1>
               <p className="text-xs text-muted">{rows.length} {page.total ? `of ${page.total}` : ""} shown</p>
             </div>
             <div className="flex items-center gap-1.5">
               <div className="relative">
-                <Button type="button" size="sm" variant="secondary" aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((v) => !v)}>
+                <Button type="button" size="sm" variant="secondary" aria-haspopup="menu" aria-expanded={exportOpen} aria-label="Export invoices" title="Export invoices" onClick={() => setExportOpen((v) => !v)}>
                   <Download className="h-3.5 w-3.5" />
                 </Button>
                 {exportOpen && (
@@ -715,7 +717,7 @@ function InvoicesPage() {
                 )}
               </div>
               {canWrite && (
-                <Button type="button" size="sm" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>
+                <Button type="button" size="sm" disabled={creating} onClick={() => void guard().then((ok) => ok && setWizard(true))}>
                   New invoice
                 </Button>
               )}
@@ -724,7 +726,7 @@ function InvoicesPage() {
 
           {unit && (
             <>
-              <Input id="inv-search" type="search" placeholder="Search number or client…" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 text-sm" />
+              <Input id="inv-search" type="search" aria-label="Search invoices" placeholder="Search number or client…" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 text-sm" />
               <div className="grid grid-cols-3 gap-1.5">
                 <Select id="inv-status" aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className="h-8 text-xs">
                   <option value="">All statuses</option>
@@ -796,10 +798,10 @@ function InvoicesPage() {
               <EmptyState
                 icon={<FileText />}
                 title="No invoice open"
-                description="Pick an invoice from the list, or start a new draft. A number is assigned only when you issue."
+                description="Pick an invoice or start a draft."
                 action={
                   canWrite ? (
-                    <Button type="button" size="sm" disabled={creating} onClick={() => { if (guard()) setWizard(true); }}>
+                    <Button type="button" size="sm" disabled={creating} onClick={() => void guard().then((ok) => ok && setWizard(true))}>
                       New invoice
                     </Button>
                   ) : undefined
@@ -811,7 +813,7 @@ function InvoicesPage() {
 
         {unit && openId && !invoice && (
           <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
-            <Button type="button" size="sm" variant="secondary" className="mb-3 lg:hidden" onClick={() => { if (guard()) { dirty.current = false; setOpenId(""); } }}>
+            <Button type="button" size="sm" variant="secondary" className="mb-3 lg:hidden" onClick={() => void guard().then((ok) => { if (ok) { dirty.current = false; setOpenId(""); } })}>
               <ArrowLeft className="h-4 w-4" aria-hidden /> Back to list
             </Button>
             {detail.isLoading && <p className="mx-auto max-w-4xl text-sm text-muted">Loading the invoice…</p>}
@@ -1117,14 +1119,15 @@ function Editor({
   const hasSecondaryGroup = canCreditOrRepeat || canCopy;
   const hasDangerGroup = canVoid || canDelete;
   const closeSheet = () => {
-    if (!dirtyRef.current || window.confirm("This draft has unsaved changes. Leave it without saving?")) onClose();
+    if (!dirtyRef.current) return onClose();
+    void askConfirm("This draft has unsaved changes. Leave it without saving?", { title: "Unsaved changes", confirmLabel: "Leave without saving", cancelLabel: "Keep editing", danger: true }).then((ok) => ok && onClose());
   };
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6 xl:p-8">
       <div className="mx-auto grid max-w-4xl gap-5">
         {/* Document header & action bar (scrolls naturally with the sheet) */}
-        <div className="rounded-xl border border-border bg-surface px-5 py-3.5 shadow-xs">
+        <div className="rounded-xl border border-border bg-surface px-5 py-3.5">
           <div className="flex flex-col gap-3">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2">
@@ -1187,8 +1190,8 @@ function Editor({
                     )}
                     {canCopy && (
                       <Menu.Item
-                        onSelect={() => {
-                          if (dirtyRef.current && !window.confirm("This draft has unsaved changes. Leave it without saving?")) return;
+                        onSelect={async () => {
+                          if (dirtyRef.current && !(await askConfirm("This draft has unsaved changes. Leave it without saving?", { title: "Unsaved changes", confirmLabel: "Leave without saving", cancelLabel: "Keep editing", danger: true }))) return;
                           void run(async () => {
                             dirtyRef.current = false;
                             onDirty(false);
@@ -1236,7 +1239,7 @@ function Editor({
           <div className="grid gap-6 xl:grid-cols-2">
             <div className="grid min-w-0 content-start gap-3 rounded-lg border border-border bg-surface-2/50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Bill to</h3>
+                <h3 className="text-xs font-semibold text-muted">Bill to</h3>
                 {staff && (
                   <div className="flex gap-1.5">
                     <Button type="button" variant="secondary" size="sm" onClick={() => void run(async () => {
@@ -1289,7 +1292,7 @@ function Editor({
             </div>
 
             <div className="grid min-w-0 content-start gap-3 rounded-lg border border-border bg-surface-2/50 p-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Invoice details</h3>
+              <h3 className="text-xs font-semibold text-muted">Invoice details</h3>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 [&>*]:min-w-0">
                 <Field label="Supply date" htmlFor="inv-supply">
                   <Input id="inv-supply" type="date" required disabled={locked} value={form.supplyDate} onChange={(e) => {
@@ -1355,7 +1358,7 @@ function Editor({
           {/* Line items */}
           <div className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">Line items</h3>
+              <h3 className="text-xs font-semibold text-muted">Line items</h3>
               {!locked && (
                 <div className="cx-actions flex flex-wrap gap-2">
                   <Button type="button" variant="secondary" size="sm" onClick={() => setAsk("catalogue")}>Add from catalogue</Button>
@@ -1673,7 +1676,7 @@ function Lines({ form, locked, code, quoted, catalogue, onChange, onRemove }: { 
               <div className={cn("grid gap-1", showSection ? "sm:col-span-2" : locked ? "col-span-2 sm:col-span-4" : "sm:col-span-3")}>
                 <span className="text-[11px] font-medium text-muted sm:text-right">Amount</span>
                 <div className="flex h-10 items-center justify-end rounded-md border border-border/70 bg-surface-2/60 px-3 text-sm font-semibold tabular-nums text-text">
-                  {amount ? money(amount, code) : "—"}
+                  {amount ? money(amount, code) : "–"}
                 </div>
               </div>
 
@@ -1731,7 +1734,7 @@ function Paying({ form, locked, code, quoted, catalogue, onIncludes }: { form: F
                 <article key={entry.key} className="mt-2">
                   <div className="flex justify-between gap-3 text-sm font-medium">
                     <span>{entry.description || "Untitled"}</span>
-                    <span className="tabular-nums">{amount ? money(amount, code) : "—"}</span>
+                    <span className="tabular-nums">{amount ? money(amount, code) : "–"}</span>
                   </div>
                   {locked ? (
                     covered.filter(Boolean).length > 0 && <ul className="mt-1 list-disc pl-5 text-sm text-muted">{covered.filter(Boolean).map((sentence, i) => <li key={`${entry.key}-c-${i}`}>{sentence}</li>)}</ul>
@@ -1824,7 +1827,7 @@ function Receipts({ invoice, finance, code, onPay, onLink, onReverse }: { invoic
         )}
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded bg-surface-2" aria-hidden><span className="block h-full bg-accent" style={{ width: `${gross > 0 ? Math.min(100, (got / gross) * 100) : 0}%` }} /></div>
-      {receipts.length === 0 ? <p className="mt-2 text-sm text-muted">No payments recorded yet. Record each one as it arrives, with its date and reference, so ageing and cash reports are exact.</p> : (
+      {receipts.length === 0 ? <p className="mt-2 text-sm text-muted">No payments recorded yet.</p> : (
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-sm">
             <thead><tr className="border-b border-border text-left text-xs text-muted">{["Date received", "Method", "Reference", "Recorded by", "Amount", ""].map((h) => <th key={h || "act"} className={cn("py-2 pr-3 font-medium", h === "Amount" && "text-right")}>{h}</th>)}</tr></thead>
@@ -1833,7 +1836,7 @@ function Receipts({ invoice, finance, code, onPay, onLink, onReverse }: { invoic
                 <tr key={r.id} className={cn("border-b border-border last:border-0", r.reversed && "text-muted")}>
                   <td className="py-2 pr-3">{shortDate(r.receivedOn)}{r.note && <span className="block text-xs text-muted">{r.note}</span>}</td>
                   <td className="py-2 pr-3">{r.methodLabel}</td>
-                  <td className="py-2 pr-3">{r.reference || "—"}{r.reversed && <span className="block text-xs">Reversed: {r.reversalReason}</span>}</td>
+                  <td className="py-2 pr-3">{r.reference || "–"}{r.reversed && <span className="block text-xs">Reversed: {r.reversalReason}</span>}</td>
                   <td className="py-2 pr-3">{r.recordedByName || r.recordedBy}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{money(r.amount, code)}</td>
                   <td className="py-2 text-right">
@@ -2276,7 +2279,7 @@ function CatalogueDialog({ catalogue, source, code, onClose, onAdd }: { catalogu
   let packageName = "";
   const paired = (item: CatalogueItem) => {
     if (item.group !== "core") return null;
-    const head = item.description.split(" — ")[0];
+    const head = item.description.split(" – ")[0];
     if (!head) return null;
     return catalogue.find((other) => other.group === "retainer" && other.package === item.package && other.description.startsWith(`${head} —`)) || null;
   };
@@ -2422,7 +2425,7 @@ function Wizard({ unitId, clients, catalogue, terms, invoices, onClose, onSkip, 
               <Button type="button" variant="ghost" size="sm" aria-label={`Remove line ${i + 1}`} onClick={() => setLines(lines.filter((x) => x.key !== l.key))}>×</Button>
             </div>
           ))}
-          {!lines.length && <p className="text-sm text-muted">Nothing yet. Pick from the catalogue below, or add a line.</p>}
+          {!lines.length && <p className="text-sm text-muted">No lines yet. Add one below.</p>}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" size="sm" onClick={() => setLines([...lines, { key: crypto.randomUUID(), description: "", qty: "1", unitPrice: "", unit: "each" }])}>Add a line</Button>
             {invoices.length > 0 && <Button type="button" variant="secondary" size="sm" onClick={() => setCopy(true)}>Copy lines from an earlier invoice</Button>}
@@ -2517,7 +2520,6 @@ function Wizard({ unitId, clients, catalogue, terms, invoices, onClose, onSkip, 
         open
         onOpenChange={(next) => !next && onClose()}
         title="New invoice"
-        description="Create a draft invoice in four quick steps."
         size="lg"
         steps={steps}
         onFinish={finish}
@@ -2616,7 +2618,7 @@ function FilesPanel({ recordId, unit, email, finance }: { recordId: string; unit
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold">Files</h3>
-          <p className="text-xs text-muted">Signed delivery notes, purchase orders, contracts. PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
+          <p className="text-xs text-muted">PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
         </div>
         {canAdd && <div className="flex gap-2"><Button type="button" variant="secondary" size="sm" onClick={() => camera.current?.click()}>Take a photo</Button><Button type="button" variant="secondary" size="sm" onClick={() => picker.current?.click()}>Add files</Button></div>}
         <input ref={picker} type="file" multiple accept={ACCEPT} hidden onChange={(e) => { const files = [...(e.target.files || [])]; e.target.value = ""; void upload(files); }} />

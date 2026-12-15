@@ -82,7 +82,7 @@ expensesApi.post("/expenses/:id/submit", async (c) => {
       description: `**${b.email}** submitted an expenditure request for **GHS ${saved.totals.requested}** (${purpose}).`,
       fields: [
         { name: "Request #", value: String(saved.number || id), inline: true },
-        { name: "Payee", value: saved.payee || "—", inline: true },
+        { name: "Payee", value: saved.payee || "–", inline: true },
         { name: "Amount", value: `GHS ${saved.totals.requested}`, inline: true },
         { name: "Company", value: companyName, inline: true },
         { name: "Requested by", value: b.email, inline: true },
@@ -119,10 +119,10 @@ expensesApi.post("/expenses/:id/act", async (c) => {
         entityId: b.unitId,
         event: "expense.approved",
         title: `Expense ${saved.number} approved`,
-        description: `Final approval granted for **${saved.number}** (**GHS ${saved.totals.requested}**) — ready for payment.`,
+        description: `Final approval granted for **${saved.number}** (**GHS ${saved.totals.requested}**), ready for payment.`,
         fields: [
           { name: "Request #", value: String(saved.number || id), inline: true },
-          { name: "Payee", value: saved.payee || "—", inline: true },
+          { name: "Payee", value: saved.payee || "–", inline: true },
           { name: "Amount", value: `GHS ${saved.totals.requested}`, inline: true },
           { name: "Company", value: companyName, inline: true },
           { name: "Purpose", value: purpose.slice(0, 200), inline: false },

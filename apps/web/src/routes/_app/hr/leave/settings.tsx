@@ -50,9 +50,9 @@ function SettingsSection({
   return (
     <section className={cn("space-y-5", !first && "mt-8 border-t border-border pt-7")}>
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
-        <div className="min-w-0 flex-1 space-y-1">
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-text">{title}</h2>
-          {description && <p className="text-[12.5px] leading-relaxed text-muted">{description}</p>}
+        <div className="min-w-[14rem] flex-1 space-y-1">
+          <h2 className="text-sm font-semibold tracking-[-0.01em] text-text">{title}</h2>
+          {description && <p className="text-[13px] leading-relaxed text-muted">{description}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
@@ -83,7 +83,6 @@ function Settings() {
     <PageShell>
       <PageHeader
         title="Leave settings"
-        subtitle="Leave types, entitlement policies, and public holidays."
       />
       <PageBody>
         {isLoading && <TableSkeleton rows={6} />}
@@ -113,13 +112,13 @@ function Types({ data }: { data: LeaveSettings }) {
       title="Kinds of leave"
       description={
         data.groupAdmin
-          ? "Configure paid/unpaid status, balance tracking, calendar-day counting, and document requirements."
+          ? undefined
           : "Changed by an HR admin for the whole group."
       }
     >
       <div className="overflow-x-auto border-y border-border">
         <table className="w-full text-[13px]">
-          <thead className="border-b border-border bg-surface-2/35 text-left text-[11px] uppercase tracking-[0.04em] text-muted">
+          <thead className="border-b border-border bg-surface-2/35 text-left text-[11px] text-muted">
             <tr>
               <th className="py-2 pr-3 font-medium">Leave</th>
               <th className="py-2 pr-3 font-medium">Days</th>
@@ -509,7 +508,7 @@ function Holidays({ data, year, setYear }: { data: LeaveSettings; year: number; 
             e.preventDefault();
             add.mutate();
           }}
-          className="grid gap-3 pt-2 sm:grid-cols-[10rem_1fr_11rem_auto] sm:items-end"
+          className="grid grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))] items-end gap-3 pt-2"
         >
           <Field label="Date" htmlFor="h-day">
             <Input id="h-day" type="date" value={day_} onChange={(e) => setDay(e.target.value)} />

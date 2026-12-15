@@ -16,7 +16,6 @@ function MyReviewsPage() {
     <PageShell>
       <PageHeader
         title="Reviews and goals"
-        subtitle="Each review goes from the employee to the reviewer and back for acknowledgement. Probation reviews start with the reviewer."
         badge={waiting > 0 ? <Badge tone="warn">{waiting} ready</Badge> : undefined}
       />
       <PageBody flush>

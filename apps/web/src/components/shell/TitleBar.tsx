@@ -1,5 +1,5 @@
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, ChevronRight, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, ShieldAlert, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, MessageSquareText, ShieldAlert } from "lucide-react";
 import { NotificationsBell } from "@/components/NotificationsBell";
 import { MODULES, type ModuleKey } from "@/lib/modules";
 import { findBreadcrumb, MODULE_HOME, type NavItem } from "@/lib/nav";
@@ -101,11 +101,12 @@ export function TitleBar({
           </button>
         </div>
 
-        <div data-tauri-drag-region className="ml-1 flex min-w-0 items-center gap-1.5 text-[12.5px]">
+        <div data-tauri-drag-region className="ml-1 flex min-w-0 items-center gap-1.5 text-[13px]">
           <Link
             to="/"
             title="Centra Home"
             aria-label="Go to Centra Home"
+            data-tap
             className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-white/10"
           >
             <img src={mod.mark} alt="" className="h-4 w-4" />
@@ -117,7 +118,7 @@ export function TitleBar({
           >
             {crumb.moduleTitle}
           </Link>
-          {crumb.pageLabel && crumb.pageLabel !== `${crumb.moduleTitle} home` && crumb.pageLabel !== "Centra home" && (
+          {crumb.pageLabel && crumb.pageLabel !== "Overview" && crumb.pageLabel !== "Home" && crumb.pageLabel !== `${crumb.moduleTitle} home` && crumb.pageLabel !== "Centra home" && (
             <>
               <ChevronRight className="h-3.5 w-3.5 shrink-0 text-side-muted/70" />
               <span data-tauri-drag-region className="hidden truncate text-side-text sm:inline">
@@ -134,11 +135,11 @@ export function TitleBar({
           type="button"
           onClick={onOpenPalette}
           title={`Command palette (${modKey}+K)`}
-          className="group hidden h-[26px] w-full max-w-[360px] items-center gap-2 rounded-md border border-white/[0.09] bg-white/[0.05] px-2.5 text-left text-[12px] text-side-muted transition-colors hover:border-white/[0.16] hover:bg-white/[0.09] hover:text-side-text md:flex"
+          className="group hidden h-[26px] w-full max-w-[360px] items-center gap-2 rounded-md border border-white/[0.09] bg-white/[0.05] px-2.5 text-left text-xs text-side-muted transition-colors hover:border-white/[0.16] hover:bg-white/[0.09] hover:text-side-text md:flex"
         >
           <Search className="h-3.5 w-3.5 shrink-0 text-side-muted group-hover:text-side-text" />
           <span className="min-w-0 flex-1 truncate">Search or jump to…</span>
-          <kbd className="cx-kbd border border-white/15 bg-white/[0.06] text-[10px] text-side-text/80">{modKey} K</kbd>
+          <kbd className="cx-kbd border border-white/15 bg-white/[0.06] text-[11px] text-side-text/80">{modKey} K</kbd>
         </button>
       </div>
 
@@ -156,8 +157,8 @@ export function TitleBar({
         {isSandbox && (
           <span
             role="status"
-            title="Sandbox environment — test data only, isolated from live production"
-            className="inline-flex items-center gap-1 rounded bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-950"
+            title="Sandbox environment: test data only, isolated from live production"
+            className="inline-flex items-center gap-1 rounded bg-amber-400/90 px-1.5 py-0.5 text-[11px] font-bold text-amber-950"
           >
             <ShieldAlert className="h-3 w-3 shrink-0" />
             <span className="hidden sm:inline">Sandbox</span>
@@ -170,13 +171,13 @@ export function TitleBar({
           aria-label="Toggle Centra AI panel"
           aria-pressed={aiOpen}
           onClick={onToggleAi}
-          className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[12px] font-medium transition-colors ${
+          className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors ${
             aiOpen
               ? "bg-white/15 text-white"
               : "text-side-text/85 hover:bg-white/10 hover:text-white"
           }`}
         >
-          <Sparkles className="h-3.5 w-3.5 text-[var(--cx-module)]" />
+          <MessageSquareText className="h-3.5 w-3.5 text-[var(--cx-module)]" />
           <span className="hidden lg:inline">AI</span>
         </button>
 

@@ -57,8 +57,8 @@ const DENSITIES: readonly { value: DataGridDensity; label: string }[] = [
 ];
 
 const DENSITY_CELL_CLASSES: Record<DataGridDensity, string> = {
-  compact: "py-2.5 px-3.5 text-[13px] leading-5",
-  comfortable: "py-3.5 px-3.5 text-[13.5px] leading-5",
+  compact: "py-2.5 px-3 lg:px-2.5 text-[13px] leading-5",
+  comfortable: "py-3.5 px-3 lg:px-2.5 text-sm leading-5",
   tall: "py-4 px-4 text-[14px] leading-5",
 };
 
@@ -333,6 +333,7 @@ export function DataGrid<T>({
       className={cn(
         "relative flex flex-col bg-surface",
         flush ? "overflow-hidden rounded-xl border border-border/80" : "overflow-hidden rounded-lg border border-border",
+        "[[data-card]_&]:rounded-none [[data-card]_&]:border-0",
         className,
       )}
     >
@@ -343,9 +344,9 @@ export function DataGrid<T>({
           flush ? "bg-surface px-4 py-2.5" : "bg-surface-2/60 px-3 py-2",
         )}
       >
-        <div className="flex min-w-0 flex-wrap items-center gap-2">{toolbarLeft}</div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 empty:hidden max-sm:w-full max-sm:justify-center">{toolbarLeft}</div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-center">
           {/* Density segmented toggle */}
           <div
             role="group"
@@ -361,7 +362,7 @@ export function DataGrid<T>({
                   aria-pressed={active}
                   onClick={() => updatePersisted((prev) => ({ ...prev, density: opt.value }))}
                   className={cn(
-                    "rounded px-2 py-0.5 text-[11.5px] font-medium transition-colors active:translate-y-[0.5px]",
+                    "rounded px-2 py-0.5 text-xs font-medium transition-colors active:translate-y-[0.5px]",
                     active
                       ? "bg-surface text-text shadow-2xs ring-1 ring-border"
                       : "text-muted hover:text-text",
@@ -383,7 +384,7 @@ export function DataGrid<T>({
                 <Columns3 className="h-3.5 w-3.5 shrink-0 text-muted" aria-hidden="true" />
                 <span>Columns</span>
                 {hiddenCount > 0 && (
-                  <span className="rounded bg-surface-2 px-1 text-[10.5px] tabular-nums text-muted">
+                  <span className="rounded bg-surface-2 px-1 text-[11px] tabular-nums text-muted">
                     -{hiddenCount}
                   </span>
                 )}
@@ -396,7 +397,7 @@ export function DataGrid<T>({
                 className="z-50 w-56 rounded-lg border border-border-strong bg-surface p-2 text-text shadow-lg"
               >
                 <div className="mb-1.5 flex items-center justify-between px-1.5 py-0.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-muted">
+                  <span className="text-[11px] font-semibold text-muted">
                     Visible columns
                   </span>
                   {hiddenCount > 0 && (
@@ -504,7 +505,7 @@ export function DataGrid<T>({
                         minWidth: col.minWidth ? `${col.minWidth}px` : undefined,
                       }}
                       className={cn(
-                        "relative select-none whitespace-nowrap bg-surface-2 px-3 py-2.5 text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted",
+                        "relative select-none whitespace-nowrap bg-surface-2 px-3 py-2.5 text-xs md:whitespace-normal md:px-2 font-semibold text-muted",
                         ALIGN_CLASSES[align],
                         col.stickyLeft && (selectionEnabled ? "sticky left-10 z-[3]" : "sticky left-0 z-[3]"),
                         col.className,
@@ -515,7 +516,7 @@ export function DataGrid<T>({
                           type="button"
                           onClick={() => handleSort(col)}
                           className={cn(
-                            "inline-flex items-center gap-1 font-semibold uppercase tracking-[0.04em] text-muted transition-colors hover:text-text",
+                            "inline-flex items-center gap-1 font-semibold text-muted transition-colors hover:text-text",
                             align === "right" && "flex-row-reverse",
                           )}
                         >

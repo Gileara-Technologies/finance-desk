@@ -148,11 +148,11 @@ export function DetailSheet({
 
             {/* Title & subtitle block */}
             <div className="px-5 py-3.5">
-              <Dialog.Title className="text-[16px] font-semibold leading-6 tracking-[-0.02em] text-text break-words">
+              <Dialog.Title className="text-base font-semibold leading-6 tracking-[-0.02em] text-text break-words">
                 {title}
               </Dialog.Title>
               {subtitle ? (
-                <Dialog.Description className="mt-1 text-[12.5px] leading-5 text-muted">
+                <Dialog.Description className="mt-1 text-[13px] leading-5 text-muted">
                   {subtitle}
                 </Dialog.Description>
               ) : (

@@ -1,7 +1,7 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, Contrast, LogOut, Monitor, Moon, Pin, PinOff, RefreshCw, Settings, Sparkles, Sun, User } from "lucide-react";
+import { ChevronDown, ChevronRight, Contrast, LogOut, Monitor, Moon, Pin, PinOff, RefreshCw, Megaphone, Settings, Sun, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { checkForUpdates } from "@/components/DesktopUpdate";
 import { UnitPicker } from "@/components/UnitPicker";
@@ -101,10 +101,10 @@ export function ModuleSidebar({ module, nav, onNavigate }: ModuleSidebarProps) {
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/[0.06] px-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: "var(--cx-module)" }} />
-          <span className="truncate text-[13.5px] font-semibold tracking-[-0.01em] text-white">{mod.title}</span>
+          <span className="truncate text-sm font-semibold tracking-[-0.01em] text-white">{mod.title}</span>
         </div>
         {unit?.kind === "holding" && (
-          <span className="shrink-0 rounded bg-[#d4af37]/20 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#f3d46b]">
+          <span className="shrink-0 rounded bg-[#d4af37]/20 px-1.5 py-0.5 text-[11px] font-semibold text-[#f3d46b]">
             Holding
           </span>
         )}
@@ -118,7 +118,7 @@ export function ModuleSidebar({ module, nav, onNavigate }: ModuleSidebarProps) {
               type="button"
               onClick={() => toggleCollapsedKey("global:PINNED")}
               aria-expanded={!collapsed["global:PINNED"]}
-              className="group flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-side-muted/85 transition-colors hover:text-side-text"
+              className="group flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold text-side-muted transition-colors hover:text-side-text"
             >
               {collapsed["global:PINNED"] ? (
                 <ChevronRight className="h-3 w-3 shrink-0 opacity-70" />
@@ -175,7 +175,7 @@ export function ModuleSidebar({ module, nav, onNavigate }: ModuleSidebarProps) {
                 type="button"
                 onClick={() => toggleGroup(group.name)}
                 aria-expanded={!isFolded}
-                className="group flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.05em] text-side-muted/85 transition-colors hover:text-side-text"
+                className="group flex items-center gap-1 rounded px-2 py-1 text-[11px] font-semibold text-side-muted transition-colors hover:text-side-text"
               >
                 {isFolded ? (
                   <ChevronRight className="h-3 w-3 shrink-0 opacity-70" />
@@ -249,7 +249,7 @@ export function ModuleSidebar({ module, nav, onNavigate }: ModuleSidebarProps) {
                 </span>
               )}
               <div className="min-w-0 flex-1 leading-tight">
-                <p className="truncate text-[12.5px] font-medium text-white/95">{me?.name || me?.email}</p>
+                <p className="truncate text-[13px] font-medium text-white/95">{me?.name || me?.email}</p>
                 <p className="truncate text-[11px] text-side-muted">{me?.title || `Centra ${appVersion()}`}</p>
               </div>
             </Menu.Trigger>
@@ -285,11 +285,11 @@ export function ModuleSidebar({ module, nav, onNavigate }: ModuleSidebarProps) {
                   }}
                   className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-surface-2"
                 >
-                  <Sparkles className="h-4 w-4" />
+                  <Megaphone className="h-4 w-4" />
                   What's new
                 </Menu.Item>
                 <Menu.Separator className="my-1 h-px bg-border" />
-                <Menu.Label className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted">Appearance</Menu.Label>
+                <Menu.Label className="px-2.5 py-1 text-[11px] font-semibold text-muted">Appearance</Menu.Label>
                 {(
                   [
                     ["light", "Light", <Sun key="s" className="h-3.5 w-3.5" />],

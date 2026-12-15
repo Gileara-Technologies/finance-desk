@@ -250,7 +250,7 @@ export type PersonLeave = z.infer<typeof PersonLeave>;
 /** GET /api/hr/leave/approvals */
 export const LeaveApprovals = z.object({ waiting: z.array(LeaveRequest), recent: z.array(LeaveRequest) });
 
-/** GET /api/hr/leave/calendar?month=YYYY-MM: leave and holidays for the people this person can see. */
+/** GET /api/hr/leave/calendar?month=YYYY-MM (or YYYY for the year): leave and holidays for the people this person can see. */
 export const LeaveCalendar = z.object({
   month: z.string(),
   holidays: z.array(z.object({ day: date, name: z.string() })),

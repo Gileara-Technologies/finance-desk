@@ -356,7 +356,6 @@ function RequestPage() {
       <PageHeader
         icon={<FileCheck2 />}
         title="Invoice tickets"
-        subtitle="Raise a ticket with what was agreed and attach the supporting documents. Finance drafts and issues the invoice, and the ticket follows it through payment and delivery."
         actions={
           <>
             <Button type="button" variant="secondary" size="sm" onClick={() => void handleExport()} disabled={!requests.length}>
@@ -380,9 +379,9 @@ function RequestPage() {
         {list.error && <p className="border-b border-border px-5 py-3 text-sm text-danger md:px-6">{(list.error as Error).message}</p>}
 
         {unit && (
-          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:gap-3 lg:p-3">
           {/* Left rail: search, filters, saved views, ticket list */}
-          <aside className="flex w-full shrink-0 flex-col border-b border-border bg-surface lg:w-[320px] lg:border-b-0 lg:border-r">
+          <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-surface lg:w-[320px]">
             <div className="grid gap-2.5 border-b border-border bg-surface-2/40 p-4">
               <Input
                 type="search"
@@ -440,14 +439,14 @@ function RequestPage() {
             )}
           </aside>
 
-          {/* Right desk: flat hairline canvas */}
-          <div className="flex min-w-0 flex-1 flex-col bg-surface">
+          {/* Right desk: the open ticket */}
+          <div className="mt-3 flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-surface lg:mt-0">
             {!current ? (
               <div className="flex flex-1 items-center justify-center p-8">
                 <EmptyState
                   icon={<FileCheck2 />}
                   title="Ask finance for an invoice"
-                  description="Raise a ticket with what was agreed and attach the supporting documents: terms of reference, the proposal, or the contract. Finance drafts the invoice from it, issues it, and the ticket follows it through payment and delivery."
+                  description="Attach what was agreed. Finance drafts the invoice from it."
                   action={
                     canRaise ? (
                       <Button type="button" size="sm" disabled={busy} onClick={() => void startNewTicket()}>
@@ -462,7 +461,7 @@ function RequestPage() {
                 <section className="grid gap-4 border-b border-border px-5 py-4 md:px-6">
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">
+                      <p className="text-[11px] font-semibold text-text/65">
                         {[current.number || "Draft ticket", STATUS_SAID[current.status] || current.status].filter(Boolean).join(" · ")}
                       </p>
                       <h2 className="mt-0.5 text-lg font-semibold tracking-[-0.02em] text-text">{current.clientName || "No client yet"}</h2>
@@ -621,8 +620,8 @@ function RequestPage() {
                         >
                           <span
                             className={cn(
-                              "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px]",
-                              now ? "bg-accent text-white" : done ? "bg-success text-white" : "bg-surface-2 text-muted",
+                              "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[11px]",
+                              now ? "bg-primary text-white" : done ? "bg-success text-white" : "bg-surface-2 text-muted",
                             )}
                           >
                             {done ? <Check className="h-3 w-3" aria-hidden /> : i + 1}
@@ -1430,7 +1429,7 @@ function FilesPanel({
           if (file) void shrinkPhoto(file).then((small) => upload([small])).catch((err: Error) => setNote(err.message));
         }}
       />
-      <p className="text-xs text-muted">Terms of reference, proposals, contracts or delivery notes. PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
+      <p className="text-xs text-muted">PDF, images, Word, Excel, CSV or text, up to 10 MB each.</p>
 
       <ul className="mt-3 grid gap-2">
         {(data?.attachments ?? []).map((file) => {

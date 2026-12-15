@@ -1,4 +1,4 @@
-import type { ActivityItem, FinanceHome, TrackerItem } from "@finance-desk/contracts";
+import type { ActivityItem, FinanceHome, Insights, TrackerItem } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { DonutChart, MiniBarChart } from "@/components/charts";
+import { ChartFrame, MonthChart } from "@/components/charts/MonthChart";
 import {
   EmptyState,
   FlatSection,
@@ -32,6 +33,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { StatStripSkeleton, TableSkeleton } from "@/components/ui/skeleton";
+import { canSee } from "@/lib/access";
 import { api, rememberUnit } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { cedis } from "@/lib/hr";
@@ -55,9 +57,9 @@ function statsFor(h: FinanceHome, rank: number): Stat[] {
   const w = h.waiting.count;
   if (rank >= 4)
     return [
-      { title: "Outstanding", value: cedis(h.outstanding), detail: "Issued invoices not yet received", to: "/finance/group" },
-      { title: "Invoices", value: String(h.invoices), detail: "In this unit", to: "/finance/invoices" },
-      { title: "Expenditure", value: String(h.moving), detail: "Still moving through approval", to: "/finance/expenditure" },
+      { title: "Outstanding", value: cedis(h.outstanding), detail: "Unpaid, including units below", to: "/finance/group" },
+      { title: "Invoices", value: String(h.invoices), detail: "In this unit only", to: "/finance/invoices" },
+      { title: "Expenditure", value: String(h.moving), detail: "In approval, this unit only", to: "/finance/expenditure" },
       { title: "Your step", value: String(w), detail: w ? "Requests waiting for you, in every unit" : "Nothing waiting on you", to: "/finance/tracker" },
     ];
   if (rank === 3)
@@ -118,6 +120,13 @@ function FinanceHomePage() {
 
   const rank = RANK[home?.role ?? unit?.role ?? ""] ?? 0;
   const today = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
+  const seesMoney = canSee("insights", me, unit);
+  const year = new Date().getFullYear();
+  const insights = useQuery({
+    queryKey: ["insights", "unit", unit?.id, year],
+    queryFn: () => api("GET /api/insights", { query: { scope: "unit", unit: unit!.id, year: String(year) }, unit: unit!.id }),
+    enabled: Boolean(unit) && seesMoney,
+  });
 
   if (me && !unit) {
     return (
@@ -208,18 +217,18 @@ function FinanceHomePage() {
                   <InspectorSection
                     title="Tax & GRA compliance"
                     action={
-                      <Link to="/finance/settings" className="text-[11.5px] font-medium text-accent hover:underline">
+                      <Link to="/finance/settings" className="text-xs font-medium text-accent hover:underline">
                         Unit details →
                       </Link>
                     }
                   >
                     <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                      <div className="flex items-center justify-between gap-2 text-[13px]">
                         <span className="inline-flex items-center gap-1.5 font-medium text-text">
                           <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
                           GRA Registered
                         </span>
-                        <span className="text-[11.5px] text-muted">
+                        <span className="text-xs text-muted">
                           {home.vat ? "Online VAT on" : "E-VAT pending"}
                         </span>
                       </div>
@@ -246,8 +255,8 @@ function FinanceHomePage() {
                           </Button>
                         </div>
                       ) : (
-                        <p className="text-[12px] leading-relaxed text-muted">
-                          Turn on online VAT payment in Unit details to track remittances here.
+                        <p className="text-xs leading-relaxed text-muted">
+                          Turn on online VAT payment in Unit details.
                         </p>
                       )}
                     </div>
@@ -285,7 +294,10 @@ function FinanceHomePage() {
               ))}
             </StatStrip>
 
-            <FinanceInsightsBand home={home} />
+            {seesMoney && insights.data && <MoneyCharts d={insights.data} />}
+            {seesMoney && insights.error && <p className="text-sm text-danger">{(insights.error as Error).message}</p>}
+
+            {!seesMoney && <FinanceInsightsBand home={home} />}
 
             {rank !== 1 && <WaitingTable home={home} />}
 
@@ -358,6 +370,53 @@ function FinanceInsightsBand({ home }: { home: FinanceHome }) {
   );
 }
 
+const SPEND_COLORS = ["var(--cx-series-1)", "var(--cx-series-2)", "var(--cx-series-3)"];
+
+/** The year's money at a glance, for those who see the unit's records: this unit and those beneath it. */
+function MoneyCharts({ d }: { d: Insights }) {
+  const spend = [...d.spendByType].sort((a, b) => Number(b.amount) - Number(a.amount));
+  const other = spend.slice(3).reduce((sum, t) => sum + Number(t.amount), 0);
+  const segments = [
+    ...spend.slice(0, 3).map((t, i) => ({ label: t.label, value: Number(t.amount), color: SPEND_COLORS[i] })),
+    ...(other ? [{ label: "Other", value: other, tone: "neutral" as const }] : []),
+  ];
+  const ages = [
+    { label: "Not yet due", value: d.ageing.current },
+    { label: "1–30 days late", value: d.ageing.d30 },
+    { label: "31–60 days late", value: d.ageing.d60 },
+    { label: "61–90 days late", value: d.ageing.d90 },
+    { label: "Over 90 days late", value: d.ageing.older },
+  ];
+  return (
+    <>
+      <MonthChart monthly={d.monthly} />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <ChartFrame title="Spending by type">
+          {segments.length ? (
+            <DonutChart totalLabel="GHS spent" segments={segments} />
+          ) : (
+            <EmptyState compact title="No expenditure paid this year yet." />
+          )}
+        </ChartFrame>
+        <ChartFrame
+          title="Unpaid invoices by age"
+          headerRight={
+            <Link to="/finance/insights" className="text-xs font-medium text-accent hover:underline">
+              Full insights →
+            </Link>
+          }
+        >
+          {ages.some((a) => Number(a.value)) ? (
+            <MiniBarChart items={ages.map((a) => ({ label: a.label, value: Number(a.value), formatted: cedis(a.value), tone: "accent" as const }))} />
+          ) : (
+            <EmptyState compact title="No unpaid invoices." />
+          )}
+        </ChartFrame>
+      </div>
+    </>
+  );
+}
+
 function WaitingTable({ home }: { home: FinanceHome }) {
   const open = (i: TrackerItem) => {
     rememberUnit(i.unitId);
@@ -384,12 +443,12 @@ function WaitingTable({ home }: { home: FinanceHome }) {
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-[13px] sm:table-fixed">
+          <table className="w-full border-collapse text-left text-[13px]">
             <thead>
-              <tr className="border-b border-border bg-surface-2/35 text-[11px] font-medium uppercase tracking-[0.04em] text-muted">
-                <th className="w-[108px] py-2.5 pl-1 pr-3 font-medium">Type</th>
+              <tr className="border-b border-border bg-surface-2/35 text-[11px] font-medium text-muted">
+                <th className="w-[120px] py-2.5 pl-5 pr-3 font-medium md:pl-6">Type</th>
                 <th className="py-2.5 pr-3 font-medium">Request</th>
-                <th className="w-[128px] py-2.5 pl-2 pr-1 text-right font-medium">Amount</th>
+                <th className="w-[140px] py-2.5 pl-2 pr-5 text-right font-medium md:pr-6">Amount</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -401,7 +460,7 @@ function WaitingTable({ home }: { home: FinanceHome }) {
                     onClick={() => open(i)}
                     className="group cursor-pointer transition-colors hover:bg-surface-2/60"
                   >
-                    <td className="whitespace-nowrap py-3 pl-1 pr-3 align-top">
+                    <td className="whitespace-nowrap py-3 pl-5 pr-3 align-top md:pl-6">
                       <Badge tone={i.type === "expense" ? "warn" : "ok"}>
                         {i.type === "expense" ? "Expenditure" : "Invoice"}
                       </Badge>
@@ -415,7 +474,7 @@ function WaitingTable({ home }: { home: FinanceHome }) {
                         }}
                         className="flex w-full min-w-0 items-baseline gap-1.5 text-left"
                       >
-                        <span className="shrink-0 font-mono text-[12px] font-semibold text-text group-hover:text-accent">
+                        <span className="shrink-0 font-mono text-xs font-semibold text-text group-hover:text-accent">
                           {i.number || "Draft"}
                         </span>
                         <span className="shrink-0 text-muted/70" aria-hidden="true">
@@ -432,11 +491,11 @@ function WaitingTable({ home }: { home: FinanceHome }) {
                         {nextStepText}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap py-2.5 pl-2 pr-1 text-right align-top tabular-nums">
+                    <td className="whitespace-nowrap py-2.5 pl-2 pr-5 text-right align-top tabular-nums md:pr-6">
                       <div className="font-medium text-text">{cedis(i.amount)}</div>
                       <div
                         className={cn(
-                          "mt-0.5 text-[11.5px]",
+                          "mt-0.5 text-xs",
                           i.daysWaiting > 3 ? "font-medium text-warn" : "text-muted",
                         )}
                       >
@@ -473,11 +532,11 @@ function ActivityLedger({ items, currentUnitId }: { items: ActivityItem[]; curre
           {items.map((a) => (
             <li
               key={a.id}
-              className="flex items-center justify-between gap-4 px-1 py-3 text-[13px] transition-colors hover:bg-surface-2/40"
+              className="flex items-center justify-between gap-4 px-5 py-3 text-[13px] transition-colors hover:bg-surface-2/40 md:px-6"
             >
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70" aria-hidden="true" />
-                <span className="min-w-0 truncate text-text" title={a.summary}>
+                <span className="line-clamp-2 min-w-0 text-text" title={a.summary}>
                   {a.summary}
                 </span>
                 <span className="hidden shrink-0 text-xs text-muted sm:inline">

@@ -51,7 +51,7 @@ function Cases() {
         title="Cases"
         subtitle={
           <span className="inline-flex items-center gap-1.5">
-            <Lock className="h-3.5 w-3.5 shrink-0" /> Grievances, harassment complaints, whistleblowing and disciplinary cases. Each is seen only by the person who raised it, the investigator and people with a vault grant.
+            <Lock className="h-3.5 w-3.5 shrink-0" /> Seen only by the person who raised it, the investigator and vault grant holders.
           </span>
         }
         badge={data ? <Badge>{data.cases.length}</Badge> : undefined}
@@ -158,7 +158,7 @@ function Raise({ onClose }: { onClose: () => void }) {
   });
   const e = form.formState.errors;
 
-  const selectedUnit = options?.units.find((u) => u.id === values.entityId)?.path.join(" › ") ?? "—";
+  const selectedUnit = options?.units.find((u) => u.id === values.entityId)?.path.join(" › ") ?? "–";
   const selectedSubject = people.find((p) => p.id === values.subjectEmployeeId);
 
   const steps: StepModalStep[] = [
@@ -264,7 +264,7 @@ function Raise({ onClose }: { onClose: () => void }) {
             <dt className="text-muted">About</dt>
             <dd>{selectedSubject ? `${selectedSubject.name} (${selectedSubject.id})` : "Nobody named"}</dd>
             <dt className="text-muted">Title</dt>
-            <dd className="font-medium text-text">{values.title || "—"}</dd>
+            <dd className="font-medium text-text">{values.title || "–"}</dd>
             {kind === "whistleblower" && (
               <>
                 <dt className="text-muted">Anonymity</dt>
@@ -275,7 +275,7 @@ function Raise({ onClose }: { onClose: () => void }) {
 
           {values.summary && (
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">What happened</p>
+              <p className="text-xs font-medium text-muted">What happened</p>
               <p className="mt-1 whitespace-pre-line text-text/85">{values.summary}</p>
             </div>
           )}

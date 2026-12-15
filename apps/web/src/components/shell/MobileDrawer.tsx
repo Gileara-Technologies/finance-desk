@@ -29,7 +29,7 @@ export function MobileDrawer({ open, onOpenChange, module, nav, isHolding, onOpe
   return (
     <Drawer.Root open={open} onOpenChange={onOpenChange}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[1px] md:hidden" />
+        <Drawer.Overlay className="fixed inset-0 z-40 bg-black/50 md:hidden" />
         <Drawer.Content
           className="fixed inset-y-0 left-0 z-50 flex w-[min(21rem,92vw)] overflow-hidden shadow-2xl md:hidden"
           style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}

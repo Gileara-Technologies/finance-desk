@@ -43,7 +43,6 @@ function Performance() {
     <PageShell>
       <PageHeader
         title="Performance"
-        subtitle="Review cycles for the companies you keep HR records for. Probation reviews are set up from the person's record."
         actions={
           canStart ? (
             <Button size="sm" onClick={() => setStarting(true)}>
@@ -75,7 +74,7 @@ function Performance() {
                     const pct = c.progress.total ? Math.round((c.progress.done / c.progress.total) * 100) : 0;
                     return (
                       <li key={c.id} className="flex flex-wrap items-start justify-between gap-4 py-3.5 text-sm">
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 max-sm:basis-full">
                           <p className="flex flex-wrap items-center gap-2">
                             <span className="font-medium text-text">{c.title}</span>
                             <Badge tone={c.status === "open" ? "ok" : "neutral"}>{c.status === "open" ? "Open" : "Closed"}</Badge>

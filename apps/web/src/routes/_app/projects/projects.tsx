@@ -57,7 +57,7 @@ function todayIso() {
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const day = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return iso;
   return new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", {
@@ -221,7 +221,7 @@ function ProjectsListPage() {
         sortValue: (p) => p.managerName || peopleById.get(p.managerUserId)?.name || "",
         width: 170,
         minWidth: 130,
-        render: (project) => project.managerName || peopleById.get(project.managerUserId)?.name || "—",
+        render: (project) => project.managerName || peopleById.get(project.managerUserId)?.name || "–",
       },
       {
         key: "status",
@@ -381,7 +381,7 @@ function ProjectsListPage() {
           <MetricTile label="Active" value={tabCounts.active} tone="accent" onClick={() => setTab("active")} />
           <MetricTile label="Planning" value={tabCounts.planning} onClick={() => setTab("planning")} />
           <MetricTile
-            label="On Hold"
+            label="On hold"
             value={tabCounts.on_hold}
             tone={tabCounts.on_hold > 0 ? "warn" : "default"}
             onClick={() => setTab("on_hold")}
@@ -742,7 +742,7 @@ function NewProjectStepModal({
       content: (
         <div className="grid gap-4">
           <div className="rounded-lg border border-border bg-surface-2/40 px-4 py-1">
-            <InspectorRow label="Project name" value={name.trim() || "—"} />
+            <InspectorRow label="Project name" value={name.trim() || "–"} />
             <InspectorRow label="Project manager" value={managerName} />
             <InspectorRow
               label="Status"
@@ -764,7 +764,7 @@ function NewProjectStepModal({
 
           {description.trim() && (
             <div>
-              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <span className="mb-1.5 block text-[11px] font-semibold text-muted">
                 Description
               </span>
               <p className="whitespace-pre-wrap rounded-lg border border-border bg-surface-2/25 px-3.5 py-2.5 text-xs leading-relaxed text-text">

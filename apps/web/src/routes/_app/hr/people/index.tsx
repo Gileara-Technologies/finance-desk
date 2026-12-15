@@ -187,7 +187,6 @@ function People() {
             <MetricTile
               label={search.status === "left" ? "Former staff" : search.status === "all" ? "Total staff" : "Active staff"}
               value={data?.people.length ?? 0}
-              hint="Matching current filter"
               tone="accent"
             />
             <MetricTile
@@ -216,7 +215,7 @@ function People() {
               onChange={(e) => set({ q: e.target.value || undefined })}
             />
           </div>
-          <Select aria-label="Company or unit" className="w-auto" value={search.unit ?? ""} onChange={(e) => set({ unit: e.target.value || undefined })}>
+          <Select aria-label="Unit" className="w-auto" value={search.unit ?? ""} onChange={(e) => set({ unit: e.target.value || undefined })}>
             <option value="">All companies</option>
             {options?.units
               .filter((u) => u.canAdd)
@@ -484,7 +483,7 @@ function AddEmployeeStepModal({
   const steps: StepModalStep[] = [
     {
       id: "identity",
-      title: "Identity & Contact",
+      title: "Identity and contact",
       subtitle: "Enter the employee's legal name and work contact details.",
       validate: () => {
         if (!firstName.trim()) return "Enter their first name.";
@@ -639,43 +638,43 @@ function AddEmployeeStepModal({
     },
     {
       id: "review",
-      title: "Review & Save",
+      title: "Review and save",
       subtitle: "Verify details before Centra issues the next staff ID.",
       content: (
         <div className="space-y-4">
           <dl className="grid gap-x-6 gap-y-3 rounded-lg border border-border bg-surface-2/35 p-4 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Full name</dt>
+              <dt className="text-[11px] font-medium text-muted">Full name</dt>
               <dd className="mt-0.5 font-medium text-text">
                 {[firstName, otherNames, lastName].filter(Boolean).join(" ")}
                 {preferredName ? ` (${preferredName})` : ""}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Contact</dt>
-              <dd className="mt-0.5 text-text">{[email, workPhone].filter(Boolean).join(" · ") || "—"}</dd>
+              <dt className="text-[11px] font-medium text-muted">Contact</dt>
+              <dd className="mt-0.5 text-text">{[email, workPhone].filter(Boolean).join(" · ") || "–"}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Company / Unit</dt>
-              <dd className="mt-0.5 text-text">{selectedUnit ? selectedUnit.path.join(" › ") : "—"}</dd>
+              <dt className="text-[11px] font-medium text-muted">Unit</dt>
+              <dd className="mt-0.5 text-text">{selectedUnit ? selectedUnit.path.join(" › ") : "–"}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Job title</dt>
+              <dt className="text-[11px] font-medium text-muted">Job title</dt>
               <dd className="mt-0.5 text-text">{jobTitle}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Department &amp; Org unit</dt>
+              <dt className="text-[11px] font-medium text-muted">Department &amp; Org unit</dt>
               <dd className="mt-0.5 text-text">{[deptName, orgUnitName].filter(Boolean).join(" · ") || "None"}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Start &amp; Category</dt>
+              <dt className="text-[11px] font-medium text-muted">Start &amp; Category</dt>
               <dd className="mt-0.5 text-text">
                 {day(joinedOn)} · {CATEGORY_LABEL[category]}
               </dd>
             </div>
             {workLocation && (
               <div className="sm:col-span-2">
-                <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Work location</dt>
+                <dt className="text-[11px] font-medium text-muted">Work location</dt>
                 <dd className="mt-0.5 text-text">{workLocation}</dd>
               </div>
             )}
@@ -952,12 +951,12 @@ function ApproveIntakeDialog({
     >
       <div className="grid gap-4">
         <div className="grid gap-2 rounded-lg border border-border bg-surface-2/40 p-3 text-xs sm:grid-cols-2">
-          <div><span className="text-muted">Phone:</span> {p.workPhone || "—"}</div>
-          <div><span className="text-muted">Date of birth:</span> {p.dateOfBirth || "—"}</div>
-          <div><span className="text-muted">ID:</span> {p.idNumber ? `${p.idType || "ID"}: ${p.idNumber}` : "—"}</div>
-          <div><span className="text-muted">SSNIT / TIN:</span> {[p.ssnit, p.tin].filter(Boolean).join(" / ") || "—"}</div>
-          <div className="sm:col-span-2"><span className="text-muted">Bank / MoMo:</span> {[p.bankName, p.bankAccountNumber, p.momoNumber].filter(Boolean).join(" · ") || "—"}</div>
-          <div className="sm:col-span-2"><span className="text-muted">Emergency:</span> {[p.emergencyName, p.emergencyRelation, p.emergencyPhone].filter(Boolean).join(" · ") || "—"}</div>
+          <div><span className="text-muted">Phone:</span> {p.workPhone || "–"}</div>
+          <div><span className="text-muted">Date of birth:</span> {p.dateOfBirth || "–"}</div>
+          <div><span className="text-muted">ID:</span> {p.idNumber ? `${p.idType || "ID"}: ${p.idNumber}` : "–"}</div>
+          <div><span className="text-muted">SSNIT / TIN:</span> {[p.ssnit, p.tin].filter(Boolean).join(" / ") || "–"}</div>
+          <div className="sm:col-span-2"><span className="text-muted">Bank / MoMo:</span> {[p.bankName, p.bankAccountNumber, p.momoNumber].filter(Boolean).join(" · ") || "–"}</div>
+          <div className="sm:col-span-2"><span className="text-muted">Emergency:</span> {[p.emergencyName, p.emergencyRelation, p.emergencyPhone].filter(Boolean).join(" · ") || "–"}</div>
         </div>
         <form
           id="approve-intake-form"
@@ -1047,8 +1046,8 @@ function CompanyIntakeLinksPanel({
       onChanged();
       toast(
         vars.rotate
-          ? `Regenerated onboarding link for ${res.record.entityName}. Copy it now — it is only shown once.`
-          : `Created onboarding link for ${res.record.entityName}. Copy it now — it is only shown once.`,
+          ? `Regenerated onboarding link for ${res.record.entityName}. Copy it now. it is only shown once.`
+          : `Created onboarding link for ${res.record.entityName}. Copy it now. it is only shown once.`,
       );
     },
     onError: (err) => toast(err.message),
@@ -1077,7 +1076,7 @@ function CompanyIntakeLinksPanel({
 
   return (
     <FlatSection
-      title="Company Onboarding Links"
+      title="Company onboarding links"
       icon={<Building2 />}
       badge={<Badge>{companies.length}</Badge>}
       action={<span className="text-xs text-muted">One reusable link per legal company; submissions land in HR&apos;s approval queue.</span>}
@@ -1090,7 +1089,7 @@ function CompanyIntakeLinksPanel({
           const statusLabel = !hasLink ? "Not created" : c.active ? "Active" : "Paused";
           const statusTone = !hasLink ? "neutral" : c.active ? "ok" : "warn";
           return (
-            <div key={c.entityId} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+            <div key={c.entityId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm md:px-6">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{c.entityName}</span>
@@ -1282,7 +1281,7 @@ function OnboardingQrDialog({ target, onClose }: { target: QrTarget; onClose: ()
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>${escapeHtml(target.title)} — Staff Onboarding QR</title>
+    <title>${escapeHtml(target.title)}: Staff Onboarding QR</title>
     <style>
       @page { margin: 20mm; }
       body {

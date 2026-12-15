@@ -46,7 +46,6 @@ function Lines() {
       <PageHeader
         icon={<Network />}
         title="Reporting lines"
-        subtitle="Who each person reports to, from staff records. Changes keep their history; the person and both managers are told."
         actions={
           data ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -186,7 +185,7 @@ function Lines() {
                   </ul>
                 ) : (
                   <div className="py-4">
-                    <EmptyState compact title="No positions yet" description="Add the jobs this company has; job entries and vacancies can then name one." />
+                    <EmptyState compact title="No positions yet" description="Add the jobs this company has." />
                   </div>
                 )}
               </FlatSection>
@@ -228,7 +227,7 @@ function ChartRow({ node, depth, onChange, onMove, onEnd }: { node: Node; depth:
   const { p } = node;
   return (
     <>
-      <li className="flex flex-wrap items-center justify-between gap-2 py-2.5 transition-colors hover:bg-surface-2/40" style={{ paddingLeft: `${depth * 1.5}rem` }}>
+      <li className="flex items-center justify-between gap-2 py-2.5 transition-colors hover:bg-surface-2/40" style={{ paddingLeft: `calc(1.25rem + ${depth * 1.5}rem)`, paddingRight: "1.25rem" }}>
         <div className="min-w-0">
           <p className="text-sm">
             {depth > 0 && <span className="text-muted">└ </span>}
@@ -464,7 +463,7 @@ function PositionDialog({ position, entityId, positions, onClose }: { position: 
         }}
         className="grid gap-4 sm:grid-cols-2"
       >
-        <Field label="Company or unit" htmlFor="pos-entity" className="sm:col-span-2">
+        <Field label="Unit" htmlFor="pos-entity" className="sm:col-span-2">
           <Select id="pos-entity" value={v.entityId} disabled={!!position} onChange={(e) => set("entityId", e.target.value)}>
             {companies.map((u) => (
               <option key={u.id} value={u.id}>

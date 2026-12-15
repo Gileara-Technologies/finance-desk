@@ -217,7 +217,6 @@ function ProjectsTeamsPage() {
       <PageHeader
         icon={<Users />}
         title="Teams & departments"
-        subtitle="Manage functional teams, assign team heads and members, and configure custom task workflow stages."
         badge={<Badge tone="neutral">{departments.length}</Badge>}
         actions={
           canCreate ? (
@@ -230,19 +229,18 @@ function ProjectsTeamsPage() {
 
       <PageBody flush>
         <StatStrip cols={4}>
-          <MetricTile label="Teams" value={departments.length} tone="accent" hint="Active departments" />
-          <MetricTile label="Members" value={stats.totalMembers} hint="Assigned across teams" />
+          <MetricTile label="Teams" value={departments.length} tone="accent" />
+          <MetricTile label="Members" value={stats.totalMembers} />
           <MetricTile
             label="Open tasks"
             value={stats.openTasks}
             tone={stats.openTasks > 0 ? "warn" : "default"}
-            hint="In progress or queued"
           />
           <MetricTile
             label="Unassigned heads"
             value={stats.unassignedHeads}
             tone={stats.unassignedHeads > 0 ? "warn" : "ok"}
-            hint={stats.unassignedHeads > 0 ? "Teams needing a lead" : "All teams have a head"}
+            hint={stats.unassignedHeads > 0 ? "Teams need a lead" : undefined}
           />
         </StatStrip>
 
@@ -299,7 +297,7 @@ function ProjectsTeamsPage() {
             description={
               q
                 ? "Try clearing your search filter."
-                : "Create a team to group members and customise workflow stages."
+                : undefined
             }
             action={
               !q && canCreate ? (

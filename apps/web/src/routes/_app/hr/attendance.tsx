@@ -35,7 +35,7 @@ function Attendance() {
   const keeps = role === "officer" || role === "admin";
   return (
     <PageShell>
-      <PageHeader title="Attendance" subtitle="Clock in when you start and out when you finish. Times are Ghana time." />
+      <PageHeader title="Attendance" subtitle="Times are Ghana time." />
       <PageBody flush>
         <Mine />
         {keeps && <Board />}
@@ -115,7 +115,7 @@ function Mine() {
         <div className="mt-5 overflow-x-auto border-y border-border">
           <table className="w-full text-[13px]">
             <thead>
-              <tr className="border-b border-border bg-surface-2/35 text-left text-[11px] uppercase tracking-[0.04em] text-muted">
+              <tr className="border-b border-border bg-surface-2/35 text-left text-[11px] text-muted">
                 <th className="py-2 pr-3 font-medium">Day</th>
                 <th className="py-2 pr-3 font-medium">In</th>
                 <th className="py-2 pr-3 font-medium">Out</th>

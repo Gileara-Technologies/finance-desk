@@ -17,10 +17,10 @@ import { day, hrKeys, today, useHrOptions } from "@/lib/hr";
 export const Route = createFileRoute("/_app/hr/people/new")({ component: AddEmployee });
 
 const STEPS = [
-  { id: "identity", title: "Identity & Contact", subtitle: "Legal name and work contact details." },
+  { id: "identity", title: "Identity and contact", subtitle: "Legal name and work contact details." },
   { id: "role", title: "Role & Reporting", subtitle: "Employing company, position, job title, and department." },
   { id: "start", title: "Pay & Start", subtitle: "Start date, employment category, and work location." },
-  { id: "review", title: "Review & Save", subtitle: "Confirm details before Centra issues the next staff ID." },
+  { id: "review", title: "Review and save", subtitle: "Confirm details before Centra issues the next staff ID." },
 ] as const;
 
 /** Add an employee and their first job via a 4-step wizard. Centra issues the staff ID. */
@@ -126,7 +126,6 @@ function AddEmployee() {
       <PageHeader
         icon={<UserPlus />}
         title="Add employee"
-        subtitle="Centra issues the next staff ID. Date of birth, identification, bank and pay go in the restricted vault."
         actions={
           <Link to="/hr/people" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text hover:bg-surface-2">
             <ArrowLeft className="h-3.5 w-3.5" /> People
@@ -358,40 +357,40 @@ function AddEmployee() {
               <p className="mb-4 text-xs text-muted">{STEPS[3].subtitle}</p>
               <dl className="grid gap-x-6 gap-y-3 border-t border-border pt-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Full name</dt>
+                  <dt className="text-[11px] font-medium text-muted">Full name</dt>
                   <dd className="mt-0.5 font-medium text-text">
-                    {[values.firstName, values.otherNames, values.lastName].filter(Boolean).join(" ") || "—"}
+                    {[values.firstName, values.otherNames, values.lastName].filter(Boolean).join(" ") || "–"}
                     {values.preferredName ? ` (${values.preferredName})` : ""}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Work email &amp; phone</dt>
-                  <dd className="mt-0.5 text-text">{[values.email, values.workPhone].filter(Boolean).join(" · ") || "—"}</dd>
+                  <dt className="text-[11px] font-medium text-muted">Work email &amp; phone</dt>
+                  <dd className="mt-0.5 text-text">{[values.email, values.workPhone].filter(Boolean).join(" · ") || "–"}</dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Company / Unit</dt>
-                  <dd className="mt-0.5 text-text">{selectedUnit ? selectedUnit.path.join(" › ") : "—"}</dd>
+                  <dt className="text-[11px] font-medium text-muted">Unit</dt>
+                  <dd className="mt-0.5 text-text">{selectedUnit ? selectedUnit.path.join(" › ") : "–"}</dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Role</dt>
+                  <dt className="text-[11px] font-medium text-muted">Role</dt>
                   <dd className="mt-0.5 text-text">
-                    {values.jobTitle || "—"}
+                    {values.jobTitle || "–"}
                     {positionTitle && positionTitle !== values.jobTitle ? ` · ${positionTitle}` : ""}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Department &amp; Org unit</dt>
+                  <dt className="text-[11px] font-medium text-muted">Department &amp; Org unit</dt>
                   <dd className="mt-0.5 text-text">{[deptName, orgUnitName].filter(Boolean).join(" · ") || "None"}</dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Start &amp; Category</dt>
+                  <dt className="text-[11px] font-medium text-muted">Start &amp; Category</dt>
                   <dd className="mt-0.5 text-text">
-                    {values.joinedOn ? day(values.joinedOn) : "—"} · {CATEGORY_LABEL[values.category]}
+                    {values.joinedOn ? day(values.joinedOn) : "–"} · {CATEGORY_LABEL[values.category]}
                   </dd>
                 </div>
                 {values.workLocation && (
                   <div className="sm:col-span-2">
-                    <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">Work location</dt>
+                    <dt className="text-[11px] font-medium text-muted">Work location</dt>
                     <dd className="mt-0.5 text-text">{values.workLocation}</dd>
                   </div>
                 )}

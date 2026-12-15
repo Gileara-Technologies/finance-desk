@@ -11,7 +11,7 @@ const button = cva(
         primary: "bg-primary text-white hover:bg-primary-hover",
         secondary: "border border-border bg-surface text-text hover:border-accent/45 hover:bg-surface-2/50 hover:text-accent",
         ghost: "text-text hover:bg-surface-2",
-        danger: "bg-danger text-white hover:opacity-90",
+        danger: "bg-[#b42318] text-white hover:bg-[#912018]",
       },
       size: { sm: "h-7 px-2.5 text-xs", md: "h-8 px-3 text-[13px]", icon: "h-8 w-8 text-[13px]" },
     },

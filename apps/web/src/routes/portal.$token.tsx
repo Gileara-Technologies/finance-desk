@@ -190,7 +190,7 @@ function SupplierPortalPage() {
           {data && (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold uppercase tracking-wider text-accent">
+                <p className="text-xs font-semibold text-accent">
                   {data.companyName}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -222,7 +222,7 @@ function SupplierPortalPage() {
 
               {data.scope && (
                 <div className="mt-5 rounded-lg border border-border bg-surface-2/30 p-4">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">
+                  <h2 className="text-xs font-semibold text-muted">
                     Scope & specifications
                   </h2>
                   <p className="mt-2 whitespace-pre-line text-sm text-text">{data.scope}</p>
@@ -302,7 +302,7 @@ function SupplierPortalPage() {
               {isPending && (
                 <form onSubmit={onSubmit} className="mt-6 grid gap-4">
                   <div className="grid gap-4 rounded-lg border border-border bg-surface-2/30 p-4 sm:grid-cols-2">
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted sm:col-span-2">
+                    <h2 className="text-xs font-semibold text-muted sm:col-span-2">
                       Submit your quotation
                     </h2>
 

@@ -43,7 +43,6 @@ function Approvals() {
     <PageShell>
       <PageHeader
         title="Leave to approve"
-        subtitle="Requests waiting for you at your step of the leave chain. Each moves to the next step once you approve."
         badge={data?.waiting.length ? <Badge tone="warn">{data.waiting.length} waiting</Badge> : undefined}
       />
       <PageBody flush>

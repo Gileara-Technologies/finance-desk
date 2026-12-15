@@ -99,7 +99,7 @@ function TaxPage() {
         minWidth: 100,
         render: (s) => (
           <span className={cn("whitespace-nowrap", !s.clientTin && s.vatCharged && "text-warn")}>
-            {s.clientTin || (s.vatCharged ? "Missing" : "—")}
+            {s.clientTin || (s.vatCharged ? "Missing" : "–")}
           </span>
         ),
       },
@@ -231,7 +231,6 @@ function TaxPage() {
         icon={<Landmark />}
         title="Tax returns"
         badge={vat?.company ? <Badge tone="neutral">{vat.company}</Badge> : undefined}
-        subtitle="Monthly VAT, NHIL, GETFund and withholding tax worksheets prepared for the GRA portal."
         actions={
           <>
             {exportChoices.length > 0 && (
@@ -266,24 +265,24 @@ function TaxPage() {
         <StatStrip aria-label="Tax summary" cols={4}>
           <MetricTile
             label="Output tax"
-            value={vat ? cedis(vat.summary.output) : "—"}
+            value={vat ? cedis(vat.summary.output) : "–"}
             hint={vat ? `VAT ${fmt(vat.summary.vat)} · NHIL ${fmt(vat.summary.nhil)} · GETFund ${fmt(vat.summary.getfund)}` : "Loading VAT return…"}
             tone="accent"
           />
           <MetricTile
             label="Input VAT"
-            value={vat ? cedis(vat.summary.input) : "—"}
+            value={vat ? cedis(vat.summary.input) : "–"}
             hint={vat ? `${vat.purchases.length} supplier payment${vat.purchases.length === 1 ? "" : "s"}` : "Supplier input tax"}
           />
           <MetricTile
             label={vatPayable >= 0 ? "VAT to pay GRA" : "VAT credit"}
-            value={vat ? cedis(Math.abs(vatPayable)) : "—"}
+            value={vat ? cedis(Math.abs(vatPayable)) : "–"}
             hint={vat ? `Due ${niceDate(vat.dueOn)} · Paid ${cedis(vatMonthPaid)}` : "Monthly net payable"}
             tone={vat ? (vatPayable > 0 ? "warn" : "ok") : "default"}
           />
           <MetricTile
             label="WHT withheld"
-            value={wht ? cedis(wht.totals.withheld) : "—"}
+            value={wht ? cedis(wht.totals.withheld) : "–"}
             hint={
               wht
                 ? whtLeft > 0
@@ -357,7 +356,7 @@ function TaxPage() {
                 }
               >
                 <InspectorRow label="VAT period" value={vat ? monthName(vat.month) : monthName(vatMonth)} />
-                <InspectorRow label="VAT due by" value={vat ? niceDate(vat.dueOn) : "—"} />
+                <InspectorRow label="VAT due by" value={vat ? niceDate(vat.dueOn) : "–"} />
                 <InspectorRow label="WHT period" value={wht ? monthName(wht.month) : monthName(whtMonth)} />
                 <InspectorRow
                   label="WHT due by"
@@ -365,7 +364,7 @@ function TaxPage() {
                     wht ? (
                       <span className={cn(wht.overdue && "text-danger")}>{niceDate(wht.dueOn)}</span>
                     ) : (
-                      "—"
+                      "–"
                     )
                   }
                 />
@@ -393,7 +392,7 @@ function TaxPage() {
                     </Button>
                   }
                 >
-                  <InspectorRow label="Collected YTD" value={cedis(vatPos.collected ?? 0)} />
+                  <InspectorRow label="Collected year to date" value={cedis(vatPos.collected ?? 0)} />
                   <InspectorRow label="Remitted to GRA" value={cedis(vatPos.remitted ?? 0)} />
                   <InspectorRow
                     label="Balance"
@@ -451,7 +450,7 @@ function TaxPage() {
           )}
 
           <FlatSection
-            title="Output tax — invoices issued"
+            title="Output tax: invoices issued"
             badge={vat ? <Badge tone="neutral">{monthName(vat.month)}</Badge> : undefined}
           >
             {vatQuery.isLoading ? (
@@ -497,7 +496,7 @@ function TaxPage() {
           )}
 
           <FlatSection
-            title="Input VAT — supplier payments"
+            title="Input VAT: supplier payments"
             badge={vat ? <Badge tone="neutral">{vat.purchases.length}</Badge> : undefined}
           >
             {vat ? (
@@ -532,7 +531,7 @@ function TaxPage() {
           )}
 
           <FlatSection
-            title="Withholding tax — by rate"
+            title="Withholding tax: by rate"
             badge={wht ? <Badge tone={wht.overdue ? "danger" : "neutral"}>{monthName(wht.month)}</Badge> : undefined}
           >
             {whtQuery.isLoading ? (
@@ -559,7 +558,7 @@ function TaxPage() {
           </FlatSection>
 
           <FlatSection
-            title="Withholding tax — schedule of payees"
+            title="Withholding tax: schedule of payees"
             badge={wht ? <Badge tone="neutral">{wht.schedule.length}</Badge> : undefined}
           >
             {wht ? (

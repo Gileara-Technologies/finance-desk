@@ -27,7 +27,6 @@ function Board() {
     <PageShell>
       <PageHeader
         title="Onboarding and exits"
-        subtitle="Under way in the companies you keep HR records for. Start an onboarding or an exit from the person's record."
         actions={
           <Link
             to="/hr/checklists"

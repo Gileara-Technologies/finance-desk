@@ -801,7 +801,7 @@ function PurchaseOrdersPage() {
         header: "Supplier",
         sortable: true,
         sortValue: (r) => (r.supplier?.name || "").toLowerCase(),
-        render: (r) => <span className="font-medium text-text">{r.supplier?.name || "—"}</span>,
+        render: (r) => <span className="font-medium text-text">{r.supplier?.name || "–"}</span>,
       },
       {
         key: "neededBy",
@@ -809,7 +809,7 @@ function PurchaseOrdersPage() {
         sortable: true,
         sortValue: (r) => r.neededBy || "",
         width: 130,
-        render: (r) => <span className="whitespace-nowrap text-muted">{formatDay(r.neededBy) || "—"}</span>,
+        render: (r) => <span className="whitespace-nowrap text-muted">{formatDay(r.neededBy) || "–"}</span>,
       },
       {
         key: "status",
@@ -934,7 +934,7 @@ function PurchaseOrdersPage() {
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-4">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-text">
+                  <h2 className="text-base font-semibold tracking-[-0.015em] text-text">
                     {current.number ? `Purchase order ${current.number}` : "Draft purchase order"}
                   </h2>
                   <Badge tone={STATE_TONE[current.status]}>{STATE_LABEL[current.status]}</Badge>
@@ -1116,7 +1116,7 @@ function PurchaseOrdersPage() {
                     <dl className="space-y-1.5 text-xs">
                       <div className="flex items-baseline justify-between gap-2">
                         <dt className="text-muted">Prepared by</dt>
-                        <dd className="truncate text-text">{current.createdBy || "—"}</dd>
+                        <dd className="truncate text-text">{current.createdBy || "–"}</dd>
                       </div>
                       {current.createdAt && (
                         <div className="flex items-baseline justify-between gap-2">
@@ -1181,7 +1181,7 @@ function PurchaseOrdersPage() {
                 </div>
 
                 <div>
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.05em] text-text/65">
+                  <h3 className="mb-2 text-xs font-semibold text-text/65">
                     What is ordered
                   </h3>
                   <div className="overflow-x-auto">
@@ -1340,7 +1340,7 @@ function PurchaseOrdersPage() {
                               </td>
                               <td className="px-3 py-2.5">{PROC_RECEIPT_KIND_LABEL[r.kind]}</td>
                               <td className="whitespace-nowrap px-3 py-2.5 text-muted">{formatDay(r.receivedOn)}</td>
-                              <td className="px-3 py-2.5 text-muted">{r.deliveryNoteNo || "—"}</td>
+                              <td className="px-3 py-2.5 text-muted">{r.deliveryNoteNo || "–"}</td>
                               <td className="px-3 py-2.5 text-muted">{r.receivedByName || r.receivedBy}</td>
                               <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
                                 GHS {money(Number(r.total || 0))}
@@ -1361,7 +1361,7 @@ function PurchaseOrdersPage() {
                                     Void
                                   </Button>
                                 ) : (
-                                  "—"
+                                  "–"
                                 )}
                               </td>
                             </tr>
@@ -1418,7 +1418,7 @@ function PurchaseOrdersPage() {
                               <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">
                                 {rt.average.toFixed(1)}/5
                               </td>
-                              <td className="py-2.5 pl-3 text-muted">{rt.comment || "—"}</td>
+                              <td className="py-2.5 pl-3 text-muted">{rt.comment || "–"}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1564,7 +1564,7 @@ function PurchaseOrdersPage() {
             </Field>
 
             <div className="grid gap-3">
-              <div className="text-xs font-medium uppercase tracking-wide text-muted">Order lines</div>
+              <div className="text-xs font-medium text-muted">Order lines</div>
               {receiptLines.map((line, i) => {
                 const rej = parseQty(line.qtyRejected);
                 return (

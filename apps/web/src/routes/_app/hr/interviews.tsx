@@ -24,7 +24,6 @@ function Interviews() {
     <PageShell>
       <PageHeader
         title="My interviews"
-        subtitle="Interviews HR has put you on the panel for. After each one, record a score and your notes; HR sees the panel's scores together."
         badge={toDo.length > 0 ? <Badge tone="warn">{toDo.length} to score</Badge> : undefined}
       />
       <PageBody flush>

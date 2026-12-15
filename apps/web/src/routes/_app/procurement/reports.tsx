@@ -295,7 +295,7 @@ function ProcurementReportsPage() {
         sortable: true,
         sortValue: (s) => s.avgQuality ?? -1,
         width: 90,
-        render: (s) => <span className="tabular-nums">{s.avgQuality != null ? s.avgQuality.toFixed(1) : "—"}</span>,
+        render: (s) => <span className="tabular-nums">{s.avgQuality != null ? s.avgQuality.toFixed(1) : "–"}</span>,
       },
       {
         key: "avgTimeliness",
@@ -305,7 +305,7 @@ function ProcurementReportsPage() {
         sortValue: (s) => s.avgTimeliness ?? -1,
         width: 100,
         render: (s) => (
-          <span className="tabular-nums">{s.avgTimeliness != null ? s.avgTimeliness.toFixed(1) : "—"}</span>
+          <span className="tabular-nums">{s.avgTimeliness != null ? s.avgTimeliness.toFixed(1) : "–"}</span>
         ),
       },
       {
@@ -315,7 +315,7 @@ function ProcurementReportsPage() {
         sortable: true,
         sortValue: (s) => s.avgService ?? -1,
         width: 90,
-        render: (s) => <span className="tabular-nums">{s.avgService != null ? s.avgService.toFixed(1) : "—"}</span>,
+        render: (s) => <span className="tabular-nums">{s.avgService != null ? s.avgService.toFixed(1) : "–"}</span>,
       },
       {
         key: "avgOverall",
@@ -484,7 +484,6 @@ function ProcurementReportsPage() {
     <PageShell>
       <PageHeader
         title="Procurement reports"
-        subtitle="Quarterly spend by method, direct purchases, supplier ratings, and compliance risks."
         icon={<BarChart3 />}
         actions={
           <Button

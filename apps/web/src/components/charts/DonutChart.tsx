@@ -107,12 +107,12 @@ export function DonutChart({
       {(title || subtitle) && (
         <div className="mb-3 min-w-0">
           {title && (
-            <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">
+            <div className="text-[11px] font-semibold text-text/65">
               {title}
             </div>
           )}
           {subtitle && (
-            <div className="mt-0.5 text-[12px] text-muted">{subtitle}</div>
+            <div className="mt-0.5 text-xs text-muted">{subtitle}</div>
           )}
         </div>
       )}
@@ -175,7 +175,7 @@ export function DonutChart({
             </span>
             <span
               data-testid="donut-center-label"
-              className="mt-0.5 max-w-full truncate text-[10.5px] font-medium text-muted"
+              className="mt-0.5 max-w-full truncate text-[11px] font-medium text-muted"
             >
               {centerCaption}
             </span>
@@ -185,7 +185,7 @@ export function DonutChart({
         {/* Compact legend */}
         <ul className="flex min-w-[140px] flex-1 flex-col gap-1.5">
           {normalized.length === 0 ? (
-            <li className="text-[12px] text-muted">No breakdown data</li>
+            <li className="text-xs text-muted">No breakdown data</li>
           ) : (
             arcs.map((arc, idx) => {
               const isActive = activeIndex === idx;
@@ -209,9 +209,9 @@ export function DonutChart({
                         className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: arc.resolvedColor }}
                       />
-                      <span className="truncate text-[12px] text-text-2">{arc.label}</span>
+                      <span className="truncate text-xs text-text-2">{arc.label}</span>
                     </span>
-                    <span className="shrink-0 whitespace-nowrap text-[12px] font-medium text-text tabular-nums">
+                    <span className="shrink-0 whitespace-nowrap text-xs font-medium text-text tabular-nums">
                       {arc.safeValue.toLocaleString()}
                       <span className="ml-1.5 text-[11px] font-normal text-muted">{pctLabel}</span>
                     </span>

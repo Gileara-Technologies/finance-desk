@@ -222,6 +222,9 @@ describe("HR's view, adjustments and the calendar", () => {
     expect(cal.data.absences).toEqual([expect.objectContaining({ requestId: r.data.id, employeeName: "Ama Test", status: "pending" })]);
     expect((await call("GET", `/api/hr/leave/calendar?month=${m}`, { as: outsider })).data.absences).toEqual([]);
     expect((await call("GET", `/api/hr/leave/calendar?month=${week.slice(0, 7)}`, { as: staff })).data.holidays.map((h: any) => h.name)).toContain("Company day off");
+    const year = await call("GET", `/api/hr/leave/calendar?month=${m.slice(0, 4)}`, { as: manager });
+    expect(year.data.month).toBe(m.slice(0, 4));
+    expect(year.data.absences).toEqual([expect.objectContaining({ requestId: r.data.id })]);
   });
 
   it("leave types are changed by a group HR admin only", async () => {

@@ -32,7 +32,6 @@ function Frameworks() {
     <PageShell>
       <PageHeader
         title="Framework agreements"
-        subtitle="Agreements competed once, with rates, a per-order limit and a ceiling. Orders under them are call-offs, with no new competition."
         icon={<FileSignature />}
         actions={
           data?.team ? (

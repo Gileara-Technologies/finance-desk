@@ -58,25 +58,21 @@ function Due() {
               <MetricTile
                 label="Contracts ending"
                 value={data.contractsEnding.length}
-                hint="Next 60 days"
                 tone={data.contractsEnding.length ? "warn" : "ok"}
               />
               <MetricTile
                 label="Probations ending"
                 value={data.probationsEnding.length}
-                hint="Next 14 days"
                 tone={data.probationsEnding.length ? "warn" : "ok"}
               />
               <MetricTile
                 label="Docs expiring"
                 value={data.documentsExpiring.length}
-                hint="Expired or next 30d"
                 tone={data.documentsExpiring.length ? "danger" : "ok"}
               />
               <MetricTile
                 label="Docs to check"
                 value={data.documentsToVerify.length}
-                hint="Pending verification"
                 tone={data.documentsToVerify.length ? "warn" : "ok"}
               />
             </StatStrip>

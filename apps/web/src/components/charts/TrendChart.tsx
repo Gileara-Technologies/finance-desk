@@ -127,7 +127,7 @@ export function TrendChart({
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <div className="min-w-0">
             {title && (
-              <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">
+              <div className="text-[11px] font-semibold text-text/65">
                 {title}
               </div>
             )}
@@ -138,7 +138,7 @@ export function TrendChart({
             )}
           </div>
           {subtitle && (
-            <div className="text-[12px] text-muted">{subtitle}</div>
+            <div className="text-xs text-muted">{subtitle}</div>
           )}
         </div>
       )}
@@ -151,7 +151,7 @@ export function TrendChart({
         {resolvedCeiling && !isEmpty && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute right-0 top-0 z-10 -translate-y-0.5 bg-surface/85 px-1 text-[10.5px] font-medium text-muted tabular-nums"
+            className="pointer-events-none absolute right-0 top-0 z-10 -translate-y-0.5 bg-surface/85 px-1 text-[11px] font-medium text-muted tabular-nums"
           >
             {resolvedCeiling}
           </div>
@@ -213,7 +213,7 @@ export function TrendChart({
 
         {isEmpty && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <span className="text-[12px] text-muted">No trend data yet</span>
+            <span className="text-xs text-muted">No trend data yet</span>
           </div>
         )}
 
@@ -244,7 +244,7 @@ export function TrendChart({
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-[var(--cx-module,var(--cx-accent))] shadow-xs"
+              className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-[var(--cx-module,var(--cx-accent))]"
               style={{
                 left: `${activePoint.xPct}%`,
                 top: `${activePoint.yPct}%`,
@@ -265,10 +265,10 @@ export function TrendChart({
                 left: `${Math.min(Math.max(activePoint.xPct, 4), 96)}%`,
               }}
             >
-              <div className="whitespace-nowrap text-[10.5px] font-medium text-muted">
+              <div className="whitespace-nowrap text-[11px] font-medium text-muted">
                 {activePoint.label}
               </div>
-              <div className="whitespace-nowrap text-[12.5px] font-semibold text-text tabular-nums">
+              <div className="whitespace-nowrap text-[13px] font-semibold text-text tabular-nums">
                 {formatValue(activePoint.value)}
               </div>
             </div>

@@ -121,12 +121,12 @@ function Tracker() {
               <Badge tone={i.type === "expense" ? "warn" : "ok"} className="shrink-0">
                 {i.type === "expense" ? "Expenditure" : "Invoice"}
               </Badge>
-              <strong className="shrink-0 whitespace-nowrap font-mono text-[12.5px]">{i.number || "Draft"}</strong>
+              <strong className="shrink-0 whitespace-nowrap font-mono text-[13px]">{i.number || "Draft"}</strong>
               <span className="min-w-0 truncate text-[13px] text-text" title={i.title}>
                 {i.title}
               </span>
             </p>
-            <p className="mt-0.5 truncate text-[11.5px] text-muted">Raised by {i.mine ? "you" : i.requestedByName || i.requestedBy}</p>
+            <p className="mt-0.5 truncate text-xs text-muted">Raised by {i.mine ? "you" : i.requestedByName || i.requestedBy}</p>
           </div>
         ),
       },
@@ -168,7 +168,7 @@ function Tracker() {
         sortable: true,
         sortValue: (i) => (i.open ? i.daysWaiting : -1),
         className: "whitespace-nowrap",
-        render: (i) => <span className="text-[12.5px]">{waiting(i)}</span>,
+        render: (i) => <span className="text-[13px]">{waiting(i)}</span>,
       },
     ],
     [],

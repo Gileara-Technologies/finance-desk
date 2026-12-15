@@ -101,7 +101,7 @@ function priorityTone(priority: PmTaskPriority): "neutral" | "ok" | "warn" | "da
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const d = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return iso;
   return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", {
@@ -112,7 +112,7 @@ function formatDay(iso?: string | null) {
 }
 
 function formatDateTime(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
   return dt.toLocaleString("en-GB", {
@@ -388,7 +388,7 @@ function ProjectTaskDetailPage() {
   }, [detail?.workflowStatuses, task]);
 
   const departmentNames = useMemo(() => {
-    if (!task) return "—";
+    if (!task) return "–";
     const map = new Map<string, string>();
     for (const d of options?.departments ?? []) map.set(d.id, d.name);
     if (task.category === "CROSS_DEPARTMENT" && (task.participatingDepartmentIds?.length ?? 0) > 0) {
@@ -396,7 +396,7 @@ function ProjectTaskDetailPage() {
     }
     if (task.departmentName) return task.departmentName;
     if (task.departmentId) return map.get(task.departmentId) || task.departmentId;
-    return "—";
+    return "–";
   }, [task, options?.departments]);
 
   const overflowActions = useMemo<ActionMenuItem[]>(() => {
@@ -568,7 +568,7 @@ function ProjectTaskDetailPage() {
                     />
                     <InspectorRow label="Category" value={PM_TASK_CATEGORY_LABEL[task.category]} />
                     <InspectorRow label="Visibility" value={PM_TASK_VISIBILITY_LABEL[task.visibility]} />
-                    <InspectorRow label="Project" value={task.projectName || "—"} />
+                    <InspectorRow label="Project" value={task.projectName || "–"} />
                     <InspectorRow label="Department" value={departmentNames} />
                     <InspectorRow label="Created by" value={task.creatorName || task.creatorUserId} />
                     <InspectorRow label="Start date" value={formatDay(task.startDate)} />
@@ -704,7 +704,7 @@ function ProjectTaskDetailPage() {
             </FlatSection>
 
             <FlatSection
-              title="Deliverable Checklist (Subtasks)"
+              title="Deliverable checklist (subtasks)"
               icon={<ListChecks />}
               badge={
                 subtasks.length > 0 ? (
@@ -1022,7 +1022,7 @@ function ProjectTaskDetailPage() {
                         >
                           <div>
                             <span className="font-medium text-text">{act.actorName || act.actorUserId || "System"}</span>{" "}
-                            <span className="text-muted">— {formatActivityAction(act)}</span>
+                            <span className="text-muted">· {formatActivityAction(act)}</span>
                           </div>
                           <span className="shrink-0 text-xs text-muted">{formatDateTime(act.createdAt)}</span>
                         </li>

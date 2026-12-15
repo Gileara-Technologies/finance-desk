@@ -133,7 +133,7 @@ function HrIdCardsStudio() {
   if (data && !data.canManage) {
     return (
       <PageShell>
-        <PageHeader icon={<IdCardIcon />} title="Staff ID Cards" subtitle="Issue, manage, revoke, and print CR80 virtual staff ID cards." />
+        <PageHeader icon={<IdCardIcon />} title="Staff ID cards" />
         <PageBody flush maxWidth="xl">
           <EmptyState
             icon={<IdCardIcon className="h-8 w-8 text-muted" />}
@@ -165,8 +165,8 @@ function HrIdCardsStudio() {
     <PageShell>
       <PageHeader
         icon={<IdCardIcon />}
-        title="Staff ID Cards"
-        subtitle={`Issue, manage, revoke, and print CR80 virtual staff ID cards${unit ? ` for ${unit.name}` : ""}.`}
+        title="Staff ID cards"
+        subtitle={unit?.name}
         badge={<Badge>{items.length} staff</Badge>}
         actions={
           <Button
@@ -199,7 +199,7 @@ function HrIdCardsStudio() {
                   type="button"
                   onClick={() => setCardFilter(key)}
                   className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
-                    cardFilter === key ? "bg-surface text-text shadow-xs" : "text-muted hover:text-text"
+                    cardFilter === key ? "bg-surface text-text" : "text-muted hover:text-text"
                   }`}
                 >
                   {label}
@@ -213,6 +213,7 @@ function HrIdCardsStudio() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search staff ID cards"
               placeholder="Search by name, staff ID, title or department…"
               className="pl-9"
             />
@@ -220,7 +221,7 @@ function HrIdCardsStudio() {
         </FilterBar>
 
         {isLoading && (
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]" role="status" aria-label="Loading staff ID cards">
+          <div className="grid gap-8 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]" role="status" aria-label="Loading staff ID cards">
             <div className="space-y-2">
               <Skeleton className="h-10 w-full" />
               <Skeleton className="h-16 w-full" />
@@ -233,7 +234,7 @@ function HrIdCardsStudio() {
         {error && <p className="text-sm text-danger">{error.message}</p>}
 
         {!isLoading && !error && (
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+          <div className="grid gap-8 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
             {/* Left: Staff Roster (hairline divided, zero card soup) */}
             <section className="flex min-w-0 flex-col border-b border-border pb-6 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-8">
               <div className="flex items-center justify-between gap-2 border-b border-border/70 py-3">
@@ -314,7 +315,7 @@ function HrIdCardsStudio() {
                       <div className="flex flex-wrap items-center gap-2">
                         {previewItem.card && (
                           <Button variant="secondary" size="sm" onClick={() => printSingleIdCard(previewItem)}>
-                            <Printer className="h-3.5 w-3.5" /> Print CR80
+                            <Printer className="h-3.5 w-3.5" /> Print card
                           </Button>
                         )}
                         {verifyUrl && (
@@ -343,7 +344,7 @@ function HrIdCardsStudio() {
                     padded
                   >
                     <div className="space-y-4">
-                      <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(17rem,100%),1fr))] gap-4">
                         <Field label="Blood group" htmlFor="id-blood-group">
                           <Select
                             id="id-blood-group"
@@ -377,7 +378,7 @@ function HrIdCardsStudio() {
                       {previewItem.card?.status === "revoked" && (
                         <div className="rounded-lg border border-danger/30 bg-danger-bg px-3.5 py-2.5 text-xs text-danger">
                           <strong>Revoked</strong> on {previewItem.card.revokedAt?.slice(0, 10)}
-                          {previewItem.card.revokeReason ? ` — ${previewItem.card.revokeReason}` : ""}. Reissue to generate a fresh active QR token.
+                          {previewItem.card.revokeReason ? `: ${previewItem.card.revokeReason}` : ""}. Reissue to generate a fresh active QR token.
                         </div>
                       )}
 

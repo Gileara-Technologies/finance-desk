@@ -28,7 +28,6 @@ function Me() {
       <PageHeader
         icon={<IdCardIcon />}
         title="My record"
-        subtitle="Your staff record, virtual ID card, and detail change requests."
         badge={data?.record ? <span className="font-mono text-xs text-muted">{data.record.id}</span> : undefined}
       />
       <PageBody flush>
@@ -181,7 +180,6 @@ function AskDialog({ record, open, onOpenChange }: { record: EmployeeRecord; ope
         <Field label="Note for HR" htmlFor="a-note" hint="For example: Married in November; the certificate is with HR" className="sm:col-span-2">
           <Input id="a-note" {...form.register("note")} />
         </Field>
-        <p className="text-xs text-muted sm:col-span-2">Your home address, bank and emergency contacts are under Your profile, in private details.</p>
         {ask.error && <p className="text-sm text-danger sm:col-span-2">{ask.error.message}</p>}
       </form>
     </Dialog>

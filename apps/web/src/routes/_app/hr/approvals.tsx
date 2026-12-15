@@ -61,7 +61,6 @@ function Approvals() {
     <PageShell>
       <PageHeader
         title="HR approvals"
-        subtitle="Pay changes, vacancies and offers, each decided through its own approval chain. Leave has its own page."
         badge={data?.waiting.length ? <Badge tone="warn">{data.waiting.length} waiting</Badge> : undefined}
       />
       <PageBody flush>

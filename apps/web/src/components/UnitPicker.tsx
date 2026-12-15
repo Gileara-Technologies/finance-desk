@@ -29,7 +29,7 @@ export function UnitPicker({ variant = "default" }: { variant?: "default" | "sid
 
   const triggerClass =
     variant === "sidebar"
-      ? "flex h-8 w-full items-center gap-2 rounded-md border border-white/[0.08] bg-white/[0.05] px-2 text-[12.5px] font-medium text-side-text hover:bg-white/[0.09] hover:text-white transition-colors"
+      ? "flex h-8 w-full items-center gap-2 rounded-md border border-white/[0.08] bg-white/[0.05] px-2 text-[13px] font-medium text-side-text hover:bg-white/[0.09] hover:text-white transition-colors"
       : "inline-flex h-8 max-w-64 items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-[13px] font-medium hover:bg-surface-2";
 
   return (
@@ -38,7 +38,7 @@ export function UnitPicker({ variant = "default" }: { variant?: "default" | "sid
         <UnitAvatar unit={current} size="sm" />
         <span className="min-w-0 flex-1 truncate text-left">{current.name}</span>
         {current.kind === "holding" && variant === "sidebar" && (
-          <span className="shrink-0 rounded bg-[#d4af37]/20 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#f3d46b]">
+          <span className="shrink-0 rounded bg-[#d4af37]/20 px-1 py-0.5 text-[11px] font-semibold text-[#f3d46b]">
             Group
           </span>
         )}
@@ -55,7 +55,7 @@ export function UnitPicker({ variant = "default" }: { variant?: "default" | "sid
           {groups.map((group, i) => (
             <div key={group.title}>
               {i > 0 && <Menu.Separator className="my-1.5 h-px bg-border" />}
-              <Menu.Label className="px-2 pb-1 pt-1.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+              <Menu.Label className="px-2 pb-1 pt-1.5 text-[11px] font-semibold text-muted">
                 {group.title}
               </Menu.Label>
               {group.units.map((u) => {
@@ -67,7 +67,7 @@ export function UnitPicker({ variant = "default" }: { variant?: "default" | "sid
                   <Menu.Item
                     key={u.id}
                     onSelect={() => choose(u)}
-                    title={meta ? `${u.name} — ${meta}` : u.name}
+                    title={meta ? `${u.name} · ${meta}` : u.name}
                     className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 text-left outline-none transition-colors data-[highlighted]:bg-surface-2"
                   >
                     <UnitAvatar unit={u} size="md" />
@@ -75,7 +75,7 @@ export function UnitPicker({ variant = "default" }: { variant?: "default" | "sid
                       <div className="flex items-center gap-1.5">
                         <span className="truncate text-[13px] font-medium text-text">{u.name}</span>
                         {u.kind === "holding" && (
-                          <span className="shrink-0 rounded bg-[#d4af37]/15 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#b08a18] dark:text-[#f3d46b]">
+                          <span className="shrink-0 rounded bg-[#d4af37]/15 px-1 py-0.5 text-[11px] font-semibold text-[#b08a18] dark:text-[#f3d46b]">
                             Holding
                           </span>
                         )}

@@ -292,10 +292,10 @@ async function raiseOrder(env: Env, tree: Tree, r: Row, supplierId: string, amou
     entityId: r.entityId,
     event: "procurement.po_issued",
     title: `Purchase order ${createdPo?.number || r.number} issued`,
-    description: `Awarded via **${r.number}** (${PROC_METHOD_LABEL[r.method]}) — **${r.title}**.`,
+    description: `Awarded via **${r.number}** (${PROC_METHOD_LABEL[r.method]}): **${r.title}**.`,
     fields: [
       { name: "PO #", value: createdPo?.number || id, inline: true },
-      { name: "Supplier", value: supplier?.name || "—", inline: true },
+      { name: "Supplier", value: supplier?.name || "–", inline: true },
       { name: "Total", value: `GHS ${cedis(amountPesewas)}`, inline: true },
       { name: "Company", value: companyName, inline: true },
       { name: "Approved by", value: approvedBy, inline: true },

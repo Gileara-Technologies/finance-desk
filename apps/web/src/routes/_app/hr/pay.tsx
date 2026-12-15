@@ -115,7 +115,6 @@ function PayPage() {
     <PageShell>
       <PageHeader
         title="Pay"
-        subtitle="Salary bands by grade. Each person's pay and approved pay changes are on their record."
         actions={
           canAdd ? (
             <Button size="sm" onClick={() => setEditing("new")}>

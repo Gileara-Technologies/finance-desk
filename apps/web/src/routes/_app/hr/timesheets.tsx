@@ -103,8 +103,7 @@ function TimesheetsPage() {
   return (
     <PageShell>
       <PageHeader
-        title="Weekly Timesheets"
-        subtitle="Log hours for your home company or cross-subsidiary assignments. Approved cross-subsidiary hours flow to Finance for monthly internal billing."
+        title="Weekly timesheets"
         tabs={
           canApprove ? (
             <SectionTabs
@@ -258,7 +257,7 @@ function MyTimesheetTab({
       },
       {
         key: "company",
-        header: "Company / Subsidiary",
+        header: "Unit",
         sortable: true,
         sortValue: (e) => e.targetEntityName,
         render: (e) => (
@@ -422,7 +421,7 @@ function MyTimesheetTab({
               <Input id="ts-date" type="date" value={workDate} onChange={(e) => setWorkDate(e.target.value)} required />
             </Field>
 
-            <Field label="Company / Subsidiary" htmlFor="ts-company" className="md:col-span-4">
+            <Field label="Unit" htmlFor="ts-company" className="md:col-span-4">
               <Select id="ts-company" value={targetEntityId} onChange={(e) => setTargetEntityId(e.target.value)} required>
                 {companies.map((c) => {
                   const cross = Boolean(homeLegalEntityId && c.legalEntityId !== homeLegalEntityId);
@@ -590,7 +589,7 @@ function EditEntryDialog({
           </Field>
         </div>
 
-        <Field label="Company / Subsidiary" htmlFor="edit-ts-company">
+        <Field label="Unit" htmlFor="edit-ts-company">
           <Select
             id="edit-ts-company"
             value={targetEntityId}
@@ -759,7 +758,7 @@ function ApprovalsTab({
   return (
     <>
       <FlatSection
-        title="Pending Timesheet Approvals"
+        title="Pending timesheet approvals"
         badge={<Badge tone={entries.length ? "warn" : "ok"}>{entries.length}</Badge>}
         action={
           <span className="text-xs text-muted">

@@ -42,7 +42,7 @@ export const Route = createFileRoute("/_app/procurement/requisitions/new")({ com
 type Line = { description: string; qty: string; unitPrice: string };
 
 const STEPS = [
-  { id: "context", title: "Request & Context", subtitle: "Who the purchase is for, what is needed, and why." },
+  { id: "context", title: "Request and context", subtitle: "Who the purchase is for, what is needed, and why." },
   { id: "items", title: "Line Items & Budget", subtitle: "Itemised quantities, estimated VAT-inclusive prices, and procurement method." },
   { id: "review", title: "Review & Submit", subtitle: "Confirm every detail before saving as draft or sending for approval." },
 ] as const;
@@ -172,7 +172,6 @@ function NewRequisition() {
     <PageShell>
       <PageHeader
         title="Raise a requisition"
-        subtitle="Say what is needed. Your line manager approves it, then the Procurement team gets quotes, tenders or proposals and raises the order."
         icon={<Plus />}
         actions={
           <Link to="/procurement/requisitions">
@@ -236,7 +235,7 @@ function NewRequisition() {
               <InspectorSection title="Live summary">
                 <dl className="grid gap-3 text-xs">
                   <div>
-                    <dt className="text-muted">Company / unit</dt>
+                    <dt className="text-muted">Unit</dt>
                     <dd className="mt-0.5 font-medium text-text">{unit ? unit.path.join(" › ") : "Not selected"}</dd>
                   </div>
                   <div>
@@ -276,7 +275,7 @@ function NewRequisition() {
 
               <InspectorSection title="What happens next">
                 <p className="text-xs leading-relaxed text-muted">
-                  Saving as a draft lets you return later. Sending for approval routes the requisition to your line manager (and Finance + Company MD above GHS 50,000) before Procurement starts sourcing.
+                  Your line manager approves first, then Finance and the Company MD above GHS 50,000.
                 </p>
               </InspectorSection>
             </InspectorRail>
@@ -363,7 +362,7 @@ function NewRequisition() {
                     <span className="text-xs tabular-nums text-muted">{lines.length} / 30</span>
                   </div>
                   <div className="grid gap-2">
-                    <div className="hidden grid-cols-[1fr_5rem_8rem_auto] gap-2 text-[11px] font-medium uppercase tracking-[0.04em] text-muted sm:grid">
+                    <div className="hidden grid-cols-[1fr_5rem_8rem_auto] gap-2 text-[11px] font-medium text-muted sm:grid">
                       <span>Description</span>
                       <span>Qty</span>
                       <span>Unit price</span>
@@ -500,8 +499,8 @@ function NewRequisition() {
               <div className="space-y-6">
                 <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
                   <div>
-                    <dt className="text-xs text-muted">Company / unit</dt>
-                    <dd className="mt-0.5 font-medium">{unit ? unit.path.join(" › ") : "—"}</dd>
+                    <dt className="text-xs text-muted">Unit</dt>
+                    <dd className="mt-0.5 font-medium">{unit ? unit.path.join(" › ") : "–"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted">Category</dt>
@@ -579,7 +578,7 @@ function NewRequisition() {
                     </tbody>
                     <tfoot>
                       <tr className="border-t border-border bg-surface-2/30 font-medium">
-                        <td colSpan={3} className="py-2.5 pr-3 text-right text-xs uppercase tracking-[0.04em] text-muted">
+                        <td colSpan={3} className="py-2.5 pr-3 text-right text-xs text-muted">
                           Estimated total (VAT included)
                         </td>
                         <td className="py-2.5 pl-3 text-right tabular-nums">{cedis(total)}</td>

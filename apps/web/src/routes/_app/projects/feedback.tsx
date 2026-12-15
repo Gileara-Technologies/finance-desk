@@ -268,7 +268,7 @@ function ProjectsFeedbackPage() {
       <PageHeader
         icon={<MessageSquarePlus />}
         title="Feedback"
-        subtitle={`Tell the product team what is useful, broken, or missing from your Centra Projects workflow${unit?.name ? ` in ${unit.name}` : ""}.`}
+        subtitle={unit?.name}
         badge={stats.open > 0 ? <Badge tone="neutral">{stats.open} open</Badge> : undefined}
         tabs={
           <SectionTabs<FeedbackTab>
@@ -303,14 +303,12 @@ function ProjectsFeedbackPage() {
             label="Open & triaged"
             value={stats.open}
             tone={stats.open > 0 ? "warn" : "default"}
-            hint="Awaiting resolution"
           />
-          <MetricTile label="Resolved" value={stats.resolved} tone="ok" hint="Completed & addressed" />
+          <MetricTile label="Resolved" value={stats.resolved} tone="ok" />
           <MetricTile
             label="Bug reports"
             value={stats.bugs}
             tone={stats.bugs > 0 ? "danger" : "default"}
-            hint="Reported issues"
           />
         </StatStrip>
 
@@ -559,12 +557,12 @@ function ProjectsFeedbackPage() {
           <div className="grid gap-4">
             {activeItem.pagePath && (
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-muted">Page / Area</p>
+                <p className="text-xs font-medium text-muted">Page / Area</p>
                 <p className="mt-1 font-mono text-xs text-text">{activeItem.pagePath}</p>
               </div>
             )}
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">Description</p>
+              <p className="text-xs font-medium text-muted">Description</p>
               <p className="mt-1 whitespace-pre-wrap rounded-md border border-border bg-surface-2 px-3 py-2.5 text-sm text-text">
                 {activeItem.description}
               </p>
@@ -604,14 +602,14 @@ function ProjectsFeedbackPage() {
             ) : (
               <div className="grid gap-2 border-t border-border pt-4">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium uppercase tracking-wide text-muted">Status</span>
+                  <span className="text-xs font-medium text-muted">Status</span>
                   <Badge tone={statusTone(activeItem.status)}>
                     {PM_FEEDBACK_STATUS_LABEL[activeItem.status]}
                   </Badge>
                 </div>
                 {activeItem.resolutionNote && (
                   <div>
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted">Resolution note</p>
+                    <p className="text-xs font-medium text-muted">Resolution note</p>
                     <p className="mt-1 whitespace-pre-wrap text-sm text-text">{activeItem.resolutionNote}</p>
                   </div>
                 )}

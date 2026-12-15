@@ -305,7 +305,7 @@ function BudgetPage() {
         icon={<PieChart />}
         title="Budget"
         badge={<Badge tone="neutral">{budget?.unitName ?? unit.name}</Badge>}
-        subtitle={budget?.assumption || "Annual income and spend budgets, cost centres, and monthly tracking."}
+        subtitle={budget?.assumption}
         actions={
           <>
             {budget && (
@@ -333,7 +333,7 @@ function BudgetPage() {
               hint={overLinesCount ? `${overLinesCount} line(s) over budget to date` : "No line is over budget to date"}
               tone={overLinesCount > 0 ? "warn" : "ok"}
             />
-            <MetricTile label="Spend not on a line" value={cedis(budget.unlinkedSpend)} hint="Requests that name no budget line" />
+            <MetricTile label="Spend not on a line" value={cedis(budget.unlinkedSpend)} />
           </StatStrip>
         )}
 
@@ -566,7 +566,6 @@ function BudgetLineDialog({
       size={even ? "md" : "lg"}
       onOpenChange={(next) => !saving && onOpenChange(next)}
       title={initial ? `Edit ${initial.name}` : "Add a budget line"}
-      description="Enter an annual figure to spread evenly across 12 months, or phase each month individually."
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={saving}>
@@ -606,7 +605,7 @@ function BudgetLineDialog({
 
         {!even && (
           <div>
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">By month (GHS)</p>
+            <p className="mb-2 text-xs font-medium text-muted">By month (GHS)</p>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {MONTHS.map((m, i) => (
                 <Field key={m} label={m} htmlFor={`bl-m${i}`}>
@@ -689,7 +688,6 @@ function ProjectDialog({
       open={open}
       onOpenChange={(next) => !save.isPending && onOpenChange(next)}
       title={initial ? `Edit ${initial.code}` : "Add a cost centre or project"}
-      description="Expenditure requests and invoices can be tagged to this cost centre."
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={save.isPending}>

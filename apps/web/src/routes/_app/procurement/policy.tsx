@@ -39,7 +39,7 @@ const GROUPS: { tab: PolicyTab; title: string; note: string; rows: Row[] }[] = [
   {
     tab: "thresholds",
     title: "Value bands",
-    note: "The estimated value of a requisition sets its band. Above the medium limit is the large band.",
+    note: "",
     rows: [
       { label: "Micro (petty cash) up to", money: true, get: (p) => p.bands.micro, set: (p, v) => ({ ...p, bands: { ...p.bands, micro: v } }) },
       { label: "Small up to", money: true, get: (p) => p.bands.small, set: (p, v) => ({ ...p, bands: { ...p.bands, small: v } }) },
@@ -49,7 +49,7 @@ const GROUPS: { tab: PolicyTab; title: string; note: string; rows: Row[] }[] = [
   {
     tab: "thresholds",
     title: "Competition",
-    note: "The least number of quotes or bids, and of evaluators. Fewer responsive bids sends the award down the stricter direct-award chain.",
+    note: "Fewer responsive bids use the stricter direct-award chain.",
     rows: [
       { label: "Quotes, small band", get: (p) => p.minQuotes.small, set: (p, v) => ({ ...p, minQuotes: { ...p.minQuotes, small: int(v) } }) },
       { label: "Quotes, medium band", get: (p) => p.minQuotes.medium, set: (p, v) => ({ ...p, minQuotes: { ...p.minQuotes, medium: int(v) } }) },
@@ -81,7 +81,7 @@ const GROUPS: { tab: PolicyTab; title: string; note: string; rows: Row[] }[] = [
   {
     tab: "compliance",
     title: "Controls",
-    note: "Splitting looks back this many days for similar requisitions. Invoices within the tolerance of the order and receipt pass the three-way match.",
+    note: "",
     rows: [
       { label: "Split-purchase look-back (days)", get: (p) => p.splitDays, set: (p, v) => ({ ...p, splitDays: int(v) }) },
       { label: "Match tolerance (%)", get: (p) => p.tolerancePercent, set: (p, v) => ({ ...p, tolerancePercent: v }) },
@@ -92,7 +92,7 @@ const GROUPS: { tab: PolicyTab; title: string; note: string; rows: Row[] }[] = [
   {
     tab: "compliance",
     title: "Frameworks and records",
-    note: "Standard duration, renewal reminders, and statutory retention periods.",
+    note: "",
     rows: [
       { label: "Usual framework length (months)", get: (p) => p.frameworkMonths, set: (p, v) => ({ ...p, frameworkMonths: int(v) }) },
       { label: "Warn before a framework ends (days)", get: (p) => p.frameworkWarnDays, set: (p, v) => ({ ...p, frameworkWarnDays: int(v) }) },
@@ -130,8 +130,8 @@ function SettingsSection({
     <section className={cn("space-y-5", !first && "mt-8 border-t border-border pt-7")}>
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
         <div className="min-w-0 flex-1 space-y-1">
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-text">{title}</h2>
-          {description && <p className="text-[12.5px] leading-relaxed text-muted">{description}</p>}
+          <h2 className="text-sm font-semibold tracking-[-0.01em] text-text">{title}</h2>
+          {description && <p className="text-[13px] leading-relaxed text-muted">{description}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
@@ -162,7 +162,6 @@ function Policy() {
     <PageShell>
       <PageHeader
         title="Procurement policy"
-        subtitle="Thresholds, sourcing rules, and compliance controls per company."
         icon={<SlidersHorizontal />}
         badge={data ? <Badge>{SOURCE[data.source]}</Badge> : undefined}
       />
