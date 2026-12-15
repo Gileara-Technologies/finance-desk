@@ -1,10 +1,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import type { AiChatMessage, AiNavLink, AiProposedAction, AiToolTraceItem } from "@finance-desk/contracts";
+import type { AiChatMessage, AiLevel, AiNavLink, AiProposal, AiToolTraceItem } from "@finance-desk/contracts";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowUpRight,
-  Calendar,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -22,13 +21,12 @@ import {
   Sparkles,
   SquarePen,
   Trash2,
-  User,
   X,
   XCircle,
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAiChat, useAiConfirm, useAiStatus, useToggleAiSettings } from "@/lib/ai";
+import { useAiChat, useAiConfirm, useAiDecline, useAiLevel, useAiStatus, useToggleAiSettings } from "@/lib/ai";
 import { ApiError } from "@/lib/api";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -39,6 +37,7 @@ type ActionState =
   | { status: "confirming" }
   | { status: "confirmed"; message: string; link?: string }
   | { status: "cancelled" }
+  | { status: "expired"; message: string }
   | { status: "error"; message: string; link?: string };
 
 interface UiMessage {
@@ -46,7 +45,7 @@ interface UiMessage {
   role: "user" | "assistant";
   content: string;
   navigation?: AiNavLink[];
-  proposedAction?: AiProposedAction;
+  proposal?: AiProposal;
   toolTrace?: AiToolTraceItem[];
   actionState?: ActionState;
 }
@@ -447,19 +446,6 @@ function capabilitiesFor(pathname: string): ModuleCapabilities {
   };
 }
 
-function priorityBadge(priority?: "low" | "medium" | "high" | "urgent"): string {
-  switch (priority) {
-    case "urgent":
-      return "Urgent (P0)";
-    case "high":
-      return "High (P1)";
-    case "low":
-      return "Low (P3)";
-    default:
-      return "Normal (P2)";
-  }
-}
-
 export interface AiAssistantProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -498,6 +484,8 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
   const { data: status } = useAiStatus(unit?.id);
   const chatMutation = useAiChat();
   const confirmMutation = useAiConfirm();
+  const declineMutation = useAiDecline();
+  const levelMutation = useAiLevel(unit?.id);
   const toggleMutation = useToggleAiSettings(unit?.id);
 
   const enabled = status?.enabled ?? true;
@@ -692,9 +680,9 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
         role: "assistant",
         content: res.reply,
         navigation: res.navigation,
-        proposedAction: res.proposedAction,
+        proposal: res.proposal,
         toolTrace: res.toolTrace ?? [],
-        actionState: res.proposedAction ? { status: "pending" } : undefined,
+        actionState: res.proposal ? { status: "pending" } : undefined,
       };
       setMessages((prev) => {
         const updated = [...prev, assistantMsg];
@@ -726,41 +714,40 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
     });
   };
 
-  const handleConfirm = async (msgId: string, action: AiProposedAction) => {
-    if (action.kind === "navigate") {
-      updateActionState(msgId, { status: "confirmed", message: `Opened ${action.label}`, link: action.to });
-      handleNavigate(action.to);
-      return;
-    }
-
+  const handleConfirm = async (msgId: string, proposal: AiProposal) => {
     updateActionState(msgId, { status: "confirming" });
     try {
-      const res = await confirmMutation.mutateAsync({
-        action,
-        unitId: unit?.id,
-      });
+      const res = await confirmMutation.mutateAsync({ id: proposal.id, kind: proposal.kind, unitId: unit?.id });
       if (res.ok) {
-        updateActionState(msgId, {
-          status: "confirmed",
-          message: res.message,
-          link: res.link,
-        });
+        updateActionState(msgId, { status: "confirmed", message: res.message, link: res.link });
         toast(res.message);
       } else {
-        updateActionState(msgId, {
-          status: "error",
-          message: res.message,
-          link: res.link,
-        });
+        updateActionState(msgId, { status: "error", message: res.message, link: res.link });
       }
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Could not execute that action.";
-      updateActionState(msgId, { status: "error", message: msg });
+      // Expired, declined or already done: asking again is the way forward, not retrying this one.
+      if (err instanceof ApiError && (err.status === 409 || err.status === 410)) {
+        updateActionState(msgId, { status: "expired", message: msg });
+      } else {
+        updateActionState(msgId, { status: "error", message: msg });
+      }
     }
   };
 
-  const handleCancelAction = (msgId: string) => {
+  const handleCancelAction = (msgId: string, proposal: AiProposal) => {
     updateActionState(msgId, { status: "cancelled" });
+    // Tell the server too, so the held proposal can never run later.
+    declineMutation.mutate({ id: proposal.id, unitId: unit?.id });
+  };
+
+  const handleLevel = async (level: AiLevel) => {
+    try {
+      await levelMutation.mutateAsync(level);
+      toast(level === "read" ? "Centra AI is now read only here" : "Centra AI can now prepare drafts here");
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : "Could not update Centra AI level");
+    }
   };
 
   const handleToggleEnabled = async () => {
@@ -873,6 +860,19 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
           >
             <SquarePen className="h-3.5 w-3.5" />
           </button>
+          {isAdmin && enabled && status && (
+            <select
+              value={status.level === "act" ? "draft" : status.level}
+              onChange={(e) => void handleLevel(e.target.value as AiLevel)}
+              disabled={levelMutation.isPending}
+              aria-label="What Centra AI may do in this company"
+              title="What Centra AI may do in this company (set by an Admin)"
+              className="h-7 rounded-md border border-border bg-surface-2 px-1 text-[11px] font-medium text-muted hover:text-text"
+            >
+              <option value="read">Read only</option>
+              <option value="draft">Drafts</option>
+            </select>
+          )}
           {isAdmin && (
             <button
               type="button"
@@ -1035,12 +1035,12 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                 )}
 
                 {/* Interactive Proposed Action Card */}
-                {msg.role === "assistant" && msg.proposedAction && (
-                  <ProposedActionCard
-                    action={msg.proposedAction}
+                {msg.role === "assistant" && msg.proposal && (
+                  <ProposalCard
+                    proposal={msg.proposal}
                     state={msg.actionState ?? { status: "pending" }}
-                    onConfirm={() => void handleConfirm(msg.id, msg.proposedAction!)}
-                    onCancel={() => handleCancelAction(msg.id)}
+                    onConfirm={() => void handleConfirm(msg.id, msg.proposal!)}
+                    onCancel={() => handleCancelAction(msg.id, msg.proposal!)}
                     onNavigate={handleNavigate}
                   />
                 )}
@@ -1263,112 +1263,56 @@ function AgentStepsAccordion({ steps }: { steps: AiToolTraceItem[] }) {
   );
 }
 
-function ProposedActionCard({
-  action,
+function ProposalCard({
+  proposal,
   state,
   onConfirm,
   onCancel,
   onNavigate,
 }: {
-  action: AiProposedAction;
+  proposal: AiProposal;
   state: ActionState;
   onConfirm: () => void;
   onCancel: () => void;
   onNavigate: (to: string) => void;
 }) {
-  const headerMeta = (() => {
-    switch (action.kind) {
+  const icon = (() => {
+    switch (proposal.kind) {
       case "create_task":
-        return { icon: <ListChecks className="h-4 w-4 text-accent" />, title: "Create Task" };
+        return <ListChecks className="h-4 w-4 text-accent" />;
       case "log_timesheet":
-        return { icon: <Clock3 className="h-4 w-4 text-accent" />, title: "Log Timesheet Entry" };
+        return <Clock3 className="h-4 w-4 text-accent" />;
       case "draft_invoice":
-        return { icon: <FileText className="h-4 w-4 text-accent" />, title: "Draft Invoice" };
-      case "draft_leave_request":
-        return { icon: <CalendarDays className="h-4 w-4 text-accent" />, title: "Submit Leave Request" };
-      case "navigate":
-        return { icon: <ArrowUpRight className="h-4 w-4 text-accent" />, title: "Suggested Navigation" };
+        return <FileText className="h-4 w-4 text-accent" />;
+      case "submit_leave_request":
+        return <CalendarDays className="h-4 w-4 text-accent" />;
+      default:
+        return <Sparkles className="h-4 w-4 text-accent" />;
     }
   })();
+  // What the card shows is built by the server from the stored proposal, not written by the model.
+  const { preview } = proposal;
+  const submits = proposal.tier === "T2";
 
   return (
     <div className="w-full max-w-[96%] rounded-xl border border-border-strong bg-surface p-3.5 shadow-sm">
       <div className="flex items-center gap-2 text-xs font-semibold text-text">
-        {headerMeta.icon}
-        <span>{headerMeta.title}</span>
+        {icon}
+        <span>{preview.title}</span>
+        <span className="ml-auto rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-muted">
+          {submits ? "Goes to others" : "Draft, yours"}
+        </span>
       </div>
 
-      <div className="mt-2.5 space-y-1.5 text-xs text-muted">
-        {action.kind === "create_task" && (
-          <>
-            <p className="font-medium text-text">{action.title}</p>
-            {action.description && <p className="whitespace-pre-wrap">{action.description}</p>}
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              <span className="rounded-md bg-surface-2 px-2 py-0.5 font-medium text-text">
-                {priorityBadge(action.priority)}
-              </span>
-              {action.dueDate && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-text">
-                  <Calendar className="h-3 w-3" />
-                  Due {action.dueDate}
-                </span>
-              )}
-              {action.assigneeEmail && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-text">
-                  <User className="h-3 w-3" />
-                  {action.assigneeEmail}
-                </span>
-              )}
-            </div>
-          </>
-        )}
-
-        {action.kind === "log_timesheet" && (
-          <>
-            <div className="flex flex-wrap items-center gap-2 text-text">
-              <span className="rounded-md bg-surface-2 px-2 py-0.5 font-semibold">{action.hours}h</span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5">
-                <Calendar className="h-3 w-3" />
-                {action.workDate}
-              </span>
-            </div>
-            <p className="pt-0.5 text-text">{action.notes}</p>
-          </>
-        )}
-
-        {action.kind === "draft_invoice" && (
-          <>
-            <p className="font-medium text-text">Client: {action.clientName}</p>
-            <p className="text-text">{action.description}</p>
-            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-text">
-              <span className="rounded-md bg-surface-2 px-2 py-0.5 font-mono font-semibold">
-                {(action.currency || "GHS").toUpperCase()}{" "}
-                {((action.quantity ?? 1) * action.unitPrice).toLocaleString(undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </span>
-              <span className="rounded-md bg-surface-2 px-2 py-0.5 text-muted">
-                Qty {action.quantity ?? 1} × {action.unitPrice.toLocaleString()}
-              </span>
-            </div>
-          </>
-        )}
-
-        {action.kind === "draft_leave_request" && (
-          <>
-            <div className="flex flex-wrap items-center gap-2 text-text">
-              <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 font-medium">
-                <Calendar className="h-3 w-3" />
-                {action.startDate} → {action.endDate}
-              </span>
-            </div>
-            <p className="pt-0.5 text-text">{action.reason}</p>
-          </>
-        )}
-
-        {action.kind === "navigate" && <p className="text-text">{action.label}</p>}
-      </div>
+      <dl className="mt-2.5 space-y-1.5 text-xs">
+        {preview.lines.map((line, i) => (
+          <div key={`${line.label}-${i}`} className="flex gap-2">
+            <dt className="w-20 shrink-0 text-muted">{line.label}</dt>
+            <dd className="min-w-0 flex-1 whitespace-pre-wrap break-words font-medium text-text">{line.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {preview.next && <p className="mt-2 text-xs text-muted">{preview.next}</p>}
 
       {/* Footer / Status */}
       <div className="mt-3 flex items-center gap-2">
@@ -1380,14 +1324,14 @@ function ProposedActionCard({
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition hover:bg-primary-hover"
             >
               <Check className="h-3.5 w-3.5" />
-              {action.kind === "navigate" ? "Open Page" : "Confirm & Execute"}
+              {submits ? "Confirm & submit" : "Confirm"}
             </button>
             <button
               type="button"
               onClick={onCancel}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-muted transition hover:text-text"
             >
-              Cancel
+              Decline
             </button>
           </>
         )}
@@ -1395,7 +1339,7 @@ function ProposedActionCard({
         {state.status === "confirming" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-            Executing…
+            Working…
           </span>
         )}
 
@@ -1421,7 +1365,14 @@ function ProposedActionCard({
         {state.status === "cancelled" && (
           <span className="inline-flex items-center gap-1 text-xs text-muted">
             <XCircle className="h-3.5 w-3.5" />
-            Cancelled — no changes made
+            Declined: no changes made
+          </span>
+        )}
+
+        {state.status === "expired" && (
+          <span className="inline-flex items-center gap-1 text-xs text-muted">
+            <Clock3 className="h-3.5 w-3.5" />
+            {state.message} Ask again for a fresh one.
           </span>
         )}
 
@@ -1459,6 +1410,7 @@ function ProposedActionCard({
           </div>
         )}
       </div>
+      <p className="mt-2 text-[10px] text-muted">Recorded under your name as done with Centra AI.</p>
     </div>
   );
 }

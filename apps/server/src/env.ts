@@ -44,6 +44,8 @@ export interface Env {
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   /** The vision model that reads receipts (default Llama 4 Scout). */
   RECEIPT_MODEL?: string;
+  /** Model for the Centra AI agent; falls back to RECEIPT_MODEL. Workers AI models only. */
+  AI_AGENT_MODEL?: string;
   /** Web push (lock-screen notices): the public and private VAPID keys, and who to contact. */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;

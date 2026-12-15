@@ -321,3 +321,33 @@ Remaining unknown: the "others" in the language list.
 ## 15. Approval
 
 Before any code: the owner gives the go-ahead for stage 0 (section 13 is settled). The first build task is stage 0, on its own branch, with this document as the contract. Nothing is committed to `main`, pushed or deployed without a separate go-ahead.
+
+## 16. Stage 0 build status (2026-12-15)
+
+Built on branch `claude/heuristic-jackson-b77b67`. Not merged, not deployed.
+
+**Done**
+
+| Design item | Where |
+|---|---|
+| `ai.ts` split into the registry layout | `apps/server/src/ai/`: `context`, `registry`, `tools-read`, `actions`, `proposals`, `runlog`, `prompt`, `parse`, `fallback`, `routes` |
+| Tool registry with module, tier, stage and the access test per tool; the model is told only the tools the person may use at the company's level | `registry.ts`, `prompt.ts` |
+| Reads follow the role that holds the data (decision 4): staff directory and headcount call the HR people list itself (officers and above); company expense counts need approver or above; Staff on Projects see their own tasks | `tools-read.ts` |
+| Proposals held on the server, preview built by the server, confirm by id only, runs once, 15 minute expiry, access re-read at confirm, decline | `proposals.ts`, `POST /api/ai/proposals/:id/confirm` and `/decline`; the old `/api/ai/confirm` is removed |
+| `draft_leave_request` renamed `submit_leave_request` and shown as T2 "Goes to others" | `actions.ts`, contracts |
+| Run log and tool-call log, metadata only, arguments redacted, 12 month retention in the daily cleanup | migration `0055_ai_agent.sql`, `runlog.ts`, `cleanup.ts` |
+| Hourly limit counted in the database, so it holds across instances | `runlog.ts` |
+| Per-company AI level (read, draft, act) set by that company's Admin, logged | `PATCH /api/ai/settings`, setting `ai_level`, default `draft` (today's behaviour) |
+| People and Admins see AI runs (`GET /api/ai/runs`, own or company) | `routes.ts` |
+| Broken model output never shown | `parse.ts`, `routes.ts` |
+| Agent model setting `AI_AGENT_MODEL`, falling back to `RECEIPT_MODEL` | `env.ts`, `context.ts` |
+| Chat panel shows the server-built preview card, Decline tells the server, expired and already-done states, an Admin level picker, a "recorded under your name" line | `AiAssistant.tsx`, `lib/ai.ts` |
+| Tests: role matrix for the read tools, invented tools refused, redaction, proposal flow (once only, wrong person, declined, expired, role removed, tampered body, level lowered, AI off), run visibility, limit, broken output | `apps/server/test/ai.test.ts` (19 tests) |
+
+**Not done, and why**
+
+- **Native tool calling and language spike:** needs a live Workers AI call. `scripts/ai-spike.mjs` is written and checked for syntax but has **not been run**. It needs your Cloudflare account id and an API token, and uses a few Neurons. Until it runs, the model protocol is unchanged (JSON text) and no language is confirmed as meeting the quality bar.
+- **"Done with AI" filter in the audit view and on the record history:** the activity entries are already marked (`ai.*` action, "via Centra AI" and a proposal id in the summary, under the person's email). The filter and the badge in the history screens are not built. The run list has an API but no screen yet.
+- **Step-up (passkey or code):** the proposal carries `needsStepUp` and confirm refuses T3, but no T3 tool exists yet, so the check itself comes with stage 3.
+- **Extracting route logic into shared functions** for the read tools (design 7): the staff directory now calls the HR function. The invoice, expense, task and stock reads still use their own SQL and are on the list for the stage 1 work, module by module.
+- **Quality set and injection tests** beyond the unit tests above.
