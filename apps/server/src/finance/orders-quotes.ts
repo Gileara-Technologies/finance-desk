@@ -94,7 +94,7 @@ ordersQuotesApi.post("/purchase-orders/:id/:action", async (c) => {
         description: `Purchase order **${saved.number}** was approved and issued to **${saved.supplier?.name || "Supplier"}**.`,
         fields: [
           { name: "PO #", value: String(saved.number || id), inline: true },
-          { name: "Supplier", value: saved.supplier?.name || "—", inline: true },
+          { name: "Supplier", value: saved.supplier?.name || "–", inline: true },
           { name: "Total", value: `GHS ${saved.total}`, inline: true },
           { name: "Company", value: companyName, inline: true },
           { name: "Approved by", value: email, inline: true },

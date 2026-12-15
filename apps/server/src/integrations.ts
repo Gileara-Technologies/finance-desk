@@ -306,8 +306,8 @@ async function deliverToWebhook(
           ...(resolvedUrl ? { url: resolvedUrl } : {}),
           color: payload.color,
           fields: (payload.fields ?? []).slice(0, 25).map((f) => ({
-            name: String(f.name || "—").slice(0, 256),
-            value: String(f.value || "—").slice(0, 1024),
+            name: String(f.name || "–").slice(0, 256),
+            value: String(f.value || "–").slice(0, 1024),
             inline: Boolean(f.inline),
           })),
           footer: { text: payload.footer.slice(0, 2048) },

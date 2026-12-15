@@ -334,7 +334,6 @@ function GroupPage() {
         icon={<Building2 />}
         title="Group view"
         badge={data ? <Badge tone="neutral">{data.year}</Badge> : undefined}
-        subtitle="Issued and paid invoices, and submitted, approved and paid expenditure, for this year. Each unit shows its own figures and the total for itself and the units beneath it."
         actions={
           ordered.length > 0 ? (
             <Button variant="secondary" size="sm" onClick={() => void handleExport()}>
@@ -359,7 +358,7 @@ function GroupPage() {
               <StatStrip aria-label="Group totals" cols={4}>
                 <MetricTile label="Invoiced" value={cedis(kpis.invoiced)} hint={`${kpis.invoices} invoice${kpis.invoices === 1 ? "" : "s"}`} tone="accent" />
                 <MetricTile label="Received" value={cedis(kpis.received)} hint={kpis.invoiced > 0 ? `${Math.round((kpis.received / kpis.invoiced) * 100)}% collected` : "Nothing invoiced yet"} tone="ok" />
-                <MetricTile label="Outstanding" value={cedis(kpis.outstanding)} hint="Issued, not yet received" tone={kpis.outstanding > 0 ? "warn" : "default"} />
+                <MetricTile label="Outstanding" value={cedis(kpis.outstanding)} tone={kpis.outstanding > 0 ? "warn" : "default"} />
                 <MetricTile
                   label="Paid out"
                   value={cedis(kpis.paid)}
@@ -475,9 +474,6 @@ function AdminSection({ adminUnits, allUnits }: { adminUnits: Unit[]; allUnits: 
             <h3 className="flex items-center gap-2 text-[13px] font-semibold text-text">
               <Building2 className="h-4 w-4 text-muted" aria-hidden /> Add a unit
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              Create a new subsidiary, division, or service unit under an existing unit in the hierarchy.
-            </p>
           </div>
           <div>
             <Button variant="secondary" size="sm" onClick={() => setAddUnitOpen(true)}>
@@ -491,9 +487,6 @@ function AdminSection({ adminUnits, allUnits }: { adminUnits: Unit[]; allUnits: 
             <h3 className="flex items-center gap-2 text-[13px] font-semibold text-text">
               <ImageIcon className="h-4 w-4 text-muted" aria-hidden /> Logo and icon
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              Upload a wide logo for expenditure headers or a square icon for invoices and the unit switcher.
-            </p>
           </div>
           <div>
             <Button variant="secondary" size="sm" onClick={() => setUploadAssetOpen(true)}>
@@ -507,9 +500,6 @@ function AdminSection({ adminUnits, allUnits }: { adminUnits: Unit[]; allUnits: 
             <h3 className="flex items-center gap-2 text-[13px] font-semibold text-text">
               <Users className="h-4 w-4 text-muted" aria-hidden /> People and access
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              Add people, set their job title and their role on each unit, or switch someone off.
-            </p>
           </div>
           <div>
             <a
@@ -527,7 +517,6 @@ function AdminSection({ adminUnits, allUnits }: { adminUnits: Unit[]; allUnits: 
         onOpenChange={setAddUnitOpen}
         size="sm"
         title="Add a unit"
-        description="New units appear immediately in the unit switcher and inherit settings from their parent."
         footer={
           <>
             <span className="text-xs text-muted">Prefix is printed on invoices &amp; vouchers</span>

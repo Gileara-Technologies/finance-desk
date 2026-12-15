@@ -111,7 +111,6 @@ function Documents() {
     <PageShell>
       <PageHeader
         title="Contracts & signable documents"
-        subtitle="Role-based contracts, NDAs, policies, and signed agreements — sent with live signing links or uploaded with their signing date."
         actions={
           data?.can.draft ? (
             <>
@@ -187,7 +186,7 @@ function Documents() {
                     <EmptyState
                       compact
                       title={search.trim() ? "No matching contract documents" : show === "open" ? "No document is under way." : "No contract documents yet."}
-                      description="Issue a contract or NDA above, attach any supporting PDF, and send a live signing link — or upload an already-signed copy."
+                      description="Issue a contract or NDA above, attach any supporting PDF, and send a live signing link, or upload an already-signed copy."
                     />
                   }
                 />
@@ -250,12 +249,12 @@ function IssueDocDialog({ onClose }: { onClose: () => void }) {
     const out: { label: string; value: string }[] = [
       {
         label: "Employee",
-        value: selectedEmployee ? `${selectedEmployee.name} (${selectedEmployee.jobTitle || selectedEmployee.entityName})` : "—",
+        value: selectedEmployee ? `${selectedEmployee.name} (${selectedEmployee.jobTitle || selectedEmployee.entityName})` : "–",
       },
       { label: "Document type", value: CONTRACT_DOC_KIND_LABEL[kind] },
       {
         label: "Template",
-        value: selectedTemplate ? `${selectedTemplate.title} — ${selectedTemplate.entityName}` : "Best match by role & company",
+        value: selectedTemplate ? `${selectedTemplate.title} · ${selectedTemplate.entityName}` : "Best match by role & company",
       },
     ];
     if (roleType.trim()) out.push({ label: "Role type", value: roleType.trim() });
@@ -293,7 +292,7 @@ function IssueDocDialog({ onClose }: { onClose: () => void }) {
               <option value="">Choose an employee…</option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} — {p.jobTitle || p.entityName} ({p.id})
+                  {p.name} · {p.jobTitle || p.entityName} ({p.id})
                 </option>
               ))}
             </Select>
@@ -313,7 +312,7 @@ function IssueDocDialog({ onClose }: { onClose: () => void }) {
               {matchingTemplates.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.title}
-                  {t.roleType ? ` (${t.roleType})` : ""} — {t.entityName}
+                  {t.roleType ? ` (${t.roleType})` : ""} · {t.entityName}
                 </option>
               ))}
             </Select>
@@ -449,7 +448,7 @@ function UploadSignedDialog({ onClose }: { onClose: () => void }) {
             <option value="">Choose an employee…</option>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} — {p.jobTitle || p.entityName} ({p.id})
+                {p.name} · {p.jobTitle || p.entityName} ({p.id})
               </option>
             ))}
           </Select>
@@ -537,7 +536,6 @@ function Recommend({ rows }: { rows: Ending[] }) {
   const [open, setOpen] = useState<Ending | null>(null);
   return (
     <FlatSection title="Contracts ending in your team" badge={<Badge tone="warn">{rows.length}</Badge>}>
-      <p className="pt-2 pb-1 text-xs text-muted">Tell HR whether you recommend renewing each one. HR decides and prepares the renewal.</p>
       <ul className="divide-y divide-border">
         {rows.map((r) => (
           <li key={r.contractId} className="flex flex-wrap items-center justify-between gap-3 py-3 transition-colors hover:bg-surface-2/40">

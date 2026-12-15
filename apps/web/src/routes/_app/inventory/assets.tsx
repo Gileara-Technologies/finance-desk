@@ -77,7 +77,7 @@ const MAINT_STATUS_TONE: Record<InvMaintenanceStatus, "ok" | "warn" | "danger" |
 };
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const d = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return iso;
   return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", {
@@ -88,7 +88,7 @@ function formatDay(iso?: string | null) {
 }
 
 function formatDateTime(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
   return dt.toLocaleString("en-GB", {
@@ -105,7 +105,7 @@ function formatPesewas(pesewas: number) {
 }
 
 function formatCedisString(val?: string | null) {
-  if (!val) return "—";
+  if (!val) return "–";
   const n = Number(val);
   if (!Number.isFinite(n)) return `GHS ${val}`;
   return `GHS ${n.toLocaleString("en-GH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -221,13 +221,13 @@ function InventoryAssetsPage() {
   const warehouseName = useMemo(() => {
     const m = new Map<string, string>();
     for (const w of options?.warehouses ?? []) m.set(w.id, w.name);
-    return (id?: string | null) => (id ? m.get(id) || id : "—");
+    return (id?: string | null) => (id ? m.get(id) || id : "–");
   }, [options?.warehouses]);
 
   const unitName = useMemo(() => {
     const m = new Map<string, string>();
     for (const u of options?.units ?? []) m.set(u.id, u.name);
-    return (id?: string | null) => (id ? m.get(id) || id : "—");
+    return (id?: string | null) => (id ? m.get(id) || id : "–");
   }, [options?.units]);
 
   const filteredAssets = useMemo(() => {
@@ -385,7 +385,7 @@ function InventoryAssetsPage() {
               )}
             </div>
           ) : (
-            <span className="text-muted">—</span>
+            <span className="text-muted">–</span>
           );
         },
       },
@@ -455,8 +455,7 @@ function InventoryAssetsPage() {
     <PageShell>
       <PageHeader
         icon={<ShieldCheck />}
-        title="Fixed Assets & Custody"
-        badge={<Badge tone="neutral">{assets.length}</Badge>}
+        title="Fixed assets and custody"
         actions={(options?.canOperate || options?.canManage) ? primaryAction : undefined}
         tabs={
           <SectionTabs<TabId>
@@ -585,7 +584,7 @@ function InventoryAssetsPage() {
                   {assets.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.assetTag ? `[${a.assetTag}] ` : ""}
-                      {a.name} — {personName(a.custodianUserId)}
+                      {a.name} · {personName(a.custodianUserId)}
                     </option>
                   ))}
                 </Select>
@@ -636,7 +635,7 @@ function InventoryAssetsPage() {
                   <div className="overflow-x-auto">
                     <table className="stack-table w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                        <tr className="border-b border-border text-xs text-muted">
                           <th className="py-2.5 pr-4 font-semibold">Event</th>
                           <th className="px-3 py-2.5 font-semibold">From → To</th>
                           <th className="px-3 py-2.5 font-semibold">Location &amp; Condition</th>
@@ -666,7 +665,7 @@ function InventoryAssetsPage() {
                                 )}
                               </td>
                               <td data-label="Location & Condition" className="px-3 py-2.5">
-                                <div>{c.location || "—"}</div>
+                                <div>{c.location || "–"}</div>
                                 <Badge tone={CONDITION_TONE[c.condition]} className="mt-0.5">
                                   {INV_ASSET_CONDITION_LABEL[c.condition]}
                                 </Badge>
@@ -727,7 +726,7 @@ function InventoryAssetsPage() {
 
             {/* Maintenance log for selected asset */}
             {activeAssetId && (
-              <FlatSection title={`Maintenance log${detail ? ` — ${detail.asset.name}` : ""}`}>
+              <FlatSection title={`Maintenance log${detail ? `: ${detail.asset.name}` : ""}`}>
                 {assetDetailQuery.isLoading ? (
                   <div className="py-4"><TableSkeleton rows={4} /></div>
                 ) : (detail?.maintenance ?? []).length === 0 ? (
@@ -743,7 +742,7 @@ function InventoryAssetsPage() {
                   <div className="overflow-x-auto">
                     <table className="stack-table w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                        <tr className="border-b border-border text-xs text-muted">
                           <th className="py-2.5 pr-4 font-semibold">Type &amp; Vendor</th>
                           <th className="px-3 py-2.5 font-semibold">Scheduled</th>
                           <th className="px-3 py-2.5 font-semibold">Completed</th>
@@ -810,7 +809,7 @@ function InventoryAssetsPage() {
                 <div className="overflow-x-auto">
                   <table className="stack-table w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                      <tr className="border-b border-border text-xs text-muted">
                         <th className="py-2.5 pr-4 font-semibold">Asset</th>
                         <th className="px-3 py-2.5 font-semibold">Custodian</th>
                         <th className="px-3 py-2.5 font-semibold">Warranty expires</th>
@@ -893,7 +892,7 @@ function InventoryAssetsPage() {
                 <div className="overflow-x-auto">
                   <table className="stack-table w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                      <tr className="border-b border-border text-xs text-muted">
                         <th className="py-2.5 pr-4 font-semibold">Asset</th>
                         <th className="px-3 py-2.5 font-semibold">Custodian</th>
                         <th className="px-3 py-2.5 font-semibold">Location</th>
@@ -922,7 +921,7 @@ function InventoryAssetsPage() {
                               {personName(a.custodianUserId)}
                             </td>
                             <td data-label="Location" className="px-3 py-2.5">
-                              {[a.warehouseId ? warehouseName(a.warehouseId) : "", a.location].filter(Boolean).join(" · ") || "—"}
+                              {[a.warehouseId ? warehouseName(a.warehouseId) : "", a.location].filter(Boolean).join(" · ") || "–"}
                             </td>
                             <td data-label="Condition" className="px-3 py-2.5">
                               <Badge tone={CONDITION_TONE[a.condition]}>{INV_ASSET_CONDITION_LABEL[a.condition]}</Badge>
@@ -951,7 +950,7 @@ function InventoryAssetsPage() {
             </FlatSection>
 
             {detail && (
-              <FlatSection title={`Verification history — ${detail.asset.name}`}>
+              <FlatSection title={`Verification history: ${detail.asset.name}`}>
                 {verifications.length === 0 ? (
                   <div className="py-6">
                     <EmptyState
@@ -965,7 +964,7 @@ function InventoryAssetsPage() {
                   <div className="overflow-x-auto">
                     <table className="stack-table w-full text-left text-sm">
                       <thead>
-                        <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                        <tr className="border-b border-border text-xs text-muted">
                           <th className="py-2.5 pr-4 font-semibold">Verified on</th>
                           <th className="px-3 py-2.5 font-semibold">Verified by</th>
                           <th className="px-3 py-2.5 font-semibold">Location</th>
@@ -983,13 +982,13 @@ function InventoryAssetsPage() {
                               {personName(v.actorUserId)}
                             </td>
                             <td data-label="Location" className="px-3 py-2.5">
-                              {v.location || "—"}
+                              {v.location || "–"}
                             </td>
                             <td data-label="Condition" className="px-3 py-2.5">
                               <Badge tone={CONDITION_TONE[v.condition]}>{INV_ASSET_CONDITION_LABEL[v.condition]}</Badge>
                             </td>
                             <td data-label="Notes" className="py-2.5 pl-3 text-muted">
-                              {v.note || "—"}
+                              {v.note || "–"}
                             </td>
                           </tr>
                         ))}
@@ -1260,49 +1259,49 @@ function RegisterAssetDialog({
     },
     {
       id: "review",
-      title: "Review & Save",
+      title: "Review and save",
       subtitle: "Confirm all details before capitalising the asset in Finance Books and Inventory.",
       content: (
         <div className="grid gap-4">
           <dl className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-surface-2/40 p-4 text-sm sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Asset</dt>
+              <dt className="text-[11px] font-semibold text-muted">Asset</dt>
               <dd className="mt-0.5 font-medium text-text">
-                {name.trim() || "—"}
+                {name.trim() || "–"}
                 {assetTag.trim() ? <span className="ml-2 font-mono text-xs text-muted">{assetTag.trim()}</span> : null}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Category &amp; Serial</dt>
+              <dt className="text-[11px] font-semibold text-muted">Category &amp; Serial</dt>
               <dd className="mt-0.5 text-text">
                 {category.trim() || "Equipment"}
                 {serial.trim() ? ` · S/N ${serial.trim()}` : ""}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Condition</dt>
+              <dt className="text-[11px] font-semibold text-muted">Condition</dt>
               <dd className="mt-0.5">
                 <Badge tone={CONDITION_TONE[condition]}>{INV_ASSET_CONDITION_LABEL[condition]}</Badge>
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Acquisition cost</dt>
+              <dt className="text-[11px] font-semibold text-muted">Acquisition cost</dt>
               <dd className="mt-0.5 font-mono font-medium tabular-nums text-text">{formatCedisString(cost)}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Depreciation</dt>
+              <dt className="text-[11px] font-semibold text-muted">Depreciation</dt>
               <dd className="mt-0.5 tabular-nums text-text">
                 {lifeMonths} months · Residual {formatCedisString(residual || "0")}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Acquired &amp; source</dt>
+              <dt className="text-[11px] font-semibold text-muted">Acquired &amp; source</dt>
               <dd className="mt-0.5 text-text">
                 {formatDay(acquiredOn)} · {sourceLabel}
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Location &amp; warranty</dt>
+              <dt className="text-[11px] font-semibold text-muted">Location &amp; warranty</dt>
               <dd className="mt-0.5 text-text">
                 {[selectedWarehouse?.name, location.trim()].filter(Boolean).join(" · ") || "Not specified"}
                 {warrantyExpiresOn ? ` · Warranty ${formatDay(warrantyExpiresOn)}` : ""}
@@ -1310,7 +1309,7 @@ function RegisterAssetDialog({
             </div>
             {notes.trim() && (
               <div className="sm:col-span-2">
-                <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Notes</dt>
+                <dt className="text-[11px] font-semibold text-muted">Notes</dt>
                 <dd className="mt-0.5 text-muted">{notes.trim()}</dd>
               </div>
             )}
@@ -1411,21 +1410,21 @@ function EditAssetDialog({
         {/* Finance accounting summary alongside custody */}
         <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-surface-2/50 p-3 text-sm sm:grid-cols-4">
           <div>
-            <dt className="text-xs uppercase tracking-wide text-muted">Acquisition cost</dt>
+            <dt className="text-xs text-muted">Acquisition cost</dt>
             <dd className="font-mono font-medium tabular-nums">{formatPesewas(asset.costPesewas)}</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-muted">Finance book value</dt>
+            <dt className="text-xs text-muted">Finance book value</dt>
             <dd className="font-mono font-medium tabular-nums">
               {financeInfo ? formatCedisString(financeInfo.bookValue) : "See Finance Books"}
             </dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-muted">Useful life</dt>
+            <dt className="text-xs text-muted">Useful life</dt>
             <dd className="tabular-nums">{asset.lifeMonths} months</dd>
           </div>
           <div>
-            <dt className="text-xs uppercase tracking-wide text-muted">Custodian</dt>
+            <dt className="text-xs text-muted">Custodian</dt>
             <dd className="font-medium">{personName(asset.custodianUserId)}</dd>
           </div>
         </dl>
@@ -1668,7 +1667,7 @@ function CustodyActionDialog({
             </Select>
           </Field>
           <Field label="Physical location" htmlFor="ca-loc" className="sm:col-span-2">
-            <Input id="ca-loc" placeholder="e.g. Accra HQ — Operations Desk 4" value={location} onChange={(e) => setLocation(e.target.value)} />
+            <Input id="ca-loc" placeholder="e.g. Accra HQ, Operations Desk 4" value={location} onChange={(e) => setLocation(e.target.value)} />
           </Field>
         </div>
 
@@ -1814,7 +1813,7 @@ function LogMaintenanceDialog({
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={`Log maintenance — ${assetName}`}
+      title={`Log maintenance: ${assetName}`}
       description="Schedule preventive servicing or record a repair, inspection, or calibration."
       size="md"
       footer={

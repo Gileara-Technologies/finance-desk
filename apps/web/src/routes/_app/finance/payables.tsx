@@ -578,7 +578,7 @@ function PayablesPage() {
         <StatStrip cols={isFinance ? 4 : 2} aria-label="Payables summary">
           <MetricTile
             label="Suppliers"
-            value={String(suppliersData?.suppliers.length ?? "—")}
+            value={String(suppliersData?.suppliers.length ?? "–")}
             hint={missingTinCount ? `${missingTinCount} active missing TIN` : "All active suppliers have TINs"}
             tone={missingTinCount > 0 ? "warn" : "accent"}
           />
@@ -592,13 +592,13 @@ function PayablesPage() {
               />
               <MetricTile
                 label="Open staff advances"
-                value={advancesData ? cedis(advancesData.outstanding) : "—"}
+                value={advancesData ? cedis(advancesData.outstanding) : "–"}
                 hint={advancesData ? `${advancesData.open} open advance${advancesData.open === 1 ? "" : "s"}` : "Loading…"}
                 tone={advancesData && advancesData.open > 0 ? "warn" : "ok"}
               />
               <MetricTile
                 label={`WHT (${whtMonth})`}
-                value={whtData ? cedis(whtData.totals.withheld) : "—"}
+                value={whtData ? cedis(whtData.totals.withheld) : "–"}
                 hint={whtData ? `Due ${niceDate(whtData.dueOn)}` : "Loading…"}
               />
             </>
@@ -772,7 +772,7 @@ function PayablesPage() {
                   columns={whtColumns}
                   rows={whtData.rows}
                   rowKey={(r) => r.id}
-                  empty={<EmptyState compact title="No withholding tax this month" description="Withholding deducted from supplier payments will appear here with GRA certificates." />}
+                  empty={<EmptyState compact title="No withholding tax this month" description="No withholding yet." />}
                 />
               )
             )}
@@ -991,7 +991,7 @@ function SupplierDialog({
           Registered for VAT (their invoices carry input VAT)
         </label>
 
-        <h3 className="border-t border-border pt-3 text-xs font-semibold uppercase tracking-wide text-muted">Bank</h3>
+        <h3 className="border-t border-border pt-3 text-xs font-semibold text-muted">Bank</h3>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Bank" htmlFor="sup-bank">
             <Input id="sup-bank" maxLength={80} value={bankName} onChange={(e) => setBankName(e.target.value)} />
@@ -1007,7 +1007,7 @@ function SupplierDialog({
           </Field>
         </div>
 
-        <h3 className="border-t border-border pt-3 text-xs font-semibold uppercase tracking-wide text-muted">Mobile money</h3>
+        <h3 className="border-t border-border pt-3 text-xs font-semibold text-muted">Mobile money</h3>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Network" htmlFor="sup-momo-net">
             <Select id="sup-momo-net" value={momoNetwork} onChange={(e) => setMomoNetwork(e.target.value)}>
@@ -1306,7 +1306,7 @@ function WhtCertificateDialog({ certificate, company, onClose }: { certificate: 
     >
       {certificate && (
         <div className="grid gap-4 text-sm">
-          {company && <p className="text-xs font-medium uppercase tracking-wide text-muted">{company}</p>}
+          {company && <p className="text-xs font-medium text-muted">{company}</p>}
           <dl className="grid gap-2 rounded-lg border border-border bg-surface-2/40 p-4 sm:grid-cols-2">
             <div>
               <dt className="text-xs text-muted">Certificate</dt>

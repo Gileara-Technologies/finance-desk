@@ -2,7 +2,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
-const badge = cva("inline-flex select-none items-center rounded-md px-2 py-0.5 text-[11px] font-medium leading-4 tabular-nums", {
+const badge = cva("inline-flex select-none items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-medium leading-4 tabular-nums", {
   variants: {
     variant: {
       soft: "",

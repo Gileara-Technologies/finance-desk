@@ -4,8 +4,8 @@ Written 2026-12-05 after the layout review. Every page in `apps/web` follows the
 
 ## What the owner has asked for
 
-- Keep the look and behaviour of 0.16 (dark sidebar, Centra colours, the sheet and wizard layouts), not a set of stacked cards.
-- Phones get stacked cards for tables, a drawer menu, and sheets that rise from the bottom.
+- Keep the look and behaviour of 0.16 (dark sidebar, Centra colours, the sheet and wizard layouts). Page content sits in cards on a tinted background (decision of 2026-12-14); sidebars stay as they are.
+- Phones keep real, sortable tables that fit their card, plus a drawer menu, and sheets that rise from the bottom.
 - Nothing scrolls sideways by accident. A page never gets wider than the screen.
 - No empty holes in a layout. If a row has room, something fills it or the row shrinks.
 
@@ -16,7 +16,7 @@ Written 2026-12-05 after the layout review. Every page in `apps/web` follows the
 3. **Cards are for a single thing.** One summary, one record, one notice. A grid of cards holding a list of records is the wrong shape: use a list or a table.
 4. **Read left to right, top to bottom.** Title, then the one sentence of what the page is for, then the tabs, then the filters, then the data, then the actions that act on the data.
 5. **Primary action is one.** A page has at most one filled (primary) button in view. Export, Print and Save PDF are secondary.
-6. **Tables become cards on a phone.** Every table has real `th` headers so the phone can label each cell. Cells with no header are not shown on the phone.
+6. **Tables stay tables.** At every width, records are a table with real `th` headers that sort it (owner decision 2026-12-14). A table is never wider than its card: cells wrap, then the least important columns move under the row's title (`lib/fitTables.ts`, owner decision 2026-12-15). Only a table that is a form (line items) stacks into fields.
 7. **Forms ask one thing per step.** Long forms use the wizard: one step on screen, Back and Next at the foot, the current step named above.
 8. **Errors say what to do next.** "Use a number for the discount" beats "Invalid value".
 
@@ -30,20 +30,13 @@ Every page is built from the same five zones, in this order. On a phone they sta
 | 2. Sections | Tabs | Own row, swipes sideways, no scrollbar | One row |
 | 3. Fields | Search, selects, dates (`cx-fields`) | Two columns; search and a lone last field span both | One line, wraps |
 | 4. Actions | Buttons for this page (`cx-actions`) | Two equal columns; a lone last button spans both | One line |
-| 5. Records | Table or list | A plain divided list inside its card, never a box inside a box | Table |
+| 5. Records | Table or list | A table that fits its card, never a box inside a box | Table |
 
 Fields: the name sits in the field's outline (`cx-field`, built into `Field`), not above or beside it.
 
 Buttons on a phone (`cx-actions`): two to a row. With an odd number, the last takes the whole row. The main button goes last. A group that stands on the page by itself sits in a panel (`cx-panel`).
 
-Rules for records on a phone:
-
-- The first column is the record's heading. It has no label.
-- Each other column is one line: label on the left, value on the right. Long or rich values go under their label.
-- An empty value takes no line.
-- A message row ("Nothing this month") is plain text, with no label.
-- A totals row is a shaded summary that names each figure.
-- Row buttons sit together on their own line at the foot of the record, aligned right.
+Line-item forms on a phone stack: the first column heads the line, each other field keeps its label, and the row buttons sit at its foot.
 
 List and document pages (Invoices, Expenditure): a phone shows **either** the list **or** the open record, with a "Back to list" button. A desktop shows both side by side.
 
@@ -53,7 +46,7 @@ List and document pages (Invoices, Expenditure): a phone shows **either** the li
 |---|---|---|
 | Sections of one page | Underlined tab row, one line, sideways scroll if needed | `SectionTabs` (`components/ui/section-tabs.tsx`) |
 | Filter and act on a list | Bar with filters in a grid and actions on the right | `Toolbar` (`components/ui/toolbar.tsx`) |
-| Phone table | Stacked cards, one labelled line per column | `stack-table` rule in `styles.css`, applied by the shell |
+| Any table | Real table that fits its box, sortable headings | `fitTables` and `sortTables` (`lib/`), applied by the shell |
 | Long input | Wizard, one step at a time | `.cx-wizard` pattern from 0.16 |
 | Notices, unit list | Popover that stays inside the screen | `collisionPadding` on the popover; width `min(24rem, 100vw - 1rem)` |
 | Page width | Sections never wider than the screen on a phone | `main > *` rule in `styles.css` |
@@ -64,6 +57,28 @@ List and document pages (Invoices, Expenditure): a phone shows **either** the li
 - On a phone a two-column field grid: an odd last field spans two columns (`Toolbar` does this). Never leave a hole.
 - Buttons in a row wrap onto their own line. They never sit beside a field that wraps.
 - Tab labels never wrap. Long labels shorten, or the row scrolls.
+
+## Card spacing
+
+- Cards, stat strips and filter bars that stack are **16px apart on a phone and 24px from 768px up**. The parent sets it with `gap`; a card never carries its own margin to make room.
+- Use the layout parts that already carry the gap: `PageBody`, `SplitCanvas` (both columns) and `InspectorRail`. A page that needs its own wrapper around cards uses `flex flex-col gap-4 md:gap-6`.
+- Tiles inside one stat strip are 12px apart on a phone and 16px from 640px up. They are one group, not separate cards.
+- A card inside a card is a step down: 12px corners, no shadow, and no second header bar.
+- Check: paste `apps/web/scripts/card-gap-check.js` into the console of the running app at 375 and 1280 wide. It lists every pair of stacked cards less than 12px apart. An empty list is a pass.
+
+## Spacing and type scale
+
+- Inside a card: header `px-5 py-3` (`md:px-6`), body `px-5 py-4` (`md:px-6`). Use `Card`, `FlatSection` or `InspectorSection`; do not write a card by hand.
+- Between stacked cards: see Card spacing. Between a label and its field: 6px. Between fields in a form: 16px. Between table rows: set by the grid.
+- Corners: cards 16px, boxes inside a card 12px, controls 8px.
+- Shadows only on things that float (menus, dialogs, toasts) and on the invoice and expenditure paper sheets.
+- Text sizes: 11px (meta and badges, the floor), 12px (labels, hints), 13px (dense tables), 14px (body and card titles), 16px (page titles). No other sizes; Tailwind `text-xs`, `text-[13px]`, `text-sm`, `text-base` cover them.
+- Card titles are 14px semibold. A section is never larger than the page title.
+- Words: sentence case everywhere ("Fixed assets"), "and" rather than "&", "Unit" for the company or component a record belongs to, "Overview" for each module's first page ("Home" for Centra).
+
+## Page headers
+
+- A page title carries no count badge. The stat tiles or the list itself already show the number. A badge in the header is only for something that needs action ("3 waiting", "5 unread") and is left out when it is zero.
 
 ## Touch and size
 
@@ -78,8 +93,9 @@ Before a page is called done, check it at 375px (phone) and 1280px (desktop) in 
 1. No horizontal scroll on the page.
 2. No empty space in a row or grid.
 3. Tabs on one line; filters and actions in their places.
-4. Every table reads as cards on the phone, with a label on each cell.
+4. No table is wider than its card at any width.
 5. One primary action in view.
+6. Stacked cards are not closer than 12px (the card spacing check).
 
 ## Where this comes from
 

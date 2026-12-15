@@ -99,7 +99,7 @@ export function MarkdownMessage({ content }: { content: string }) {
       blocks.push(
         <div key={`code-${i}`} className="my-2 overflow-hidden rounded-lg border border-border bg-surface">
           {lang && (
-            <div className="border-b border-border bg-surface-2 px-3 py-1 font-mono text-[10px] font-medium uppercase tracking-wider text-muted">
+            <div className="border-b border-border bg-surface-2 px-3 py-1 font-mono text-[11px] font-medium text-muted">
               {lang}
             </div>
           )}
@@ -120,7 +120,7 @@ export function MarkdownMessage({ content }: { content: string }) {
         level === 1
           ? "mt-3 mb-1.5 text-base font-semibold text-text first:mt-0"
           : level === 2
-            ? "mt-3 mb-1.5 text-[15px] font-semibold text-text first:mt-0"
+            ? "mt-3 mb-1.5 text-sm font-semibold text-text first:mt-0"
             : "mt-2.5 mb-1 text-sm font-semibold text-text first:mt-0";
       blocks.push(
         <div key={`h-${i}`} className={cls}>

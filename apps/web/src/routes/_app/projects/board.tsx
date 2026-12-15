@@ -195,9 +195,7 @@ function ProjectsBoardPage() {
     <PageShell>
       <PageHeader
         icon={<Kanban />}
-        title="Task Board"
-        subtitle="Visualise work across workflow stages. Filter by department to view its custom workflow columns."
-        badge={<Badge tone="neutral">{filteredTasks.length} tasks</Badge>}
+        title="Task board"
         actions={
           <Button variant="secondary" size="sm" onClick={() => void navigate({ to: "/projects/tasks" })}>
             <List className="h-3.5 w-3.5" aria-hidden /> All Tasks
@@ -286,7 +284,7 @@ function ProjectsBoardPage() {
                     className="flex w-[280px] shrink-0 flex-col gap-2.5 rounded-lg border border-border bg-surface-2/40 p-3 sm:w-[300px]"
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
-                      <h2 className="truncate text-xs font-semibold uppercase tracking-[0.04em] text-text/80">
+                      <h2 className="truncate text-xs font-semibold text-text/80">
                         {col.label}
                       </h2>
                       <Badge tone={stageTone(col.id)}>{items.length}</Badge>
@@ -297,7 +295,7 @@ function ProjectsBoardPage() {
                         No tasks in {col.label}
                       </div>
                     ) : (
-                      <div className="flex flex-col gap-2">
+                      <div className="flex flex-col gap-3">
                         {items.map((task) => {
                           const overdue = isOverdue(task);
                           const taskStages = stagesForTask(task);

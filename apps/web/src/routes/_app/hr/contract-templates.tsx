@@ -49,7 +49,6 @@ function Templates() {
     <PageShell>
       <PageHeader
         title="Contract templates"
-        subtitle="A company's own template is used before the group's. HR admins keep them; the starters are plain wording to rewrite."
         actions={
           <>
             <Link
@@ -314,7 +313,6 @@ function TemplateDialog({ data, template, onClose }: { data: ContractTemplates; 
         </Field>
         <div className="space-y-2 rounded-md border border-border p-3 sm:col-span-2">
           <p className="text-sm font-medium">Fields the employee fills in before signing</p>
-          <p className="text-xs text-muted">Add fields like National ID / Ghana Card, Residential Address, or Start Date Confirmation.</p>
           <div className="flex gap-2">
             <Input
               value={newFieldLabel}

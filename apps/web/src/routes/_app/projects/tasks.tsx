@@ -114,7 +114,7 @@ function priorityTone(priority: PmTaskPriority): "neutral" | "ok" | "warn" | "da
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const d = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return iso;
   return new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", {
@@ -268,7 +268,7 @@ function ProjectsTasksPage() {
     }
     if (task.departmentName) return task.departmentName;
     if (task.departmentId) return departmentNameById.get(task.departmentId) || task.departmentId;
-    return "—";
+    return "–";
   }
 
   const columns = useMemo<DataGridColumn<PmTask>[]>(
@@ -461,7 +461,7 @@ function ProjectsTasksPage() {
           PM_TASK_CATEGORY_LABEL[t.category],
           t.assignees.map((a) => a.name).join("; ") || "Unassigned",
           proj,
-          dept === "—" ? "" : dept,
+          dept === "–" ? "" : dept,
           t.dueDate ? t.dueDate.slice(0, 10) : "",
           subtaskProgress,
           recurrence,
@@ -478,8 +478,7 @@ function ProjectsTasksPage() {
     <PageShell>
       <PageHeader
         icon={<ListChecks />}
-        title="All Tasks"
-        badge={<Badge tone="neutral">{counts.active} active</Badge>}
+        title="All tasks"
         actions={
           <Button size="sm" onClick={() => setCreateOpen(true)} disabled={!options}>
             <Plus className="h-4 w-4" /> New task
@@ -635,7 +634,7 @@ function ProjectsTasksPage() {
             ? previewTask.projectName || (previewTask.projectId ? projectNameById.get(previewTask.projectId) ?? null : null)
             : null
         }
-        departmentLabel={previewTask ? departmentLabel(previewTask) : "—"}
+        departmentLabel={previewTask ? departmentLabel(previewTask) : "–"}
         onClose={() => setPreviewTaskId(null)}
         onPopOut={(id) => {
           setPreviewTaskId(null);
@@ -728,7 +727,7 @@ function TaskPreviewSheet({
 
           {/* Core metadata inspector */}
           <section aria-label="Task metadata">
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <h3 className="mb-2 text-[11px] font-semibold text-muted">
               Details
             </h3>
             <div className="rounded-lg border border-border bg-surface-2/40 px-3.5 py-1">
@@ -740,7 +739,7 @@ function TaskPreviewSheet({
                 label="Priority"
                 value={<Badge tone={priorityTone(task.priority)}>{PM_TASK_PRIORITY_LABEL[task.priority]}</Badge>}
               />
-              <InspectorRow label="Project" value={projectLabel ?? "—"} />
+              <InspectorRow label="Project" value={projectLabel ?? "–"} />
               <InspectorRow label="Department" value={departmentLabel} />
               <InspectorRow label="Category" value={PM_TASK_CATEGORY_LABEL[task.category]} />
               <InspectorRow label="Visibility" value={PM_TASK_VISIBILITY_LABEL[task.visibility]} />
@@ -779,7 +778,7 @@ function TaskPreviewSheet({
           {subtaskTotal > 0 && (
             <section aria-label="Subtask progress">
               <div className="mb-1.5 flex items-center justify-between gap-2">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <h3 className="text-[11px] font-semibold text-muted">
                   Subtasks
                 </h3>
                 <span className="text-xs font-medium tabular-nums text-text">
@@ -805,7 +804,7 @@ function TaskPreviewSheet({
           {/* Assignees */}
           <section aria-label="Assignees">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <h3 className="text-[11px] font-semibold text-muted">
                 Assignees
               </h3>
               <span className="text-xs tabular-nums text-muted">{task.assignees.length}</span>
@@ -836,7 +835,7 @@ function TaskPreviewSheet({
           {/* Labels */}
           {task.labels.length > 0 && (
             <section aria-label="Labels">
-              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <h3 className="mb-2 text-[11px] font-semibold text-muted">
                 Labels
               </h3>
               <div className="flex flex-wrap gap-1.5">
@@ -854,7 +853,7 @@ function TaskPreviewSheet({
 
           {/* Description */}
           <section aria-label="Description">
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted">
+            <h3 className="mb-2 text-[11px] font-semibold text-muted">
               Description
             </h3>
             {task.description.trim() ? (
@@ -1254,7 +1253,7 @@ function CreateTaskDialog({
             </Button>
           </div>
           {assignees.length === 0 ? (
-            <p className="text-xs text-muted">No assignees added yet. You can assign people now or after creating the task.</p>
+            <p className="text-xs text-muted">No assignees yet.</p>
           ) : (
             assignees.map((row, idx) => (
               <div
@@ -1276,7 +1275,7 @@ function CreateTaskDialog({
                       {options.people.map((person) => (
                         <option key={person.id} value={person.id}>
                           {person.name}
-                          {person.title ? ` — ${person.title}` : ""} ({person.email})
+                          {person.title ? `, ${person.title}` : ""} ({person.email})
                         </option>
                       ))}
                     </Select>

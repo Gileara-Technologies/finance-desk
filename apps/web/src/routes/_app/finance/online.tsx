@@ -259,10 +259,10 @@ function OnlinePaymentsPage() {
         {data && (
           <>
             <StatStrip aria-label="Totals" cols={4}>
-              <MetricTile label="Collected" value={`GHS ${gh(data.totals.gross)}`} hint="Paid online, not refunded" tone="accent" />
-              <MetricTile label="Paystack fees" value={`GHS ${gh(data.totals.fees)}`} hint="In the books as a cost" />
+              <MetricTile label="Collected" value={`GHS ${gh(data.totals.gross)}`} tone="accent" />
+              <MetricTile label="Paystack fees" value={`GHS ${gh(data.totals.fees)}`} />
               <MetricTile label="Net to the bank" value={`GHS ${gh(data.totals.net)}`} hint="What Paystack pays out" tone="ok" />
-              <MetricTile label="To refund" value={toRefundCount} hint="Refused payments" tone={toRefundCount > 0 ? "warn" : "default"} />
+              <MetricTile label="To refund" value={toRefundCount} tone={toRefundCount > 0 ? "warn" : "default"} />
             </StatStrip>
 
             <FilterBar>

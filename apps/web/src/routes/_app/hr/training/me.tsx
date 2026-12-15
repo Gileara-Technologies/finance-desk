@@ -26,7 +26,6 @@ function MyTrainingPage() {
     <PageShell>
       <PageHeader
         title="My training"
-        subtitle="Ask for training, put yourself forward for sessions, and keep your certificates in date."
         badge={waiting > 0 ? <Badge tone="warn">{waiting} to decide</Badge> : undefined}
         actions={
           people.length > 0 ? (

@@ -1,4 +1,5 @@
 import { ASSET_STATUS_LABEL, EXIT_REASON_LABEL, ExitReason, IssueAsset, SettleAsset, StartExit, type AssetAssignment, type Checklist, type PersonLifecycle as Data } from "@finance-desk/contracts";
+import { askConfirm } from "@/lib/confirm";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, DoorOpen, LogIn, PackagePlus, Undo2 } from "lucide-react";
@@ -38,7 +39,7 @@ export function PersonLifecycle({ employeeId, name }: { employeeId: string; name
           <CardTitle>Onboarding and exit</CardTitle>
           <div className="flex gap-2">
             {data.can.startOnboarding && (
-              <Button variant="secondary" size="sm" disabled={onboard.isPending} onClick={() => confirm(`Start onboarding for ${name}? Everyone with a step is told.`) && onboard.mutate()}>
+              <Button variant="secondary" size="sm" disabled={onboard.isPending} onClick={() => void askConfirm(`Start onboarding for ${name}? Everyone with a step is told.`, { title: "Start onboarding?", confirmLabel: "Start onboarding" }).then((ok) => ok && onboard.mutate())}>
                 <LogIn className="h-4 w-4" /> Start onboarding
               </Button>
             )}

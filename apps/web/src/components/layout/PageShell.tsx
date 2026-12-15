@@ -27,7 +27,7 @@ export function PageShell({ maxWidth, fixed = false, className, children, ...pro
   return (
     <div
       className={cn(
-        "flex flex-col bg-surface",
+        "flex flex-col bg-bg",
         fixed ? "h-full min-h-0 overflow-hidden" : "min-h-full shrink-0",
         maxWidth && MAX_WIDTH_CLASS[maxWidth],
         className,
@@ -65,7 +65,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "shrink-0 border-b border-border bg-surface/80 backdrop-blur-md",
+        "shrink-0 border-b border-border bg-surface",
         sticky && "sticky top-0 z-10",
         tabs ? "pt-4 pb-0" : "py-4",
         className,
@@ -77,7 +77,7 @@ export function PageHeader({
           <div className="flex min-w-[200px] flex-1 items-center gap-3">
             {icon && (
               <span
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 text-accent [&_svg]:h-4 [&_svg]:w-4"
+                className="flex shrink-0 items-center text-accent [&_svg]:h-5 [&_svg]:w-5"
                 aria-hidden="true"
               >
                 {icon}
@@ -85,10 +85,10 @@ export function PageHeader({
             )}
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <h1 className="truncate text-[16px] font-semibold leading-6 tracking-[-0.02em] text-text">{title}</h1>
+                <h1 className="truncate text-base font-semibold leading-6 tracking-[-0.02em] text-text">{title}</h1>
                 {badge && <span className="inline-flex max-w-full items-center">{badge}</span>}
               </div>
-              {subtitle && <p className="mt-0.5 truncate text-[12.5px] leading-4 text-muted">{subtitle}</p>}
+              {subtitle && <p className="mt-0.5 truncate text-[13px] leading-4 text-muted">{subtitle}</p>}
             </div>
           </div>
           {actions && (
@@ -115,7 +115,7 @@ export function PageBody({ maxWidth, flush = false, className, children, ...prop
       className={cn(
         "mx-auto w-full px-7 py-6 sm:px-10 sm:py-7 lg:px-14 lg:py-8",
         !maxWidth && "max-w-[1360px]",
-        flush ? "flex min-h-0 flex-1 flex-col gap-6" : "flex-1 space-y-6",
+        flush ? "flex min-h-0 flex-1 flex-col gap-4 md:gap-6" : "flex-1 space-y-4 md:space-y-6",
         maxWidth && MAX_WIDTH_CLASS[maxWidth],
         className,
       )}

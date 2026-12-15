@@ -247,7 +247,6 @@ function PayrollPage() {
         icon={<Users />}
         title="Payroll"
         badge={data?.company ? <Badge tone="neutral">{data.company}</Badge> : undefined}
-        subtitle="Import each month's payroll CSV to verify totals, post to the books, and prepare GRA PAYE and SSNIT returns."
         actions={
           <>
             {data && !run && (

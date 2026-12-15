@@ -91,9 +91,9 @@ export function UnitAvatar({
 
   const dims =
     size === "xs"
-      ? "h-4 w-4 rounded text-[9px]"
+      ? "h-4 w-4 rounded text-[11px]"
       : size === "sm"
-        ? "h-5 w-5 rounded-[5px] text-[10px]"
+        ? "h-5 w-5 rounded-[5px] text-[11px]"
         : "h-7 w-7 rounded-md text-[11px]";
 
   if (src && !failed) {

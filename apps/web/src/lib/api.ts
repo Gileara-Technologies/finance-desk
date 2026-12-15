@@ -82,7 +82,7 @@ async function send(
         unit: unitId,
         label: describeOfflineMutation(upperMethod, path),
       });
-      toast("Saved offline — will sync automatically when you're back online");
+      toast("Saved offline. It will sync automatically when you're back online");
       return { queued: true, offline: true, id: queued.id };
     }
     throw new ApiError("You are not connected to the internet. This action requires an online connection.", 0, { offline: true });

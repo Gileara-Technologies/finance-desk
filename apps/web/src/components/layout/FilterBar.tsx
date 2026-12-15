@@ -24,13 +24,13 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-end justify-between gap-x-3.5 gap-y-2.5 border-y border-border bg-surface-2/35 px-4 py-3 print:hidden",
+        "cx-filter flex flex-wrap items-end rounded-xl border border-border bg-surface px-4 py-3 print:hidden [[data-card]_&]:rounded-none [[data-card]_&]:border-x-0 [[data-card]_&]:border-t-0",
         className,
       )}
       {...props}
     >
       {(children || onClearAll) && (
-        <div className="flex min-w-[220px] flex-1 flex-wrap items-end gap-2">
+        <div className="cx-filter-fields">
           {children}
           {onClearAll && (
             <button
@@ -43,7 +43,7 @@ export function FilterBar({
           )}
         </div>
       )}
-      {actions && <div className="flex max-w-full flex-wrap items-center gap-1.5 sm:ml-auto">{actions}</div>}
+      {actions && <div className="cx-filter-actions">{actions}</div>}
     </div>
   );
 }

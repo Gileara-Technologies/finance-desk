@@ -65,7 +65,6 @@ function Reports() {
     <PageShell>
       <PageHeader
         title="HR reports"
-        subtitle="For the companies you keep HR records for. Reports marked with a lock need a vault grant, and running them is logged."
         actions={
           meta ? (
             <Button

@@ -69,7 +69,7 @@ function PublicCompanyIntakePage() {
             <img src={data.logoUrl} alt={data.companyName} className="h-10 max-w-44 object-contain" />
           ) : (
             <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/10 text-accent">
+              <div className="flex h-10 w-10 items-center justify-center text-accent">
                 <Building2 className="h-5 w-5" />
               </div>
               {data && (
@@ -93,7 +93,7 @@ function PublicCompanyIntakePage() {
 
         {data && (
           <>
-            <p className="mt-6 text-xs font-semibold uppercase tracking-wider text-accent">
+            <p className="mt-6 text-xs font-semibold text-accent">
               {data.companyName} · Staff onboarding
             </p>
             <h1 className="mt-1 text-2xl font-bold text-text">Join {data.companyName}</h1>
@@ -112,7 +112,7 @@ function PublicCompanyIntakePage() {
             ) : (
               <form onSubmit={onSubmit} className="mt-6 grid gap-6">
                 <section className="grid gap-4 rounded-lg border border-border bg-surface-2/40 p-4 sm:grid-cols-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted sm:col-span-2">Identity & role</h2>
+                  <h2 className="text-xs font-semibold text-muted sm:col-span-2">Identity & role</h2>
                   <Field label="First name *" htmlFor="ci-first">
                     <Input id="ci-first" required value={form.firstName} onChange={set("firstName")} />
                   </Field>
@@ -143,7 +143,7 @@ function PublicCompanyIntakePage() {
                 </section>
 
                 <section className="grid gap-4 rounded-lg border border-border bg-surface-2/40 p-4 sm:grid-cols-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted sm:col-span-2">Identification & statutory</h2>
+                  <h2 className="text-xs font-semibold text-muted sm:col-span-2">Identification & statutory</h2>
                   <Field label="ID type" htmlFor="ci-idtype">
                     <Select id="ci-idtype" value={form.idType} onChange={set("idType")}>
                       <option value="Ghana Card">Ghana Card</option>
@@ -164,7 +164,7 @@ function PublicCompanyIntakePage() {
                 </section>
 
                 <section className="grid gap-4 rounded-lg border border-border bg-surface-2/40 p-4 sm:grid-cols-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted sm:col-span-2">Bank & mobile money</h2>
+                  <h2 className="text-xs font-semibold text-muted sm:col-span-2">Bank & mobile money</h2>
                   <Field label="Bank name" htmlFor="ci-bank">
                     <Input id="ci-bank" value={form.bankName} onChange={set("bankName")} />
                   </Field>
@@ -183,7 +183,7 @@ function PublicCompanyIntakePage() {
                 </section>
 
                 <section className="grid gap-4 rounded-lg border border-border bg-surface-2/40 p-4 sm:grid-cols-3">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted sm:col-span-3">Emergency contact</h2>
+                  <h2 className="text-xs font-semibold text-muted sm:col-span-3">Emergency contact</h2>
                   <Field label="Full name" htmlFor="ci-emname">
                     <Input id="ci-emname" value={form.emergencyName} onChange={set("emergencyName")} />
                   </Field>

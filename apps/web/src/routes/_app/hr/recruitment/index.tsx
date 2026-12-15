@@ -47,7 +47,6 @@ function Recruitment() {
     <PageShell>
       <PageHeader
         title="Recruitment"
-        subtitle="A role opens once its approval chain agrees. HR publishes the advert inside Centra and on the company's careers page; applications land here, go to an interview panel and an offer."
         actions={
           <>
             <Link to="/hr/open-roles" className="inline-flex h-8 items-center rounded-md border border-border-strong bg-surface px-3 text-xs font-medium text-text hover:bg-surface-2">
@@ -72,7 +71,7 @@ function Recruitment() {
             <StatStrip cols={3}>
               <MetricTile label="Open & waiting" value={liveAll.length} tone={liveAll.length ? "accent" : "default"} />
               <MetricTile label="Filled & closed" value={pastAll.length} tone="default" />
-              <MetricTile label="Total candidates" value={liveAll.reduce((n, v) => n + v.applications, 0)} hint="In active roles" tone="default" />
+              <MetricTile label="Total candidates" value={liveAll.reduce((n, v) => n + v.applications, 0)} tone="default" />
             </StatStrip>
 
             <FilterBar>
@@ -115,7 +114,7 @@ function Websites({ pages }: { pages: VacancyList["careersPages"] }) {
     <FlatSection title="On the companies' websites" padded>
       <div className="space-y-5">
         <p className="text-sm text-muted">
-          Roles published on the careers page show on the company's own website when its careers page has these two lines. Applications, with the CV, come straight here. Give them to whoever looks after the website; nothing needs posting there again.
+          Add these two lines to the company's careers page.
         </p>
         {pages.map((p) => {
           const snippet = `<div data-centra-careers="${p.companyId}"></div>
@@ -232,7 +231,7 @@ function Ask({ units, onClose }: { units: VacancyList["canAsk"]; onClose: () => 
   });
 
   const e = form.formState.errors;
-  const selectedUnit = units.find((u) => u.id === values.entityId)?.name ?? "—";
+  const selectedUnit = units.find((u) => u.id === values.entityId)?.name ?? "–";
   const selectedDept = options?.departments.find((d) => d.code === values.departmentCode)?.name;
 
   const steps: StepModalStep[] = [
@@ -360,10 +359,10 @@ function Ask({ units, onClose }: { units: VacancyList["canAsk"]; onClose: () => 
           <dl className="grid gap-x-6 gap-y-2.5 rounded-lg border border-border bg-surface-2/35 p-4 sm:grid-cols-[150px_1fr]">
             <dt className="text-muted">Role</dt>
             <dd className="font-medium text-text">
-              {values.jobTitle || "—"}
+              {values.jobTitle || "–"}
               {Number(values.headcount) > 1 ? ` × ${values.headcount}` : ""}
             </dd>
-            <dt className="text-muted">Company / Unit</dt>
+            <dt className="text-muted">Unit</dt>
             <dd>{selectedUnit}{selectedDept ? ` · ${selectedDept}` : ""}</dd>
             <dt className="text-muted">Category & Grade</dt>
             <dd>
@@ -393,17 +392,17 @@ function Ask({ units, onClose }: { units: VacancyList["canAsk"]; onClose: () => 
             <dt className="text-muted">Visibility</dt>
             <dd>{values.internalFirst ? "Advertise inside the group first" : "Publish to careers page once approved"}</dd>
             <dt className="text-muted">Justification</dt>
-            <dd>{values.reason || "—"}</dd>
+            <dd>{values.reason || "–"}</dd>
           </dl>
           {values.description && (
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">Job description</p>
+              <p className="text-xs font-medium text-muted">Job description</p>
               <p className="mt-1 whitespace-pre-line text-text/85">{values.description}</p>
             </div>
           )}
           {values.requirements && (
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">Requirements</p>
+              <p className="text-xs font-medium text-muted">Requirements</p>
               <p className="mt-1 whitespace-pre-line text-text/85">{values.requirements}</p>
             </div>
           )}

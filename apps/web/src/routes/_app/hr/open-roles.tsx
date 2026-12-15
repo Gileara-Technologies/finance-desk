@@ -42,8 +42,6 @@ function OpenRoles() {
     <PageShell>
       <PageHeader
         title="Open roles"
-        subtitle="Roles advertised across the group. Apply with a note and your CV; HR and the hiring manager see it, and your line manager is told."
-        badge={data ? <Badge>{data.roles.length} open</Badge> : undefined}
       />
       <PageBody flush>
         {isLoading && <EmptyState compact icon={<Briefcase />} title="Loading open roles…" />}
@@ -166,19 +164,19 @@ export function RoleText({ role }: { role: Pick<OpenRole, "summary" | "duties" |
       <p className="whitespace-pre-line">{role.summary}</p>
       {role.duties && (
         <div>
-          <h3 className="text-xs font-medium uppercase tracking-wide text-muted">What the role does</h3>
+          <h3 className="text-xs font-medium text-muted">What the role does</h3>
           <p className="mt-1 whitespace-pre-line">{role.duties}</p>
         </div>
       )}
       {role.requirements && (
         <div>
-          <h3 className="text-xs font-medium uppercase tracking-wide text-muted">What we are looking for</h3>
+          <h3 className="text-xs font-medium text-muted">What we are looking for</h3>
           <p className="mt-1 whitespace-pre-line">{role.requirements}</p>
         </div>
       )}
       {role.howToApply && (
         <div>
-          <h3 className="text-xs font-medium uppercase tracking-wide text-muted">How to apply</h3>
+          <h3 className="text-xs font-medium text-muted">How to apply</h3>
           <p className="mt-1 whitespace-pre-line">{role.howToApply}</p>
         </div>
       )}

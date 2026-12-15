@@ -109,7 +109,7 @@ export function ModuleRail({ activeModule, onOpenShortcuts, onSelect }: ModuleRa
                 >
                   <ModuleGlyph module={key} />
                   {count > 0 && (
-                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[9px] font-bold leading-none text-white tabular-nums ring-2 ring-[var(--cx-rail-bg)]">
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#b42318] px-1 text-[11px] font-bold leading-none text-white tabular-nums ring-2 ring-[var(--cx-rail-bg)]">
                       {count > 99 ? "99+" : count}
                     </span>
                   )}

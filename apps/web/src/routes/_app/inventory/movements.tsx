@@ -102,14 +102,14 @@ function fmtQty(n: number) {
 }
 
 function formatDay(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const day = iso.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return iso;
   return new Date(`${day}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
 function formatDateTime(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return formatDay(iso);
   return d.toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -180,7 +180,7 @@ function InventoryMovementsPage() {
     <PageShell>
       <PageHeader
         icon={<Truck />}
-        title="Movements & GRNs"
+        title="Movements and receipts"
         tabs={<SectionTabs label="Inventory movements sections" items={TABS} value={tab} onChange={setTab} />}
       />
 
@@ -301,7 +301,7 @@ function GrnsTab({
     () => [
       {
         key: "grnNo",
-        header: "GRN",
+        header: "Receipt",
         stickyLeft: true,
         hideable: false,
         sortable: true,
@@ -389,7 +389,7 @@ function GrnsTab({
         actions={
           canOperate ? (
             <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus className="h-4 w-4" aria-hidden /> New GRN
+              <Plus className="h-4 w-4" aria-hidden /> New receipt
             </Button>
           ) : undefined
         }
@@ -401,7 +401,7 @@ function GrnsTab({
               id="grn-search"
               type="search"
               aria-label="Search goods receipts"
-              placeholder="Search by GRN no, supplier or delivery note"
+              placeholder="Search by receipt no, supplier or delivery note"
               className="pl-9"
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -463,12 +463,12 @@ function GrnsTab({
               description={
                 q || warehouseFilter || statusFilter
                   ? "Try clearing your search, warehouse, or status filter."
-                  : "Create a GRN when supplier stock arrives."
+                  : "Create a receipt when supplier stock arrives."
               }
               action={
                 canOperate && !q && !warehouseFilter && !statusFilter ? (
                   <Button size="sm" onClick={() => setCreating(true)}>
-                    <Plus className="h-4 w-4" aria-hidden /> New GRN
+                    <Plus className="h-4 w-4" aria-hidden /> New receipt
                   </Button>
                 ) : undefined
               }
@@ -666,18 +666,18 @@ function CreateGrnDialog({
             <Input id="cg-date" type="date" value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} />
           </Field>
           {openPos.length > 0 ? (
-            <Field label="Linked Purchase Order" htmlFor="cg-po">
+            <Field label="Linked purchase order" htmlFor="cg-po">
               <Select id="cg-po" value={purchaseOrderId} onChange={(e) => handlePoChange(e.target.value)}>
                 <option value="">No PO (direct receipt)</option>
                 {openPos.map((po) => (
                   <option key={po.id} value={po.id}>
-                    {po.number || po.id} — {po.supplier?.name || "Supplier"}
+                    {po.number || po.id} · {po.supplier?.name || "Supplier"}
                   </option>
                 ))}
               </Select>
             </Field>
           ) : (
-            <Field label="Purchase Order ref (optional)" htmlFor="cg-po-text">
+            <Field label="Purchase order ref (optional)" htmlFor="cg-po-text">
               <Input id="cg-po-text" placeholder="Optional PO ID or number" value={purchaseOrderId} onChange={(e) => setPurchaseOrderId(e.target.value)} />
             </Field>
           )}
@@ -726,7 +726,7 @@ function CreateGrnDialog({
             return (
               <div key={idx} className="grid gap-3 rounded-lg border border-border bg-surface-2/40 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-muted">Line {idx + 1}</span>
+                  <span className="text-xs font-semibold text-muted">Line {idx + 1}</span>
                   {lines.length > 1 && (
                     <Button type="button" variant="ghost" size="icon" aria-label={`Remove line ${idx + 1}`} onClick={() => removeLine(idx)}>
                       <Trash2 className="h-4 w-4 text-muted" />
@@ -748,7 +748,7 @@ function CreateGrnDialog({
                     >
                       <option value="">Choose item</option>
                       {items.filter((i) => i.active).map((i) => (
-                        <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>
+                        <option key={i.id} value={i.id}>{i.sku} · {i.name}</option>
                       ))}
                     </Select>
                   </Field>
@@ -793,19 +793,19 @@ function CreateGrnDialog({
         <div className="grid gap-4">
           <dl className="grid gap-3 rounded-lg border border-border bg-surface-2/40 p-3.5 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Receiving warehouse</dt>
-              <dd className="mt-0.5 font-medium text-text">{selectedWarehouse ? `${selectedWarehouse.name} (${selectedWarehouse.code})` : "—"}</dd>
+              <dt className="text-[11px] font-semibold text-muted">Receiving warehouse</dt>
+              <dd className="mt-0.5 font-medium text-text">{selectedWarehouse ? `${selectedWarehouse.name} (${selectedWarehouse.code})` : "–"}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Received date</dt>
+              <dt className="text-[11px] font-semibold text-muted">Received date</dt>
               <dd className="mt-0.5 tabular-nums text-text">{formatDay(receivedOn)}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Supplier</dt>
+              <dt className="text-[11px] font-semibold text-muted">Supplier</dt>
               <dd className="mt-0.5 text-text">{supplierName.trim() || "Direct receipt"}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Estimated total value</dt>
+              <dt className="text-[11px] font-semibold text-muted">Estimated total value</dt>
               <dd className="mt-0.5 font-mono font-medium tabular-nums text-text">{ghs(totalValuePesewas)}</dd>
             </div>
           </dl>
@@ -813,7 +813,7 @@ function CreateGrnDialog({
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                <tr className="border-b border-border text-xs text-muted">
                   <th className="px-3 py-2 font-medium">Item</th>
                   <th className="px-3 py-2 text-right font-medium">Received</th>
                   <th className="px-3 py-2 text-right font-medium">Rejected</th>
@@ -825,7 +825,7 @@ function CreateGrnDialog({
                   const it = items.find((x) => x.id === l.itemId);
                   return (
                     <tr key={idx} className="border-b border-border last:border-0">
-                      <td className="px-3 py-2 font-medium">{it ? `${it.sku} — ${it.name}` : "—"}</td>
+                      <td className="px-3 py-2 font-medium">{it ? `${it.sku} · ${it.name}` : "–"}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{l.qtyReceived || "0"}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted">{l.qtyRejected || "0"}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums">{ghs(Math.round(Number(l.unitCostGhs || "0") * 100))}</td>
@@ -851,12 +851,12 @@ function CreateGrnDialog({
     <StepModal
       open
       onOpenChange={(o) => !o && onClose()}
-      title="New Goods Receipt Note (GRN)"
+      title="New goods receipt note (GRN)"
       description="Record goods arriving at a warehouse. Posting updates stock balances and weighted-average cost."
       size="lg"
       steps={steps}
       loading={save.isPending}
-      finishLabel={postNow ? "Save & post GRN" : "Save as draft"}
+      finishLabel={postNow ? "Save and post receipt" : "Save as draft"}
       onFinish={async () => {
         setFormError("");
         await save.mutateAsync(postNow).catch(() => undefined);
@@ -908,7 +908,7 @@ function ViewGrnDialog({
           <div className="flex items-center gap-2">
             {grn && grn.status === "draft" && canOperate && !confirmPost && (
               <Button type="button" onClick={() => setConfirmPost(true)}>
-                <CheckCircle2 className="h-4 w-4" aria-hidden /> Post GRN to stock
+                <CheckCircle2 className="h-4 w-4" aria-hidden /> Post receipt to stock
               </Button>
             )}
             {grn && grn.status === "draft" && canOperate && confirmPost && (
@@ -928,8 +928,8 @@ function ViewGrnDialog({
             <div><span className="text-muted">Status:</span> <Badge tone={GRN_TONE[grn.status]}>{INV_GRN_STATUS_LABEL[grn.status]}</Badge></div>
             <div><span className="text-muted">Received on:</span> {formatDay(grn.receivedOn)}</div>
             <div><span className="text-muted">Supplier:</span> {grn.supplierName || "Direct receipt"}</div>
-            <div><span className="text-muted">Delivery note:</span> {grn.deliveryNoteNo || "—"}</div>
-            <div><span className="text-muted">PO ref:</span> {grn.purchaseOrderId || "—"}</div>
+            <div><span className="text-muted">Delivery note:</span> {grn.deliveryNoteNo || "–"}</div>
+            <div><span className="text-muted">PO ref:</span> {grn.purchaseOrderId || "–"}</div>
             <div><span className="text-muted">Received by:</span> {grn.receivedBy}</div>
             {grn.note && <div className="sm:col-span-2"><span className="text-muted">Note:</span> {grn.note}</div>}
           </div>
@@ -937,7 +937,7 @@ function ViewGrnDialog({
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="stack-table w-full text-sm">
               <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
+                <tr className="border-b border-border text-left text-xs text-muted">
                   <th className="px-3 py-2 font-medium">Item</th>
                   <th className="px-3 py-2 text-right font-medium">Received</th>
                   <th className="px-3 py-2 text-right font-medium">Rejected</th>
@@ -956,7 +956,7 @@ function ViewGrnDialog({
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums text-muted" data-label="Rejected">{fmtQty(l.qtyRejected)}</td>
                     <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums" data-label="Unit cost">{ghs(l.unitCostPesewas)}</td>
                     <td className="px-3 py-2 text-xs text-muted" data-label="Batch / Asset">
-                      {l.batchNo ? `Batch ${l.batchNo}` : "—"}
+                      {l.batchNo ? `Batch ${l.batchNo}` : "–"}
                       {l.expiryOn ? ` · Exp ${formatDay(l.expiryOn)}` : ""}
                       {l.createAsset && <Badge tone="warn" className="ml-1">Fixed asset</Badge>}
                     </td>
@@ -1383,7 +1383,7 @@ function CreateTransferDialog({
                 >
                   <option value="">Choose item</option>
                   {items.filter((i) => i.active).map((i) => (
-                    <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>
+                    <option key={i.id} value={i.id}>{i.sku} · {i.name}</option>
                   ))}
                 </Select>
               </Field>
@@ -1590,7 +1590,7 @@ function TransferDetailDialog({
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="stack-table w-full text-sm">
               <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
+                <tr className="border-b border-border text-left text-xs text-muted">
                   <th className="px-3 py-2 font-medium">Item</th>
                   <th className="px-3 py-2 text-right font-medium">Qty sent</th>
                   <th className="px-3 py-2 text-right font-medium">Qty received</th>
@@ -1780,7 +1780,7 @@ function StockLedgerTab({
           <Select id="led-item" value={itemId} onChange={(e) => setItemId(e.target.value)}>
             <option value="">All items</option>
             {items.map((i) => (
-              <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>
+              <option key={i.id} value={i.id}>{i.sku} · {i.name}</option>
             ))}
           </Select>
         </Field>
@@ -2187,7 +2187,7 @@ function LogAdjustmentDialog({
             <Select id="la-item" value={itemId} onChange={(e) => setItemId(e.target.value)}>
               <option value="">Choose item</option>
               {items.filter((i) => i.active).map((i) => (
-                <option key={i.id} value={i.id}>{i.sku} — {i.name}</option>
+                <option key={i.id} value={i.id}>{i.sku} · {i.name}</option>
               ))}
             </Select>
           </Field>

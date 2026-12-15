@@ -35,7 +35,6 @@ function TrainingBoardPage() {
     <PageShell>
       <PageHeader
         title="Training"
-        subtitle="Plan agreed training needs, schedule sessions, record attendance and certificates, and see who is missing mandatory training."
         tabs={
           data ? (
             <SectionTabs
@@ -77,7 +76,7 @@ function TrainingBoardPage() {
                   </Button>
                 }
               >
-                <NeedList needs={data.needs} showPerson empty="No training needs waiting. Needs come from people, their managers and reviews." onPlan={(n) => setBooking({ need: n })} />
+                <NeedList needs={data.needs} showPerson empty="No training needs waiting." onPlan={(n) => setBooking({ need: n })} />
               </FlatSection>
             )}
 

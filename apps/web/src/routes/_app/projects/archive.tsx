@@ -45,7 +45,7 @@ function priorityTone(priority: PmTaskPriority): "neutral" | "ok" | "warn" | "da
 }
 
 function formatDateTime(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
   return dt.toLocaleDateString("en-GB", {
@@ -224,7 +224,7 @@ function ProjectsArchivePage() {
         key: "closureReason",
         header: "Closure reason",
         minWidth: 180,
-        render: (task) => <span className="line-clamp-2 text-muted">{task.closureReason || "—"}</span>,
+        render: (task) => <span className="line-clamp-2 text-muted">{task.closureReason || "–"}</span>,
       },
       {
         key: "actions",
@@ -266,9 +266,7 @@ function ProjectsArchivePage() {
     <PageShell>
       <PageHeader
         icon={<Archive />}
-        title="Task Archive"
-        subtitle="Review completed and cancelled tasks with completion dates, cancellation reasons, and reopen controls."
-        badge={<Badge tone="neutral">{counts.all}</Badge>}
+        title="Task archive"
         tabs={
           <SectionTabs<ArchiveTab>
             label="Archive views"
@@ -285,13 +283,12 @@ function ProjectsArchivePage() {
 
       <PageBody flush>
         <StatStrip cols={3}>
-          <MetricTile label="All archived" value={counts.all} tone="accent" hint="Completed & cancelled tasks" />
-          <MetricTile label="Completed" value={counts.completed} tone="ok" hint="Finished deliverables" />
+          <MetricTile label="All archived" value={counts.all} tone="accent" />
+          <MetricTile label="Completed" value={counts.completed} tone="ok" />
           <MetricTile
             label="Cancelled"
             value={counts.closed}
             tone={counts.closed > 0 ? "warn" : "default"}
-            hint="Closed without completion"
           />
         </StatStrip>
 

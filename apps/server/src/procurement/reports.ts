@@ -767,8 +767,8 @@ export async function runProcurementReminders(
     if (days <= pol.frameworkWarnDays) {
       const title =
         days < 0
-          ? `Framework ${f.number} (${f.title} — ${sName}) ended on ${f.endsOn}`
-          : `Framework ${f.number} (${f.title} — ${sName}) expires in ${days} day${days === 1 ? "" : "s"}`;
+          ? `Framework ${f.number} (${f.title}, ${sName}) ended on ${f.endsOn}`
+          : `Framework ${f.number} (${f.title}, ${sName}) expires in ${days} day${days === 1 ? "" : "s"}`;
       await record(
         "framework_expiring",
         f.entityId,

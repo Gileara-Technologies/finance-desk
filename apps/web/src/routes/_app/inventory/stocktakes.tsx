@@ -35,7 +35,7 @@ const STATUS_TONE: Record<InvStocktakeStatus, "neutral" | "ok" | "warn" | "dange
 };
 
 function formatDateTime(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const dt = new Date(iso);
   if (Number.isNaN(dt.getTime())) return iso;
   return dt.toLocaleString("en-GB", {
@@ -88,7 +88,7 @@ function InventoryStocktakesPage() {
       map.set(p.email.toLowerCase(), p.name || p.email);
     }
     return (email?: string | null) => {
-      if (!email) return "—";
+      if (!email) return "–";
       return map.get(email.toLowerCase()) || email;
     };
   }, [options?.people]);
@@ -245,9 +245,7 @@ function InventoryStocktakesPage() {
     <PageShell>
       <PageHeader
         icon={<ClipboardList />}
-        title="Physical Stocktakes"
-        subtitle="Snapshot warehouse stock levels, record physical counts with live variance previews, and reconcile approved adjustments."
-        badge={<Badge tone="neutral">{counts.all}</Badge>}
+        title="Physical stocktakes"
         actions={
           (options?.canOperate || options?.canManage) ? (
             <Button size="sm" onClick={() => setStartOpen(true)}>
@@ -443,7 +441,7 @@ function StartStocktakeDialog({
             </Field>
           </div>
 
-          <Field label="Session note" htmlFor="nst-note" hint="Optional — e.g. Q4 cycle count or year-end physical audit.">
+          <Field label="Session note" htmlFor="nst-note" hint="Optional. For example, Q4 cycle count or year-end physical audit.">
             <Textarea
               id="nst-note"
               className="min-h-20"
@@ -462,18 +460,18 @@ function StartStocktakeDialog({
         <div className="grid gap-4">
           <dl className="grid gap-3 rounded-lg border border-border bg-surface-2/40 p-3.5 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Company</dt>
-              <dd className="mt-0.5 font-medium text-text">{selectedEntity?.name || "—"}</dd>
+              <dt className="text-[11px] font-semibold text-muted">Company</dt>
+              <dd className="mt-0.5 font-medium text-text">{selectedEntity?.name || "–"}</dd>
             </div>
             <div>
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Warehouse</dt>
+              <dt className="text-[11px] font-semibold text-muted">Warehouse</dt>
               <dd className="mt-0.5 font-medium text-text">
-                {selectedWarehouse ? `${selectedWarehouse.name} (${selectedWarehouse.code})` : "—"}
+                {selectedWarehouse ? `${selectedWarehouse.name} (${selectedWarehouse.code})` : "–"}
               </dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">Session note</dt>
-              <dd className="mt-0.5 text-text">{note.trim() || "—"}</dd>
+              <dt className="text-[11px] font-semibold text-muted">Session note</dt>
+              <dd className="mt-0.5 text-text">{note.trim() || "–"}</dd>
             </div>
           </dl>
 
@@ -756,7 +754,7 @@ function StocktakeDetailView({
                 <div className="overflow-x-auto">
                   <table className="stack-table w-full text-left text-sm">
                     <thead>
-                      <tr className="border-b border-border text-xs uppercase tracking-wide text-muted">
+                      <tr className="border-b border-border text-xs text-muted">
                         <th className="py-2.5 pr-4 font-semibold">Item</th>
                         <th className="px-3 py-2.5 text-right font-semibold">System qty</th>
                         <th className="px-3 py-2.5 text-right font-semibold">Physical count</th>
@@ -793,7 +791,7 @@ function StocktakeDetailView({
                                   onChange={(e) => setCountsMap((p) => ({ ...p, [l.id]: e.target.value }))}
                                 />
                               ) : (
-                                <span className="font-mono tabular-nums">{l.qtyCounted ?? "—"}</span>
+                                <span className="font-mono tabular-nums">{l.qtyCounted ?? "–"}</span>
                               )}
                             </td>
                             <td
@@ -822,7 +820,7 @@ function StocktakeDetailView({
                                   onChange={(e) => setReasonsMap((p) => ({ ...p, [l.id]: e.target.value }))}
                                 />
                               ) : (
-                                <span className="text-muted">{l.reason || "—"}</span>
+                                <span className="text-muted">{l.reason || "–"}</span>
                               )}
                             </td>
                           </tr>

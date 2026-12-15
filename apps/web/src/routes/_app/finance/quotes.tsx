@@ -512,7 +512,7 @@ function QuotesPage() {
         minWidth: 180,
         sortable: true,
         sortValue: (r) => r.client || "",
-        render: (r) => <span className="font-medium text-text">{r.client || "—"}</span>,
+        render: (r) => <span className="font-medium text-text">{r.client || "–"}</span>,
       },
       {
         key: "validUntil",
@@ -520,7 +520,7 @@ function QuotesPage() {
         minWidth: 120,
         sortable: true,
         sortValue: (r) => r.validUntil || "",
-        render: (r) => <span className="whitespace-nowrap text-muted">{formatDay(r.validUntil) || "—"}</span>,
+        render: (r) => <span className="whitespace-nowrap text-muted">{formatDay(r.validUntil) || "–"}</span>,
       },
       {
         key: "state",
@@ -540,7 +540,7 @@ function QuotesPage() {
         minWidth: 120,
         render: (r) => (
           <span className="whitespace-nowrap font-mono text-xs text-muted">
-            {r.invoiceNumber || (r.status === "invoiced" ? "Draft invoice" : "—")}
+            {r.invoiceNumber || (r.status === "invoiced" ? "Draft invoice" : "–")}
           </span>
         ),
       },
@@ -755,7 +755,7 @@ function QuotesPage() {
     },
     {
       id: "review",
-      title: "Review & Save",
+      title: "Review and save",
       subtitle: "Add optional notes for the client and save your draft quote. Exact NHIL, GETFund and VAT are calculated on save.",
       content: (
         <div className="grid gap-4">

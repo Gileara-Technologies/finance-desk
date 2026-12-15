@@ -161,7 +161,7 @@ invoicesApi.post("/invoices/:id/payments", async (c) => {
         entityId: unitId,
         event: "invoice.paid",
         title: `Invoice ${got.number} paid in full`,
-        description: `Payment recorded for **${clientName}** — invoice **${got.number}** is now settled.`,
+        description: `Payment recorded for **${clientName}**, invoice **${got.number}** is now settled.`,
         fields: [
           { name: "Invoice #", value: String(got.number || id), inline: true },
           { name: "Client", value: clientName, inline: true },
@@ -232,7 +232,7 @@ invoicesApi.post("/invoices/:id/receipt", async (c) => {
         entityId: unitId,
         event: "invoice.paid",
         title: `Invoice ${got.number} paid in full`,
-        description: `Receipt recorded for **${clientName}** — invoice **${got.number}** is now settled.`,
+        description: `Receipt recorded for **${clientName}**, invoice **${got.number}** is now settled.`,
         fields: [
           { name: "Invoice #", value: String(got.number || id), inline: true },
           { name: "Client", value: clientName, inline: true },

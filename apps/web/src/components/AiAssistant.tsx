@@ -1,10 +1,9 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import type { AiChatMessage, AiNavLink, AiProposedAction, AiToolTraceItem } from "@finance-desk/contracts";
+import type { AiChatMessage, AiLevel, AiNavLink, AiProposal, AiToolTraceItem } from "@finance-desk/contracts";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   ArrowUpRight,
-  Calendar,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -19,16 +18,15 @@ import {
   Power,
   Send,
   ShieldCheck,
-  Sparkles,
+  MessageSquareText,
   SquarePen,
   Trash2,
-  User,
   X,
   XCircle,
-  Zap,
+  Wrench,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAiChat, useAiConfirm, useAiStatus, useToggleAiSettings } from "@/lib/ai";
+import { useAiChat, useAiConfirm, useAiDecline, useAiLevel, useAiStatus, useToggleAiSettings } from "@/lib/ai";
 import { ApiError } from "@/lib/api";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -39,6 +37,7 @@ type ActionState =
   | { status: "confirming" }
   | { status: "confirmed"; message: string; link?: string }
   | { status: "cancelled" }
+  | { status: "expired"; message: string }
   | { status: "error"; message: string; link?: string };
 
 interface UiMessage {
@@ -46,7 +45,7 @@ interface UiMessage {
   role: "user" | "assistant";
   content: string;
   navigation?: AiNavLink[];
-  proposedAction?: AiProposedAction;
+  proposal?: AiProposal;
   toolTrace?: AiToolTraceItem[];
   actionState?: ActionState;
 }
@@ -447,19 +446,6 @@ function capabilitiesFor(pathname: string): ModuleCapabilities {
   };
 }
 
-function priorityBadge(priority?: "low" | "medium" | "high" | "urgent"): string {
-  switch (priority) {
-    case "urgent":
-      return "Urgent (P0)";
-    case "high":
-      return "High (P1)";
-    case "low":
-      return "Low (P3)";
-    default:
-      return "Normal (P2)";
-  }
-}
-
 export interface AiAssistantProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -498,6 +484,8 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
   const { data: status } = useAiStatus(unit?.id);
   const chatMutation = useAiChat();
   const confirmMutation = useAiConfirm();
+  const declineMutation = useAiDecline();
+  const levelMutation = useAiLevel(unit?.id);
   const toggleMutation = useToggleAiSettings(unit?.id);
 
   const enabled = status?.enabled ?? true;
@@ -692,9 +680,9 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
         role: "assistant",
         content: res.reply,
         navigation: res.navigation,
-        proposedAction: res.proposedAction,
+        proposal: res.proposal,
         toolTrace: res.toolTrace ?? [],
-        actionState: res.proposedAction ? { status: "pending" } : undefined,
+        actionState: res.proposal ? { status: "pending" } : undefined,
       };
       setMessages((prev) => {
         const updated = [...prev, assistantMsg];
@@ -726,41 +714,40 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
     });
   };
 
-  const handleConfirm = async (msgId: string, action: AiProposedAction) => {
-    if (action.kind === "navigate") {
-      updateActionState(msgId, { status: "confirmed", message: `Opened ${action.label}`, link: action.to });
-      handleNavigate(action.to);
-      return;
-    }
-
+  const handleConfirm = async (msgId: string, proposal: AiProposal) => {
     updateActionState(msgId, { status: "confirming" });
     try {
-      const res = await confirmMutation.mutateAsync({
-        action,
-        unitId: unit?.id,
-      });
+      const res = await confirmMutation.mutateAsync({ id: proposal.id, kind: proposal.kind, unitId: unit?.id });
       if (res.ok) {
-        updateActionState(msgId, {
-          status: "confirmed",
-          message: res.message,
-          link: res.link,
-        });
+        updateActionState(msgId, { status: "confirmed", message: res.message, link: res.link });
         toast(res.message);
       } else {
-        updateActionState(msgId, {
-          status: "error",
-          message: res.message,
-          link: res.link,
-        });
+        updateActionState(msgId, { status: "error", message: res.message, link: res.link });
       }
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : "Could not execute that action.";
-      updateActionState(msgId, { status: "error", message: msg });
+      // Expired, declined or already done: asking again is the way forward, not retrying this one.
+      if (err instanceof ApiError && (err.status === 409 || err.status === 410)) {
+        updateActionState(msgId, { status: "expired", message: msg });
+      } else {
+        updateActionState(msgId, { status: "error", message: msg });
+      }
     }
   };
 
-  const handleCancelAction = (msgId: string) => {
+  const handleCancelAction = (msgId: string, proposal: AiProposal) => {
     updateActionState(msgId, { status: "cancelled" });
+    // Tell the server too, so the held proposal can never run later.
+    declineMutation.mutate({ id: proposal.id, unitId: unit?.id });
+  };
+
+  const handleLevel = async (level: AiLevel) => {
+    try {
+      await levelMutation.mutateAsync(level);
+      toast(level === "read" ? "Centra AI is now read only here" : "Centra AI can now prepare drafts here");
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : "Could not update Centra AI level");
+    }
   };
 
   const handleToggleEnabled = async () => {
@@ -778,7 +765,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
       <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--cx-module)]/12 text-[var(--cx-module)]">
-            <Sparkles className="h-3.5 w-3.5" />
+            <MessageSquareText className="h-3.5 w-3.5" />
           </div>
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
@@ -808,7 +795,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                 {history.length > 0 && (
                   <>
                     <DropdownMenu.Separator className="my-1 h-px bg-border" />
-                    <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted">
+                    <div className="px-2.5 py-1 text-[11px] font-semibold text-muted">
                       Recent
                     </div>
                     <div className="max-h-[240px] overflow-y-auto">
@@ -824,7 +811,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                           >
                             <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted" />
                             <span className="min-w-0 flex-1 truncate">{conv.title}</span>
-                            <span className="shrink-0 text-[10.5px] tabular-nums text-muted group-hover:hidden">
+                            <span className="shrink-0 text-[11px] tabular-nums text-muted group-hover:hidden">
                               {formatHistoryTime(conv.updatedAt)}
                             </span>
                             <button
@@ -860,7 +847,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                   : "border-border bg-surface-2/60 text-muted hover:text-text"
               }`}
             >
-              <Zap className="h-3 w-3 shrink-0 text-[var(--cx-module)]" />
+              <ListChecks className="h-3 w-3 shrink-0 text-[var(--cx-module)]" />
               <span className="hidden sm:inline">Capabilities</span>
             </button>
           )}
@@ -873,6 +860,19 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
           >
             <SquarePen className="h-3.5 w-3.5" />
           </button>
+          {isAdmin && enabled && status && (
+            <select
+              value={status.level === "act" ? "draft" : status.level}
+              onChange={(e) => void handleLevel(e.target.value as AiLevel)}
+              disabled={levelMutation.isPending}
+              aria-label="What Centra AI may do in this company"
+              title="What Centra AI may do in this company (set by an Admin)"
+              className="h-7 rounded-md border border-border bg-surface-2 px-1 text-[11px] font-medium text-muted hover:text-text"
+            >
+              <option value="read">Read only</option>
+              <option value="draft">Drafts</option>
+            </select>
+          )}
           {isAdmin && (
             <button
               type="button"
@@ -907,7 +907,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
           <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-success" />
           <span className="truncate">{privacyNote}</span>
         </span>
-        {unit && <span className="hidden shrink-0 text-[10.5px] text-muted/80 sm:inline">{unit.name}</span>}
+        {unit && <span className="hidden shrink-0 text-[11px] text-muted sm:inline">{unit.name}</span>}
       </div>
 
       {/* Toggleable Capability Shelf when conversation is active */}
@@ -940,23 +940,23 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
         ) : messages.length === 0 ? (
           <div className="my-auto flex flex-col items-center px-5 py-6">
             <div className="flex flex-col items-center text-center">
-              <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-border/80 bg-surface-2/80 text-[var(--cx-module)] shadow-sm">
-                <Sparkles className="h-4 w-4" />
+              <div className="mb-3 flex h-9 w-9 items-center justify-center text-[var(--cx-module)]">
+                <MessageSquareText className="h-4 w-4" />
               </div>
-              <h3 className="max-w-[300px] text-[16px] font-semibold leading-snug tracking-[-0.02em] text-text">
+              <h3 className="max-w-[300px] text-base font-semibold leading-snug tracking-[-0.02em] text-text">
                 What would you like to understand about your workspace today?
               </h3>
               <button
                 type="button"
                 onClick={() => setShowCapabilities((v) => !v)}
                 aria-expanded={showCapabilities}
-                className={`mt-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition active:translate-y-[0.5px] ${
+                className={`mt-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition active:translate-y-[0.5px] ${
                   showCapabilities
                     ? "border-[var(--cx-module)]/50 bg-[var(--cx-module)]/10 text-text"
                     : "border-border bg-surface-2/60 text-muted hover:border-border-strong hover:text-text"
                 }`}
               >
-                <Zap className="h-3 w-3 shrink-0 text-[var(--cx-module)]" />
+                <ListChecks className="h-3 w-3 shrink-0 text-[var(--cx-module)]" />
                 <span>Capabilities</span>
                 <ChevronDown
                   className={`h-3 w-3 shrink-0 transition-transform ${showCapabilities ? "rotate-180" : ""}`}
@@ -1035,12 +1035,12 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                 )}
 
                 {/* Interactive Proposed Action Card */}
-                {msg.role === "assistant" && msg.proposedAction && (
-                  <ProposedActionCard
-                    action={msg.proposedAction}
+                {msg.role === "assistant" && msg.proposal && (
+                  <ProposalCard
+                    proposal={msg.proposal}
                     state={msg.actionState ?? { status: "pending" }}
-                    onConfirm={() => void handleConfirm(msg.id, msg.proposedAction!)}
-                    onCancel={() => handleCancelAction(msg.id)}
+                    onConfirm={() => void handleConfirm(msg.id, msg.proposal!)}
+                    onCancel={() => handleCancelAction(msg.id, msg.proposal!)}
                     onNavigate={handleNavigate}
                   />
                 )}
@@ -1069,6 +1069,8 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
           <textarea
             ref={textareaRef}
             rows={1}
+            aria-label="Ask Centra AI"
+            data-plain-focus
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onFocus={() => setIsComposerFocused(true)}
@@ -1160,13 +1162,13 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
             aria-label="Open Centra AI Assistant"
             className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-primary px-3.5 py-2 text-xs font-medium text-white shadow-lg ring-1 ring-black/10 transition hover:bg-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <MessageSquareText className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden sm:inline">Centra AI</span>
           </button>
         </Dialog.Trigger>
       )}
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex h-[min(680px,86vh)] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-strong bg-surface text-text shadow-2xl focus:outline-none">
           <Dialog.Title className="sr-only">Centra AI</Dialog.Title>
           <Dialog.Description className="sr-only">Private workspace agent</Dialog.Description>
@@ -1191,7 +1193,7 @@ function CapabilityShelf({
   return (
     <div className="flex flex-col">
       <div className="flex items-center justify-between gap-2 px-5 py-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">What I can do here</span>
+        <span className="text-[11px] font-semibold text-muted">What I can do here</span>
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-medium text-[var(--cx-module)]">{moduleName}</span>
           {onClose && (
@@ -1215,8 +1217,8 @@ function CapabilityShelf({
             className="group flex w-full items-center justify-between gap-3 px-5 py-2.5 text-left transition-colors hover:bg-surface-2/70 focus-visible:bg-surface-2/70 focus-visible:outline-none active:translate-y-[0.5px]"
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[12.5px] font-medium text-text">{item.title}</p>
-              <p className="truncate text-[11.5px] text-muted">{item.hint}</p>
+              <p className="truncate text-[13px] font-medium text-text">{item.title}</p>
+              <p className="truncate text-xs text-muted">{item.hint}</p>
             </div>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted transition-colors group-hover:text-[var(--cx-module)]" />
           </button>
@@ -1235,7 +1237,7 @@ function AgentStepsAccordion({ steps }: { steps: AiToolTraceItem[] }) {
         onClick={() => setExpanded((v) => !v)}
         className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition hover:border-accent/50 hover:text-text"
       >
-        <Zap className="h-3 w-3 text-accent" />
+        <Wrench className="h-3 w-3 text-accent" />
         <span>
           Ran {steps.length} agent step{steps.length === 1 ? "" : "s"}
         </span>
@@ -1263,112 +1265,56 @@ function AgentStepsAccordion({ steps }: { steps: AiToolTraceItem[] }) {
   );
 }
 
-function ProposedActionCard({
-  action,
+function ProposalCard({
+  proposal,
   state,
   onConfirm,
   onCancel,
   onNavigate,
 }: {
-  action: AiProposedAction;
+  proposal: AiProposal;
   state: ActionState;
   onConfirm: () => void;
   onCancel: () => void;
   onNavigate: (to: string) => void;
 }) {
-  const headerMeta = (() => {
-    switch (action.kind) {
+  const icon = (() => {
+    switch (proposal.kind) {
       case "create_task":
-        return { icon: <ListChecks className="h-4 w-4 text-accent" />, title: "Create Task" };
+        return <ListChecks className="h-4 w-4 text-accent" />;
       case "log_timesheet":
-        return { icon: <Clock3 className="h-4 w-4 text-accent" />, title: "Log Timesheet Entry" };
+        return <Clock3 className="h-4 w-4 text-accent" />;
       case "draft_invoice":
-        return { icon: <FileText className="h-4 w-4 text-accent" />, title: "Draft Invoice" };
-      case "draft_leave_request":
-        return { icon: <CalendarDays className="h-4 w-4 text-accent" />, title: "Submit Leave Request" };
-      case "navigate":
-        return { icon: <ArrowUpRight className="h-4 w-4 text-accent" />, title: "Suggested Navigation" };
+        return <FileText className="h-4 w-4 text-accent" />;
+      case "submit_leave_request":
+        return <CalendarDays className="h-4 w-4 text-accent" />;
+      default:
+        return <MessageSquareText className="h-4 w-4 text-accent" />;
     }
   })();
+  // What the card shows is built by the server from the stored proposal, not written by the model.
+  const { preview } = proposal;
+  const submits = proposal.tier === "T2";
 
   return (
     <div className="w-full max-w-[96%] rounded-xl border border-border-strong bg-surface p-3.5 shadow-sm">
       <div className="flex items-center gap-2 text-xs font-semibold text-text">
-        {headerMeta.icon}
-        <span>{headerMeta.title}</span>
+        {icon}
+        <span>{preview.title}</span>
+        <span className="ml-auto rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-muted">
+          {submits ? "Goes to others" : "Draft, yours"}
+        </span>
       </div>
 
-      <div className="mt-2.5 space-y-1.5 text-xs text-muted">
-        {action.kind === "create_task" && (
-          <>
-            <p className="font-medium text-text">{action.title}</p>
-            {action.description && <p className="whitespace-pre-wrap">{action.description}</p>}
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              <span className="rounded-md bg-surface-2 px-2 py-0.5 font-medium text-text">
-                {priorityBadge(action.priority)}
-              </span>
-              {action.dueDate && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-text">
-                  <Calendar className="h-3 w-3" />
-                  Due {action.dueDate}
-                </span>
-              )}
-              {action.assigneeEmail && (
-                <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-text">
-                  <User className="h-3 w-3" />
-                  {action.assigneeEmail}
-                </span>
-              )}
-            </div>
-          </>
-        )}
-
-        {action.kind === "log_timesheet" && (
-          <>
-            <div className="flex flex-wrap items-center gap-2 text-text">
-              <span className="rounded-md bg-surface-2 px-2 py-0.5 font-semibold">{action.hours}h</span>
-              <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5">
-                <Calendar className="h-3 w-3" />
-                {action.workDate}
-              </span>
-            </div>
-            <p className="pt-0.5 text-text">{action.notes}</p>
-          </>
-        )}
-
-        {action.kind === "draft_invoice" && (
-          <>
-            <p className="font-medium text-text">Client: {action.clientName}</p>
-            <p className="text-text">{action.description}</p>
-            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-text">
-              <span className="rounded-md bg-surface-2 px-2 py-0.5 font-mono font-semibold">
-                {(action.currency || "GHS").toUpperCase()}{" "}
-                {((action.quantity ?? 1) * action.unitPrice).toLocaleString(undefined, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </span>
-              <span className="rounded-md bg-surface-2 px-2 py-0.5 text-muted">
-                Qty {action.quantity ?? 1} × {action.unitPrice.toLocaleString()}
-              </span>
-            </div>
-          </>
-        )}
-
-        {action.kind === "draft_leave_request" && (
-          <>
-            <div className="flex flex-wrap items-center gap-2 text-text">
-              <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 font-medium">
-                <Calendar className="h-3 w-3" />
-                {action.startDate} → {action.endDate}
-              </span>
-            </div>
-            <p className="pt-0.5 text-text">{action.reason}</p>
-          </>
-        )}
-
-        {action.kind === "navigate" && <p className="text-text">{action.label}</p>}
-      </div>
+      <dl className="mt-2.5 space-y-1.5 text-xs">
+        {preview.lines.map((line, i) => (
+          <div key={`${line.label}-${i}`} className="flex gap-2">
+            <dt className="w-20 shrink-0 text-muted">{line.label}</dt>
+            <dd className="min-w-0 flex-1 whitespace-pre-wrap break-words font-medium text-text">{line.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {preview.next && <p className="mt-2 text-xs text-muted">{preview.next}</p>}
 
       {/* Footer / Status */}
       <div className="mt-3 flex items-center gap-2">
@@ -1380,14 +1326,14 @@ function ProposedActionCard({
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition hover:bg-primary-hover"
             >
               <Check className="h-3.5 w-3.5" />
-              {action.kind === "navigate" ? "Open Page" : "Confirm & Execute"}
+              {submits ? "Confirm & submit" : "Confirm"}
             </button>
             <button
               type="button"
               onClick={onCancel}
               className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-muted transition hover:text-text"
             >
-              Cancel
+              Decline
             </button>
           </>
         )}
@@ -1395,7 +1341,7 @@ function ProposedActionCard({
         {state.status === "confirming" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-            Executing…
+            Working…
           </span>
         )}
 
@@ -1421,7 +1367,14 @@ function ProposedActionCard({
         {state.status === "cancelled" && (
           <span className="inline-flex items-center gap-1 text-xs text-muted">
             <XCircle className="h-3.5 w-3.5" />
-            Cancelled — no changes made
+            Declined. No changes made
+          </span>
+        )}
+
+        {state.status === "expired" && (
+          <span className="inline-flex items-center gap-1 text-xs text-muted">
+            <Clock3 className="h-3.5 w-3.5" />
+            {state.message} Ask again for a fresh one.
           </span>
         )}
 
@@ -1459,6 +1412,7 @@ function ProposedActionCard({
           </div>
         )}
       </div>
+      <p className="mt-2 text-[10px] text-muted">Recorded under your name as done with Centra AI.</p>
     </div>
   );
 }

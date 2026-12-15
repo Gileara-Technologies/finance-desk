@@ -9,9 +9,11 @@ Centra is a desktop-first enterprise operating system (Tauri 2 + Web). Every scr
 
 ---
 
-## 1. Architecture 2 — Attio / Stripe Layered Split (Official Zero-Card Standard)
+## 1. Card Layout (Official Standard, owner decision 2026-12-14)
 
-Centra uses **Architecture 2 (Attio / Stripe Layered Split)**: a flat, continuous `bg-surface` hairline canvas with **zero card soup**. Never wrap KPIs, filter toolbars, tables, activity feeds, or side context panels in floating rounded `<Card>` boxes.
+Centra's main content area is built from **cards on a tinted canvas** (`bg-bg`). Figures, charts, lists, activity feeds, filter bars and side context each sit in a `rounded-xl border border-border bg-surface` card with a `gap-3`/`gap-4` rhythm. This replaces the earlier flat "zero card" rule. The sidebars and shell are not affected.
+
+One card holds one thing. Do not put a card inside a card.
 
 ### Canonical Page Anatomy
 ```tsx
@@ -37,13 +39,13 @@ Centra uses **Architecture 2 (Attio / Stripe Layered Split)**: a flat, continuou
 ```
 
 ### Shared Primitives (`@/components/layout` & `@/components/data-grid`)
-- **`PageShell`**: Continuous `bg-surface` canvas (`flex flex-col bg-surface`).
+- **`PageShell`**: Tinted `bg-bg` canvas that the cards sit on.
 - **`PageBody flush`**: Edge-to-edge zero-padding flex column (`flex min-h-0 flex-1 flex-col`) for flush bands. Omit `flush` only for narrow form/settings pages (`maxWidth="3xl"` / `"4xl"`).
-- **`StatStrip` + `MetricTile`**: Single continuous hairline KPI band (`divide-border`, `border-b`, `px-1 md:px-4`, zero gap, zero rounded boxes). `MetricTile` (`px-5 py-4 md:px-6`) aligns the first/last KPI onto the exact `px-6 md:px-10` vertical rail, with a crisp `6px` colored status dot next to the uppercase eyebrow label ONLY for non-default tones (`accent`, `ok`, `warn`, `danger`) and subtle value tinting for `warn`/`danger` (never top-edge pseudo-element bars that glitch on 2×2 wrap), lifted eyebrow contrast (`text-text/65`), `tabular-nums`, and `title` tooltips.
+- **`StatStrip` + `MetricTile`**: A grid of figure cards, two to a phone row (an odd last card takes the whole row). Uppercase eyebrow label with a `6px` status dot ONLY for non-default tones; `tabular-nums`; figures wrap and are never cut off.
 - **`FilterBar`**: Flush horizontal toolbar strip (`border-b border-border bg-surface-2/40 px-6 py-3 md:px-10`) with `min-w-[220px] flex-1` on filter controls and NO `shrink-0` on `actions`.
 - **`DataGrid`**: Defaults to `flush={true}` (edge-to-edge `border-b border-border bg-surface` with `px-6 py-2.5 md:px-10` utility bar and `first:pl-6 md:first:pl-10` / `last:pr-6 md:last:pr-10` edge gutters on table cells so rows never stick to viewport sides). Pass `flush={false}` ONLY for rare embedded tables inside dialogs.
-- **`SplitCanvas` + `InspectorRail` + `InspectorSection`**: Primary flat canvas on the left (`min-w-0 flex-1 flex flex-col`) paired with a `320px` hairline-divided right rail (`bg-surface-2/35 lg:border-l`, `InspectorSection` `px-6 py-5`) for secondary context, reporting lines, quick links, and metadata.
-- **`FlatSection`**: Borderless primary canvas section (`border-b border-border last:border-b-0`) with a crisp `px-6 py-3.5 md:px-10` header bar and full-bleed (`padded={false}`, with rows aligned to `px-6 md:px-10`) or padded (`padded={true}`, `px-6 py-5 md:px-10 md:py-6`) body — replaces `<Card>` around lists and activity feeds.
+- **`SplitCanvas` + `InspectorRail` + `InspectorSection`**: Main column of cards beside a `300px` rail; each `InspectorSection` is its own card.
+- **`FlatSection`**: A section card (the name is historical): header bar, then a full-bleed (`padded={false}`, rows aligned to `px-5 md:px-6`) or padded body.
 - **Discord-style `<Dialog>` (`@/components/ui/dialog`)**: Fixed-chrome modal (`max-h-[88vh]`, `size`: `"sm"` `440px` / `"md"` `540px` / `"lg"` `680px`) with a sticky header, independently scrollable body, and a pinned Discord-style `footer` bar (`border-t border-border bg-surface-2/60 px-5 py-3`). Always pass modal action buttons (`Cancel` on left, primary submit on right) via the `footer` prop instead of rendering them loose inside the scrollable body.
 - **`<StepModal>` (`@/components/ui/step-modal`)**: Use `<StepModal>` for multi-section or continuous-filling create/edit workflows (e.g., invoices, bills, quotes, transfers, journal entries) instead of cramming long scrolling forms into a single dialog. Provides a numbered horizontal step rail under the header, per-step `validate()` / `canNext` gating with an inline alert banner, and a pinned `Cancel`/`Back` + `Continue`/`finishLabel` footer that automatically resets to `initialStep` on reopen.
 - **`<SettingsLayout>` (`@/components/layout/SettingsLayout`)**: Paystack-style nested settings layout with a sticky `210px` left sub-navigation column (`border-r border-border/70 pr-5`) grouped under subtle uppercase headings (`Company`, `Workspace`, `Organisation`, `Access & Security`, etc.), icon + label items with `text-accent font-medium bg-[var(--cx-accent-tint)]/60` active highlight, and a focused right content column (`max-w-3xl`, or `wide` `max-w-5xl` for tables/org charts). Collapses cleanly into a horizontal scrollable pill strip on mobile (`< md`) with zero overflow. Use on all multi-section Settings/Policy/Organisation routes instead of long vertical scrolls or clipping horizontal tab bars.
@@ -76,7 +78,7 @@ A cluttered header with 4–5 verbose buttons screams amateur UI. Follow Linear 
 - **One clear H1 per page**: `16px–18px`, `font-semibold`, `tracking-[-0.02em]`, `leading-6`.
 - **Subtitle / Meta**: `12.5px`, `text-muted`, sentence case, max 1 concise line (combine date + entity cleanly with `·`).
 - **Numbers & Money**: ALWAYS `tabular-nums`, right-aligned in tables, never wrapping mid-number (`whitespace-nowrap`).
-- **All-Round "No-Cross Territory" Whitespace Law**: `PageHeader` inner content and `PageBody` (BOTH default AND `flush`) enforce an unbreakable all-round whitespace perimeter (`mx-auto w-full max-w-[1360px] px-7 py-6 sm:px-10 sm:py-7 lg:px-14 lg:py-8`). **No element, hairline border, KPI strip, filter bar, table, or inspector rail may ever cross into that outer margin** — every page has calm whitespace on all four sides (top, right, bottom, left), with `gap-6`/`gap-7` between vertical sections and `gap-8 lg:gap-10` between `SplitCanvas` columns. Crisp `1px` `border-border` hairlines live strictly inside the safe-zone perimeter, with zero mushy drop-shadows.
+- **All-Round "No-Cross Territory" Whitespace Law**: `PageHeader` inner content and `PageBody` (BOTH default AND `flush`) enforce an unbreakable all-round whitespace perimeter (`mx-auto w-full max-w-[1360px] px-7 py-6 sm:px-10 sm:py-7 lg:px-14 lg:py-8`). **No element, hairline border, KPI strip, filter bar, table, or inspector rail may ever cross into that outer margin** — every page has calm whitespace on all four sides (top, right, bottom, left), with `gap-4` between cards and between `SplitCanvas` columns. Crisp `1px` `border-border` hairlines live strictly inside the safe-zone perimeter, and cards carry only the light `shadow-xs`.
 - **Balanced Container Widths**:
   - Data registers, tables, dashboards, Kanban boards: **full workspace width** (`max-w-[1440px]` or full-bleed inside the inset canvas — never cramped `max-w-4xl` on a 1440px desktop monitor).
   - Forms & Settings: `max-w-3xl` / `max-w-4xl` left-aligned or centered cleanly so inputs never stretch 1200px wide.

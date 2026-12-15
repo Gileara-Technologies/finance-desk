@@ -188,8 +188,8 @@ function SettingsSection({
     <section className={cn("space-y-5", !first && "mt-8 border-t border-border pt-7")}>
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/70 pb-4">
         <div className="min-w-0 flex-1 space-y-1">
-          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-text">{title}</h2>
-          {description && <p className="text-[12.5px] leading-relaxed text-muted">{description}</p>}
+          <h2 className="text-sm font-semibold tracking-[-0.01em] text-text">{title}</h2>
+          {description && <p className="text-[13px] leading-relaxed text-muted">{description}</p>}
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
@@ -259,7 +259,7 @@ function SettingsPage() {
         label: "Reported problems",
         icon: <AlertTriangle />,
         badge: errorsQuery.data?.open ? (
-          <span className="rounded-full bg-danger/15 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-danger">
+          <span className="rounded-full bg-danger/15 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-danger">
             {errorsQuery.data.open}
           </span>
         ) : undefined,
@@ -292,7 +292,7 @@ function SettingsPage() {
       ? settings.isLegal
         ? `${unit.name} · Legal entity settings`
         : `${unit.name} · Service of ${settings.serviceOf}`
-      : "Company profile, branding, modules, and approval rules.";
+      : undefined;
 
   return (
     <PageShell>
@@ -408,8 +408,8 @@ function CompanyDetailsSection({
           title="Legal & contact"
           description={
             finance
-              ? "Printed on invoices, quotes, purchase orders, and statements."
-              : "Printed on new documents. Finance can edit."
+              ? undefined
+              : "Finance can edit."
           }
         >
           {!legal && (
@@ -808,7 +808,7 @@ function BackupsSection() {
       <div className="overflow-x-auto border-y border-border">
         <table className="w-full text-[13px]">
           <thead>
-            <tr className="border-b border-border bg-surface-2/35 text-left text-[11px] uppercase tracking-[0.04em] text-muted">
+            <tr className="border-b border-border bg-surface-2/35 text-left text-[11px] text-muted">
               <th className="py-2 pr-3 font-medium">Taken</th>
               <th className="py-2 pr-3 text-right font-medium">Tables</th>
               <th className="py-2 pr-3 text-right font-medium">Rows</th>
@@ -904,7 +904,7 @@ function ErrorsSection() {
       <div className="overflow-x-auto border-y border-border">
         <table className="w-full text-[13px]">
           <thead>
-            <tr className="border-b border-border bg-surface-2/35 text-left text-[11px] uppercase tracking-[0.04em] text-muted">
+            <tr className="border-b border-border bg-surface-2/35 text-left text-[11px] text-muted">
               <th className="py-2 pr-3 font-medium">Last seen</th>
               <th className="py-2 pr-3 font-medium">Where</th>
               <th className="py-2 pr-3 font-medium">What happened</th>
@@ -1110,7 +1110,7 @@ function ApprovalRulesSection({ unit, people, admin }: { unit: Unit; people: Col
       <div className="overflow-x-auto border-y border-border">
         <table className="w-full text-[13px]">
           <thead>
-            <tr className="border-b border-border bg-surface-2/35 text-left text-[11px] uppercase tracking-[0.04em] text-muted">
+            <tr className="border-b border-border bg-surface-2/35 text-left text-[11px] text-muted">
               <th className="w-32 py-2 pr-3 font-medium">Above (GHS)</th>
               <th className="w-40 py-2 pr-3 font-medium">Sign-off name</th>
               <th className="py-2 pr-3 font-medium">Who can sign (emails)</th>

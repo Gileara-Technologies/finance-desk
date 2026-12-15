@@ -46,7 +46,7 @@ export const TYPE_CHOICES: [string, string, string][] = [
 ];
 
 export const APPROVALS: [string, string, string][] = [
-  ["dept", "Departmental endorsement", "Department / component manager — confirms need and purpose"],
+  ["dept", "Departmental endorsement", "Department / component manager: confirms need and purpose"],
   ["ops", "Operational review (if required)", "Authorised operational reviewer"],
 ];
 

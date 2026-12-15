@@ -1,4 +1,5 @@
 import type { IdCard } from "@finance-desk/contracts";
+import { toast } from "@/lib/toast";
 import { qrSvg } from "@finance-desk/core/qr";
 import { Building2, Droplet, Phone, Printer, RotateCw, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -127,11 +128,11 @@ export function IdCardFront({ item, className }: { item: IdCard; className?: str
 
           <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px]">
             <div>
-              <p className="text-[8.5px] font-semibold uppercase tracking-wider text-slate-400">Staff ID</p>
+              <p className="text-[8.5px] font-semibold uppercase tracking-wider text-slate-500">Staff ID</p>
               <p className="font-mono text-[11px] font-semibold text-slate-800">{item.staffNumber}</p>
             </div>
             <div className="min-w-0">
-              <p className="flex items-center gap-1 text-[8.5px] font-semibold uppercase tracking-wider text-slate-400">
+              <p className="flex items-center gap-1 text-[8.5px] font-semibold uppercase tracking-wider text-slate-500">
                 <Building2 className="h-2.5 w-2.5 shrink-0" />
                 Department
               </p>
@@ -153,7 +154,7 @@ export function IdCardFront({ item, className }: { item: IdCard; className?: str
       {/* Footer: employing legal entity */}
       <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-4 py-1.5 text-[9.5px] text-slate-600">
         <span className="flex min-w-0 items-center gap-1.5 truncate font-medium text-slate-700">
-          <Building2 className="h-3 w-3 shrink-0 text-slate-400" />
+          <Building2 className="h-3 w-3 shrink-0 text-slate-500" />
           <span className="truncate">{item.legalEntityName}</span>
         </span>
         <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[9px] font-semibold text-slate-500">
@@ -207,11 +208,11 @@ export function IdCardBack({ item, className }: { item: IdCard; className?: stri
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
           <div className="grid grid-cols-[auto_1fr] items-center gap-2.5">
             <div className="flex flex-col items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-center">
-              <span className="flex items-center gap-0.5 text-[8px] font-semibold uppercase tracking-wider text-rose-600">
+              <span className="flex items-center gap-0.5 text-[8px] font-semibold uppercase tracking-wider text-rose-700">
                 <Droplet className="h-2.5 w-2.5" /> Blood
               </span>
               <span className="mt-0.5 text-[14px] font-extrabold leading-none text-rose-700">
-                {item.card?.bloodGroup || "—"}
+                {item.card?.bloodGroup || "–"}
               </span>
             </div>
 
@@ -228,7 +229,7 @@ export function IdCardBack({ item, className }: { item: IdCard; className?: stri
           <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-1.5 text-[8.5px] leading-snug text-slate-600">
             <p className="font-semibold text-slate-800">If found, please return to:</p>
             <p className="flex items-center gap-1 truncate font-medium text-slate-700">
-              <Building2 className="h-2.5 w-2.5 shrink-0 text-slate-400" />
+              <Building2 className="h-2.5 w-2.5 shrink-0 text-slate-500" />
               <span className="truncate">{item.legalEntityName}</span>
             </p>
             {item.companyAddress && <p className="line-clamp-2 text-slate-500">{item.companyAddress}</p>}
@@ -248,7 +249,7 @@ export function IdCardBack({ item, className }: { item: IdCard; className?: stri
               dangerouslySetInnerHTML={{ __html: qrMarkup }}
             />
           ) : (
-            <div className="flex h-[108px] w-[108px] items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2 text-center text-[9px] text-slate-400">
+            <div className="flex h-[108px] w-[108px] items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2 text-center text-[9px] text-slate-500">
               Issue card to generate verification QR
             </div>
           )}
@@ -259,7 +260,7 @@ export function IdCardBack({ item, className }: { item: IdCard; className?: stri
       </div>
 
       {/* Bottom notice */}
-      <div className="flex items-center justify-center gap-1.5 border-t border-slate-100 bg-slate-50 px-4 py-1 text-center text-[8px] text-slate-400">
+      <div className="flex items-center justify-center gap-1.5 border-t border-slate-100 bg-slate-50 px-4 py-1 text-center text-[8px] text-slate-500">
         <span>Property of {item.legalEntityName}. Non-transferable.</span>
       </div>
     </div>
@@ -337,7 +338,7 @@ export function VirtualIdCard({
 
         {showPrintButton && item.card && (
           <Button type="button" variant="secondary" size="sm" onClick={() => printSingleIdCard(item)}>
-            <Printer className="h-3.5 w-3.5" /> Print CR80
+            <Printer className="h-3.5 w-3.5" /> Print card
           </Button>
         )}
       </div>
@@ -514,7 +515,7 @@ function renderCardBackHtml(item: IdCard): string {
           <div class="emerg-row">
             <div class="blood-box">
               <div class="blood-lbl">${SVG_DROPLET}Blood</div>
-              <div class="blood-val">${escapeHtml(item.card?.bloodGroup || "—")}</div>
+              <div class="blood-val">${escapeHtml(item.card?.bloodGroup || "–")}</div>
             </div>
             <div class="phone-box">
               <div class="phone-lbl">${SVG_PHONE}Emergency Phone</div>
@@ -541,7 +542,7 @@ function renderCardBackHtml(item: IdCard): string {
 function openPrintDocument(title: string, bodyHtml: string, extraCss: string) {
   const win = window.open("", "_blank", "width=960,height=720");
   if (!win) {
-    window.alert("Please allow pop-ups in your browser to print ID cards.");
+    toast("Please allow pop-ups in your browser to print ID cards.", "warn");
     return;
   }
   win.document.open();
@@ -585,7 +586,7 @@ export function printSingleIdCard(item: IdCard) {
     <div class="cr80-page">${renderCardFrontHtml(item)}</div>
     <div class="cr80-page">${renderCardBackHtml(item)}</div>
   `;
-  openPrintDocument(`Staff ID — ${item.fullName} (${item.staffNumber})`, html, extraCss);
+  openPrintDocument(`Staff ID: ${item.fullName} (${item.staffNumber})`, html, extraCss);
 }
 
 /** Print selected staff ID cards on A4 sheet(s) with subtle crop/cut marks (4 front+back pairs per page). */
@@ -673,7 +674,7 @@ export function printBatchIdCardsA4(items: IdCard[]) {
     pages.push(`
       <div class="sheet">
         <div class="sheet-header">
-          <span>Staff ID Cards — CR80 Batch Sheet (85.6 × 53.98 mm)</span>
+          <span>Staff ID cards: batch sheet (85.6 × 53.98 mm)</span>
           <span>Page ${pageNum} of ${totalPages} · ${items.length} staff</span>
         </div>
         ${rowsHtml}

@@ -382,7 +382,7 @@ export function CommandPalette({ open, onOpenChange, onToggleSidebar, onRefresh,
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content
           onKeyDown={onKeyDown}
           className="fixed left-1/2 top-[13%] z-50 flex max-h-[72vh] w-[min(36rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border-strong bg-surface shadow-2xl outline-none"
@@ -416,7 +416,7 @@ export function CommandPalette({ open, onOpenChange, onToggleSidebar, onRefresh,
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
-            <kbd className="cx-kbd border border-border bg-surface-2 text-[10px] text-muted">Esc</kbd>
+            <kbd className="cx-kbd border border-border bg-surface-2 text-[11px] text-muted">Esc</kbd>
           </div>
 
           {/* Compact prefix hint strip when query is empty */}
@@ -430,7 +430,7 @@ export function CommandPalette({ open, onOpenChange, onToggleSidebar, onRefresh,
                     onClick={() => applyPrefix(hint.prefix)}
                     className="inline-flex items-center gap-1 rounded px-1 py-0.5 transition-colors hover:bg-surface-2 hover:text-text"
                   >
-                    <code className="font-mono text-[10.5px] font-semibold text-text/85">{hint.prefix}</code>
+                    <code className="font-mono text-[11px] font-semibold text-text/85">{hint.prefix}</code>
                     <span>{hint.label}</span>
                   </button>
                 </span>
@@ -445,7 +445,7 @@ export function CommandPalette({ open, onOpenChange, onToggleSidebar, onRefresh,
             ) : (
               grouped.map((group) => (
                 <div key={group.section} className="mb-1.5 last:mb-0">
-                  <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{group.section}</p>
+                  <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold text-muted">{group.section}</p>
                   {group.entries.map(({ item, flatIndex }) => {
                     const selected = flatIndex === selectedIndex;
                     return (
@@ -475,7 +475,7 @@ export function CommandPalette({ open, onOpenChange, onToggleSidebar, onRefresh,
                         )}
                         {item.active && <Check className="h-3.5 w-3.5 shrink-0 text-accent" />}
                         {item.shortcut && (
-                          <kbd className="cx-kbd border border-border bg-surface text-[10px] text-muted">{item.shortcut}</kbd>
+                          <kbd className="cx-kbd border border-border bg-surface text-[11px] text-muted">{item.shortcut}</kbd>
                         )}
                       </button>
                     );
@@ -489,29 +489,29 @@ export function CommandPalette({ open, onOpenChange, onToggleSidebar, onRefresh,
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border bg-surface-2/60 px-3.5 py-1.5 text-[11px] text-muted">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
               <span className="inline-flex items-center gap-1">
-                <kbd className="cx-kbd border border-border bg-surface text-[10px]">↑</kbd>
-                <kbd className="cx-kbd border border-border bg-surface text-[10px]">↓</kbd>
+                <kbd className="cx-kbd border border-border bg-surface text-[11px]">↑</kbd>
+                <kbd className="cx-kbd border border-border bg-surface text-[11px]">↓</kbd>
                 Navigate
               </span>
               <span aria-hidden="true" className="text-border-strong">·</span>
               <span className="inline-flex items-center gap-1">
-                <kbd className="cx-kbd border border-border bg-surface text-[10px]">
+                <kbd className="cx-kbd border border-border bg-surface text-[11px]">
                   <CornerDownLeft className="h-2.5 w-2.5" />
                 </kbd>
                 Open
               </span>
               <span aria-hidden="true" className="text-border-strong">·</span>
               <span className="inline-flex items-center gap-1">
-                <kbd className="cx-kbd border border-border bg-surface text-[10px]">{modKey}</kbd>
+                <kbd className="cx-kbd border border-border bg-surface text-[11px]">{modKey}</kbd>
                 <span>+</span>
-                <kbd className="cx-kbd border border-border bg-surface text-[10px]">
+                <kbd className="cx-kbd border border-border bg-surface text-[11px]">
                   <CornerDownLeft className="h-2.5 w-2.5" />
                 </kbd>
                 New tab
               </span>
               <span aria-hidden="true" className="text-border-strong">·</span>
               <span className="inline-flex items-center gap-1">
-                <kbd className="cx-kbd border border-border bg-surface text-[10px]">Esc</kbd>
+                <kbd className="cx-kbd border border-border bg-surface text-[11px]">Esc</kbd>
                 Close
               </span>
             </div>
@@ -544,7 +544,7 @@ export function ShortcutsModal({ open, onOpenChange }: { open: boolean; onOpenCh
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[82vh] w-[min(28rem,calc(100vw-1.5rem))] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border border-border-strong bg-surface p-5 shadow-2xl outline-none">
           <div className="flex items-center justify-between pb-3">
             <div className="flex items-center gap-2">

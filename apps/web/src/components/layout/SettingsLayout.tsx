@@ -26,7 +26,7 @@ export interface SettingsLayoutProps {
 
 /**
  * Paystack-style nested settings layout:
- * - Desktop (`md+`): 210px sticky left sub-navigation with subtle uppercase group headings
+ * - Desktop (`md+`): 210px sticky left sub-navigation with subtle group headings
  *   and a calm, focused right content column.
  * - Mobile (`< md`): Collapses into a horizontal scrollable pill strip with zero overflow.
  */
@@ -86,7 +86,7 @@ export function SettingsLayout({
           {groups.map((group, idx) => (
             <div key={group.heading ?? idx} className="space-y-1">
               {group.heading && (
-                <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted/80">
+                <p className="px-2.5 pb-1 text-[11px] font-semibold text-muted">
                   {group.heading}
                 </p>
               )}
@@ -110,7 +110,7 @@ export function SettingsLayout({
                           <span
                             className={cn(
                               "inline-flex shrink-0 items-center [&_svg]:h-3.5 [&_svg]:w-3.5",
-                              active ? "text-accent" : "text-muted/80",
+                              active ? "text-accent" : "text-muted",
                             )}
                             aria-hidden="true"
                           >

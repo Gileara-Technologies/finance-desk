@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Building, CircleHelp, Clock, Inbox, User, Users } from "lucide-react";
 import { AiAssistant } from "@/components/AiAssistant";
-import { DonutChart, MiniBarChart } from "@/components/charts";
-import type { DonutSegment, MiniBarItem } from "@/components/charts";
+import { MiniBarChart } from "@/components/charts";
+import type { MiniBarItem } from "@/components/charts";
 import { PageBody, PageHeader, PageShell } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { api, rememberUnit } from "@/lib/api";
@@ -95,17 +95,6 @@ function Hub() {
 
   const totalWaiting = mine.length + (hasInventory ? invWaiting + invAlerts : 0) + (hasProjects ? projOverdue : 0);
 
-  const donutSegments: DonutSegment[] = [
-    { label: "Finance queue", value: mine.length, color: MODULES.finance.accent },
-    ...(hasInventory
-      ? [{ label: "Inventory alerts", value: invWaiting + invAlerts, color: MODULES.inventory.accent }]
-      : []),
-    ...(hasProjects
-      ? [{ label: "Projects assigned", value: projAssigned, color: MODULES.projects.accent }]
-      : []),
-    { label: "Recent activity", value: activityItems.length, color: MODULES.centra.accent },
-  ];
-
   const workloadBars: MiniBarItem[] = [
     {
       label: "Finance waiting",
@@ -130,12 +119,6 @@ function Hub() {
           },
         ]
       : []),
-    {
-      label: "Accessible modules",
-      value: tiles.filter((t) => t.state.live && t.on && !t.noRole).length,
-      formatted: `${tiles.filter((t) => t.state.live && t.on && !t.noRole).length}/${tiles.length}`,
-      tone: "accent",
-    },
   ];
 
   const openItem = (item: TrackerItem) => {
@@ -188,7 +171,7 @@ function Hub() {
             {/* Panel Header */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2.5">
-                <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-text">Insights</h2>
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-text">Insights</h2>
                 {current && (
                   <Badge tone="neutral" className="font-normal">
                     {current.name}
@@ -209,22 +192,12 @@ function Hub() {
               </div>
             </div>
 
-            {/* Cross-Module Infographics */}
-            <div className="grid gap-6 border-y border-border/70 py-5 sm:grid-cols-2">
-              <DonutChart
-                title="Workspace pulse"
-                totalLabel={totalWaiting > 0 ? "Active items" : "Events"}
-                segments={donutSegments}
-                size={118}
-                thickness={14}
-              />
-              <MiniBarChart title="Cross-module snapshot" items={workloadBars} />
-            </div>
+            <MiniBarChart title="Waiting, by module" items={workloadBars} />
 
             {/* Module Launcher Grid */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">Modules</span>
+                <span className="text-[11px] font-semibold text-text/65">Modules</span>
                 <span className="text-[11px] tabular-nums text-muted">{tiles.length} available</span>
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
@@ -234,7 +207,7 @@ function Hub() {
                   const inner = (
                     <>
                       <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/80 bg-surface-2/60">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center">
                           <img src={m.mark} alt="" className="h-4.5 w-4.5 shrink-0" />
                         </span>
                         <div className="min-w-0 flex-1">
@@ -282,7 +255,7 @@ function Hub() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Inbox className="h-3.5 w-3.5 text-accent" />
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">
+                    <span className="text-[11px] font-semibold text-text/65">
                       Waiting for you
                     </span>
                     <Badge tone="warn">{mine.length}</Badge>
@@ -314,7 +287,7 @@ function Hub() {
                             </span>
                             <span className="truncate text-[13px] font-medium text-text">{item.title}</span>
                           </span>
-                          <span className="block truncate text-[11.5px] text-muted">
+                          <span className="block truncate text-xs text-muted">
                             {item.nextStep} · {item.unitName}
                           </span>
                         </span>
@@ -333,7 +306,7 @@ function Hub() {
 
             {/* Recent Activity + Compact Workspace Links */}
             <div className="space-y-3 border-t border-border/70 pt-5">
-              <span className="block text-[11px] font-semibold uppercase tracking-[0.05em] text-text/65">
+              <span className="block text-[11px] font-semibold text-text/65">
                 Recent activity
               </span>
               <RecentActivityList items={activityItems.slice(0, 5)} isLoading={activity.isLoading} />
@@ -351,7 +324,7 @@ function Hub() {
                 </Link>
               ))}
               {me?.lineManager && (
-                <span className="ml-auto hidden text-[11.5px] text-muted sm:inline">
+                <span className="ml-auto hidden text-xs text-muted sm:inline">
                   Reports to <strong className="font-medium text-text">{me.lineManager.name || me.lineManager.email}</strong>
                 </span>
               )}
@@ -390,9 +363,9 @@ function RecentActivityList({ items, isLoading }: { items: ActivityItem[]; isLoa
       {items.map((a) => {
         const who = a.actorName || a.actor;
         return (
-          <li key={a.id} className="flex items-center gap-2.5 py-2 text-[12.5px]">
+          <li key={a.id} className="flex items-center gap-2.5 py-2 text-[13px]">
             <span
-              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/90 text-[10px] font-semibold text-white"
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/90 text-[11px] font-semibold text-white"
               aria-hidden="true"
             >
               {who.slice(0, 1).toUpperCase()}

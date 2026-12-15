@@ -554,7 +554,6 @@ function BooksPage() {
         icon={<BookOpen />}
         title="Books"
         badge={accountsQ.data?.company ? <Badge tone="neutral">{accountsQ.data.company}</Badge> : undefined}
-        subtitle="Double-entry books posted from Centra's own records: invoices, receipts, credit notes, paid requests, tax payments, bank lines and journals."
         actions={
           <Button size="sm" onClick={() => setJournalOpen(true)}>
             <Plus className="h-3.5 w-3.5" aria-hidden /> New journal
@@ -691,7 +690,7 @@ function BooksPage() {
             loading={bsQ.isLoading}
             error={bsQ.error}
             subtitle={bsQ.data ? `${bsQ.data.company} · as at ${day(bsQ.data.at)}` : undefined}
-            badge={bsQ.data && !bsQ.data.balanced ? <Badge tone="danger">Does not balance — check trial balance</Badge> : undefined}
+            badge={bsQ.data && !bsQ.data.balanced ? <Badge tone="danger">Does not balance: check trial balance</Badge> : undefined}
           >
             {bsQ.data && (
               <StatementTable
@@ -742,7 +741,7 @@ function BooksPage() {
             title="Chart of accounts"
             loading={accountsQ.isLoading}
             error={accountsQ.error}
-            subtitle={accountsQ.data ? `${accountsQ.data.company} · Click any account to inspect its general ledger.` : undefined}
+            subtitle={accountsQ.data ? accountsQ.data.company : undefined}
           >
             {accountsQ.data && (
               <DataGrid
@@ -798,7 +797,7 @@ function BooksPage() {
                   <EmptyState
                     icon={<BookOpen />}
                     title="No journals yet"
-                    description="Most entries post themselves from the register; use journals for depreciation, accruals, or manual reclassifications."
+                    description="Most entries post themselves from the register."
                     action={
                       <Button size="sm" onClick={() => setJournalOpen(true)}>
                         <Plus className="h-3.5 w-3.5" aria-hidden /> New journal
@@ -818,7 +817,7 @@ function BooksPage() {
             error={assetsQ.error}
             subtitle={
               assetsQ.data
-                ? `${assetsQ.data.company}. Straight-line depreciation from the month after acquisition. ${assetsQ.data.lastRun ? `Last charged for ${assetsQ.data.lastRun}.` : "Not charged yet."}`
+                ? `${assetsQ.data.company}. ${assetsQ.data.lastRun ? `Last charged for ${assetsQ.data.lastRun}.` : "Not charged yet."}`
                 : undefined
             }
           >
@@ -839,7 +838,7 @@ function BooksPage() {
                     <EmptyState
                       icon={<BookOpen />}
                       title="No fixed assets yet"
-                      description="Add vehicles, computers, furniture and equipment the company owns."
+                      description="Add what the company owns."
                       action={
                         <Button size="sm" onClick={() => setAssetOpen(true)}>
                           <Plus className="h-3.5 w-3.5" aria-hidden /> Add asset
@@ -860,7 +859,7 @@ function BooksPage() {
             error={adjustQ.error}
             subtitle={
               adjustQ.data
-                ? `${adjustQ.data.company}. Accruals book the cost now and reverse on the 1st of next month. Prepayments spread an advance payment over the months it covers.`
+                ? adjustQ.data.company
                 : undefined
             }
           >
@@ -875,7 +874,7 @@ function BooksPage() {
                   <EmptyState
                     icon={<BookOpen />}
                     title="No accruals or prepayments yet"
-                    description="Accrue a cost belonging to this month with no bill yet, or spread an advance payment (rent, insurance) over its coverage period."
+                    description="Accrue a cost with no bill yet, or spread an advance payment."
                     action={
                       <Button size="sm" onClick={() => setAdjustOpen(true)}>
                         <Plus className="h-3.5 w-3.5" aria-hidden /> New accrual / prepayment
@@ -895,7 +894,7 @@ function BooksPage() {
             error={periodsQ.error}
             subtitle={
               periodsQ.data
-                ? `${periodsQ.data.company}. Closing a month stops anything dated in it from being added, changed or reversed.${
+                ? `${periodsQ.data.company}. Closed months are locked.${
                     periodsQ.data.authorisedNotPaid
                       ? ` ${periodsQ.data.authorisedNotPaid} authorised request${periodsQ.data.authorisedNotPaid === 1 ? " is" : "s are"} waiting to be paid.`
                       : ""
@@ -988,7 +987,7 @@ function BooksPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full border-collapse text-sm">
                         <thead>
-                          <tr className="border-b border-border bg-surface-2/60 text-left text-[11.5px] font-semibold uppercase tracking-[0.04em] text-muted">
+                          <tr className="border-b border-border bg-surface-2/60 text-left text-xs font-semibold text-muted">
                             <th className="py-2 pl-5 pr-3 md:pl-6">Request</th>
                             <th className="px-3 py-2">Unit</th>
                             <th className="px-3 py-2">Person</th>
@@ -1007,7 +1006,7 @@ function BooksPage() {
                               <td className="px-3 py-2">{f.name}</td>
                               <td className="px-3 py-2 text-xs text-muted">{f.did.join(", ")}</td>
                               <td className="whitespace-nowrap px-3 py-2">{day(f.submittedOn)}</td>
-                              <td className="whitespace-nowrap py-2 pl-3 pr-5 text-right tabular-nums md:pr-6">{f.amount ? amount(f.amount) : "—"}</td>
+                              <td className="whitespace-nowrap py-2 pl-3 pr-5 text-right tabular-nums md:pr-6">{f.amount ? amount(f.amount) : "–"}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1021,7 +1020,7 @@ function BooksPage() {
                 </FlatSection>
 
                 {dutiesQ.data.units.map((u) => (
-                  <FlatSection key={u.unitId} title={`Permissions — ${u.name}`}>
+                  <FlatSection key={u.unitId} title={`Permissions: ${u.name}`}>
                     {u.notes.length > 0 && (
                       <ul className="border-b border-border bg-warn/5 px-5 py-2 text-xs text-warn md:px-6">
                         {u.notes.map((note, i) => (
@@ -1032,7 +1031,7 @@ function BooksPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full border-collapse text-xs">
                         <thead>
-                          <tr className="border-b border-border bg-surface-2/60 text-left font-semibold uppercase tracking-[0.04em] text-muted">
+                          <tr className="border-b border-border bg-surface-2/60 text-left font-semibold text-muted">
                             <th className="py-2 pl-5 pr-3 md:pl-6">Person</th>
                             <th className="px-3 py-2">Role</th>
                             <th className="px-2 py-2 text-center">Raise</th>
@@ -1048,7 +1047,7 @@ function BooksPage() {
                           {u.people.map((p) => (
                             <tr key={p.email}>
                               <td className="py-2 pl-5 pr-3 font-medium md:pl-6">{p.name}</td>
-                              <td className="px-3 py-2 text-muted">{p.role || "—"}</td>
+                              <td className="px-3 py-2 text-muted">{p.role || "–"}</td>
                               <td className="px-2 py-2 text-center">{p.raise ? "✓" : ""}</td>
                               <td className="px-2 py-2 text-center">{p.endorse ? "✓" : ""}</td>
                               <td className="px-2 py-2 text-center">{p.verify ? "✓" : ""}</td>
@@ -1231,7 +1230,7 @@ function StatementSection({ title, lines, total, totalLabel }: { title: string; 
   return (
     <>
       <tr className="border-b border-border bg-surface-2/60">
-        <td colSpan={2} className="px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted md:px-6">
+        <td colSpan={2} className="px-5 py-2 text-[11px] font-semibold text-muted md:px-6">
           {title}
         </td>
       </tr>
@@ -1418,7 +1417,7 @@ function CashTab({ unitId, scope }: { unitId?: string; scope: Scope }) {
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse text-sm">
                       <thead>
-                        <tr className="border-b border-border text-left text-[11px] uppercase tracking-[0.04em] text-muted">
+                        <tr className="border-b border-border text-left text-[11px] text-muted">
                           <th className="py-1.5 pl-5 pr-3 md:pl-6">Account</th>
                           <th className="px-3 py-1.5">Kind</th>
                           <th className="px-3 py-1.5">Last statement line</th>
@@ -1430,7 +1429,7 @@ function CashTab({ unitId, scope }: { unitId?: string; scope: Scope }) {
                           <tr key={a.name}>
                             <td className="py-1.5 pl-5 pr-3 md:pl-6">{a.name}</td>
                             <td className="px-3 py-1.5 text-xs text-muted">{a.kind}</td>
-                            <td className="px-3 py-1.5 text-xs text-muted">{a.lastOn ? day(a.lastOn) : "—"}</td>
+                            <td className="px-3 py-1.5 text-xs text-muted">{a.lastOn ? day(a.lastOn) : "–"}</td>
                             <td className="py-1.5 pl-3 pr-5 text-right tabular-nums md:pr-6">{amount(a.balance)}</td>
                           </tr>
                         ))}
@@ -1453,7 +1452,7 @@ function CashTab({ unitId, scope }: { unitId?: string; scope: Scope }) {
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-sm">
               <thead>
-                <tr className="border-b border-border bg-surface-2/60 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-muted">
+                <tr className="border-b border-border bg-surface-2/60 text-left text-[11px] font-semibold text-muted">
                   <th className="py-2 pl-5 pr-3 md:pl-6">Week of</th>
                   <th className="px-3 py-2 text-right">Clients pay</th>
                   <th className="px-3 py-2 text-right">Authorised</th>
@@ -1928,7 +1927,7 @@ function NewJournalStepModal({
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className="w-full border-collapse text-xs">
               <thead>
-                <tr className="border-b border-border bg-surface-2/60 text-left font-semibold uppercase tracking-[0.04em] text-muted">
+                <tr className="border-b border-border bg-surface-2/60 text-left font-semibold text-muted">
                   <th className="px-3 py-2">Account</th>
                   <th className="px-3 py-2">Note</th>
                   <th className="px-3 py-2 text-right">Debit (GHS)</th>
@@ -1944,7 +1943,7 @@ function NewJournalStepModal({
                       <td className="px-3 py-2 font-medium text-text">
                         <span className="font-mono text-muted">{l.code}</span> {accountMap.get(l.code) ?? ""}
                       </td>
-                      <td className="px-3 py-2 text-muted">{l.note || "—"}</td>
+                      <td className="px-3 py-2 text-muted">{l.note || "–"}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{drVal > 0 ? amount(drVal) : ""}</td>
                       <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{crVal > 0 ? amount(crVal) : ""}</td>
                     </tr>
@@ -1979,7 +1978,7 @@ function NewJournalStepModal({
       onOpenChange={handleOpenChange}
       size="lg"
       title="New manual journal"
-      description="For depreciation, accruals, tax remittances, or reclassifications. Debits must equal credits."
+      description="Debits must equal credits."
       steps={steps}
       finishLabel="Post journal"
       loading={mut.isPending}
@@ -2343,7 +2342,6 @@ function NewAdjustmentDialog({
       onOpenChange={onOpenChange}
       size="md"
       title="New accrual or prepayment"
-      description="An accrual is a cost of this month with no bill yet. A prepayment is a payment made in advance for several months; record it after the payment itself."
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={mut.isPending}>
@@ -2592,7 +2590,7 @@ function ExportAccountingDialog({
       onOpenChange={onOpenChange}
       size="md"
       title="Export to accounting software"
-      description="Every entry in the dates chosen, as journals in that system's import format. Set up the same account codes there first (export the chart of accounts)."
+      description="Set up the same account codes there first."
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>

@@ -1,5 +1,36 @@
 [
   {
+    "version": "1.0.2",
+    "date": "2026-12-15",
+    "title": "Next-generation workspace and Centra AI assistant",
+    "items": [
+      {
+        "kind": "added",
+        "text": "New desktop-style workspace: module rail, tabs, command palette, resizable sidebar, status bar, charts on every module overview, and a card-based layout across Finance, HR, Procurement, Inventory and Projects."
+      },
+      {
+        "kind": "added",
+        "text": "Centra AI assistant that answers from the data you are allowed to see, in English, Twi, Ga, Ewe, French and other languages. It prepares drafts (tasks, timesheets, invoices, leave requests) and shows exactly what will happen before you confirm."
+      },
+      {
+        "kind": "added",
+        "text": "Company Admins choose how much Centra AI may do (read only or drafts) and can see an AI activity log. Actions confirmed through the assistant are recorded under your name as done with Centra AI."
+      },
+      {
+        "kind": "added",
+        "text": "Virtual staff ID cards with a public verification page, and an Integrations hub for Discord channels, signed webhooks and API keys."
+      },
+      {
+        "kind": "changed",
+        "text": "Page headers no longer show count badges, and wording is plainer throughout."
+      },
+      {
+        "kind": "fixed",
+        "text": "Windows desktop build no longer links the application manifest twice."
+      }
+    ]
+  },
+  {
     "version": "1.0.1",
     "date": "2026-12-13",
     "title": "Module Access Matrix, Offline Sync, Timesheets Billing & Role-Based Contracts",
@@ -29,7 +60,7 @@
   {
     "version": "1.0.0",
     "date": "2026-12-12",
-    "title": "Centra 1.0 — Unified Finance, HR, Procurement, Inventory & Projects",
+    "title": "Centra 1.0: Unified Finance, HR, Procurement, Inventory & Projects",
     "items": [
       {
         "kind": "added",

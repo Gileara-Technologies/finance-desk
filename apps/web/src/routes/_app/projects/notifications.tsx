@@ -125,7 +125,6 @@ function ProjectsNotificationsPage() {
       <PageHeader
         icon={<Bell />}
         title="Notifications"
-        subtitle="Task assignments, comments, and workflow updates across Centra Projects."
         badge={unreadNotices.length > 0 ? <Badge tone="danger">{unreadNotices.length} unread</Badge> : undefined}
         actions={
           unreadNotices.length > 0 ? (
@@ -172,8 +171,8 @@ function ProjectsNotificationsPage() {
             tone={unreadNotices.length > 0 ? "danger" : "ok"}
             hint={unreadNotices.length > 0 ? "Needs your attention" : "All caught up"}
           />
-          <MetricTile label="Total updates" value={projectNotices.length} tone="accent" hint="Projects activity feed" />
-          <MetricTile label="Read" value={readCount} hint="Previously viewed" />
+          <MetricTile label="Total updates" value={projectNotices.length} tone="accent" />
+          <MetricTile label="Read" value={readCount} />
         </StatStrip>
 
         <FilterBar

@@ -1,4 +1,5 @@
 import { LEDGER_KIND_LABEL, LeaveAdjustment, type PersonLeave as Data } from "@finance-desk/contracts";
+import { askConfirm } from "@/lib/confirm";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
@@ -83,7 +84,7 @@ export function PersonLeave({ employeeId, name }: { employeeId: string; name: st
               request={r}
               actions={
                 r.can.cancel ? (
-                  <Button variant="secondary" size="sm" disabled={cancel.isPending} onClick={() => confirm(`Cancel ${name}'s ${r.typeName.toLowerCase()}? The days go back into the balance and they are told.`) && cancel.mutate(r.id)}>
+                  <Button variant="secondary" size="sm" disabled={cancel.isPending} onClick={() => void askConfirm(`Cancel ${name}'s ${r.typeName.toLowerCase()}? The days go back into the balance and they are told.`, { title: "Cancel this leave?", confirmLabel: "Cancel leave", cancelLabel: "Keep it", danger: true }).then((ok) => ok && cancel.mutate(r.id))}>
                     Cancel leave
                   </Button>
                 ) : undefined
