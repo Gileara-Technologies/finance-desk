@@ -2,6 +2,8 @@
 
 This guide covers how to run Centra locally with an isolated database, how to provision and deploy the Cloudflare `[env.sandbox]` environment without risking live production data, and how to safely wipe test data before cutting over to `v1.0.0`.
 
+Moving work from the sandbox to production follows [RELEASING.md](RELEASING.md).
+
 ---
 
 ## 1. Local Development (Isolated Local D1)

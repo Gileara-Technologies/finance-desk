@@ -28,12 +28,25 @@ jobs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Only what is already on main can be released
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME ($(git rev-parse --short HEAD)) is not on main. Merge it by pull request first (docs/RELEASING.md)."
+            exit 1
+          fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Release safety (nothing from the sandbox reaches production)
+        run: |
+          node --test scripts/check-release-safety.test.mjs
+          node scripts/check-release-safety.mjs
       - name: Company-data scan
         run: node scripts/scan-company-data.mjs
         env:
