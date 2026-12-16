@@ -1,32 +1,52 @@
 [
   {
-    "version": "1.0.2",
-    "date": "2026-12-15",
-    "title": "Next-generation workspace and Centra AI assistant",
+    "version": "1.0.3",
+    "date": "2026-12-16",
+    "title": "A new workspace and the Centra AI assistant",
     "items": [
       {
         "kind": "added",
-        "text": "New desktop-style workspace: module rail, tabs, command palette, resizable sidebar, status bar, charts on every module overview, and a card-based layout across Finance, HR, Procurement, Inventory and Projects."
+        "text": "New desktop-style workspace: module rail, tabs, command palette, resizable sidebar, status bar, charts on module overviews, and a card-based layout across Finance, HR, Procurement, Inventory and Projects."
       },
       {
         "kind": "added",
-        "text": "Centra AI assistant that answers from the data you are allowed to see, in English, Twi, Ga, Ewe, French and other languages. It prepares drafts (tasks, timesheets, invoices, leave requests) and shows exactly what will happen before you confirm."
+        "text": "Centra AI, an assistant that answers from the data you are allowed to see. It can reply in other languages, but works best in English."
       },
       {
         "kind": "added",
-        "text": "Company Admins choose how much Centra AI may do (read only or drafts) and can see an AI activity log. Actions confirmed through the assistant are recorded under your name as done with Centra AI."
+        "text": "Ask Centra AI about records in Finance, HR, Procurement, Inventory and Projects, such as open invoice requests, unpaid invoices, expenses waiting for approval, who owes the most and low stock."
+      },
+      {
+        "kind": "added",
+        "text": "Centra AI can prepare work for you, such as tasks, timesheets, leave requests, invoices, quotes, expense requests, requisitions, purchase orders and training requests. You see what will happen and confirm it first."
+      },
+      {
+        "kind": "added",
+        "text": "A new Act setting lets people with the right role approve or decline leave and timesheets through Centra AI, confirming each with an authenticator code or passkey. It never approves money or releases payments."
+      },
+      {
+        "kind": "added",
+        "text": "When Centra AI needs a detail from you, it offers answers you can tap."
+      },
+      {
+        "kind": "added",
+        "text": "Company Admins can set Centra AI to Off, Read only, Drafts or Act, and can see an AI activity log. Actions confirmed through the assistant are recorded under your name as done with Centra AI."
       },
       {
         "kind": "added",
         "text": "Virtual staff ID cards with a public verification page, and an Integrations hub for Discord channels, signed webhooks and API keys."
       },
       {
+        "kind": "added",
+        "text": "On a phone, Centra AI opens full screen with large buttons."
+      },
+      {
         "kind": "changed",
         "text": "Page headers no longer show count badges, and wording is plainer throughout."
       },
       {
-        "kind": "fixed",
-        "text": "Windows desktop build no longer links the application manifest twice."
+        "kind": "changed",
+        "text": "Centra AI looks your records up before answering about them, and says so when it cannot check (this check works on English questions). Unpaid and owed amounts include invoices not yet due."
       }
     ]
   },
