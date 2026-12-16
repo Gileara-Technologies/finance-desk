@@ -43,10 +43,10 @@ export function isAnyAdmin(access: Map<string, Role>, tree: Tree, targetUnitId?:
   return false;
 }
 
-export type AiLevel = "read" | "draft" | "act";
-export const AI_LEVELS: AiLevel[] = ["read", "draft", "act"];
-/** Rollout stage a level allows: read = stage 1 tools, draft = stage 2, act = stage 3. */
-export const LEVEL_STAGE: Record<AiLevel, number> = { read: 1, draft: 2, act: 3 };
+export type AiLevel = "off" | "read" | "draft" | "act";
+export const AI_LEVELS: AiLevel[] = ["off", "read", "draft", "act"];
+/** Rollout stage a level allows: off = 0 (disabled), read = stage 1 tools, draft = stage 2, act = stage 3. */
+export const LEVEL_STAGE: Record<AiLevel, number> = { off: 0, read: 1, draft: 2, act: 3 };
 /** Today's behaviour (reads, drafts and submit-your-own) until an Admin says otherwise. */
 export const DEFAULT_AI_LEVEL: AiLevel = "draft";
 

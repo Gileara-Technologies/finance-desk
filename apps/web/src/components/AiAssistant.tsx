@@ -1,44 +1,92 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import type { AiChatMessage, AiLevel, AiNavLink, AiProposal, AiToolTraceItem } from "@finance-desk/contracts";
+import { browserSupportsWebAuthn, startAuthentication } from "@simplewebauthn/browser";
+import type {
+  AiChatMessage,
+  AiConfirmRequest,
+  AiLevel,
+  AiNavLink,
+  AiPreview,
+  AiProcessPlan,
+  AiProposal,
+  AiQuickReply,
+  AiStepUpMethod,
+  AiToolTraceItem,
+} from "@finance-desk/contracts";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  AlertTriangle,
   ArrowUpRight,
   CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
+  EllipsisVertical,
+  GraduationCap,
   ChevronRight,
+  Circle,
   Clock3,
   Copy,
   FileText,
+  History,
+  KeyRound,
   ListChecks,
   Loader2,
+  Lock,
+  Mail,
   MessageSquare,
+  MessageSquareText,
   Power,
   Send,
   ShieldCheck,
-  MessageSquareText,
+  Square,
   SquarePen,
   Trash2,
+  Wrench,
   X,
   XCircle,
-  Wrench,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAiChat, useAiConfirm, useAiDecline, useAiLevel, useAiStatus, useToggleAiSettings } from "@/lib/ai";
+import {
+  buildConfirmedWireMessage,
+  getAiStepUpPasskeyOptions,
+  getNextPlanInstruction,
+  MAX_AUTO_CONTINUES,
+  streamAiChat,
+  useAiConfirm,
+  useAiDecline,
+  useAiLevel,
+  useAiStatus,
+  useToggleAiSettings,
+} from "@/lib/ai";
 import { ApiError } from "@/lib/api";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
+import { AiRunsDialog } from "./AiAudit";
 import { MarkdownMessage } from "./MarkdownMessage";
 
 type ActionState =
-  | { status: "pending" }
+  | { status: "pending"; stepUpError?: string; methods?: AiStepUpMethod[] }
   | { status: "confirming" }
   | { status: "confirmed"; message: string; link?: string }
   | { status: "cancelled" }
   | { status: "expired"; message: string }
-  | { status: "error"; message: string; link?: string };
+  | { status: "changed"; message: string; updatedPreview?: AiPreview }
+  | { status: "error"; message: string; link?: string; linkLabel?: string };
+
+interface LiveStep {
+  step: number;
+  tool: string;
+  label: string;
+  status: "running" | "done" | "error";
+  summary?: string;
+}
+
+interface ConfirmedNote {
+  kind: string;
+  summary: string;
+  autoContinued?: boolean;
+}
 
 interface UiMessage {
   id: string;
@@ -46,14 +94,26 @@ interface UiMessage {
   content: string;
   navigation?: AiNavLink[];
   proposal?: AiProposal;
+  plan?: AiProcessPlan;
+  quickReplies?: AiQuickReply[];
   toolTrace?: AiToolTraceItem[];
   actionState?: ActionState;
+  confirmedNote?: ConfirmedNote;
+  streaming?: boolean;
 }
 
 const AI_WIDTH_STORAGE_KEY = "centra.ai.width.v1";
 const AI_HISTORY_STORAGE_KEY = "centra.ai.history.v1";
 const MAX_SAVED_CONVERSATIONS = 20;
 const DEFAULT_PANEL_WIDTH = 390;
+const LEVEL_OPTIONS: [AiLevel, string][] = [
+  ["off", "Off"],
+  ["read", "Read only"],
+  ["draft", "Drafts"],
+  ["act", "Act"],
+];
+const MENU_ITEM =
+  "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm outline-none data-[disabled]:opacity-50 focus:bg-surface-2";
 const MIN_PANEL_WIDTH = 320;
 const MAX_PANEL_WIDTH = 560;
 
@@ -92,9 +152,12 @@ function saveConversationHistory(items: SavedConversation[]): void {
   try {
     const sanitized = items.slice(0, MAX_SAVED_CONVERSATIONS).map((c) => ({
       ...c,
-      messages: c.messages.map((m) =>
-        m.actionState?.status === "confirming" ? { ...m, actionState: { status: "pending" as const } } : m,
-      ),
+      messages: c.messages.map((m) => ({
+        ...m,
+        streaming: undefined,
+        actionState:
+          m.actionState?.status === "confirming" ? { status: "pending" as const } : m.actionState,
+      })),
     }));
     window.localStorage.setItem(AI_HISTORY_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
@@ -469,11 +532,20 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
   const [messages, setMessages] = useState<UiMessage[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showCapabilities, setShowCapabilities] = useState(false);
+  const [runsOpen, setRunsOpen] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<string | null>(null);
+  const [liveSteps, setLiveSteps] = useState<LiveStep[]>([]);
   const [panelWidth, setPanelWidth] = useState<number>(loadPanelWidth);
   const [isResizing, setIsResizing] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const resizeCleanupRef = useRef<(() => void) | null>(null);
+  const messagesRef = useRef<UiMessage[]>(messages);
+  messagesRef.current = messages;
+  const autoContinueCountRef = useRef(0);
+  const userStoppedRef = useRef(false);
 
   const me = useMe().data;
   const unit = useCurrentUnit();
@@ -482,18 +554,19 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
 
   const isAdmin = (me?.units ?? []).some((u) => u.role === "admin");
   const { data: status } = useAiStatus(unit?.id);
-  const chatMutation = useAiChat();
   const confirmMutation = useAiConfirm();
   const declineMutation = useAiDecline();
   const levelMutation = useAiLevel(unit?.id);
   const toggleMutation = useToggleAiSettings(unit?.id);
 
-  const enabled = status?.enabled ?? true;
+  const canManage = isAdmin || Boolean(status?.canManage);
+  const masterEnabled = status?.enabled ?? true;
+  const enabled = masterEnabled && status?.level !== "off";
   const privacyNote = status?.privacyNote || "Private · Cloudflare Workers AI · Vault excluded";
 
   const typewriterPrompts = useMemo(() => typewriterPromptsFor(pathname), [pathname]);
   const shouldAnimatePlaceholder =
-    enabled && !isComposerFocused && input.length === 0 && !chatMutation.isPending && (embedded || open);
+    enabled && !isComposerFocused && input.length === 0 && !isStreaming && (embedded || open);
   const animatedPlaceholder = useTypewriterPlaceholder(typewriterPrompts, shouldAnimatePlaceholder);
 
   const persistConversation = useCallback(
@@ -523,18 +596,36 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
     [activeConversationId, history],
   );
 
+  const stopStreaming = useCallback(() => {
+    userStoppedRef.current = true;
+    autoContinueCountRef.current = 0;
+    abortRef.current?.abort();
+    abortRef.current = null;
+  }, []);
+
   const startNewConversation = useCallback(() => {
+    stopStreaming();
+    userStoppedRef.current = false;
     setActiveConversationId(null);
     setMessages([]);
     setShowCapabilities(false);
+    setLiveStatus(null);
+    setLiveSteps([]);
     textareaRef.current?.focus();
-  }, []);
+  }, [stopStreaming]);
 
-  const selectConversation = useCallback((conv: SavedConversation) => {
-    setActiveConversationId(conv.id);
-    setMessages(conv.messages);
-    setShowCapabilities(false);
-  }, []);
+  const selectConversation = useCallback(
+    (conv: SavedConversation) => {
+      stopStreaming();
+      userStoppedRef.current = false;
+      setActiveConversationId(conv.id);
+      setMessages(conv.messages);
+      setShowCapabilities(false);
+      setLiveStatus(null);
+      setLiveSteps([]);
+    },
+    [stopStreaming],
+  );
 
   const deleteConversation = useCallback(
     (e: React.MouseEvent, id: string) => {
@@ -556,7 +647,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
     if (!open && !embedded) return;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, chatMutation.isPending, open, embedded]);
+  }, [messages, isStreaming, liveStatus, liveSteps.length, open, embedded]);
 
   useEffect(() => {
     const ta = textareaRef.current;
@@ -567,6 +658,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
 
   useEffect(() => {
     return () => {
+      abortRef.current?.abort();
       resizeCleanupRef.current?.();
     };
   }, []);
@@ -611,7 +703,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
   );
 
   // Hide trigger completely for non-admins when an admin has disabled Centra AI.
-  if (status && !status.enabled && !isAdmin) {
+  if (status && (!status.enabled || status.level === "off") && !canManage) {
     if (embedded) {
       return (
         <section
@@ -645,9 +737,22 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
     }
   };
 
-  const handleSend = async (textOverride?: string) => {
+  const handleSend = async (
+    textOverride?: string,
+    opts?: {
+      initialStatus?: string;
+      confirmedNote?: ConfirmedNote;
+      baseMessages?: UiMessage[];
+      isAutoContinue?: boolean;
+    },
+  ) => {
     const text = (textOverride ?? input).trim();
-    if (!text || chatMutation.isPending || !enabled) return;
+    if (!text || isStreaming || !enabled) return;
+
+    if (!opts?.isAutoContinue) {
+      autoContinueCountRef.current = 0;
+      userStoppedRef.current = false;
+    }
 
     const convId = activeConversationId ?? crypto.randomUUID();
     if (!activeConversationId) setActiveConversationId(convId);
@@ -656,9 +761,20 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
       id: crypto.randomUUID(),
       role: "user",
       content: text,
+      ...(opts?.confirmedNote ? { confirmedNote: opts.confirmedNote } : {}),
     };
-    const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
+    const assistantMsgId = crypto.randomUUID();
+    const streamingPlaceholder: UiMessage = {
+      id: assistantMsgId,
+      role: "assistant",
+      content: "",
+      toolTrace: [],
+      streaming: true,
+    };
+
+    const base = opts?.baseMessages ?? messagesRef.current;
+    const nextHistory = [...base, userMsg];
+    setMessages([...nextHistory, streamingPlaceholder]);
     setShowCapabilities(false);
     persistConversation(convId, nextHistory, deriveConversationTitle(text));
     if (!textOverride) setInput("");
@@ -668,41 +784,130 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
       content: m.content,
     }));
 
-    try {
-      const res = await chatMutation.mutateAsync({
-        messages: wireMessages,
-        currentPath: pathname,
-        unitId: unit?.id,
-      });
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setIsStreaming(true);
+    setLiveStatus(opts?.initialStatus || "Thinking…");
+    setLiveSteps([]);
 
-      const assistantMsg: UiMessage = {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        content: res.reply,
-        navigation: res.navigation,
-        proposal: res.proposal,
-        toolTrace: res.toolTrace ?? [],
-        actionState: res.proposal ? { status: "pending" } : undefined,
-      };
+    const patchAssistant = (updater: (msg: UiMessage) => UiMessage, persist = false) => {
       setMessages((prev) => {
-        const updated = [...prev, assistantMsg];
-        persistConversation(convId, updated);
+        const updated = prev.map((m) => (m.id === assistantMsgId ? updater(m) : m));
+        if (persist) persistConversation(convId, updated);
         return updated;
       });
-    } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "Could not reach Centra AI. Please try again.";
-      setMessages((prev) => {
-        const updated = [
-          ...prev,
-          {
-            id: crypto.randomUUID(),
-            role: "assistant" as const,
-            content: msg,
+    };
+
+    try {
+      const res = await streamAiChat(
+        {
+          messages: wireMessages,
+          currentPath: pathname,
+          unitId: unit?.id,
+        },
+        {
+          onStatus: (ev) => {
+            setLiveStatus(ev.message || "Working…");
           },
-        ];
-        persistConversation(convId, updated);
-        return updated;
-      });
+          onToolStart: (ev) => {
+            setLiveStatus(ev.label);
+            setLiveSteps((prev) => [
+              ...prev,
+              { step: ev.step, tool: ev.tool, label: ev.label, status: "running" },
+            ]);
+          },
+          onToolEnd: (ev) => {
+            setLiveSteps((prev) => {
+              const idx = prev.findIndex(
+                (s) => s.tool === ev.tool && s.step === ev.step && s.status === "running",
+              );
+              if (idx === -1) {
+                return [
+                  ...prev,
+                  {
+                    step: ev.step,
+                    tool: ev.tool,
+                    label: ev.label,
+                    status: ev.ok ? "done" : "error",
+                    summary: ev.summary,
+                  },
+                ];
+              }
+              return prev.map((s, i) =>
+                i === idx
+                  ? { ...s, status: ev.ok ? "done" : "error", summary: ev.summary }
+                  : s,
+              );
+            });
+            patchAssistant((m) => ({
+              ...m,
+              toolTrace: [
+                ...(m.toolTrace ?? []),
+                { tool: ev.tool, label: ev.label, summary: ev.summary, ok: ev.ok },
+              ],
+            }));
+          },
+          onDelta: (ev) => {
+            setLiveStatus(null);
+            patchAssistant((m) => ({
+              ...m,
+              content: m.content + ev.text,
+            }));
+          },
+          onNavigation: (ev) => {
+            patchAssistant((m) => ({ ...m, navigation: ev.links }));
+          },
+          onProposal: (proposal) => {
+            patchAssistant((m) => ({
+              ...m,
+              proposal,
+              actionState: { status: "pending" },
+            }));
+          },
+        },
+        controller.signal,
+      );
+
+      patchAssistant(
+        (m) => ({
+          ...m,
+          content: res.reply || m.content,
+          navigation: res.navigation ?? m.navigation,
+          proposal: res.proposal ?? m.proposal,
+          plan: res.plan ?? m.plan,
+          quickReplies: res.quickReplies,
+          toolTrace: res.toolTrace?.length ? res.toolTrace : m.toolTrace ?? [],
+          actionState: (res.proposal ?? m.proposal) ? m.actionState ?? { status: "pending" } : undefined,
+          streaming: false,
+        }),
+        true,
+      );
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        patchAssistant(
+          (m) => ({
+            ...m,
+            content: m.content.trim() ? m.content : "Stopped.",
+            streaming: false,
+          }),
+          true,
+        );
+      } else {
+        const msg = err instanceof ApiError ? err.message : "Could not reach Centra AI. Please try again.";
+        patchAssistant(
+          (m) => ({
+            ...m,
+            content: m.content.trim() ? `${m.content}\n\n_${msg}_` : msg,
+            streaming: false,
+          }),
+          true,
+        );
+      }
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
+      setIsStreaming(false);
+      setLiveStatus(null);
+      setLiveSteps([]);
     }
   };
 
@@ -714,24 +919,118 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
     });
   };
 
-  const handleConfirm = async (msgId: string, proposal: AiProposal) => {
+  const handleConfirm = async (
+    msgId: string,
+    proposal: AiProposal,
+    stepUp?: Pick<AiConfirmRequest, "totpCode" | "passkey">,
+  ) => {
     updateActionState(msgId, { status: "confirming" });
     try {
-      const res = await confirmMutation.mutateAsync({ id: proposal.id, kind: proposal.kind, unitId: unit?.id });
+      const res = await confirmMutation.mutateAsync({
+        id: proposal.id,
+        kind: proposal.kind,
+        unitId: unit?.id,
+        ...(stepUp?.totpCode ? { totpCode: stepUp.totpCode } : {}),
+        ...(stepUp?.passkey ? { passkey: stepUp.passkey } : {}),
+      });
       if (res.ok) {
-        updateActionState(msgId, { status: "confirmed", message: res.message, link: res.link });
+        const confirmedState: ActionState = { status: "confirmed", message: res.message, link: res.link };
+        const currentMessages = messagesRef.current;
+        const targetMsg = currentMessages.find((m) => m.id === msgId);
+        const updatedWithConfirmed = currentMessages.map((m) =>
+          m.id === msgId ? { ...m, actionState: confirmedState } : m,
+        );
         toast(res.message);
+
+        const nextInstruction = getNextPlanInstruction(targetMsg?.plan);
+        const summary = res.message || "done";
+        const shouldAutoContinue =
+          Boolean(nextInstruction) &&
+          !userStoppedRef.current &&
+          autoContinueCountRef.current < MAX_AUTO_CONTINUES &&
+          enabled &&
+          !isStreaming;
+
+        if (shouldAutoContinue && nextInstruction) {
+          autoContinueCountRef.current += 1;
+          const wireText = buildConfirmedWireMessage(proposal.kind, summary, nextInstruction);
+          setMessages(updatedWithConfirmed);
+          if (activeConversationId) persistConversation(activeConversationId, updatedWithConfirmed);
+          void handleSend(wireText, {
+            initialStatus: "Continuing to next step…",
+            confirmedNote: { kind: proposal.kind, summary, autoContinued: true },
+            baseMessages: updatedWithConfirmed,
+            isAutoContinue: true,
+          });
+        } else {
+          // Record a concise confirmed-outcome entry so subsequent manual turns know what was created.
+          const confirmedMsg: UiMessage = {
+            id: crypto.randomUUID(),
+            role: "user",
+            content: buildConfirmedWireMessage(proposal.kind, summary),
+            confirmedNote: { kind: proposal.kind, summary },
+          };
+          const withNote = [...updatedWithConfirmed, confirmedMsg];
+          setMessages(withNote);
+          if (activeConversationId) persistConversation(activeConversationId, withNote);
+        }
       } else {
         updateActionState(msgId, { status: "error", message: res.message, link: res.link });
       }
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "Could not execute that action.";
-      // Expired, declined or already done: asking again is the way forward, not retrying this one.
-      if (err instanceof ApiError && (err.status === 409 || err.status === 410)) {
-        updateActionState(msgId, { status: "expired", message: msg });
-      } else {
-        updateActionState(msgId, { status: "error", message: msg });
+      if (err instanceof ApiError) {
+        const code = typeof err.data.code === "string" ? err.data.code : "";
+        const methods = Array.isArray(err.data.methods)
+          ? (err.data.methods as AiStepUpMethod[])
+          : undefined;
+        const updatedPreview =
+          err.data.preview && typeof err.data.preview === "object"
+            ? (err.data.preview as AiPreview)
+            : undefined;
+
+        if (code === "step_up_required") {
+          updateActionState(msgId, {
+            status: "pending",
+            stepUpError: err.message || "Enter your 6-digit authenticator code or use your passkey to confirm.",
+            methods,
+          });
+          return;
+        }
+        if (code === "step_up_invalid") {
+          updateActionState(msgId, {
+            status: "pending",
+            stepUpError: err.message || "That code didn't match. Check your authenticator app and try again.",
+            methods,
+          });
+          return;
+        }
+        if (code === "step_up_not_configured") {
+          updateActionState(msgId, {
+            status: "error",
+            message:
+              err.message ||
+              "This action needs an authenticator app or passkey. Set one up in Profile & Security first.",
+            link: "/profile",
+            linkLabel: "Open Profile & Security",
+          });
+          return;
+        }
+        if (code === "record_changed") {
+          updateActionState(msgId, {
+            status: "changed",
+            message: err.message || "This changed since I prepared it. Here is the new version.",
+            updatedPreview,
+          });
+          return;
+        }
+        if (code === "expired" || code === "already_done" || code === "declined" || err.status === 409 || err.status === 410) {
+          updateActionState(msgId, { status: "expired", message: err.message });
+          return;
+        }
+        updateActionState(msgId, { status: "error", message: err.message });
+        return;
       }
+      updateActionState(msgId, { status: "error", message: "Could not execute that action." });
     }
   };
 
@@ -744,7 +1043,15 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
   const handleLevel = async (level: AiLevel) => {
     try {
       await levelMutation.mutateAsync(level);
-      toast(level === "read" ? "Centra AI is now read only here" : "Centra AI can now prepare drafts here");
+      const label =
+        level === "off"
+          ? "Centra AI is now switched off here"
+          : level === "read"
+            ? "Centra AI is now read only here"
+            : level === "draft"
+              ? "Centra AI can now prepare drafts here"
+              : "Centra AI can now act with step-up confirmation here";
+      toast(label);
     } catch (err) {
       toast(err instanceof ApiError ? err.message : "Could not update Centra AI level");
     }
@@ -752,17 +1059,24 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
 
   const handleToggleEnabled = async () => {
     try {
-      const next = await toggleMutation.mutateAsync(!enabled);
+      const next = await toggleMutation.mutateAsync(!masterEnabled);
       toast(next.enabled ? "Centra AI enabled" : "Centra AI disabled");
     } catch (err) {
       toast(err instanceof ApiError ? err.message : "Could not update Centra AI setting");
     }
   };
 
+  /** The dialog variant, which fills the screen on a phone and so owns the safe areas. */
+  const sheet = !embedded && !docked;
+
   const panelInner = (
     <>
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+      <div
+        className={`flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5 max-md:gap-1 max-md:px-2 max-md:py-1.5 ${
+          sheet ? "max-md:pt-[calc(env(safe-area-inset-top)+0.375rem)]" : ""
+        }`}
+      >
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--cx-module)]/12 text-[var(--cx-module)]">
             <MessageSquareText className="h-3.5 w-3.5" />
@@ -771,7 +1085,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
             <DropdownMenu.Trigger asChild>
               <button
                 type="button"
-                className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-1 text-left text-[13px] font-semibold tracking-tight text-text transition hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-1 max-md:min-h-10 text-left text-[13px] font-semibold tracking-tight text-text transition hover:bg-surface-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 title={activeConversation ? activeConversation.title : "New conversation"}
               >
                 <span className="truncate">{activeConversation ? activeConversation.title : "New conversation"}</span>
@@ -782,11 +1096,11 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
               <DropdownMenu.Content
                 align="start"
                 sideOffset={6}
-                className="z-50 w-[264px] overflow-hidden rounded-xl border border-border-strong bg-surface p-1 text-text shadow-xl"
+                className="z-[60] w-[264px] max-w-[calc(100vw-1rem)] overflow-hidden rounded-xl border border-border-strong bg-surface p-1 text-text shadow-xl"
               >
                 <DropdownMenu.Item
                   onSelect={startNewConversation}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-text outline-none transition hover:bg-surface-2 focus:bg-surface-2"
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 max-md:min-h-11 max-md:text-sm text-xs font-medium text-text outline-none transition hover:bg-surface-2 focus:bg-surface-2"
                 >
                   <SquarePen className="h-3.5 w-3.5 shrink-0 text-[var(--cx-module)]" />
                   <span>New conversation</span>
@@ -805,13 +1119,13 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                           <DropdownMenu.Item
                             key={conv.id}
                             onSelect={() => selectConversation(conv)}
-                            className={`group flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs outline-none transition hover:bg-surface-2 focus:bg-surface-2 ${
+                            className={`group flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 max-md:min-h-11 max-md:text-sm text-xs outline-none transition hover:bg-surface-2 focus:bg-surface-2 ${
                               isActive ? "bg-surface-2/80 font-medium text-text" : "text-text/90"
                             }`}
                           >
                             <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted" />
                             <span className="min-w-0 flex-1 truncate">{conv.title}</span>
-                            <span className="shrink-0 text-[11px] tabular-nums text-muted group-hover:hidden">
+                            <span className="shrink-0 text-[11px] tabular-nums text-muted group-hover:hidden max-md:hidden">
                               {formatHistoryTime(conv.updatedAt)}
                             </span>
                             <button
@@ -819,7 +1133,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                               onClick={(e) => deleteConversation(e, conv.id)}
                               aria-label="Delete conversation"
                               title="Delete conversation"
-                              className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-surface hover:text-danger group-hover:inline-flex"
+                              className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-surface hover:text-danger group-hover:inline-flex max-md:inline-flex max-md:h-10 max-md:w-10"
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
@@ -841,7 +1155,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
               onClick={() => setShowCapabilities((v) => !v)}
               aria-expanded={showCapabilities}
               title="Toggle module capabilities"
-              className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium transition active:translate-y-[0.5px] ${
+              className={`inline-flex max-md:hidden h-7 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium transition active:translate-y-[0.5px] ${
                 showCapabilities
                   ? "border-[var(--cx-module)]/50 bg-surface-2 text-text"
                   : "border-border bg-surface-2/60 text-muted hover:text-text"
@@ -853,47 +1167,116 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
           )}
           <button
             type="button"
+            onClick={() => setRunsOpen(true)}
+            title="AI run log"
+            aria-label="AI run log"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface-2/70 text-muted transition hover:text-text active:translate-y-[0.5px] max-md:hidden"
+          >
+            <History className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={startNewConversation}
             title="New conversation"
             aria-label="New conversation"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface-2/70 text-muted transition hover:text-text active:translate-y-[0.5px]"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface-2/70 text-muted transition hover:text-text active:translate-y-[0.5px] max-md:h-10 max-md:w-10"
           >
             <SquarePen className="h-3.5 w-3.5" />
           </button>
-          {isAdmin && enabled && status && (
+          {canManage && masterEnabled && status && (
             <select
-              value={status.level === "act" ? "draft" : status.level}
+              value={status.level}
               onChange={(e) => void handleLevel(e.target.value as AiLevel)}
               disabled={levelMutation.isPending}
               aria-label="What Centra AI may do in this company"
               title="What Centra AI may do in this company (set by an Admin)"
-              className="h-7 rounded-md border border-border bg-surface-2 px-1 text-[11px] font-medium text-muted hover:text-text"
+              className="h-7 max-md:hidden rounded-md border border-border bg-surface-2 px-1 text-[11px] font-medium text-muted hover:text-text"
             >
+              <option value="off">Off</option>
               <option value="read">Read only</option>
               <option value="draft">Drafts</option>
+              <option value="act">Act</option>
             </select>
           )}
-          {isAdmin && (
+          {canManage && (
             <button
               type="button"
               onClick={() => void handleToggleEnabled()}
               disabled={toggleMutation.isPending}
-              title={enabled ? "Disable Centra AI for this company" : "Enable Centra AI for this company"}
-              className={`inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-[11px] font-medium transition ${
-                enabled ? "border-border bg-surface-2 text-muted hover:text-text" : "border-warn/30 bg-warn-bg text-warn"
+              title={masterEnabled ? "Disable Centra AI for this company" : "Enable Centra AI for this company"}
+              className={`inline-flex max-md:hidden h-7 items-center gap-1 whitespace-nowrap rounded-md border px-1.5 text-[11px] font-medium transition ${
+                masterEnabled
+                  ? "border-border bg-surface-2 text-muted hover:text-text"
+                  : "border-warn/30 bg-warn-bg text-warn"
               }`}
             >
               <Power className="h-3 w-3 shrink-0" />
-              <span>{enabled ? "On" : "Off"}</span>
+              <span>{masterEnabled ? "On" : "Off"}</span>
             </button>
           )}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <button
+                type="button"
+                aria-label="More Centra AI options"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted transition hover:bg-surface-2 hover:text-text md:hidden"
+              >
+                <EllipsisVertical className="h-4 w-4" />
+              </button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={6}
+                className="z-[60] w-56 rounded-xl border border-border-strong bg-surface p-1 text-text shadow-xl"
+              >
+                <DropdownMenu.Item className={MENU_ITEM} onSelect={() => setRunsOpen(true)}>
+                  <History className="h-4 w-4 shrink-0 text-muted" />
+                  AI run log
+                </DropdownMenu.Item>
+                {enabled && messages.length > 0 && (
+                  <DropdownMenu.Item className={MENU_ITEM} onSelect={() => setShowCapabilities((v) => !v)}>
+                    <ListChecks className="h-4 w-4 shrink-0 text-muted" />
+                    {showCapabilities ? "Hide capabilities" : "Capabilities"}
+                  </DropdownMenu.Item>
+                )}
+                {canManage && masterEnabled && status && (
+                  <>
+                    <DropdownMenu.Separator className="my-1 h-px bg-border" />
+                    <DropdownMenu.Label className="px-2.5 py-1 text-[11px] font-semibold text-muted">
+                      What Centra AI may do
+                    </DropdownMenu.Label>
+                    <DropdownMenu.RadioGroup value={status.level} onValueChange={(v) => void handleLevel(v as AiLevel)}>
+                      {LEVEL_OPTIONS.map(([value, label]) => (
+                        <DropdownMenu.RadioItem key={value} value={value} disabled={levelMutation.isPending} className={MENU_ITEM}>
+                          <span className="flex-1">{label}</span>
+                          <DropdownMenu.ItemIndicator>
+                            <Check className="h-4 w-4 text-accent" />
+                          </DropdownMenu.ItemIndicator>
+                        </DropdownMenu.RadioItem>
+                      ))}
+                    </DropdownMenu.RadioGroup>
+                  </>
+                )}
+                {canManage && (
+                  <>
+                    <DropdownMenu.Separator className="my-1 h-px bg-border" />
+                    <DropdownMenu.Item className={MENU_ITEM} disabled={toggleMutation.isPending} onSelect={() => void handleToggleEnabled()}>
+                      <Power className="h-4 w-4 shrink-0 text-muted" />
+                      {masterEnabled ? "Turn Centra AI off" : "Turn Centra AI on"}
+                    </DropdownMenu.Item>
+                  </>
+                )}
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
           {!embedded && (
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close Centra AI"
               title="Close Centra AI"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition hover:bg-surface-2 hover:text-text"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition hover:bg-surface-2 hover:text-text max-md:h-10 max-md:w-10"
             >
               <X className="h-4 w-4" />
             </button>
@@ -926,7 +1309,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
       )}
 
       {/* Messages Area */}
-      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden overscroll-contain">
         {!enabled ? (
           <div className="my-auto px-5 py-5">
             <div className="border-y border-border bg-surface-2/50 px-4 py-5 text-center">
@@ -950,7 +1333,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                 type="button"
                 onClick={() => setShowCapabilities((v) => !v)}
                 aria-expanded={showCapabilities}
-                className={`mt-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition active:translate-y-[0.5px] ${
+                className={`mt-4 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 max-md:min-h-10 text-xs font-medium transition active:translate-y-[0.5px] ${
                   showCapabilities
                     ? "border-[var(--cx-module)]/50 bg-[var(--cx-module)]/10 text-text"
                     : "border-border bg-surface-2/60 text-muted hover:border-border-strong hover:text-text"
@@ -976,46 +1359,68 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
             )}
           </div>
         ) : (
-          <div className="flex flex-col gap-5 px-5 py-5">
+          <div className="flex min-w-0 flex-col gap-5 px-5 py-5 max-md:gap-4 max-md:px-3 max-md:py-4">
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex flex-col gap-2 ${msg.role === "user" ? "items-end" : "items-start"}`}
+                className={`flex min-w-0 flex-col gap-2 ${msg.role === "user" ? "items-end" : "items-start"}`}
               >
-                {/* Agent Steps Accordion */}
-                {msg.role === "assistant" && msg.toolTrace && msg.toolTrace.length > 0 && (
+                {/* Live Streaming Progress (while tools / model are running) */}
+                {msg.role === "assistant" && msg.streaming && (liveStatus || liveSteps.length > 0) && (
+                  <LiveProgressBanner status={liveStatus} steps={liveSteps} />
+                )}
+
+                {/* Agent Steps Accordion (once finished) */}
+                {msg.role === "assistant" && !msg.streaming && msg.toolTrace && msg.toolTrace.length > 0 && (
                   <AgentStepsAccordion steps={msg.toolTrace} />
                 )}
 
                 {msg.role === "user" ? (
-                  <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
-                    {msg.content}
-                  </div>
-                ) : (
-                  <div className="group relative w-full max-w-[96%] rounded-2xl rounded-tl-sm border border-border bg-surface-2/70 px-4 py-3 text-text">
-                    <MarkdownMessage content={msg.content} />
-                    <div className="mt-2 flex items-center justify-end">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopy(msg.id, msg.content)}
-                        className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted transition hover:bg-surface hover:text-text"
-                        title="Copy response"
-                      >
-                        {copiedId === msg.id ? (
-                          <>
-                            <Check className="h-3 w-3 text-success" />
-                            <span className="text-success">Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3 w-3" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </button>
+                  msg.confirmedNote ? (
+                    <div
+                      title={msg.confirmedNote.summary}
+                      className="inline-flex max-w-[92%] items-center gap-1.5 rounded-full border border-success/30 bg-success-bg/70 px-2.5 py-1 text-[11px] font-medium text-success"
+                    >
+                      <CheckCircle2 className="h-3 w-3 shrink-0" />
+                      <span className="truncate">Confirmed · {msg.confirmedNote.summary}</span>
                     </div>
+                  ) : (
+                    <div className="max-w-[85%] whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm leading-relaxed text-white shadow-sm">
+                      {msg.content}
+                    </div>
+                  )
+                ) : msg.content || !msg.streaming ? (
+                  <div className="group relative w-full min-w-0 max-w-[96%] max-md:max-w-full rounded-2xl rounded-tl-sm border border-border bg-surface-2/70 px-4 py-3 text-text">
+                    <MarkdownMessage content={msg.content} />
+                    {msg.streaming ? (
+                      <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted">
+                        <Loader2 className="h-3 w-3 animate-spin text-accent" />
+                        <span>Writing…</span>
+                      </div>
+                    ) : (
+                      <div className="mt-2 flex items-center justify-end">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopy(msg.id, msg.content)}
+                          className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted transition hover:bg-surface hover:text-text max-md:min-h-10 max-md:px-3"
+                          title="Copy response"
+                        >
+                          {copiedId === msg.id ? (
+                            <>
+                              <Check className="h-3 w-3 text-success" />
+                              <span className="text-success">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )}
+                ) : null}
 
                 {/* Clickable Navigation Chips */}
                 {msg.role === "assistant" && msg.navigation && msg.navigation.length > 0 && (
@@ -1025,7 +1430,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                         key={`${nav.to}:${nav.label}`}
                         type="button"
                         onClick={() => handleNavigate(nav.to)}
-                        className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-accent transition hover:border-accent hover:bg-surface-2"
+                        className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-1 text-xs font-medium text-accent transition hover:border-accent hover:bg-surface-2 max-md:min-h-10"
                       >
                         <span>{nav.label}</span>
                         <ArrowUpRight className="h-3 w-3" />
@@ -1034,25 +1439,40 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                   </div>
                 )}
 
+                {/* Compact Multi-Step Process Stepper */}
+                {msg.role === "assistant" && msg.plan && msg.plan.steps.length > 1 && (
+                  <ProcessPlanStepper plan={msg.plan} />
+                )}
+
                 {/* Interactive Proposed Action Card */}
                 {msg.role === "assistant" && msg.proposal && (
                   <ProposalCard
                     proposal={msg.proposal}
                     state={msg.actionState ?? { status: "pending" }}
-                    onConfirm={() => void handleConfirm(msg.id, msg.proposal!)}
+                    unitId={unit?.id}
+                    onConfirm={(stepUp) => void handleConfirm(msg.id, msg.proposal!, stepUp)}
                     onCancel={() => handleCancelAction(msg.id, msg.proposal!)}
                     onNavigate={handleNavigate}
                   />
                 )}
+
+                {/* One-tap answers, only for the question still open */}
+                {msg.role === "assistant" && enabled && !isStreaming && msg.id === messages[messages.length - 1]?.id && msg.quickReplies && (
+                  <div className="flex max-w-full flex-wrap gap-2" role="group" aria-label="Quick replies">
+                    {msg.quickReplies.map((q) => (
+                      <button
+                        key={q.label}
+                        type="button"
+                        onClick={() => void handleSend(q.prompt)}
+                        className="inline-flex min-h-8 max-w-full items-center rounded-full border border-[var(--cx-module)]/45 bg-[var(--cx-module)]/10 px-3.5 py-1 text-left text-xs font-medium text-text transition hover:bg-[var(--cx-module)]/20 max-md:min-h-11 max-md:text-sm"
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
-
-            {chatMutation.isPending && (
-              <div className="flex items-center gap-2.5 self-start rounded-2xl rounded-tl-sm border border-border bg-surface-2/80 px-4 py-3 text-xs text-muted">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-                <span className="animate-pulse">Thinking &amp; running workspace tools…</span>
-              </div>
-            )}
           </div>
         )}
       </div>
@@ -1063,7 +1483,9 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
           e.preventDefault();
           void handleSend();
         }}
-        className="border-t border-border/80 bg-surface px-4 py-3.5"
+        className={`border-t border-border/80 bg-surface px-4 py-3.5 max-md:px-2.5 max-md:py-2 ${
+          sheet ? "max-md:pb-[calc(env(safe-area-inset-bottom)+0.5rem)]" : ""
+        }`}
       >
         <div className="flex items-end gap-2 rounded-2xl border border-border-strong/80 bg-surface-2/70 p-2 shadow-[0_0_32px_-6px_color-mix(in_srgb,var(--cx-module)_35%,transparent)] transition focus-within:border-[var(--cx-module)]/65 focus-within:ring-2 focus-within:ring-[var(--cx-module)]/20">
           <textarea
@@ -1081,20 +1503,39 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
                 void handleSend();
               }
             }}
-            disabled={!enabled || chatMutation.isPending}
+            disabled={!enabled || isStreaming}
             placeholder={enabled ? animatedPlaceholder || "Ask Centra AI anything…" : "Centra AI is disabled"}
-            className="max-h-32 min-h-[2.25rem] flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-text placeholder:text-muted focus:outline-none disabled:opacity-50"
+            className="max-h-32 min-h-[2.25rem] min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 max-md:min-h-11 max-md:py-2.5 max-md:text-base text-sm text-text placeholder:text-muted focus:outline-none disabled:opacity-50"
           />
-          <button
-            type="submit"
-            disabled={!enabled || chatMutation.isPending || !input.trim()}
-            aria-label="Send message"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-white transition hover:bg-primary-hover active:translate-y-[0.5px] disabled:opacity-40"
-          >
-            <Send className="h-4 w-4" />
-          </button>
+          {isStreaming ? (
+            <button
+              type="button"
+              onClick={stopStreaming}
+              aria-label="Stop generating"
+              title="Stop generating"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-text transition hover:border-danger/50 hover:text-danger active:translate-y-[0.5px] max-md:h-11 max-md:w-11"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={!enabled || !input.trim()}
+              aria-label="Send message"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-white transition hover:bg-primary-hover active:translate-y-[0.5px] disabled:opacity-40 max-md:h-11 max-md:w-11"
+            >
+              <Send className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </form>
+
+      <AiRunsDialog
+        open={runsOpen}
+        onOpenChange={setRunsOpen}
+        isAdmin={canManage}
+        unitId={unit?.id}
+      />
     </>
   );
 
@@ -1169,7 +1610,7 @@ export function AiAssistant({ open: controlledOpen, onOpenChange, docked = false
       )}
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex h-[min(680px,86vh)] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border-strong bg-surface text-text shadow-2xl focus:outline-none">
+        <Dialog.Content className="fixed inset-x-0 top-0 z-50 flex h-[100dvh] w-full flex-col overflow-hidden bg-surface pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-text focus:outline-none md:inset-x-auto md:left-1/2 md:top-1/2 md:h-[min(680px,86vh)] md:w-[calc(100vw-2rem)] md:max-w-2xl md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border md:border-border-strong md:shadow-2xl">
           <Dialog.Title className="sr-only">Centra AI</Dialog.Title>
           <Dialog.Description className="sr-only">Private workspace agent</Dialog.Description>
           {panelInner}
@@ -1201,7 +1642,7 @@ function CapabilityShelf({
               type="button"
               onClick={onClose}
               aria-label="Hide capabilities"
-              className="inline-flex h-5 w-5 items-center justify-center rounded text-muted transition hover:bg-surface-2 hover:text-text"
+              className="inline-flex h-5 w-5 items-center justify-center rounded text-muted transition hover:bg-surface-2 hover:text-text max-md:h-10 max-md:w-10"
             >
               <X className="h-3 w-3" />
             </button>
@@ -1235,7 +1676,7 @@ function AgentStepsAccordion({ steps }: { steps: AiToolTraceItem[] }) {
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition hover:border-accent/50 hover:text-text"
+        className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-muted transition hover:border-accent/50 hover:text-text max-md:min-h-10"
       >
         <Wrench className="h-3 w-3 text-accent" />
         <span>
@@ -1265,65 +1706,335 @@ function AgentStepsAccordion({ steps }: { steps: AiToolTraceItem[] }) {
   );
 }
 
+function ProcessPlanStepper({ plan }: { plan: AiProcessPlan }) {
+  const doneCount = plan.steps.filter((s) => s.status === "done").length;
+  const total = plan.steps.length;
+  return (
+    <div
+      aria-label="Process progress"
+      className="w-full max-w-[96%] rounded-xl border border-border bg-surface px-3 py-2.5 text-xs"
+    >
+      <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-muted">
+        <span>Process</span>
+        <span className="tabular-nums">
+          {doneCount} of {total} done
+        </span>
+      </div>
+      <ol className="mt-2 space-y-1.5">
+        {plan.steps.map((step, idx) => (
+          <li key={`${step.title}-${idx}`} className="flex items-start gap-2 text-xs">
+            {step.status === "done" ? (
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
+            ) : step.status === "current" ? (
+              <span
+                className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[var(--cx-module)] ring-2 ring-[var(--cx-module)]/25"
+                aria-hidden="true"
+              />
+            ) : (
+              <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted/60" aria-hidden="true" />
+            )}
+            <span
+              className={`min-w-0 flex-1 break-words leading-snug ${
+                step.status === "current"
+                  ? "font-medium text-text"
+                  : step.status === "done"
+                    ? "text-muted line-through decoration-border-strong"
+                    : "text-muted"
+              }`}
+            >
+              {step.title}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function LiveProgressBanner({ status, steps }: { status: string | null; steps: LiveStep[] }) {
+  return (
+    <div className="w-full max-w-[96%] rounded-xl border border-border bg-surface-2/70 px-3.5 py-2.5 text-xs">
+      {status && (
+        <div className="flex items-center gap-2 text-text">
+          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" />
+          <span className="truncate font-medium">{status}</span>
+        </div>
+      )}
+      {steps.length > 0 && (
+        <ul className={`${status ? "mt-2 border-t border-border/70 pt-2" : ""} space-y-1`}>
+          {steps.map((step, idx) => (
+            <li key={`${step.step}-${step.tool}-${idx}`} className="flex items-center gap-2 text-[11px]">
+              {step.status === "running" ? (
+                <Loader2 className="h-3 w-3 shrink-0 animate-spin text-accent" />
+              ) : step.status === "done" ? (
+                <CheckCircle2 className="h-3 w-3 shrink-0 text-success" />
+              ) : (
+                <XCircle className="h-3 w-3 shrink-0 text-warn" />
+              )}
+              <span className="font-medium text-text">{step.label}</span>
+              {step.summary && <span className="truncate text-muted">· {step.summary}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function PreviewDetails({ preview }: { preview: AiPreview }) {
+  const nextText = preview.nextStep || preview.next;
+  return (
+    <>
+      {preview.summary && <p className="mt-1.5 text-xs leading-relaxed text-muted">{preview.summary}</p>}
+
+      {preview.lines.length > 0 && (
+        <dl className="mt-2.5 space-y-1.5 text-xs">
+          {preview.lines.map((line, i) => (
+            <div key={`${line.label}-${i}`} className="flex gap-2">
+              <dt className="w-24 shrink-0 text-muted">{line.label}</dt>
+              <dd className="min-w-0 flex-1 whitespace-pre-wrap break-words font-medium text-text">{line.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {preview.externalMessage && (
+        <div className="mt-2.5 rounded-lg border border-border-strong bg-surface-2/60 p-2.5 text-xs">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-text">
+            <Mail className="h-3.5 w-3.5 shrink-0 text-accent" />
+            <span>Exact message to be sent</span>
+          </div>
+          <div className="mt-1.5 space-y-1 text-[11px]">
+            <div className="flex gap-1.5">
+              <span className="shrink-0 font-medium text-muted">To:</span>
+              <span className="min-w-0 flex-1 break-words text-text">
+                {preview.externalMessage.recipients.join(", ")}
+              </span>
+            </div>
+            {preview.externalMessage.subject && (
+              <div className="flex gap-1.5">
+                <span className="shrink-0 font-medium text-muted">Subject:</span>
+                <span className="min-w-0 flex-1 break-words font-medium text-text">
+                  {preview.externalMessage.subject}
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="mt-2 whitespace-pre-wrap break-words rounded-md border border-border bg-surface px-2.5 py-2 text-xs leading-relaxed text-text">
+            {preview.externalMessage.body}
+          </div>
+        </div>
+      )}
+
+      {preview.warnings && preview.warnings.length > 0 && (
+        <div className="mt-2.5 space-y-1">
+          {preview.warnings.map((w, idx) => (
+            <div
+              key={idx}
+              className="flex items-start gap-1.5 rounded-lg border border-warn/30 bg-warn-bg px-2.5 py-1.5 text-xs text-warn"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 flex-1">{w}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {nextText && <p className="mt-2 text-xs text-muted">{nextText}</p>}
+    </>
+  );
+}
+
 function ProposalCard({
   proposal,
   state,
+  unitId,
   onConfirm,
   onCancel,
   onNavigate,
 }: {
   proposal: AiProposal;
   state: ActionState;
-  onConfirm: () => void;
+  unitId?: string;
+  onConfirm: (stepUp?: Pick<AiConfirmRequest, "totpCode" | "passkey">) => void;
   onCancel: () => void;
   onNavigate: (to: string) => void;
 }) {
+  const [totpCode, setTotpCode] = useState("");
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState<string | null>(null);
+
   const icon = (() => {
     switch (proposal.kind) {
       case "create_task":
-        return <ListChecks className="h-4 w-4 text-accent" />;
+        return <ListChecks className="h-4 w-4 shrink-0 text-accent" />;
       case "log_timesheet":
-        return <Clock3 className="h-4 w-4 text-accent" />;
+        return <Clock3 className="h-4 w-4 shrink-0 text-accent" />;
       case "draft_invoice":
-        return <FileText className="h-4 w-4 text-accent" />;
+      case "draft_quote":
+        return <FileText className="h-4 w-4 shrink-0 text-accent" />;
+      case "request_training":
+        return <GraduationCap className="h-4 w-4 shrink-0 text-accent" />;
       case "submit_leave_request":
-        return <CalendarDays className="h-4 w-4 text-accent" />;
+      case "decide_leave_request":
+        return <CalendarDays className="h-4 w-4 shrink-0 text-accent" />;
+      case "send_invoice_reminder":
+      case "send_rfq_to_suppliers":
+        return <Mail className="h-4 w-4 shrink-0 text-accent" />;
       default:
-        return <MessageSquareText className="h-4 w-4 text-accent" />;
+        return <MessageSquareText className="h-4 w-4 shrink-0 text-accent" />;
     }
   })();
+
   // What the card shows is built by the server from the stored proposal, not written by the model.
   const { preview } = proposal;
+  const isDecision = proposal.tier === "T3";
   const submits = proposal.tier === "T2";
+  const needsStepUp =
+    proposal.needsStepUp || (state.status === "pending" && Boolean(state.stepUpError));
+  const allowedMethods = state.status === "pending" ? state.methods : undefined;
+  const canUseTotp = !allowedMethods || allowedMethods.includes("totp");
+  const canUsePasskey =
+    browserSupportsWebAuthn() && (!allowedMethods || allowedMethods.includes("passkey"));
+
+  const tierLabel = isDecision
+    ? "Decision · Step-up"
+    : preview.externalMessage
+      ? "Sends outside · Step-up"
+      : submits
+        ? "Goes to others"
+        : "Draft, yours";
+
+  const cleanCode = totpCode.replace(/\D/g, "").slice(0, 6);
+
+  const handleTotpSubmit = () => {
+    if (cleanCode.length !== 6) return;
+    setPasskeyError(null);
+    onConfirm({ totpCode: cleanCode });
+  };
+
+  const handlePasskeyStepUp = async () => {
+    if (passkeyBusy) return;
+    setPasskeyBusy(true);
+    setPasskeyError(null);
+    try {
+      const { options, challengeId } = await getAiStepUpPasskeyOptions(unitId);
+      const response = await startAuthentication({
+        optionsJSON: options as unknown as Parameters<typeof startAuthentication>[0]["optionsJSON"],
+      });
+      onConfirm({
+        passkey: {
+          challengeId,
+          response: response as unknown as Record<string, unknown>,
+        },
+      });
+    } catch (err) {
+      setPasskeyError(
+        err instanceof Error && err.name === "NotAllowedError"
+          ? "Passkey prompt was cancelled. Try again or use your 6-digit authenticator code."
+          : err instanceof Error
+            ? err.message
+            : "Could not verify with passkey.",
+      );
+    } finally {
+      setPasskeyBusy(false);
+    }
+  };
 
   return (
-    <div className="w-full max-w-[96%] rounded-xl border border-border-strong bg-surface p-3.5 shadow-sm">
+    <div className="w-full min-w-0 max-w-[96%] rounded-xl border border-border-strong bg-surface p-3.5 shadow-sm [overflow-wrap:anywhere] max-md:max-w-full max-md:p-3">
       <div className="flex items-center gap-2 text-xs font-semibold text-text">
         {icon}
-        <span>{preview.title}</span>
-        <span className="ml-auto rounded-md bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-muted">
-          {submits ? "Goes to others" : "Draft, yours"}
+        <span className="min-w-0 flex-1 truncate">{preview.title}</span>
+        <span
+          className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
+            needsStepUp ? "bg-warn-bg text-warn" : "bg-surface-2 text-muted"
+          }`}
+        >
+          {tierLabel}
         </span>
       </div>
 
-      <dl className="mt-2.5 space-y-1.5 text-xs">
-        {preview.lines.map((line, i) => (
-          <div key={`${line.label}-${i}`} className="flex gap-2">
-            <dt className="w-20 shrink-0 text-muted">{line.label}</dt>
-            <dd className="min-w-0 flex-1 whitespace-pre-wrap break-words font-medium text-text">{line.value}</dd>
-          </div>
-        ))}
-      </dl>
-      {preview.next && <p className="mt-2 text-xs text-muted">{preview.next}</p>}
+      <PreviewDetails preview={preview} />
 
       {/* Footer / Status */}
-      <div className="mt-3 flex items-center gap-2">
-        {state.status === "pending" && (
-          <>
+      <div className="mt-3 flex flex-col gap-2">
+        {state.status === "pending" && needsStepUp && (
+          <div className="rounded-lg border border-border bg-surface-2/60 p-2.5">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-text">
+              <Lock className="h-3.5 w-3.5 shrink-0 text-warn" />
+              <span>Confirm your identity to continue</span>
+            </div>
+            {(state.stepUpError || passkeyError) && (
+              <p className="mt-1.5 text-xs text-danger">{passkeyError || state.stepUpError}</p>
+            )}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {canUseTotp && (
+                <div className="flex flex-1 items-center gap-1.5">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={cleanCode}
+                    onChange={(e) => {
+                      setTotpCode(e.target.value.replace(/\D/g, "").slice(0, 6));
+                      if (passkeyError) setPasskeyError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleTotpSubmit();
+                      }
+                    }}
+                    aria-label="6-digit authenticator code"
+                    placeholder="6-digit code"
+                    className="h-8 w-28 max-md:h-11 max-md:text-base rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-xs tabular-nums tracking-[0.2em] text-text placeholder:tracking-normal placeholder:text-muted focus:border-accent focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={cleanCode.length !== 6 || passkeyBusy}
+                    onClick={handleTotpSubmit}
+                    className="inline-flex h-8 max-md:h-11 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-white transition hover:bg-primary-hover disabled:opacity-40"
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                    Verify &amp; confirm
+                  </button>
+                </div>
+              )}
+              {canUsePasskey && (
+                <button
+                  type="button"
+                  disabled={passkeyBusy}
+                  onClick={() => void handlePasskeyStepUp()}
+                  className="inline-flex h-8 max-md:h-11 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-medium text-text transition hover:bg-surface-2 disabled:opacity-50"
+                >
+                  {passkeyBusy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                  ) : (
+                    <KeyRound className="h-3.5 w-3.5 text-accent" />
+                  )}
+                  <span>Use passkey</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={passkeyBusy}
+                onClick={onCancel}
+                className="inline-flex h-8 max-md:h-11 items-center gap-1 rounded-lg border border-border bg-surface-2 px-2.5 text-xs font-medium text-muted transition hover:text-text"
+              >
+                Decline
+              </button>
+            </div>
+          </div>
+        )}
+
+        {state.status === "pending" && !needsStepUp && (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onConfirm}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition hover:bg-primary-hover"
+              onClick={() => onConfirm()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-white transition hover:bg-primary-hover max-md:min-h-11 max-md:px-4"
             >
               <Check className="h-3.5 w-3.5" />
               {submits ? "Confirm & submit" : "Confirm"}
@@ -1331,11 +2042,11 @@ function ProposalCard({
             <button
               type="button"
               onClick={onCancel}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-muted transition hover:text-text"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-muted transition hover:text-text max-md:min-h-11 max-md:px-4"
             >
               Decline
             </button>
-          </>
+          </div>
         )}
 
         {state.status === "confirming" && (
@@ -1355,7 +2066,7 @@ function ProposalCard({
               <button
                 type="button"
                 onClick={() => onNavigate(state.link!)}
-                className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2"
+                className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2 max-md:min-h-10"
               >
                 Open
                 <ArrowUpRight className="h-3 w-3" />
@@ -1378,6 +2089,24 @@ function ProposalCard({
           </span>
         )}
 
+        {state.status === "changed" && (
+          <div className="flex w-full flex-col gap-2">
+            <div className="flex items-start gap-1.5 rounded-lg border border-warn/30 bg-warn-bg px-2.5 py-2 text-xs text-warn">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{state.message}</span>
+            </div>
+            {state.updatedPreview && (
+              <div className="rounded-lg border border-border bg-surface-2/50 p-2.5">
+                <p className="text-[11px] font-semibold text-text">
+                  Latest version · {state.updatedPreview.title}
+                </p>
+                <PreviewDetails preview={state.updatedPreview} />
+              </div>
+            )}
+            <p className="text-[11px] text-muted">Ask Centra AI again if you want to prepare a fresh confirmation.</p>
+          </div>
+        )}
+
         {state.status === "error" && (
           <div className="flex w-full flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-danger-bg px-2.5 py-1.5 text-xs text-danger">
@@ -1386,25 +2115,27 @@ function ProposalCard({
                 <button
                   type="button"
                   onClick={() => onNavigate(state.link!)}
-                  className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2"
+                  className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2 max-md:min-h-10"
                 >
-                  Open
+                  {state.linkLabel || "Open"}
                   <ArrowUpRight className="h-3 w-3" />
                 </button>
               )}
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onConfirm}
-                className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-white hover:bg-primary-hover"
-              >
-                Retry
-              </button>
+              {!needsStepUp && (
+                <button
+                  type="button"
+                  onClick={() => onConfirm()}
+                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-white hover:bg-primary-hover max-md:min-h-11"
+                >
+                  Retry
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onCancel}
-                className="rounded-md border border-border px-2.5 py-1 text-xs text-muted hover:text-text"
+                className="rounded-md border border-border px-2.5 py-1 text-xs text-muted hover:text-text max-md:min-h-11"
               >
                 Dismiss
               </button>

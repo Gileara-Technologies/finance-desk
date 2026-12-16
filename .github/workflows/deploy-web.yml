@@ -4,6 +4,8 @@ name: deploy web
 # not from anyone's computer. It runs when a version tag like v0.16.0 is pushed (alongside the
 # desktop release), and can be run by hand from the Actions tab (Run workflow) to redeploy.
 #
+# Only commits already on main are deployed; see docs/RELEASING.md.
+#
 # Steps: tests and the company-data scan pass, the database migrations are applied to the live
 # database, then the Worker and the web pages are deployed together.
 #
@@ -33,12 +35,25 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Only what is already on main can be released
+        run: |
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$GITHUB_REF_NAME ($(git rev-parse --short HEAD)) is not on main. Merge it by pull request first (docs/RELEASING.md)."
+            exit 1
+          fi
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Release safety (nothing from the sandbox reaches production)
+        run: |
+          node --test scripts/check-release-safety.test.mjs
+          node scripts/check-release-safety.mjs
       - name: Company-data scan
         run: node scripts/scan-company-data.mjs
         env:
@@ -70,8 +85,9 @@ jobs:
         if: steps.creds.outputs.ready == 'true'
         run: |
           for i in 1 2 3 4 5; do
-            if curl -fsS https://centra.gileara.org/health | grep -q '"ok":true'; then echo "centra.gileara.org is up"; exit 0; fi
+            body="$(curl -fsS https://centra.gileara.org/health || true)"
+            if echo "$body" | grep -q '"ok":true' && echo "$body" | grep -q '"environment":"production"'; then echo "centra.gileara.org is up and reports production"; exit 0; fi
             sleep 6
           done
-          echo "::error::centra.gileara.org did not answer /health after the deploy"
+          echo "::error::centra.gileara.org did not report a healthy production server after the deploy (last answer: $body). Roll back: docs/RELEASING.md."
           exit 1

@@ -12,6 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { AiActivityBadge, AiActivityFilter, isAiActivity, type ActivityFilterMode } from "@/components/AiAudit";
 import { DonutChart, MiniBarChart } from "@/components/charts";
 import { ChartFrame, MonthChart } from "@/components/charts/MonthChart";
 import {
@@ -514,45 +515,64 @@ function WaitingTable({ home }: { home: FinanceHome }) {
 }
 
 function ActivityLedger({ items, currentUnitId }: { items: ActivityItem[]; currentUnitId: string }) {
+  const [filter, setFilter] = useState<ActivityFilterMode>("all");
+  const aiCount = items.filter(isAiActivity).length;
+  const visible = filter === "ai" ? items.filter(isAiActivity) : items;
+
   return (
     <FlatSection
       title="Recent financial activity"
       badge={
-        items.length > 0 ? (
-          <span className="text-xs font-normal tabular-nums text-muted">{items.length}</span>
+        visible.length > 0 ? (
+          <span className="text-xs font-normal tabular-nums text-muted">{visible.length}</span>
         ) : undefined
       }
+      action={
+        <AiActivityFilter value={filter} onChange={setFilter} aiCount={aiCount} />
+      }
     >
-      {items.length === 0 ? (
+      {visible.length === 0 ? (
         <div className="py-8">
-          <EmptyState compact title="No recent activity" description="New invoices, approvals, and payments will appear here." />
+          <EmptyState
+            compact
+            title={filter === "ai" ? "No financial activity done with AI yet" : "No recent activity"}
+            description={
+              filter === "ai"
+                ? "Invoices, quotes, and expenses created or submitted through Centra AI will appear here."
+                : "New invoices, approvals, and payments will appear here."
+            }
+          />
         </div>
       ) : (
         <ul className="divide-y divide-border">
-          {items.map((a) => (
-            <li
-              key={a.id}
-              className="flex items-center justify-between gap-4 px-5 py-3 text-[13px] transition-colors hover:bg-surface-2/40 md:px-6"
-            >
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70" aria-hidden="true" />
-                <span className="line-clamp-2 min-w-0 text-text" title={a.summary}>
-                  {a.summary}
-                </span>
-                <span className="hidden shrink-0 text-xs text-muted sm:inline">
-                  {a.actorName || a.actor}
-                  {a.unitId && a.unitId !== currentUnitId && a.unitName ? ` · ${a.unitName}` : ""}
-                </span>
-              </div>
-              <time
-                dateTime={a.at}
-                title={new Date(a.at).toLocaleString("en-GB")}
-                className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted"
+          {visible.map((a) => {
+            const doneWithAi = isAiActivity(a);
+            return (
+              <li
+                key={a.id}
+                className="flex items-center justify-between gap-4 px-5 py-3 text-[13px] transition-colors hover:bg-surface-2/40 md:px-6"
               >
-                {formatActivityTime(a.at)}
-              </time>
-            </li>
-          ))}
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70" aria-hidden="true" />
+                  <span className="line-clamp-2 min-w-0 text-text" title={a.summary}>
+                    {a.summary}
+                  </span>
+                  {doneWithAi && <AiActivityBadge />}
+                  <span className="hidden shrink-0 text-xs text-muted sm:inline">
+                    {a.actorName || a.actor}
+                    {a.unitId && a.unitId !== currentUnitId && a.unitName ? ` · ${a.unitName}` : ""}
+                  </span>
+                </div>
+                <time
+                  dateTime={a.at}
+                  title={new Date(a.at).toLocaleString("en-GB")}
+                  className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted"
+                >
+                  {formatActivityTime(a.at)}
+                </time>
+              </li>
+            );
+          })}
         </ul>
       )}
     </FlatSection>
