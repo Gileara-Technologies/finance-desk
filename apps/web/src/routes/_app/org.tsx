@@ -14,10 +14,11 @@ import type {
 } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Building, Crown, Download, GitBranch, Layers, Lock, Network, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Building, Crown, Download, GitBranch, Layers, Lock, Network, Plus, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { z } from "zod";
-import { PageBody, PageHeader, PageShell } from "@/components/layout";
+import { AiActivityBadge, AiActivityFilter, AiRunsContent, isAiActivity, type ActivityFilterMode } from "@/components/AiAudit";
+import { EmptyState, PageBody, PageHeader, PageShell } from "@/components/layout";
 import { SettingsLayout, type SettingsNavGroup } from "@/components/layout/SettingsLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ import { exportCsv } from "@/lib/export";
 import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
-const OrgTabSchema = z.enum(["chart", "offices", "lines", "units", "chains", "vault"]);
+const OrgTabSchema = z.enum(["chart", "offices", "lines", "units", "chains", "vault", "ai"]);
 type OrgTab = z.infer<typeof OrgTabSchema>;
 type VaultFlags = { open?: "all" | "hr_admin" | null; grants?: boolean; audit?: boolean };
 
@@ -151,6 +152,7 @@ function OrganisationPage() {
   const navGroups = useMemo<SettingsNavGroup[]>(() => {
     const securityItems: SettingsNavGroup["items"] = [
       { id: "chains", label: "Approval chains", icon: <ShieldCheck /> },
+      { id: "ai", label: "AI activity", icon: <Sparkles /> },
     ];
     if (hasVault) {
       securityItems.push({ id: "vault", label: "Restricted records", icon: <Lock /> });
@@ -198,6 +200,12 @@ function OrganisationPage() {
             {activeTab === "lines" && <LinesTab org={org} onChanged={refreshOrg} />}
             {activeTab === "units" && <UnitsTab org={org} onChanged={refreshOrg} />}
             {activeTab === "chains" && <ChainsTab org={org} unitId={unit?.id || ""} unitName={unit?.name || ""} />}
+            {activeTab === "ai" && (
+              <AiActivityTab
+                isAdmin={(me?.units ?? []).some((u) => u.role === "admin")}
+                unitId={unit?.id}
+              />
+            )}
             {activeTab === "vault" && hasVault && <VaultTab org={org} vault={vault} unit={unit} />}
           </SettingsLayout>
         )}
@@ -2117,5 +2125,99 @@ function VaultAuditSection({ unit }: { unit: ReturnType<typeof useCurrentUnit> }
         </div>
       )}
     </section>
+  );
+}
+
+// ---- Tab: AI activity & runs ----------------------------------------------------------------
+
+function AiActivityTab({ isAdmin, unitId }: { isAdmin: boolean; unitId?: string }) {
+  const [filter, setFilter] = useState<ActivityFilterMode>("ai");
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["activity", "org-ai", unitId || "_"],
+    queryFn: () => api("GET /api/activity", { query: { limit: "100" }, unit: unitId }),
+  });
+  const allItems = data?.activity ?? [];
+  const aiCount = allItems.filter(isAiActivity).length;
+  const visible = filter === "ai" ? allItems.filter(isAiActivity) : allItems;
+
+  return (
+    <div className="flex flex-col gap-4 md:gap-6">
+      <Card>
+        <CardHeader>
+          <div>
+            <h2 className="font-semibold">AI run log</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              {isAdmin
+                ? "Inspect company-wide or personal Centra AI tool calls, refusals, and proposal outcomes."
+                : "Inspect your own Centra AI tool calls and proposal outcomes."}
+            </p>
+          </div>
+        </CardHeader>
+        <CardBody>
+          <AiRunsContent isAdmin={isAdmin} unitId={unitId} />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold">Audit activity</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Confirmed actions are always recorded under the person&apos;s name and tagged when done with AI.
+            </p>
+          </div>
+          <AiActivityFilter value={filter} onChange={setFilter} aiCount={aiCount} />
+        </CardHeader>
+        <CardBody className="p-0">
+          {isLoading ? (
+            <div className="p-5">
+              <TableSkeleton rows={5} />
+            </div>
+          ) : error ? (
+            <p className="p-5 text-sm text-danger">{(error as Error).message}</p>
+          ) : visible.length === 0 ? (
+            <div className="py-8">
+              <EmptyState
+                compact
+                title={filter === "ai" ? "No actions done with Centra AI yet" : "No activity recorded yet"}
+                description={
+                  filter === "ai"
+                    ? "Confirmed drafts and approvals completed via Centra AI will appear here."
+                    : "Workspace actions will appear here as staff use Centra."
+                }
+              />
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {visible.map((a) => {
+                const doneWithAi = isAiActivity(a);
+                return (
+                  <li
+                    key={a.id}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-[13px] md:px-6"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      <span className="min-w-0 text-text">{a.summary}</span>
+                      {doneWithAi && <AiActivityBadge />}
+                      <span className="text-xs text-muted">
+                        {a.actorName || a.actor}
+                        {a.unitName ? ` · ${a.unitName}` : ""}
+                      </span>
+                    </div>
+                    <time
+                      dateTime={a.at}
+                      title={new Date(a.at).toLocaleString("en-GB")}
+                      className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted"
+                    >
+                      {String(a.at).slice(0, 16).replace("T", " ")}
+                    </time>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+    </div>
   );
 }

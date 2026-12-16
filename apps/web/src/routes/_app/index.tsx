@@ -2,7 +2,9 @@ import type { ActivityItem, ModuleId, TrackerItem } from "@finance-desk/contract
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, Building, CircleHelp, Clock, Inbox, User, Users } from "lucide-react";
+import { useState } from "react";
 import { AiAssistant } from "@/components/AiAssistant";
+import { AiActivityBadge, AiActivityFilter, isAiActivity, type ActivityFilterMode } from "@/components/AiAudit";
 import { MiniBarChart } from "@/components/charts";
 import type { MiniBarItem } from "@/components/charts";
 import { PageBody, PageHeader, PageShell } from "@/components/layout";
@@ -22,10 +24,11 @@ function Hub() {
   const current = useCurrentUnit();
   const navigate = useNavigate();
 
+  const [activityFilter, setActivityFilter] = useState<ActivityFilterMode>("all");
   const tracker = useQuery({ queryKey: ["tracker"], queryFn: () => api("GET /api/tracker") });
   const activity = useQuery({
     queryKey: ["activity", "hub"],
-    queryFn: () => api("GET /api/activity", { query: { limit: "12" } }),
+    queryFn: () => api("GET /api/activity", { query: { limit: "30" } }),
     refetchInterval: 60_000,
   });
 
@@ -306,10 +309,21 @@ function Hub() {
 
             {/* Recent Activity + Compact Workspace Links */}
             <div className="space-y-3 border-t border-border/70 pt-5">
-              <span className="block text-[11px] font-semibold text-text/65">
-                Recent activity
-              </span>
-              <RecentActivityList items={activityItems.slice(0, 5)} isLoading={activity.isLoading} />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-text/65">
+                  Recent activity
+                </span>
+                <AiActivityFilter
+                  value={activityFilter}
+                  onChange={setActivityFilter}
+                  aiCount={activityItems.filter(isAiActivity).length}
+                />
+              </div>
+              <RecentActivityList
+                items={(activityFilter === "ai" ? activityItems.filter(isAiActivity) : activityItems).slice(0, 5)}
+                isLoading={activity.isLoading}
+                emptyMessage={activityFilter === "ai" ? "No recent activity done with Centra AI." : "No recent activity yet."}
+              />
             </div>
 
             <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/70 pt-4">
@@ -351,17 +365,26 @@ const ago = (iso: string) => {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
 };
 
-function RecentActivityList({ items, isLoading }: { items: ActivityItem[]; isLoading: boolean }) {
+function RecentActivityList({
+  items,
+  isLoading,
+  emptyMessage = "No recent activity yet.",
+}: {
+  items: ActivityItem[];
+  isLoading: boolean;
+  emptyMessage?: string;
+}) {
   if (isLoading) {
     return <p className="py-2 text-xs text-muted">Loading…</p>;
   }
   if (items.length === 0) {
-    return <p className="py-2 text-xs text-muted">No recent activity yet.</p>;
+    return <p className="py-2 text-xs text-muted">{emptyMessage}</p>;
   }
   return (
     <ul className="divide-y divide-border/70">
       {items.map((a) => {
         const who = a.actorName || a.actor;
+        const doneWithAi = isAiActivity(a);
         return (
           <li key={a.id} className="flex items-center gap-2.5 py-2 text-[13px]">
             <span
@@ -374,6 +397,7 @@ function RecentActivityList({ items, isLoading }: { items: ActivityItem[]; isLoa
               <strong className="font-medium text-text">{who}</strong>{" "}
               {a.summary.charAt(0).toLowerCase() + a.summary.slice(1)}
             </span>
+            {doneWithAi && <AiActivityBadge />}
             <span className="shrink-0 text-[11px] tabular-nums text-muted">{ago(a.at)}</span>
           </li>
         );

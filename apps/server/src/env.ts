@@ -46,6 +46,16 @@ export interface Env {
   RECEIPT_MODEL?: string;
   /** Model for the Centra AI agent; falls back to RECEIPT_MODEL. Workers AI models only. */
   AI_AGENT_MODEL?: string;
+  /** Faster, lower-Neuron Workers AI model for simple single-module English lookups. */
+  AI_FAST_MODEL?: string;
+  /** Global monthly Workers AI spend ceiling in USD across the whole group (default 5). */
+  AI_MONTHLY_BUDGET_USD?: string;
+  /** Override for the global daily Neuron ceiling (default derived from AI_MONTHLY_BUDGET_USD / 30). */
+  AI_DAILY_NEURON_LIMIT?: string;
+  /** Optional per-company daily Neuron ceiling (default equals AI_DAILY_NEURON_LIMIT). */
+  AI_COMPANY_DAILY_NEURON_LIMIT?: string;
+  /** Optional per-company daily AI run cap (default 200). */
+  AI_COMPANY_DAILY_RUN_LIMIT?: string;
   /** Web push (lock-screen notices): the public and private VAPID keys, and who to contact. */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;

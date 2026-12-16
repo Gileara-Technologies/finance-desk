@@ -24,7 +24,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
       nodes.push(
         <code
           key={key}
-          className="rounded bg-surface px-1.5 py-0.5 font-mono text-[0.82em] text-text ring-1 ring-inset ring-border"
+          className="break-all rounded bg-surface px-1.5 py-0.5 font-mono text-[0.82em] text-text ring-1 ring-inset ring-border"
         >
           {token.slice(1, -1)}
         </code>,
