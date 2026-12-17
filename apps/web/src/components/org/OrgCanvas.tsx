@@ -1,7 +1,8 @@
 // An open canvas for the organogram, in the manner of Obsidian Canvas: cards joined by curves on a
 // dotted board that pans and zooms. The tree is laid out automatically; any card can be dragged,
 // and where it was put is remembered on this device.
-import { ChevronDown, ChevronRight, Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { ChevronDown, ChevronRight, Ellipsis, Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
@@ -14,6 +15,8 @@ export interface CanvasNode {
   /** A short label above the title: what kind of card it is. */
   tag?: string;
   accent?: string;
+  /** What can be done with the card: a small menu in its corner. */
+  menu?: { label: string; onSelect: () => void; danger?: boolean }[];
 }
 
 const W = 208;
@@ -227,7 +230,25 @@ export function OrgCanvas({ nodes, storageKey, empty }: { nodes: CanvasNode[]; s
                 className="absolute flex flex-col justify-center rounded-xl border border-border bg-surface px-3.5 shadow-sm"
                 style={{ left: p.x, top: p.y, width: W, height: H, borderTop: `3px solid ${n.accent ?? "var(--cx-module)"}` }}
               >
-                {n.tag && <span className="truncate text-[11px] font-medium text-muted">{n.tag}</span>}
+                {n.menu && n.menu.length > 0 && (
+                  <Menu.Root>
+                    <Menu.Trigger asChild>
+                      <button type="button" aria-label={`Actions for ${n.title}`} className="absolute right-1.5 top-1.5 rounded p-0.5 text-muted hover:bg-surface-2 hover:text-text">
+                        <Ellipsis className="h-4 w-4" aria-hidden />
+                      </button>
+                    </Menu.Trigger>
+                    <Menu.Portal>
+                      <Menu.Content align="end" sideOffset={4} collisionPadding={8} className="z-50 min-w-44 rounded-lg border border-border-strong bg-surface p-1 shadow-xl">
+                        {n.menu.map((m) => (
+                          <Menu.Item key={m.label} onSelect={m.onSelect} className={cn("flex cursor-pointer items-center rounded-md px-3 py-2 text-sm outline-none data-[highlighted]:bg-surface-2", m.danger ? "text-danger" : "text-text")}>
+                            {m.label}
+                          </Menu.Item>
+                        ))}
+                      </Menu.Content>
+                    </Menu.Portal>
+                  </Menu.Root>
+                )}
+                {n.tag && <span className="truncate pr-6 text-[11px] font-medium text-muted">{n.tag}</span>}
                 <span className="truncate text-[13px] font-semibold text-text" title={n.title}>
                   {n.title}
                 </span>

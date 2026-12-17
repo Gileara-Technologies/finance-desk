@@ -18,6 +18,7 @@ import { JobFields } from "./JobFields";
 import { PersonLeave } from "./PersonLeave";
 import { PersonLifecycle } from "./PersonLifecycle";
 import { PersonPay } from "./PersonPay";
+import { PersonCosting } from "./PersonCosting";
 import { PersonReviews } from "./PersonReviews";
 import { PersonTraining } from "./PersonTraining";
 import { PersonnelFile } from "./PersonnelFile";
@@ -113,7 +114,7 @@ export function EmployeeView({ record }: { record: EmployeeRecord }) {
               {cur && <Badge>{CATEGORY_LABEL[cur.category]}</Badge>}
               {record.can.edit && cur && (
                 <Button size="sm" variant="secondary" onClick={() => setChanging(true)}>
-                  Assign component / change job
+                  Change job or unit
                 </Button>
               )}
             </div>
@@ -124,8 +125,8 @@ export function EmployeeView({ record }: { record: EmployeeRecord }) {
                 <Row label="Job title" value={cur.jobTitle} />
                 <Row label="Position" value={cur.positionTitle} />
                 <Row label="Employed by" value={cur.entityName} />
-                <Row label="Department" value={cur.departmentName} />
-                <Row label="Org unit" value={cur.orgUnitName} />
+                <Row label="Service or component unit" value={cur.orgUnitName ?? "None. Leaders such as the MD head every unit."} />
+                <Row label="Function" value={cur.departmentName} />
                 <Row label="Work location" value={cur.workLocation} />
                 <Row label="Line manager" value={record.lineManager ? <ManagerName m={record.lineManager} /> : ""} />
                 {record.functionalManagers.length > 0 && (
@@ -187,6 +188,7 @@ export function EmployeeView({ record }: { record: EmployeeRecord }) {
       <PersonnelFile employeeId={record.id} name={record.name} />
       {record.current && <PersonLifecycle employeeId={record.id} name={record.name} />}
       <PersonReviews employeeId={record.id} name={record.name} />
+      <PersonCosting employeeId={record.id} name={record.name} />
       <PersonTraining employeeId={record.id} />
       <PersonPay employeeId={record.id} name={record.name} />
 

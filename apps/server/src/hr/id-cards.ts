@@ -15,7 +15,7 @@ import { asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import type { Hono } from "hono";
 import { logActivity } from "../activity";
-import { departments, employees, employment } from "../db/hr";
+import { departments, employees, employment, orgUnits } from "../db/hr";
 import type { Env } from "../env";
 import type { AppEnv } from "../hono";
 import { valid } from "../hono";
@@ -108,6 +108,14 @@ async function photoExistsSet(env: Env, emailNorms: string[]): Promise<Set<strin
   return out;
 }
 
+/** Department names by code, plus unit names under "unit:<id>" so a card can name the unit a person belongs to. */
+async function nameMap(env: Env, deps: { code: string; name: string }[]): Promise<Map<string, string>> {
+  const units = await db(env).select({ id: orgUnits.id, name: orgUnits.name }).from(orgUnits);
+  const out = new Map<string, string>(deps.map((d) => [d.code, d.name]));
+  for (const u of units) out.set(`unit:${u.id}`, u.name);
+  return out;
+}
+
 async function buildIdCardDto(
   env: Env,
   tree: Tree,
@@ -152,6 +160,7 @@ async function buildIdCardDto(
     staffNumber: emp.id,
     fullName: displayName(emp),
     jobTitle: cur.jobTitle,
+    unitName: cur.orgUnitId ? (depMap.get(`unit:${cur.orgUnitId}`) ?? null) : null,
     departmentName: cur.departmentCode ? (depMap.get(cur.departmentCode) ?? null) : null,
     entityId,
     entityName: settings.brandName || tree.byId.get(entityId)?.name || entityId,
@@ -171,7 +180,7 @@ async function loadSingleEmployeeCard(env: Env, tree: Tree, emp: EmployeeRow, ca
   const cur = currentOf(jobs);
   if (!cur || !tree.byId.has(cur.entityId)) return null;
   const deps = await db(env).select({ code: departments.code, name: departments.name }).from(departments);
-  const depMap = new Map(deps.map((d) => [d.code, d.name]));
+  const depMap = await nameMap(env, deps);
   const photoKey = employeePhotoKey(emp);
   const photoSet = await photoExistsSet(env, photoKey ? [photoKey] : []);
   return buildIdCardDto(env, tree, emp, cur, depMap, new Map(), new Map(), photoSet, cardRow);
@@ -249,7 +258,7 @@ export async function listIdCards(
     if (arr) arr.push(j);
     else jobsByPerson.set(j.employeeId, [j]);
   }
-  const depMap = new Map(deps.map((d) => [d.code, d.name]));
+  const depMap = await nameMap(env, deps);
   const cardByPerson = new Map(cardRes.results.map((c) => [c.employee_id, c]));
 
   const scopedPairs: { emp: EmployeeRow; cur: EmploymentRow }[] = [];

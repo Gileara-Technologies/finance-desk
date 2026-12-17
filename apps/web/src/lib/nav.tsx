@@ -120,7 +120,7 @@ function hrNav(keepsRecords: boolean): NavItem[] {
     { label: "Onboarding tasks", icon: icon(ListTodo), to: "/hr/tasks", group: "Me", module: "hr" },
     { label: "My training", icon: icon(GraduationCap), to: "/hr/training/me", group: "Me", module: "hr" },
     { label: "Organogram", icon: icon(Network), to: "/hr/organogram", group: "Organisation", module: "hr", keywords: ["org chart", "structure", "canvas"] },
-    { label: "Departments and teams", icon: icon(Building), to: "/hr/departments", group: "Organisation", module: "hr", keywords: ["org units", "service units", "component units"] },
+    { label: "Units and teams", icon: icon(Building), to: "/hr/departments", group: "Organisation", module: "hr", keywords: ["departments", "org units", "service units", "component units"] },
     { label: "Offices", icon: icon(Crown), to: "/hr/offices", group: "Organisation", module: "hr", keywords: ["holders", "md", "ceo"] },
     { label: "Stand-ins", icon: icon(UserCheck), to: "/hr/stand-ins", group: "Organisation", module: "hr", keywords: ["cover", "delegate", "away"] },
     ...(keepsRecords ? [{ label: "Reporting lines", icon: icon(GitBranch), to: "/hr/lines", group: "Organisation", module: "hr" as const, keywords: ["line manager"] }] : []),

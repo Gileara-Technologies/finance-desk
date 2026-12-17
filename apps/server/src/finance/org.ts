@@ -6,7 +6,7 @@ import { chainHistory, listChains, resolveChain, saveChain } from "../approvals"
 import type { AppEnv } from "../hono";
 import { body, json } from "../http";
 import { notify } from "../notify";
-import { assignOffice, endLine, orgView, saveOrgUnit, setLine, syncMdSetting, vacateOffice } from "../org";
+import { addOffice, assignOffice, endLine, orgView, removeOffice, saveOrgUnit, setLine, syncMdSetting, vacateOffice } from "../org";
 import { requireRole } from "../units";
 import { accessAudit, grantVault, listGrants, readVault, revokeVault, updateVault } from "../vault";
 
@@ -24,6 +24,20 @@ orgApi.post("/org/units", async (c) => {
   const saved = await saveOrgUnit(env, tree, access, email, await body(request));
   await logActivity(env, { unitId: saved.unitId, kind: "org", action: "unit", summary: `Saved the org unit ${saved.code} ${saved.name}`, actor: email });
   return json(saved, 201);
+});
+
+orgApi.post("/org/offices", async (c) => {
+  const { env, tree, access, email, request } = c.get("ctx");
+  const saved = await addOffice(env, tree, access, email, await body(request));
+  await logActivity(env, { unitId: saved.unitId, kind: "org", action: "office", summary: `Added the office ${saved.title} to ${tree.get(saved.unitId).name}`, actor: email });
+  return json(saved, 201);
+});
+
+orgApi.delete("/org/offices/:id", async (c) => {
+  const { env, tree, access, email } = c.get("ctx");
+  const done = await removeOffice(env, tree, access, email, decodeURIComponent(c.req.param("id")));
+  await logActivity(env, { unitId: done.office.unitId, kind: "org", action: "office", summary: `Removed the office ${done.office.title} from ${tree.get(done.office.unitId).name}`, actor: email });
+  return json(done);
 });
 
 orgApi.put("/org/offices/:id/holder", async (c) => {

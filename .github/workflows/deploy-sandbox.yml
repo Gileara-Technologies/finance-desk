@@ -1,0 +1,90 @@
+name: deploy sandbox
+
+# The sandbox (the finance-desk-sandbox Worker, with its own database and buckets) is redeployed
+# whenever sandbox/next-gen changes, so a merged pull request shows up there without anyone
+# running commands. It can also be run by hand from the Actions tab (Run workflow).
+#
+# Production is not touched. Every wrangler command here passes --env sandbox, and production
+# still deploys only from a version tag on main (deploy-web.yml).
+#
+# Steps: the same tests and checks as ci.yml, the database migrations are applied to the sandbox
+# database, then the Worker and the web pages are deployed together. Migrations cannot be undone;
+# the sandbox holds test data only, see docs/SANDBOX.md.
+#
+# Uses the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets. Give the "sandbox" environment
+# (Settings > Environments) its own pair, with a token limited to the sandbox Worker, database
+# and buckets, to keep it apart from production. Without its own pair it uses the repository
+# secrets. With neither, the deploy step is skipped with a warning instead of failing.
+on:
+  push:
+    branches: ["sandbox/next-gen"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-sandbox
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test, migrate and deploy the sandbox
+    runs-on: ubuntu-latest
+    environment: sandbox
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Release safety (nothing from the sandbox reaches production)
+        run: |
+          node --test scripts/check-release-safety.test.mjs
+          node scripts/check-release-safety.mjs
+      - name: Company-data scan
+        run: node scripts/scan-company-data.mjs
+        env:
+          FINANCE_DESK_SCAN: ${{ secrets.FINANCE_DESK_SCAN }}
+      - run: pnpm --filter @finance-desk/core check
+      - run: pnpm --filter @finance-desk/server check
+      - run: pnpm --filter @finance-desk/contracts check
+      - name: New web app builds (apps/web)
+        run: pnpm --filter @finance-desk/web build
+      - run: pnpm test
+      - name: Cloudflare credentials present
+        id: creds
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are not set, so the sandbox was not deployed. Add them (docs/RELEASING.md) and run this workflow again."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Apply database migrations to the sandbox database
+        if: steps.creds.outputs.ready == 'true'
+        working-directory: apps/server
+        run: pnpm exec wrangler d1 migrations apply DB --env sandbox --remote
+      - name: Deploy the sandbox Worker and web app
+        if: steps.creds.outputs.ready == 'true'
+        working-directory: apps/server
+        run: |
+          pnpm run build:web
+          pnpm exec wrangler deploy --env sandbox
+      - name: Check the sandbox answers
+        if: steps.creds.outputs.ready == 'true'
+        run: |
+          url="$(awk '/^\[env\.sandbox\.vars\]/{f=1;next} /^\[/{f=0} f && /^APP_URL/{gsub(/^[^"]*"|".*$/,""); print}' apps/server/wrangler.toml)"
+          if [ -z "$url" ]; then echo "::error::No APP_URL under [env.sandbox.vars] in apps/server/wrangler.toml."; exit 1; fi
+          for i in 1 2 3 4 5; do
+            body="$(curl -fsS "$url/health" || true)"
+            if echo "$body" | grep -q '"ok":true' && echo "$body" | grep -q '"environment":"sandbox"'; then echo "$url is up and reports sandbox"; exit 0; fi
+            sleep 6
+          done
+          echo "::error::$url did not report a healthy sandbox after the deploy (last answer: $body)."
+          exit 1

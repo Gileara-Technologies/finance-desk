@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { GraduationCap, Plus } from "lucide-react";
 import { useState } from "react";
+import { SelfStudy } from "@/components/hr/SelfStudy";
 import { BookingList, CertificateList, ComplianceList, Empty, NeedList, RaiseNeed, when } from "@/components/hr/TrainingParts";
 import { EmptyState, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
@@ -88,6 +89,8 @@ function MyTrainingPage() {
                 </ul>
               )}
             </FlatSection>
+
+            <SelfStudy />
 
             <FlatSection title="Your certificates" badge={<Badge>{data.certificates.length}</Badge>}>
               <CertificateList certificates={data.certificates} empty="No certificates on file yet." />

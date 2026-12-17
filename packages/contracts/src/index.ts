@@ -11,10 +11,11 @@ import { BandInput, HrApproval, HrApprovals, PaySettings, PayrollPreview, Person
 import { AssetAssignment, AssignTask, Checklist, ChecklistSettings, ChecklistTask, ChecklistTemplate, CloseChecklist, IssueAsset, LifecycleBoard, MyTasks, PersonLifecycle, SettleAsset, StartExit, StartOnboarding, TaskUpdate, TemplateInput } from "./hr-lifecycle";
 import { ActingInput, ActingManager, DecideLineRequest, EndLine, LinePerson, LineRequest, LinesView, MoveTeam, MyTeam, Position, PositionInput, SetLine } from "./hr-lines";
 import { CancelContractDoc, ContractDoc, ContractDocList, ContractTemplate, ContractTemplateInput, ContractTemplates, DraftContractDoc, EditContractDoc, PublicSigning, RecommendRenewal, SignContractDoc } from "./hr-contracts";
+import { hrStudyEndpoints } from "./hr-training";
 import { BookPeople, CompleteBooking, CourseInput, Course, DecideTraining, MyTraining, NeedInput, Need, Nominate, PersonTraining, SessionInput, Session, TrainingBoard, Booking } from "./hr-training";
 import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcApproval, ProcApprovals, ProcDecide, ProcEvent, ProcEventList, ProcFramework, ProcFrameworkList, ProcHome, ProcOptions, ProcPolicy, ProcPolicyView, ProcScoreInput, ProcSupplier, ProcSupplierList, RecommendInput, Requisition, RequisitionInput, RequisitionList, SupplierStatusInput, VettingInput } from "./procurement";
 import { AttachmentList, AttachmentSaved, CommentList, CommentSaved, CreditNoteRaised, DeleteClientAnswer, ExpenseAct, ExpenseAfterAct, ExpenseFields, ExpenseList, ExpenseRequest, ExpenseSubmit, ExpenseTemplates, FinanceHome, FxRates, Insights, Invoice, InvoiceCreditNotes, InvoiceDraft, InvoiceEmailDraft, InvoiceEmailSent, InvoiceListing, InvoiceProject, InvoiceQuote, InvoicesBootstrap, NewComment, NewRecurring, PayLinkMade, PayLinkRevoked, PayLinkState, PaymentsReceived, ProjectList, PutSignature, RaiseCreditNote, RecordPayment, RecordVatPayment, RecurringList, RecurringMade, ReversePayment, SaveClient, SaveClientAnswer, SaveExpenseTemplate, SavedClients, SavedExpenseTemplate, SavedSignature, SendInvoiceEmail, TagInvoiceProject, Tracker, VatPosition } from "./finance";
-import { groupBudgetEndpoints } from "./finance-group-budget";
+import { budgetMoveEndpoints, groupBudgetEndpoints } from "./finance-group-budget";
 import { receivablesEndpoints } from "./finance-receivables";
 import { pettyPayrollEndpoints } from "./finance-petty-payroll";
 import { taxPayablesEndpoints } from "./finance-tax-payables";
@@ -27,6 +28,7 @@ import { profileEndpoints } from "./centra-profile";
 import { orgEndpoints } from "./centra-org";
 import { departmentEndpoints } from "./departments";
 import { ticketsCoreEndpoints } from "./finance-tickets-core";
+import { hrCostingEndpoints } from "./hr-costing";
 import { hrIntakeEndpoints } from "./hr-intake";
 import { hrIdCardEndpoints } from "./hr-id-cards";
 import { integrationsEndpoints } from "./integrations";
@@ -38,6 +40,7 @@ import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewC
 
 export * from "./departments";
 export * from "./hr";
+export * from "./hr-costing";
 export * from "./hr-intake";
 export * from "./hr-id-cards";
 export * from "./integrations";
@@ -63,7 +66,7 @@ export * from "./finance-bank";
 export { booksEndpoints, AccountType, BookAccount, BooksAccounts, StatementAccount, StatementLine as BookStatementLine, TrialBalanceRow, TrialBalance, ProfitAndLoss, BalanceSheet, LedgerRow, AccountLedger, JournalLine, Journal, JournalList, JournalPosted, NewJournalLine, NewJournal, ReverseJournal, AdjustmentKind, AdjustmentPost, Adjustment, AdjustmentList, NewAdjustment, FixedAsset, FixedAssetList, NewFixedAsset, FixedAssetAdded, RunDepreciation, DepreciationRun, DisposeAsset, AssetDisposed, PeriodMonth, PeriodsView, SetPeriod, WhatIfItem, CashAccountBalance, CashPosition, CashWeek, CashLowest, CashScenarioResult, CashView, CashWhatIfInput, CashScenario, ScenarioList, SaveScenario, DutyPerson, DutyUnit, DutyFinding, DutiesReport, ReportKind, ReportSubscription, ReportSubscriptions, SetReportSubscription, SendReportInput, ReportSent } from "./finance-books";
 export * from "./finance-settings";
 export * from "./finance-tickets-core";
-export { groupBudgetEndpoints, GroupFigures, GroupUnit, GroupSummary, BudgetControl, BudgetLineKind, BudgetLine, BudgetSummary, SaveBudgetLineInput, SaveBudgetInput, SaveBudgetResponse, BudgetProject, BudgetProjectList, StandardProjectsResponse, SaveProjectInput } from "./finance-group-budget";
+export { budgetMoveEndpoints, BUDGET_MOVE_LABEL, BudgetMove, BudgetMoveInput, BudgetMoveKind, BudgetMoves, groupBudgetEndpoints, GroupFigures, GroupUnit, GroupSummary, BudgetControl, BudgetLineKind, BudgetLine, BudgetSummary, SaveBudgetLineInput, SaveBudgetInput, SaveBudgetResponse, BudgetProject, BudgetProjectList, StandardProjectsResponse, SaveProjectInput } from "./finance-group-budget";
 export { pettyPayrollEndpoints, PettyEntryKind, PettyEntry, PettyBox, PettyAccount, PettyCashView, SavePettyBox, PettyBoxSaved, AddPettyEntry, PettyEntrySaved, PayrollPaymentKind, PayrollTotals, PayrollHistoryItem, PayrollRun, PayrollObligation, PayrollPayment, PayeRow, SsnitRow, PayrollMonth, ImportPayroll, PayrollImported, RecordPayrollPayment } from "./finance-petty-payroll";
 export * from "./centra-people";
 export { profileEndpoints, DigestMode, NoticeChannel, UpdateProfileInput, ProfileSnapshot, PutPhotoInput, DirectReport, MyDirectReports, VaultTier, MyVault, SaveMyVaultInput, PasskeyItem, PasskeyList, PasskeyOptions, RegisterPasskeyInput, PushDevice, PushState, SubscribePushInput, UnsubscribePushInput, PushTestResult, SecondFactorState, SecondFactorStart, ConfirmSecondFactorInput, SessionItem, SessionList, SessionEnded } from "./centra-profile";
@@ -420,6 +423,7 @@ export const endpoints = {
   "GET /api/procurement/frameworks": { response: ProcFrameworkList },
   "POST /api/procurement/frameworks": { body: FrameworkInput, response: ProcFramework },
   ...groupBudgetEndpoints,
+  ...budgetMoveEndpoints,
   ...receivablesEndpoints,
   ...pettyPayrollEndpoints,
   ...taxPayablesEndpoints,
@@ -432,6 +436,8 @@ export const endpoints = {
   ...orgEndpoints,
   ...departmentEndpoints,
   ...ticketsCoreEndpoints,
+  ...hrCostingEndpoints,
+  ...hrStudyEndpoints,
   ...hrIntakeEndpoints,
   ...hrIdCardEndpoints,
   ...integrationsEndpoints,

@@ -7,6 +7,7 @@ import { AssignInvestigator, AttendanceSettingsInput, CASE_KIND_LABEL, CaseNote,
 import { AcknowledgeReview, AdvertDown, AdvertInput, CV_MAX_BYTES, InternalApply, PanelInput, ScoreInput, GoalInput, Hire, ManagerReview, MoveApplication, NewApplication, NewCycle, NewOffer, NewVacancy, OfferResponse, REVIEW_KIND_LABEL, SelfReview, STAGE_LABEL, StartProbationReviews, VacancyStatusChange } from "@finance-desk/contracts";
 import { CONTRACT_DOC_KIND_LABEL, CancelContractDoc, ContractTemplateInput, DraftContractDoc, EditContractDoc, RecommendRenewal, SignContractDoc } from "@finance-desk/contracts";
 import { BookPeople, CompleteBooking, CourseInput, DecideTraining, NeedInput, Nominate, SessionInput } from "@finance-desk/contracts";
+import { DecideStudy, SetCosting } from "@finance-desk/contracts";
 import { ActingInput, ApproveIntake, CreateIntakeInvite, CreateOrRotateCompanyLinkInput, DecideLineRequest, EndLine, MoveTeam, PositionInput, SetLine, ToggleCompanyLinkInput } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { MAX_FILE_BYTES } from "../attachments";
@@ -30,8 +31,9 @@ import { hrDashboard, hrReport } from "./insights";
 import { applyInside, myCv, myInterviews, openCv, openRoles, recordScore, saveAdvert, setPanel, takeAdvertDown, withdrawMine } from "./hiring";
 import { addApplication, askVacancy, hire, listVacancies, makeOffer, moveApplication, respondOffer, setVacancyStatus, vacancyView } from "./recruit";
 import { acknowledge, addGoal, cancelReview, closeCycle, editGoal, myReviews, performanceBoard, personReviews, startCycle, startProbationReviews, submitManager, submitSelf } from "./reviews";
-import { addCertificate, bookPeople, cancelBooking, completeBooking, decideBooking, decideNeed, dropNeed, myTraining, nominate, personTraining, raiseNeed, saveCourse, saveSession, trainingBoard } from "./training";
+import { addCertificate, bookPeople, decideStudy, reportStudy, studyView, cancelBooking, completeBooking, decideBooking, decideNeed, dropNeed, myTraining, nominate, personTraining, raiseNeed, saveCourse, saveSession, trainingBoard } from "./training";
 import { askLine, decideLine, endActing, endLine, linesView, moveTeam, myTeam, savePosition, setActing, setLine, withdrawLine } from "./lines";
+import { personCosting, setCosting } from "./costing";
 import { addEmployee, changeEmployment, employeeRecord, hrOptions, listEmployees, myRecord, updateEmployee } from "./people";
 import { approveIntakeInvite, cancelIntakeInvite, createIntakeInvite, ensureOrRotateCompanyIntakeLink, listCompanyIntakeLinks, listIntakeInvites, toggleCompanyIntakeLink } from "./intake";
 
@@ -385,6 +387,28 @@ hr.post("/training/bookings/:id/complete", async (c) => {
 hr.post("/training/bookings/:id/cancel", async (c) => {
   const { env, tree, email } = c.get("ctx");
   return json(await cancelBooking(env, tree, email, c.req.param("id")));
+});
+
+// Self-paced courses: the certificate is the request body; the day finished, a note and the file name are in the query string.
+hr.get("/training/study", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await studyView(env, tree, email));
+});
+
+hr.post("/training/courses/:id/report", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  if (Number(request.headers.get("Content-Length") || "0") > MAX_FILE_BYTES) throw new InvoiceError("Files can be up to 10 MB. Scan at a lower resolution or split the file.", 413);
+  const saved = await reportStudy(env, tree, email, c.req.param("id"), { completedOn: c.req.query("completedOn") || "", note: c.req.query("note") || "", fileName: c.req.query("name") || "certificate" }, new Uint8Array(await request.arrayBuffer()));
+  await logActivity(env, { unitId: null, kind: "hr", recordId: saved.employeeId, action: "training", summary: `${saved.employeeName} reported finishing ${saved.courseTitle}`, actor: email });
+  return json(saved, 201);
+});
+
+hr.post("/training/study/:id/decide", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const input = await valid(request, DecideStudy);
+  const saved = await decideStudy(env, tree, email, c.req.param("id"), input);
+  await logActivity(env, { unitId: null, kind: "hr", recordId: saved.employeeId, action: "training", summary: `${input.decision === "verified" ? "Verified" : "Did not accept"} ${saved.employeeName}'s completion of ${saved.courseTitle}`, actor: email });
+  return json(saved);
 });
 
 // The certificate is the request body; its name and expiry come in the query string.
@@ -776,6 +800,21 @@ hr.post("/checklists/templates/:id/remove", async (c) => {
   const { env, tree, email } = c.get("ctx");
   const saved = await removeTemplate(env, tree, email, c.req.param("id"));
   await logActivity(env, { unitId: saved.entityId, kind: "hr", recordId: saved.id, action: "checklistSettings", summary: `Removed the ${kindWord(saved.kind)} step "${saved.title}" (${saved.entityName})`, actor: email });
+  return json(saved);
+});
+
+// Cost centres and loan arrangements on a person's record.
+hr.get("/people/:id/costing", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await personCosting(env, tree, email, c.req.param("id")));
+});
+
+hr.put("/people/:id/costing", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const id = c.req.param("id");
+  const saved = await setCosting(env, tree, email, id, await valid(request, SetCosting));
+  const names = saved.current?.shares.map((s) => `${s.percent}% ${s.code}${s.loan ? " (loan)" : ""}`).join(", ") ?? "";
+  await logActivity(env, { unitId: null, kind: "hr", recordId: id, action: "costing", summary: `Set the cost centres for ${id}: ${names}`, actor: email });
   return json(saved);
 });
 

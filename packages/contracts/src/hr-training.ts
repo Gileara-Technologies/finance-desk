@@ -37,7 +37,20 @@ export const ComplianceStatus = z.enum(["ok", "expiring", "lapsed", "missing"]);
 export type ComplianceStatus = z.infer<typeof ComplianceStatus>;
 export const COMPLIANCE_LABEL: Record<ComplianceStatus, string> = { ok: "Held", expiring: "Lapses within 60 days", lapsed: "Lapsed", missing: "Not held" };
 
+/** Who a course is offered to, from the widest to a single person. */
+export const CourseScope = z.enum(["group", "company", "unit", "team", "individual"]);
+export type CourseScope = z.infer<typeof CourseScope>;
+export const COURSE_SCOPE_LABEL: Record<CourseScope, string> = { group: "The whole group", company: "A company", unit: "A service or component unit", team: "A team", individual: "One person" };
+
 export const Course = z.object({
+  scope: CourseScope,
+  scopeUnitId: z.string().nullable(),
+  scopeEmployeeId: z.string().nullable(),
+  /** Who it is offered to, in words: "The Fortitier team of Studio". */
+  scopeLabel: z.string(),
+  /** A link to the course, for a self-paced one such as a free Udemy course. */
+  link: z.string(),
+  selfPaced: z.boolean(),
   id: z.string(),
   entityId: z.string().nullable(),
   entityName: z.string(),
@@ -64,6 +77,11 @@ export const CourseInput = z
     provider: z.enum(["internal", "external"]),
     providerName: text(160),
     description: text(4000),
+    /** A unit or team of that company, or one person, narrows who it is offered to. */
+    scopeUnitId: optionalId,
+    scopeEmployeeId: optionalId,
+    link: z.union([z.literal(""), z.string().trim().url("Give the full web address, starting with https://").max(300)]).optional().default(""),
+    selfPaced: z.boolean().optional().default(false),
     mandatoryFor: MandatoryFor.optional().default("none"),
     mandatoryDepartment: optionalId,
     mandatoryPositionId: optionalId,
@@ -250,3 +268,59 @@ export type TrainingBoard = z.infer<typeof TrainingBoard>;
 /** GET /api/hr/people/:id/training: training on the record. */
 export const PersonTraining = z.object({ needs: z.array(Need), bookings: z.array(Booking), certificates: z.array(Certificate), mandatory: z.array(ComplianceRow) });
 export type PersonTraining = z.infer<typeof PersonTraining>;
+
+// ---- Self-paced courses, such as free Udemy courses ----
+
+export const StudyStatus = z.enum(["reported", "verified", "declined"]);
+export type StudyStatus = z.infer<typeof StudyStatus>;
+export const STUDY_STATUS_LABEL: Record<StudyStatus, string> = { reported: "Waiting to be verified", verified: "Verified", declined: "Not accepted" };
+
+/** A person's report that they finished a self-paced course, with their certificate. */
+export const StudyReport = z.object({
+  id: z.string(),
+  employeeId: z.string(),
+  employeeName: z.string(),
+  courseId: z.string(),
+  courseTitle: z.string(),
+  completedOn: z.string(),
+  documentId: z.string(),
+  note: z.string(),
+  status: StudyStatus,
+  decidedBy: z.string().nullable(),
+  decisionNote: z.string(),
+  createdAt: z.string(),
+  can: z.object({ decide: z.boolean() }),
+});
+export type StudyReport = z.infer<typeof StudyReport>;
+
+/** A self-paced course this person can take, and where they stand with it. */
+export const StudyCourse = z.object({
+  id: z.string(),
+  title: z.string(),
+  providerName: z.string(),
+  link: z.string(),
+  description: z.string(),
+  mandatory: z.boolean(),
+  state: z.enum(["open", "waiting", "done"]),
+});
+export type StudyCourse = z.infer<typeof StudyCourse>;
+
+export const StudyView = z.object({
+  /** False when this sign-in has no staff record to report against. */
+  canReport: z.boolean(),
+  courses: z.array(StudyCourse),
+  mine: z.array(StudyReport),
+  /** Reports from their team (or, for HR, from the people they keep records for) that wait for verification. */
+  toVerify: z.array(StudyReport),
+});
+export type StudyView = z.infer<typeof StudyView>;
+
+export const DecideStudy = z.object({ decision: z.enum(["verified", "declined"]), note: z.string().trim().max(300).optional().default("") });
+export type DecideStudy = z.input<typeof DecideStudy>;
+
+export const hrStudyEndpoints = {
+  "GET /api/hr/training/study": { response: StudyView },
+  "POST /api/hr/training/study/:id/decide": { body: DecideStudy, response: StudyReport },
+  /** The certificate is the request body; the day finished, a note and the file name come in the query string. */
+  "POST /api/hr/training/courses/:id/report": { response: StudyReport },
+} as const;

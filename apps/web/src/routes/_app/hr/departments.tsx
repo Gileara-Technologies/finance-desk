@@ -45,7 +45,7 @@ function DepartmentsPage() {
     <PageShell>
       <PageHeader
         icon={<UsersRound />}
-        title="Departments and teams"
+        title="Units and teams"
         actions={
           companies.length > 1 && (
             <Select aria-label="Company" value={company?.id ?? ""} onChange={(e) => setPicked(e.target.value)} className="h-9 w-52">
@@ -72,7 +72,7 @@ function DepartmentsPage() {
                     <p className="text-sm text-muted">Make it a component unit of {company.name}. Its records move to {company.name} and keep their numbers.</p>
                   </div>
                   <Button size="sm" onClick={() => setConverting(m)}>
-                    Make it a department
+                    Make it a component unit
                   </Button>
                 </CardBody>
               </Card>
@@ -197,6 +197,9 @@ function People({ company, unit, act }: { company: CompanyDepartments; unit: Dep
         ) : (
           <span>{unit.headName ?? "Nobody yet"}</span>
         )}
+        {!unit.headEmail && !unit.parentId && company.leader && (
+          <span className="text-xs text-muted">{company.leader.name} ({company.leader.title || "Managing Director"}) leads it until a head is named. They head every unit and need no unit of their own.</span>
+        )}
       </div>
       <ul className="flex flex-wrap gap-1.5" aria-label={`People in ${unit.name}`}>
         {unit.members.map((m) => (
@@ -284,7 +287,7 @@ function ConvertDialog({ company, candidate, onClose, onDone }: { company: Compa
     setError("");
     try {
       const done = await api("POST /api/departments/convert/:unitId", { params: { unitId: candidate.id }, body: { keep } });
-      toast(`${candidate.name} is now a department of ${company.name}. ${done.moved} records moved.`);
+      toast(`${candidate.name} is now a component unit of ${company.name}. ${done.moved} records moved.`);
       await onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -292,7 +295,7 @@ function ConvertDialog({ company, candidate, onClose, onDone }: { company: Compa
     }
   };
   return (
-    <Dialog open onOpenChange={(v) => !v && !busy && onClose()} title={`Make ${candidate.name} a department of ${company.name}?`} description="Centra makes a backup first. The move itself cannot be undone from inside Centra.">
+    <Dialog open onOpenChange={(v) => !v && !busy && onClose()} title={`Make ${candidate.name} a component unit of ${company.name}?`} description="Centra makes a backup first. The move itself cannot be undone from inside Centra.">
       <div className="space-y-3 text-sm">
         {candidate.moves.length ? (
           <>
@@ -342,7 +345,7 @@ function ConvertDialog({ company, candidate, onClose, onDone }: { company: Compa
             Cancel
           </Button>
           <Button variant="danger" onClick={() => void run()} disabled={busy}>
-            {busy ? "Moving…" : "Make it a department"}
+            {busy ? "Moving…" : "Make it a component unit"}
           </Button>
         </div>
       </div>

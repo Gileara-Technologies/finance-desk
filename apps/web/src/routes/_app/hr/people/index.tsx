@@ -891,6 +891,7 @@ function ApproveIntakeDialog({
   const [departmentCode, setDepartmentCode] = useState("");
   const [workLocation, setWorkLocation] = useState("");
   const p = invite.payload || {};
+  const [orgUnitId, setOrgUnitId] = useState(p.orgUnitId || "");
 
   const addableUnits = options.units.filter((u) => u.canAdd);
   const companies = addableUnits.filter((u) => u.path.length <= 2);
@@ -909,7 +910,7 @@ function ApproveIntakeDialog({
     mutationFn: () =>
       api("POST /api/hr/intake/:id/approve", {
         params: { id: invite.id },
-        body: { entityId, jobTitle, category, joinedOn, departmentCode, workLocation },
+        body: { entityId, orgUnitId, jobTitle, category, joinedOn, departmentCode, workLocation },
       }),
     onSuccess: (res) => {
       toast(`Created ${res.employee.id} (${res.employee.name}).`);
@@ -986,6 +987,18 @@ function ApproveIntakeDialog({
               </Select>
             </Field>
           )}
+          <Field label="Service or component unit" htmlFor="ap-unit-pick" hint={p.orgUnitId ? "The new hire chose this one. Change it if it is wrong." : undefined}>
+            <Select id="ap-unit-pick" value={orgUnitId} onChange={(e) => setOrgUnitId(e.target.value)}>
+              <option value="">None</option>
+              {options.orgUnits
+                .filter((o) => o.entityId === (selectedCompany?.id ?? entityId) || o.entityId === entityId)
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
           <Field label="Department" htmlFor="ap-dept">
             <Select id="ap-dept" value={departmentCode} onChange={(e) => setDepartmentCode(e.target.value)}>
               <option value="">None</option>

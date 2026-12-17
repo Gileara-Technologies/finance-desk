@@ -16,7 +16,13 @@ export const CreateIntakeInvite = z.object({
 });
 export type CreateIntakeInvite = z.input<typeof CreateIntakeInvite>;
 
+/** A unit a new hire can say they are joining. */
+export const IntakeUnitChoice = z.object({ id: z.string(), name: z.string(), type: z.enum(["service", "component"]) });
+export type IntakeUnitChoice = z.infer<typeof IntakeUnitChoice>;
+
 export const SubmitIntake = z.object({
+  /** The service unit or component unit they are joining; HR can change it when approving. */
+  orgUnitId: z.string().optional().default(""),
   firstName: z.string().trim().min(1, "Enter your first name").max(80),
   lastName: z.string().trim().min(1, "Enter your last name").max(80),
   otherNames: z.string().trim().max(80).optional().default(""),
@@ -84,6 +90,7 @@ export const PublicIntakeView = z
     joinedOn: z.string(),
     expiresAt: z.string(),
     status: IntakeStatus,
+    units: z.array(IntakeUnitChoice).optional(),
     done: z.string().optional(),
   })
   .passthrough();
@@ -153,6 +160,7 @@ export const PublicCompanyIntakeView = z
     legalName: z.string(),
     logoUrl: z.string().nullable(),
     active: z.boolean(),
+    units: z.array(IntakeUnitChoice).optional(),
     done: z.string().optional(),
   })
   .passthrough();

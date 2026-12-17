@@ -10,6 +10,8 @@ Production is `centra.gileara.org` and `storage.gileara.org`. The sandbox is the
 
 ## Sandbox
 
+Merging a pull request into `sandbox/next-gen` deploys the sandbox by itself (`deploy-sandbox.yml`): it runs the tests, applies new migrations to the sandbox database, deploys, and checks `/health`. It uses the `sandbox` environment in the repository settings, which can hold its own Cloudflare token limited to the sandbox. The steps below are for deploying from a branch before it is merged.
+
 4. Deploy the sandbox from your branch (repo root):
 
 ```powershell

@@ -220,6 +220,8 @@ export const InvItem = z.object({
   itemType: InvItemType,
   trackBatches: z.boolean(),
   reorderPoint: z.number(),
+  /** Total on hand across the company's warehouses, on the catalogue list only. */
+  onHand: z.number().optional(),
   costWavgPesewas: z.number().int(),
   active: z.boolean(),
   createdBy: z.string(),
@@ -891,6 +893,7 @@ export const inventoryEndpoints = {
   "GET /api/inventory/items": { response: InvItemList },
   "POST /api/inventory/items": { body: InvItemInput, response: InvItem },
   "PUT /api/inventory/items/:id": { body: InvItemInput, response: InvItem },
+  "DELETE /api/inventory/items/:id": { response: z.object({ ok: z.literal(true) }) },
 
   "GET /api/inventory/warehouses": { response: InvWarehouseList },
   "POST /api/inventory/warehouses": { body: InvWarehouseInput, response: InvWarehouse },

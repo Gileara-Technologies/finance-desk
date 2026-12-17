@@ -89,6 +89,8 @@ async function out(env: Env, tree: Tree, r: Row, email: string, access: Map<stri
   const flow = await latestFlow(env, "requisition", r.id);
   const events = await db(env).select({ id: procEvents.id, number: procEvents.number, method: procEvents.method, status: procEvents.status }).from(procEvents).where(eq(procEvents.requisitionId, r.id));
   const names = await nameMap(env, [r.requestedBy]);
+  const orgUnit = r.orgUnitId ? await env.DB.prepare("SELECT name FROM org_units WHERE id = ?").bind(r.orgUnitId).first<{ name: string }>() : null;
+  const where = tree.byId.get(r.entityId)?.name ?? r.entityId;
   const mine = same(r.requestedBy, email);
   const team = isTeam(access, r.entityId);
   return {
@@ -105,6 +107,10 @@ async function out(env: Env, tree: Tree, r: Row, email: string, access: Map<stri
     suggestedMethod: suggestMethod(band, r.directGround ?? "", r.frameworkId ?? ""),
     method: r.method,
     costCentre: r.costCentre,
+    orgUnitId: r.orgUnitId ?? null,
+    orgUnitName: orgUnit?.name ?? null,
+    forGroup: Boolean(r.forGroup),
+    forLabel: r.forGroup ? "The whole group" : orgUnit ? `${orgUnit.name}, a unit of ${where}` : where,
     neededBy: r.neededBy,
     directGround: r.directGround,
     directEvidence: r.directEvidence,
@@ -174,7 +180,18 @@ async function clean(env: Env, tree: Tree, input: RequisitionInput) {
   const frameworkId = input.frameworkId || "";
   const method = (input.method || suggestMethod(band, directGround, frameworkId)) as ProcMethod;
   await checkMethod(env, tree, { entityId: input.entityId, category: input.category!, method, directGround, directEvidence: input.directEvidence ?? "", frameworkId }, band, total);
+  const legalId = tree.legalUnit(input.entityId).id;
+  const orgUnitId = input.orgUnitId || null;
+  if (orgUnitId) {
+    const u = await env.DB.prepare("SELECT entity_id FROM org_units WHERE id = ? AND active = 1").bind(orgUnitId).first<{ entity_id: string }>();
+    if (!u || !tree.byId.has(u.entity_id) || tree.legalUnit(u.entity_id).id !== legalId) throw new InvoiceError("Choose a unit of that company");
+  }
+  const forGroup = Boolean(input.forGroup);
+  if (forGroup && tree.get(legalId).parentId) throw new InvoiceError("Only the holding company buys for the whole group");
+  if (forGroup && orgUnitId) throw new InvoiceError("A purchase for the whole group is not raised for one unit");
   return {
+    orgUnitId,
+    forGroup: forGroup ? 1 : 0,
     category: input.category!,
     title: input.title.trim(),
     justification: input.justification.trim(),

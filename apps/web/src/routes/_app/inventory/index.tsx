@@ -193,7 +193,7 @@ function InventoryOverviewPage() {
               icon={<MoreHorizontal className="h-4 w-4" />}
               items={[
                 { label: "Receive goods", to: "/inventory/movements", icon: <ArrowLeftRight /> },
-                { label: "Stock on hand", to: "/inventory/stock", icon: <Boxes /> },
+                { label: "Items and stock", to: "/inventory/stock", icon: <Boxes /> },
                 { label: "Physical stocktakes", to: "/inventory/stocktakes", icon: <ClipboardCheck /> },
                 { label: "Fixed assets", to: "/inventory/assets", icon: <ShieldCheck /> },
                 { label: "Refresh data", onSelect: refreshAll, icon: <RefreshCw /> },

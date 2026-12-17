@@ -7,7 +7,7 @@
 // and the outcome, and a certificate goes into the personnel file linked to its course, with an
 // expiry from the course's validity. Mandatory courses (for a company, a department or a position)
 // are checked against what each person holds: held, lapsing within 60 days, lapsed, or not held.
-import type { Booking, Certificate, ComplianceRow, ComplianceStatus, Course, MyTraining, Need, PersonTraining, Session, TrainingBoard } from "@finance-desk/contracts";
+import type { Booking, Certificate, ComplianceRow, ComplianceStatus, Course, MyTraining, Need, PersonTraining, Session, StudyReport, StudyView, TrainingBoard } from "@finance-desk/contracts";
 import { InvoiceError, isoToday, normaliseEmail } from "@finance-desk/core";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -55,6 +55,8 @@ async function sliced<T>(ids: string[], run: (part: string[]) => Promise<T[]>): 
 interface Person extends Subject {
   departmentCode: string | null;
   positionId: string | null;
+  /** The units and teams they belong to: their job record's, the one above it, and any they were added to. */
+  unitIds: Set<string>;
 }
 
 /** People with their company, department and position today. No ids means everyone active. */
@@ -63,10 +65,21 @@ async function peopleOf(env: Env, ids?: string[], today = isoToday()): Promise<M
   const subjects = new Map<string, Subject>();
   for (let i = 0; i < list.length; i += 90) for (const [k, v] of await subjectsFor(env, list.slice(i, i + 90))) subjects.set(k, v);
   const jobs = await sliced(list, (part) => db(env).select().from(employment).where(inArray(employment.employeeId, part)));
+  const [parents, added] = await Promise.all([
+    env.DB.prepare("SELECT id, parent_id FROM org_units").all<{ id: string; parent_id: string | null }>(),
+    env.DB.prepare("SELECT org_unit_id, email_norm FROM org_unit_members").all<{ org_unit_id: string; email_norm: string }>(),
+  ]);
+  const parentOf = new Map(parents.results.map((r) => [r.id, r.parent_id]));
   const out = new Map<string, Person>();
   for (const s of subjects.values()) {
     const job = currentOf(jobs.filter((j) => j.employeeId === s.id), today);
-    out.set(s.id, { ...s, departmentCode: job?.departmentCode ?? null, positionId: job?.positionId ?? null });
+    const unitIds = new Set<string>();
+    const put = (id: string | null | undefined) => {
+      for (let at = id ?? null; at && !unitIds.has(at); at = parentOf.get(at) ?? null) unitIds.add(at);
+    };
+    put(job?.orgUnitId);
+    if (s.emailNorm) for (const a of added.results) if (a.email_norm === s.emailNorm) put(a.org_unit_id);
+    out.set(s.id, { ...s, departmentCode: job?.departmentCode ?? null, positionId: job?.positionId ?? null, unitIds });
   }
   return out;
 }
@@ -96,7 +109,12 @@ const keepsPerson = (v: Viewer, p: { entityId: string }) => keeps(v.access, p.en
 /** Keeping a course or its sessions: HR officer where the course belongs; the whole group's at the top. */
 const keepsCourse = (v: Viewer, c: { entityId: string | null }) => Boolean(c.entityId ? keeps(v.access, c.entityId) : v.rootId && keeps(v.access, v.rootId));
 /** A course is open to someone when it belongs to their company (or above it), or to the whole group. */
-const courseReaches = (tree: Tree, c: { entityId: string | null }, p: { entityId: string }) => !c.entityId || tree.chain(p.entityId).some((u) => u.id === c.entityId);
+const courseReaches = (tree: Tree, c: { entityId: string | null; scopeUnitId?: string | null; scopeEmployeeId?: string | null }, p: { entityId: string; id?: string; unitIds?: Set<string> }) => {
+  if (c.entityId && !tree.chain(p.entityId).some((u) => u.id === c.entityId)) return false;
+  if (c.scopeEmployeeId && p.id !== c.scopeEmployeeId) return false;
+  if (c.scopeUnitId && !p.unitIds?.has(c.scopeUnitId)) return false;
+  return true;
+};
 
 function mandatoryFor(c: CourseRow, p: Person, tree: Tree) {
   if (!c.active || c.mandatoryFor === "none" || !courseReaches(tree, c, p)) return false;
@@ -114,8 +132,25 @@ function statusOf(expiresOn: string | null, today: string): ComplianceStatus {
 // ---- names for the screens ----
 
 async function labels(env: Env) {
-  const [deps, posts] = await Promise.all([db(env).select({ code: departments.code, name: departments.name }).from(departments), db(env).select({ id: positions.id, title: positions.title }).from(positions)]);
-  return { dep: new Map(deps.map((d) => [d.code, d.name])), pos: new Map(posts.map((p) => [p.id, p.title])) };
+  const [deps, posts, units, people] = await Promise.all([
+    db(env).select({ code: departments.code, name: departments.name }).from(departments),
+    db(env).select({ id: positions.id, title: positions.title }).from(positions),
+    env.DB.prepare("SELECT id, name, parent_id FROM org_units").all<{ id: string; name: string; parent_id: string | null }>(),
+    db(env).select({ id: employees.id, firstName: employees.firstName, lastName: employees.lastName }).from(employees),
+  ]);
+  return {
+    dep: new Map(deps.map((d) => [d.code, d.name])),
+    pos: new Map(posts.map((p) => [p.id, p.title])),
+    unit: new Map(units.results.map((u) => [u.id, { name: u.name, isTeam: Boolean(u.parent_id) }])),
+    person: new Map(people.map((p) => [p.id, `${p.firstName} ${p.lastName}`.trim()])),
+  };
+}
+
+type Scope = "group" | "company" | "unit" | "team" | "individual";
+function scopeOf(c: Pick<CourseRow, "entityId" | "scopeUnitId" | "scopeEmployeeId">, l: Awaited<ReturnType<typeof labels>>): Scope {
+  if (c.scopeEmployeeId) return "individual";
+  if (c.scopeUnitId) return l.unit.get(c.scopeUnitId)?.isTeam ? "team" : "unit";
+  return c.entityId ? "company" : "group";
 }
 
 const entityLabel = (tree: Tree, id: string | null) => (id ? (tree.byId.get(id)?.name ?? id) : "Whole group");
@@ -130,8 +165,23 @@ function courseOut(tree: Tree, v: Viewer, c: CourseRow, l: Awaited<ReturnType<ty
         : c.mandatoryFor === "position"
           ? `Everyone in the position ${l.pos.get(c.mandatoryPositionId ?? "") ?? "named"}`
           : "Not mandatory";
+  const scope = scopeOf(c, l);
+  const scopeLabel =
+    scope === "individual"
+      ? `Only ${l.person.get(c.scopeEmployeeId ?? "") ?? "one person"}`
+      : scope === "unit" || scope === "team"
+        ? `The ${scope === "team" ? "team" : "unit"} ${l.unit.get(c.scopeUnitId ?? "")?.name ?? "named"} at ${where}`
+        : scope === "company"
+          ? `Everyone at ${where}`
+          : "Everyone in the group";
   return {
     id: c.id,
+    scope,
+    scopeUnitId: c.scopeUnitId,
+    scopeEmployeeId: c.scopeEmployeeId,
+    scopeLabel,
+    link: c.link,
+    selfPaced: Boolean(c.selfPaced),
     entityId: c.entityId,
     entityName: where,
     title: c.title,
@@ -532,6 +582,18 @@ export async function dropNeed(env: Env, tree: Tree, email: string, id: string) 
 async function checkCourse(env: Env, tree: Tree, v: Viewer, input: CourseIn) {
   if (input.entityId && !tree.byId.has(input.entityId)) throw new InvoiceError("There is no such company");
   if (!keepsCourse(v, { entityId: input.entityId })) throw new InvoiceError(input.entityId ? "Keeping courses needs the HR officer or HR admin role there" : "A course for the whole group needs the HR officer or HR admin role for the whole group", 403);
+  if (input.scopeEmployeeId && input.scopeUnitId) throw new InvoiceError("Offer a course to a unit or team, or to one person, not both");
+  if (input.scopeUnitId) {
+    if (!input.entityId) throw new InvoiceError("Choose the company the unit or team belongs to");
+    const u = await env.DB.prepare("SELECT entity_id FROM org_units WHERE id = ? AND active = 1").bind(input.scopeUnitId).first<{ entity_id: string }>();
+    if (!u || !tree.byId.has(u.entity_id) || tree.resolve(u.entity_id) !== tree.resolve(input.entityId)) throw new InvoiceError("That unit or team is not part of the company");
+  }
+  if (input.scopeEmployeeId) {
+    const p = (await peopleOf(env, [input.scopeEmployeeId])).get(input.scopeEmployeeId);
+    if (!p) throw new InvoiceError("There is no such person", 404);
+    if (!input.entityId || !courseReaches(tree, { entityId: input.entityId }, p)) throw new InvoiceError("Choose the company the person works in");
+  }
+  if (input.selfPaced && !input.link) throw new InvoiceError("A self-paced course needs the link people follow to take it");
   if (input.mandatoryFor === "department") {
     const [d] = await db(env).select({ code: departments.code }).from(departments).where(eq(departments.code, input.mandatoryDepartment!)).limit(1);
     if (!d) throw new InvoiceError("There is no such department");
@@ -553,6 +615,10 @@ export async function saveCourse(env: Env, tree: Tree, email: string, id: string
     provider: input.provider,
     providerName: input.providerName,
     description: input.description,
+    scopeUnitId: input.scopeEmployeeId ? null : input.scopeUnitId,
+    scopeEmployeeId: input.scopeEmployeeId,
+    link: input.link,
+    selfPaced: input.selfPaced ? 1 : 0,
     mandatoryFor: input.mandatoryFor,
     mandatoryDepartment: input.mandatoryFor === "department" ? input.mandatoryDepartment : null,
     mandatoryPositionId: input.mandatoryFor === "position" ? input.mandatoryPositionId : null,
@@ -762,6 +828,132 @@ export async function addCertificate(env: Env, tree: Tree, email: string, id: st
   const { document, record } = await uploadDocument(env, tree, email, b.employeeId, { name: file.name, category: "certificate", title: `${course.title} certificate`.slice(0, 120), tier: "manager_hr", expiresOn, contractId: null, courseId: course.id }, bytes);
   await db(env).update(trainingBookings).set({ certificateDocumentId: document.id, updatedAt: nowIso() }).where(eq(trainingBookings.id, id));
   return { record, booking: await oneBooking(env, tree, v, id) };
+}
+
+// ---- self-paced courses (a free Udemy course, say) ----
+
+interface ReportRow {
+  id: string;
+  employee_id: string;
+  course_id: string;
+  completed_on: string;
+  document_id: string;
+  note: string;
+  status: StudyReport["status"];
+  decided_by: string | null;
+  decision_note: string;
+  created_at: string;
+}
+
+const REPORT_COLUMNS = "id, employee_id, course_id, completed_on, document_id, note, status, decided_by, decision_note, created_at";
+
+/** Who may verify a report: the person's line manager (or acting manager), or HR where they work. Never the person themselves. */
+function mayVerify(v: Viewer, p: { id: string; entityId: string }) {
+  return p.id !== v.id && (v.reports.has(p.id) || keepsPerson(v, p));
+}
+
+async function reportsOut(env: Env, v: Viewer, rows: ReportRow[]): Promise<StudyReport[]> {
+  if (!rows.length) return [];
+  const [people, courses] = await Promise.all([
+    peopleOf(env, rows.map((r) => r.employee_id)),
+    sliced(rows.map((r) => r.course_id), (part) => db(env).select({ id: trainingCourses.id, title: trainingCourses.title }).from(trainingCourses).where(inArray(trainingCourses.id, part))),
+  ]);
+  return rows.flatMap((r) => {
+    const p = people.get(r.employee_id);
+    if (!p) return [];
+    return [
+      {
+        id: r.id,
+        employeeId: r.employee_id,
+        employeeName: p.name,
+        courseId: r.course_id,
+        courseTitle: courses.find((c) => c.id === r.course_id)?.title ?? "A course",
+        completedOn: r.completed_on,
+        documentId: r.document_id,
+        note: r.note,
+        status: r.status,
+        decidedBy: r.decided_by,
+        decisionNote: r.decision_note,
+        createdAt: r.created_at,
+        can: { decide: r.status === "reported" && mayVerify(v, p) },
+      },
+    ];
+  });
+}
+
+/** Self-paced courses this person can take, their reports, and their team's reports waiting to be verified. */
+export async function studyView(env: Env, tree: Tree, email: string, today = isoToday()): Promise<StudyView> {
+  const v = await viewerOf(env, tree, email);
+  const me = v.id ? (await peopleOf(env, [v.id])).get(v.id) : undefined;
+  const [courses, mineRows, waiting] = await Promise.all([
+    db(env).select().from(trainingCourses).where(and(eq(trainingCourses.active, 1), eq(trainingCourses.selfPaced, 1))),
+    me ? env.DB.prepare(`SELECT ${REPORT_COLUMNS} FROM training_self_reports WHERE employee_id = ? ORDER BY created_at DESC`).bind(me.id).all<ReportRow>().then((r) => r.results) : [],
+    env.DB.prepare(`SELECT ${REPORT_COLUMNS} FROM training_self_reports WHERE status = 'reported' ORDER BY created_at`).all<ReportRow>().then((r) => r.results),
+  ]);
+  const held = me ? await heldBy(env, [me.id], courses) : [];
+  const open = me ? courses.filter((c) => courseReaches(tree, c, me)) : [];
+  const owners = await peopleOf(env, [...new Set(waiting.map((r) => r.employee_id))]);
+  const toVerify = waiting.filter((r) => {
+    const p = owners.get(r.employee_id);
+    return p && mayVerify(v, p);
+  });
+  return {
+    canReport: Boolean(me),
+    courses: open
+      .map((c) => ({
+        id: c.id,
+        title: c.title,
+        providerName: c.providerName,
+        link: c.link,
+        description: c.description,
+        mandatory: me ? mandatoryFor(c, me, tree) : false,
+        state: (held.some((h) => h.courseId === c.id) ? "done" : mineRows.some((r) => r.course_id === c.id && r.status === "reported") ? "waiting" : "open") as "open" | "waiting" | "done",
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title)),
+    mine: await reportsOut(env, v, mineRows),
+    toVerify: await reportsOut(env, v, toVerify),
+  };
+}
+
+/** The person says they finished a self-paced course and files their certificate. It counts once it is verified. */
+export async function reportStudy(env: Env, tree: Tree, email: string, courseId: string, input: { completedOn: string; note: string; fileName: string }, bytes: Uint8Array): Promise<StudyReport> {
+  const v = await viewerOf(env, tree, email);
+  const me = v.id ? (await peopleOf(env, [v.id])).get(v.id) : undefined;
+  if (!me) throw new InvoiceError("Reporting a course needs a staff record linked to your sign-in", 403);
+  const course = await courseRow(env, courseId);
+  if (!course.active || !course.selfPaced) throw new InvoiceError("That is not a self-paced course", 409);
+  if (!courseReaches(tree, course, me)) throw new InvoiceError("This course is not offered to you", 403);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.completedOn) || input.completedOn > isoToday()) throw new InvoiceError("Give the day you finished, not a day in the future");
+  if (!bytes.length) throw new InvoiceError("Attach your certificate of completion", 400);
+  const waiting = await env.DB.prepare("SELECT 1 AS x FROM training_self_reports WHERE employee_id = ? AND course_id = ? AND status = 'reported'").bind(me.id, courseId).first();
+  if (waiting) throw new InvoiceError("You already reported this course. It is waiting to be verified.", 409);
+  const expiresOn = course.validMonths ? addMonths(input.completedOn, course.validMonths) : null;
+  // Filed without the course on it: it only counts once verified.
+  const { document } = await uploadDocument(env, tree, email, me.id, { name: input.fileName, category: "certificate", title: `${course.title} certificate`.slice(0, 120), tier: "manager_hr", expiresOn, contractId: null, courseId: null }, bytes);
+  const row: ReportRow = { id: crypto.randomUUID(), employee_id: me.id, course_id: courseId, completed_on: input.completedOn, document_id: document.id, note: input.note.slice(0, 300), status: "reported", decided_by: null, decision_note: "", created_at: nowIso() };
+  await env.DB.prepare("INSERT INTO training_self_reports (id, employee_id, course_id, completed_on, document_id, note, status, decision_note, created_at) VALUES (?, ?, ?, ?, ?, ?, 'reported', '', ?)")
+    .bind(row.id, row.employee_id, row.course_id, row.completed_on, row.document_id, row.note, row.created_at)
+    .run();
+  const who = (await agreersOf(env, tree, me)).emails;
+  if (who.length) await notify(env, who, { unitId: me.entityId, kind: "hr", recordId: row.id, title: `${me.name} finished ${course.title}`, body: "They attached a certificate. Verify it so the course counts on their record.", link: MY_PAGE }, email);
+  return (await reportsOut(env, v, [row]))[0];
+}
+
+export async function decideStudy(env: Env, tree: Tree, email: string, id: string, input: { decision: "verified" | "declined"; note: string }): Promise<StudyReport> {
+  const v = await viewerOf(env, tree, email);
+  const row = await env.DB.prepare(`SELECT ${REPORT_COLUMNS} FROM training_self_reports WHERE id = ?`).bind(id).first<ReportRow>();
+  if (!row) throw new InvoiceError("There is no such report", 404);
+  const p = (await peopleOf(env, [row.employee_id])).get(row.employee_id);
+  if (!p) throw new InvoiceError("There is no such person", 404);
+  if (row.status !== "reported") throw new InvoiceError("That report has already been decided", 409);
+  if (!mayVerify(v, p)) throw new InvoiceError(p.id === v.id ? "Someone else must verify your own report" : "Verifying this needs their line manager or HR where they work", 403);
+  if (input.decision === "declined" && !input.note.trim()) throw new InvoiceError("Say why it is not accepted", 400);
+  const now = nowIso();
+  await env.DB.prepare("UPDATE training_self_reports SET status = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?").bind(input.decision, email, now, input.note, id).run();
+  if (input.decision === "verified") await db(env).update(documents).set({ courseId: row.course_id }).where(eq(documents.id, row.document_id));
+  if (p.email) await notify(env, [p.email], { unitId: p.entityId, kind: "hr", recordId: id, title: input.decision === "verified" ? "Your course completion was verified" : "Your course completion was not accepted", body: input.note || "It now counts on your training record.", link: MY_PAGE }, email);
+  const after = { ...row, status: input.decision, decided_by: email, decision_note: input.note };
+  return (await reportsOut(env, v, [after]))[0];
 }
 
 // ---- for the dashboard, reports and alerts ----

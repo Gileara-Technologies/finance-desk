@@ -54,6 +54,7 @@ function Requisitions() {
         r.title.toLowerCase().includes(q) ||
         (r.number?.toLowerCase().includes(q) ?? false) ||
         r.entityName.toLowerCase().includes(q) ||
+        r.forLabel.toLowerCase().includes(q) ||
         r.requestedByName.toLowerCase().includes(q)
       );
     });
@@ -91,7 +92,7 @@ function Requisitions() {
               {r.splitWarning && <Badge tone="danger">Possible splitting</Badge>}
             </div>
             <p className="mt-0.5 truncate text-xs text-muted">
-              {r.entityName} · by {r.requestedByName}
+              {r.forLabel} · by {r.requestedByName}
             </p>
           </div>
         ),

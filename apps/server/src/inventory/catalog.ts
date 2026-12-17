@@ -54,6 +54,7 @@ interface ItemRow {
   item_type: "consumable" | "spare_part" | "merchandise";
   track_batches: number;
   reorder_point: number;
+  on_hand?: number;
   cost_wavg_pesewas: number;
   active: number;
   created_by: string;
@@ -116,6 +117,7 @@ const mapItem = (r: ItemRow): InvItem => ({
   itemType: r.item_type,
   trackBatches: Boolean(r.track_batches),
   reorderPoint: r.reorder_point,
+  onHand: r.on_hand ?? undefined,
   costWavgPesewas: r.cost_wavg_pesewas,
   active: Boolean(r.active),
   createdBy: r.created_by,
@@ -315,7 +317,8 @@ catalog.get("/items", async (c) => {
   }
 
   const { results } = await scope.env.DB.prepare(
-    `SELECT i.*, c.name AS category_name, u.name AS unit_name, u.abbreviation AS unit_abbr
+    `SELECT i.*, c.name AS category_name, u.name AS unit_name, u.abbreviation AS unit_abbr,
+            (SELECT COALESCE(SUM(s.qty_on_hand), 0) FROM inv_stock_levels s WHERE s.item_id = i.id) AS on_hand
      FROM inv_items i
      LEFT JOIN inv_categories c ON c.id = i.category_id
      LEFT JOIN inv_units u ON u.id = i.unit_id
@@ -455,6 +458,40 @@ catalog.put("/items/:id", async (c) => {
   });
 
   return json(await fetchItem(scope.env, id));
+});
+
+/** An item that was never used can be deleted. Once it has stock, movements or documents it stays on the books: switch it off instead. */
+catalog.delete("/items/:id", async (c) => {
+  const id = c.req.param("id");
+  const existing = await c.get("ctx").env.DB.prepare("SELECT id, entity_id, sku, name FROM inv_items WHERE id = ?")
+    .bind(id)
+    .first<{ id: string; entity_id: string; sku: string; name: string }>();
+  if (!existing) throw new InvoiceError("Inventory item not found", 404);
+  const scope = await invScope(c, existing.entity_id);
+  requireInvManager(scope, "Deleting inventory items");
+
+  const used = await scope.env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM inv_stock_levels WHERE item_id = ?1)
+          + (SELECT COUNT(*) FROM inv_stock_movements WHERE item_id = ?1)
+          + (SELECT COUNT(*) FROM inv_grn_lines WHERE item_id = ?1)
+          + (SELECT COUNT(*) FROM inv_requisition_lines WHERE item_id = ?1)
+          + (SELECT COUNT(*) FROM inv_transfer_lines WHERE item_id = ?1)
+          + (SELECT COUNT(*) FROM inv_stocktake_lines WHERE item_id = ?1) AS n`,
+  )
+    .bind(id)
+    .first<{ n: number }>();
+  if (used && used.n > 0) throw new InvoiceError(`${existing.name} has stock or paperwork against it, so it cannot be deleted. Switch it off instead and it leaves the pick lists.`, 409);
+
+  await scope.env.DB.batch([scope.env.DB.prepare("DELETE FROM inv_alerts WHERE item_id = ?").bind(id), scope.env.DB.prepare("DELETE FROM inv_items WHERE id = ?").bind(id)]);
+  await logActivity(scope.env, {
+    unitId: scope.entityId,
+    kind: "inventory",
+    recordId: id,
+    action: "item.delete",
+    summary: `Deleted inventory item ${existing.sku} (${existing.name})`,
+    actor: scope.actor,
+  });
+  return json({ ok: true });
 });
 
 // ---- Warehouses & Bins ----

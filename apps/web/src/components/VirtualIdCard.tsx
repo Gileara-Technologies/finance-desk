@@ -1,8 +1,8 @@
 import type { IdCard } from "@finance-desk/contracts";
 import { toast } from "@/lib/toast";
 import { qrSvg } from "@finance-desk/core/qr";
-import { Building2, Droplet, Phone, Printer, RotateCw, ShieldAlert, ShieldCheck } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Printer, RotateCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { type CSSProperties, type ReactNode, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { address } from "@/lib/platform";
@@ -49,221 +49,147 @@ function effectiveStatus(item: IdCard): "active" | "revoked" | "unissued" {
   return "active";
 }
 
-/** Realistic CR80 Front Face (85.6mm × 53.98mm -> aspect-[856/540]). No expiry date. */
-export function IdCardFront({ item, className }: { item: IdCard; className?: string }) {
-  const status = effectiveStatus(item);
-  const logoSrc = address(item.logoUrl || DEFAULT_BRAND_LOGO);
-  const isDefaultLogo = !item.logoUrl || item.logoUrl.startsWith("/brand/");
-  const photoSrc = item.photoUrl ? address(item.photoUrl) : null;
+// The card is laid out on an 856 x 540 grid (10 units per millimetre of an 85.6 x 53.98 mm CR80 card).
+// On screen one unit is 1/8.56 of the card's width (container query units), in print it is 0.1 mm.
+const NAVY = "#0a2a4a";
+const NAVY_2 = "#0d3558";
+const TEAL = "#1fd3d0";
+const TEAL_DEEP = "#0e7a8c";
+const CARD_BG = `linear-gradient(135deg, ${NAVY} 0%, ${NAVY_2} 45%, ${TEAL_DEEP} 120%)`;
+const CIRCUIT_PATHS = `<g fill="none" stroke="currentColor" stroke-width="2"><path d="M40 60h120l40 40h110"/><path d="M0 200h90l30 30h160l40-40h80"/><path d="M60 330h70l40-40h140"/><path d="M200 540v-90l40-40h160"/><path d="M120 120v80"/><path d="M290 230v120l-30 30h-60"/></g><g fill="currentColor"><circle cx="160" cy="60" r="7"/><circle cx="310" cy="100" r="7"/><circle cx="120" cy="230" r="7"/><circle cx="400" cy="190" r="7"/><circle cx="170" cy="290" r="7"/><circle cx="310" cy="290" r="7"/><circle cx="400" cy="410" r="7"/><circle cx="200" cy="380" r="7"/></g>`;
 
+const u = (n: number) => `${(n / 8.56).toFixed(3)}cqw`;
+const clamp2: CSSProperties = { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" };
+const ellipsis: CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+const labelStyle: CSSProperties = { fontSize: u(15), letterSpacing: ".2em", textTransform: "uppercase", opacity: 0.78 };
+
+/** The unit a person belongs to: their service or component unit, else their department, else the company. */
+function unitOf(item: IdCard): string {
+  return item.unitName || item.departmentName || item.entityName;
+}
+
+function CardShell({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
-      className={cn(
-        "relative flex aspect-[856/540] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-lg select-none",
-        className,
-      )}
+      className={cn("relative aspect-[856/540] w-full overflow-hidden text-white shadow-lg select-none", className)}
+      style={{ containerType: "inline-size", background: CARD_BG, borderRadius: u(36), fontFamily: '"Segoe UI", system-ui, sans-serif' }}
     >
-      {/* Top executive header */}
-      <div className="relative flex items-center justify-between gap-2 bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 px-4 py-2.5 text-white">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div
-            className={cn(
-              "flex h-7 shrink-0 items-center justify-center rounded-md bg-white/95 shadow-xs",
-              isDefaultLogo ? "w-7 p-1" : "max-w-[110px] px-1.5 py-0.5",
-            )}
-          >
-            <img
-              src={logoSrc}
-              alt={isDefaultLogo ? "Centra" : item.entityName}
-              className={cn("object-contain", isDefaultLogo ? "h-5 w-5" : "h-5 max-w-[96px]")}
-            />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-[11px] font-semibold tracking-wide uppercase text-white">{item.entityName}</p>
-            <p className="truncate text-[9px] tracking-wider uppercase text-slate-300">Staff Identification</p>
-          </div>
-        </div>
-
-        {/* Active / Revoked status indicator */}
-        {status === "active" && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-emerald-200 ring-1 ring-emerald-400/40">
-            <ShieldCheck className="h-3 w-3 text-emerald-300" />
-            ACTIVE
-          </span>
-        )}
-        {status === "revoked" && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-500/25 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-rose-200 ring-1 ring-rose-400/50">
-            <ShieldAlert className="h-3 w-3 text-rose-300" />
-            REVOKED
-          </span>
-        )}
-        {status === "unissued" && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-amber-200 ring-1 ring-amber-400/40">
-            UNISSUED
-          </span>
-        )}
+      <svg
+        viewBox="0 0 400 540"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 right-0 h-full w-auto"
+        style={{ opacity: 0.09, color: "#bff6f4" }}
+        dangerouslySetInnerHTML={{ __html: CIRCUIT_PATHS }}
+      />
+      <div className="absolute inset-0 flex flex-col" style={{ padding: `${u(44)} ${u(52)}` }}>
+        {children}
       </div>
+      <div className="absolute right-0 bottom-0 left-0" style={{ height: u(10), background: `linear-gradient(90deg, ${TEAL}, #7ceaf0)` }} />
+    </div>
+  );
+}
 
-      {/* Main identity body */}
-      <div className="relative flex flex-1 items-center gap-3.5 px-4 py-3">
-        {/* Staff photo or initials */}
-        <div className="relative shrink-0">
-          {photoSrc ? (
-            <img
-              src={photoSrc}
-              alt={item.fullName}
-              className="h-[88px] w-[74px] rounded-xl border border-slate-200 object-cover shadow-sm"
-            />
-          ) : (
-            <div className="flex h-[88px] w-[74px] items-center justify-center rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-slate-100 text-xl font-bold tracking-tight text-indigo-900 shadow-sm">
-              {initialsOf(item.fullName)}
-            </div>
-          )}
-        </div>
-
-        {/* Details */}
-        <div className="flex min-w-0 flex-1 flex-col justify-center">
-          <h3 className="truncate text-[16px] font-bold leading-tight text-slate-900">{item.fullName}</h3>
-          <p className="mt-0.5 truncate text-[12px] font-medium text-indigo-700">{item.jobTitle}</p>
-
-          <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px]">
-            <div>
-              <p className="text-[8.5px] font-semibold uppercase tracking-wider text-slate-500">Staff ID</p>
-              <p className="font-mono text-[11px] font-semibold text-slate-800">{item.staffNumber}</p>
-            </div>
-            <div className="min-w-0">
-              <p className="flex items-center gap-1 text-[8.5px] font-semibold uppercase tracking-wider text-slate-500">
-                <Building2 className="h-2.5 w-2.5 shrink-0" />
-                Department
-              </p>
-              <p className="truncate text-[11px] font-medium text-slate-700">{item.departmentName || "General"}</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Revoked diagonal watermark */}
-        {status === "revoked" && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-white/45">
-            <span className="-rotate-12 rounded-md border-2 border-rose-600 px-3 py-0.5 text-sm font-black tracking-[0.2em] text-rose-600 uppercase shadow-sm">
-              REVOKED
-            </span>
-          </div>
-        )}
+function BrandRow({ item, sub }: { item: IdCard; sub: string }) {
+  const logoSrc = address(item.logoUrl || DEFAULT_BRAND_LOGO);
+  return (
+    <div className="flex items-center" style={{ gap: u(22) }}>
+      <div className="grid shrink-0 place-items-center bg-white" style={{ width: u(84), height: u(84), borderRadius: u(20) }}>
+        <img src={logoSrc} alt={`${item.entityName} logo`} className="object-contain" style={{ width: u(60), height: u(60) }} />
       </div>
-
-      {/* Footer: employing legal entity */}
-      <div className="flex items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-4 py-1.5 text-[9.5px] text-slate-600">
-        <span className="flex min-w-0 items-center gap-1.5 truncate font-medium text-slate-700">
-          <Building2 className="h-3 w-3 shrink-0 text-slate-500" />
-          <span className="truncate">{item.legalEntityName}</span>
-        </span>
-        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[9px] font-semibold text-slate-500">
-          <ShieldCheck className="h-3 w-3 text-indigo-600" />
-          OFFICIAL ID
-        </span>
+      <div className="min-w-0">
+        <div style={{ ...ellipsis, fontWeight: 700, letterSpacing: ".42em", fontSize: u(30), textTransform: "uppercase" }}>{item.entityName}</div>
+        <div style={{ fontSize: u(17), letterSpacing: ".22em", textTransform: "uppercase", opacity: 0.82, marginTop: u(6) }}>{sub}</div>
       </div>
     </div>
   );
 }
 
-/** Realistic CR80 Back Face (85.6mm × 53.98mm): Blood Group, Emergency Phone, QR Code, Return Notice. */
+/** CR80 front (85.6mm x 53.98mm): name, staff ID and unit only. */
+export function IdCardFront({ item, className }: { item: IdCard; className?: string }) {
+  const status = effectiveStatus(item);
+  const photoSrc = item.photoUrl ? address(item.photoUrl) : null;
+  return (
+    <CardShell className={className}>
+      <BrandRow item={item} sub="Staff identification" />
+      <div className="grid flex-1 items-start" style={{ gridTemplateColumns: `1fr ${u(210)}`, gap: u(36), marginTop: u(34) }}>
+        <div className="min-w-0">
+          <div style={{ ...clamp2, fontSize: u(44), fontWeight: 700, lineHeight: 1.08, overflowWrap: "anywhere" }}>{item.fullName}</div>
+          <div className="grid" style={{ gridTemplateColumns: "auto 1fr", columnGap: u(30), rowGap: u(14), marginTop: u(22) }}>
+            <span style={{ ...labelStyle, alignSelf: "center" }}>Staff ID</span>
+            <span style={{ ...ellipsis, fontSize: u(22), fontWeight: 600, fontFamily: "ui-monospace, Consolas, monospace" }}>{item.staffNumber}</span>
+            <span style={{ ...labelStyle, alignSelf: "center" }}>Unit</span>
+            <span style={{ ...ellipsis, fontSize: u(22), fontWeight: 600 }}>{unitOf(item)}</span>
+          </div>
+        </div>
+        {photoSrc ? (
+          <img src={photoSrc} alt={item.fullName} className="object-cover" style={{ width: u(210), height: u(270), borderRadius: u(22), border: `${u(3)} solid rgba(255,255,255,.7)` }} />
+        ) : (
+          <div
+            className="grid place-items-center"
+            role="img"
+            aria-label={`Initials ${initialsOf(item.fullName)}`}
+            style={{ width: u(210), height: u(270), borderRadius: u(22), border: `${u(3)} solid rgba(255,255,255,.7)`, background: "rgba(255,255,255,.12)", fontSize: u(64), fontWeight: 700, letterSpacing: ".04em" }}
+          >
+            {initialsOf(item.fullName)}
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-between" style={{ gap: u(20), borderTop: `${u(2)} solid rgba(255,255,255,.22)`, paddingTop: u(16), fontSize: u(17), letterSpacing: ".16em", textTransform: "uppercase" }}>
+        <span style={ellipsis}>{item.legalEntityName}</span>
+        {status === "unissued" && <span style={{ ...ellipsis, flexShrink: 0 }}>Not yet issued</span>}
+      </div>
+      {status === "revoked" && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center" style={{ background: "rgba(10,42,74,.62)" }}>
+          <span style={{ transform: "rotate(-12deg)", border: `${u(5)} solid #ff8a9b`, color: "#ffc2cb", padding: `${u(6)} ${u(28)}`, borderRadius: u(12), fontSize: u(54), fontWeight: 900, letterSpacing: ".2em" }}>REVOKED</span>
+        </div>
+      )}
+    </CardShell>
+  );
+}
+
+/** CR80 back: blood group, emergency contact, return address and the QR code, which is for emergencies only. */
 export function IdCardBack({ item, className }: { item: IdCard; className?: string }) {
   const verifyUrl = verifyUrlFor(item);
   const qrMarkup = useMemo(() => (verifyUrl ? qrSvg(verifyUrl, 108) : null), [verifyUrl]);
-  const logoSrc = address(item.logoUrl || DEFAULT_BRAND_LOGO);
-  const isDefaultLogo = !item.logoUrl || item.logoUrl.startsWith("/brand/");
-
+  const contact = [item.companyPhone, item.companyEmail].filter(Boolean).join(" · ");
+  const box: CSSProperties = { border: `${u(2)} solid rgba(255,255,255,.3)`, borderRadius: u(18), padding: `${u(14)} ${u(18)}` };
   return (
-    <div
-      className={cn(
-        "relative flex aspect-[856/540] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-lg select-none",
-        className,
-      )}
-    >
-      {/* Top strip */}
-      <div className="flex items-center justify-between gap-2 bg-slate-900 px-4 py-2 text-white">
-        <div className="flex min-w-0 items-center gap-2">
-          <div
-            className={cn(
-              "flex h-4.5 shrink-0 items-center justify-center rounded bg-white/95",
-              isDefaultLogo ? "w-4.5 p-0.5" : "max-w-[54px] px-1 py-0.5",
-            )}
-          >
-            <img
-              src={logoSrc}
-              alt={isDefaultLogo ? "Centra" : item.entityName}
-              className={cn("object-contain", isDefaultLogo ? "h-3.5 w-3.5" : "h-3.5 max-w-[46px]")}
-            />
-          </div>
-          <span className="truncate text-[9.5px] font-semibold tracking-wider uppercase text-slate-200">
-            Emergency &amp; Verification
-          </span>
-        </div>
-        <span className="shrink-0 font-mono text-[9.5px] text-slate-300">{item.staffNumber}</span>
-      </div>
-
-      {/* Body */}
-      <div className="flex flex-1 items-center gap-3 px-4 py-2.5">
-        {/* Left: Blood group, Emergency phone, Return notice */}
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
-          <div className="grid grid-cols-[auto_1fr] items-center gap-2.5">
-            <div className="flex flex-col items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-center">
-              <span className="flex items-center gap-0.5 text-[8px] font-semibold uppercase tracking-wider text-rose-700">
-                <Droplet className="h-2.5 w-2.5" /> Blood
-              </span>
-              <span className="mt-0.5 text-[14px] font-extrabold leading-none text-rose-700">
-                {item.card?.bloodGroup || "–"}
-              </span>
+    <CardShell className={className}>
+      <div className="grid flex-1 items-center" style={{ gridTemplateColumns: `1fr ${u(250)}`, gap: u(40), margin: `${u(-4)} 0` }}>
+        <div className="grid min-w-0" style={{ gap: u(20) }}>
+          <div className="grid" style={{ gridTemplateColumns: `${u(150)} 1fr`, gap: u(20) }}>
+            <div style={box}>
+              <span className="block" style={{ ...labelStyle, marginBottom: u(6) }}>Blood</span>
+              <span style={{ fontSize: u(40), fontWeight: 700, lineHeight: 1 }}>{item.card?.bloodGroup || "Not recorded"}</span>
             </div>
-
-            <div className="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
-              <p className="flex items-center gap-1 text-[8px] font-semibold uppercase tracking-wider text-slate-500">
-                <Phone className="h-2.5 w-2.5" /> Emergency Contact
-              </p>
-              <p className="mt-0.5 truncate font-mono text-[11px] font-semibold text-slate-900">
-                {item.card?.emergencyPhone || "Not recorded"}
-              </p>
+            <div className="min-w-0" style={box}>
+              <span className="block" style={{ ...labelStyle, marginBottom: u(6) }}>Emergency contact</span>
+              <span className="block" style={{ ...ellipsis, fontSize: u(22), fontWeight: 600 }}>{item.card?.emergencyPhone || "Not recorded"}</span>
             </div>
           </div>
-
-          <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-1.5 text-[8.5px] leading-snug text-slate-600">
-            <p className="font-semibold text-slate-800">If found, please return to:</p>
-            <p className="flex items-center gap-1 truncate font-medium text-slate-700">
-              <Building2 className="h-2.5 w-2.5 shrink-0 text-slate-500" />
-              <span className="truncate">{item.legalEntityName}</span>
-            </p>
-            {item.companyAddress && <p className="line-clamp-2 text-slate-500">{item.companyAddress}</p>}
-            {(item.companyPhone || item.companyEmail) && (
-              <p className="truncate text-slate-500">
-                {[item.companyPhone, item.companyEmail].filter(Boolean).join(" · ")}
-              </p>
-            )}
+          <div style={{ fontSize: u(18), lineHeight: 1.35 }}>
+            <b className="block" style={{ fontSize: u(19), marginBottom: u(4) }}>If found, please return to:</b>
+            <div style={ellipsis}>{item.legalEntityName}</div>
+            {item.companyAddress && <div style={clamp2}>{item.companyAddress}</div>}
+            {contact && <div style={ellipsis}>{contact}</div>}
           </div>
         </div>
-
-        {/* Right: Scannable QR Code */}
-        <div className="flex shrink-0 flex-col items-center justify-center">
+        <div className="flex flex-col items-center" style={{ gap: u(14) }}>
           {qrMarkup ? (
-            <div
-              className="overflow-hidden rounded-lg border border-slate-200 bg-white p-1 shadow-xs"
-              dangerouslySetInnerHTML={{ __html: qrMarkup }}
-            />
+            <div className="overflow-hidden bg-white [&>svg]:block [&>svg]:h-full [&>svg]:w-full" style={{ borderRadius: u(18), padding: u(12), width: u(230), height: u(230) }} dangerouslySetInnerHTML={{ __html: qrMarkup }} />
           ) : (
-            <div className="flex h-[108px] w-[108px] items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2 text-center text-[9px] text-slate-500">
-              Issue card to generate verification QR
+            <div className="grid place-items-center bg-white text-center" style={{ borderRadius: u(18), padding: u(12), width: u(230), height: u(230), color: "#4a5d70", fontSize: u(18) }}>
+              Issue the card to create its QR code
             </div>
           )}
-          <span className="mt-1 text-[8px] font-semibold tracking-wider uppercase text-slate-500">
-            Scan to verify
-          </span>
+          <div style={{ fontSize: u(17), letterSpacing: ".16em", maxWidth: u(230), lineHeight: 1.3, textTransform: "uppercase", fontWeight: 600, textAlign: "center" }}>For emergencies only</div>
         </div>
       </div>
-
-      {/* Bottom notice */}
-      <div className="flex items-center justify-center gap-1.5 border-t border-slate-100 bg-slate-50 px-4 py-1 text-center text-[8px] text-slate-500">
-        <span>Property of {item.legalEntityName}. Non-transferable.</span>
+      <div style={{ ...ellipsis, textAlign: "center", fontSize: u(17), letterSpacing: ".1em", textTransform: "uppercase", opacity: 0.85, borderTop: `${u(2)} solid rgba(255,255,255,.22)`, paddingTop: u(14) }}>
+        Property of {item.legalEntityName}
       </div>
-    </div>
+    </CardShell>
   );
 }
 
@@ -352,7 +278,7 @@ export function VirtualIdCard({
       {status === "active" && (
         <p className="flex items-center gap-1.5 text-xs text-muted">
           <ShieldCheck className="h-3.5 w-3.5 text-success" />
-          Active virtual ID · Scan the QR code on the back for live verification.
+          Active virtual ID. The QR code on the back is for emergencies only.
         </p>
       )}
     </div>
@@ -361,182 +287,101 @@ export function VirtualIdCard({
 
 // ---- Standalone CR80 & A4 Batch Print Helpers ----
 
+// Print uses the same 856 x 540 grid at 0.1 mm per unit, so the printed card matches the screen.
+const mm = (n: number) => `${(n / 10).toFixed(2)}mm`;
 const PRINT_CARD_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif; color: #0f172a; background: #fff; }
-  .card {
-    position: relative;
-    width: 85.6mm;
-    height: 53.98mm;
-    border-radius: 3.2mm;
-    border: 0.25mm solid #cbd5e1;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    background: #ffffff;
-  }
-  .front-head {
-    background: linear-gradient(90deg, #0f172a 0%, #1e293b 55%, #1e1b4b 100%);
-    color: #fff;
-    padding: 2.4mm 3.4mm;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 2mm;
-  }
-  .brand { display: flex; align-items: center; gap: 2mm; min-width: 0; }
-  .logo-box { background: rgba(255,255,255,0.96); border-radius: 1.2mm; padding: 0.6mm 1.4mm; height: 6.4mm; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .logo-box.logo-mark { width: 6.4mm; padding: 0.8mm; }
-  .logo-box img { max-height: 5mm; max-width: 24mm; object-fit: contain; display: block; }
-  .logo-box.logo-mark img { width: 4.8mm; height: 4.8mm; }
-  .back-brand { display: flex; align-items: center; gap: 1.5mm; min-width: 0; }
-  .back-logo-box { background: rgba(255,255,255,0.96); border-radius: 0.9mm; height: 4.2mm; padding: 0.4mm 0.9mm; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .back-logo-box.logo-mark { width: 4.2mm; padding: 0.45mm; }
-  .back-logo-box img { max-height: 3.3mm; max-width: 11mm; object-fit: contain; display: block; }
-  .back-logo-box.logo-mark img { width: 3.3mm; height: 3.3mm; }
-  .brand-name { font-size: 2.7mm; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .brand-sub { font-size: 1.9mm; text-transform: uppercase; letter-spacing: 0.08em; color: #cbd5e1; }
-  .pill { display: inline-flex; align-items: center; gap: 0.8mm; font-size: 2mm; font-weight: 700; padding: 0.6mm 1.8mm; border-radius: 999px; letter-spacing: 0.05em; flex-shrink: 0; }
-  .pill-active { background: rgba(16,185,129,0.22); color: #a7f3d0; border: 0.2mm solid rgba(52,211,153,0.45); }
-  .pill-revoked { background: rgba(244,63,94,0.28); color: #fecdd3; border: 0.2mm solid rgba(251,113,133,0.5); }
-  .ico { width: 2.4mm; height: 2.4mm; flex-shrink: 0; display: inline-block; vertical-align: middle; }
-  .ico-sm { width: 2.1mm; height: 2.1mm; flex-shrink: 0; display: inline-block; vertical-align: middle; }
-  .inline-row { display: inline-flex; align-items: center; gap: 0.9mm; min-width: 0; }
-  .front-body { position: relative; flex: 1; display: flex; align-items: center; gap: 3.2mm; padding: 2.8mm 3.4mm; }
-  .photo { width: 17.5mm; height: 21mm; border-radius: 2.2mm; border: 0.25mm solid #cbd5e1; object-fit: cover; flex-shrink: 0; }
-  .initials { width: 17.5mm; height: 21mm; border-radius: 2.2mm; border: 0.25mm solid #c7d2fe; background: linear-gradient(135deg, #eef2ff 0%, #f1f5f9 100%); color: #312e81; font-weight: 800; font-size: 5.5mm; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .info { min-width: 0; flex: 1; }
-  .name { font-size: 4mm; font-weight: 800; line-height: 1.15; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .title { font-size: 2.8mm; font-weight: 600; color: #4338ca; margin-top: 0.6mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm; margin-top: 2.4mm; }
-  .meta-label { display: flex; align-items: center; gap: 0.7mm; font-size: 1.85mm; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #94a3b8; }
-  .meta-val { font-size: 2.55mm; font-weight: 600; color: #1e293b; margin-top: 0.3mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .front-foot { border-top: 0.2mm solid #f1f5f9; background: #f8fafc; padding: 1.4mm 3.4mm; display: flex; align-items: center; justify-content: space-between; gap: 2mm; font-size: 2.15mm; color: #334155; }
-  .front-foot .tag { display: inline-flex; align-items: center; gap: 0.8mm; font-size: 1.9mm; font-weight: 600; color: #64748b; font-family: ui-monospace, monospace; flex-shrink: 0; }
-  .watermark { position: absolute; inset: 0; background: rgba(255,255,255,0.45); display: flex; align-items: center; justify-content: center; }
-  .watermark span { transform: rotate(-12deg); border: 0.5mm solid #e11d48; color: #e11d48; font-weight: 900; font-size: 4mm; letter-spacing: 0.2em; padding: 0.8mm 2.8mm; border-radius: 1.2mm; }
-
-  .back-head { background: #0f172a; color: #fff; padding: 1.8mm 3.4mm; display: flex; align-items: center; justify-content: space-between; gap: 2mm; font-size: 2.1mm; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-  .back-body { flex: 1; display: flex; align-items: center; gap: 2.8mm; padding: 2.4mm 3.4mm; }
-  .back-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1.8mm; }
-  .emerg-row { display: grid; grid-template-columns: auto 1fr; gap: 2mm; align-items: stretch; }
-  .blood-box { border: 0.25mm solid #fecdd3; background: #fff1f2; border-radius: 1.6mm; padding: 1.2mm 2.2mm; text-align: center; display: flex; flex-direction: column; justify-content: center; align-items: center; }
-  .blood-lbl { display: inline-flex; align-items: center; gap: 0.6mm; font-size: 1.75mm; font-weight: 700; text-transform: uppercase; color: #e11d48; }
-  .blood-val { font-size: 3.6mm; font-weight: 900; color: #be123c; line-height: 1.1; margin-top: 0.4mm; }
-  .phone-box { border: 0.25mm solid #e2e8f0; background: #f8fafc; border-radius: 1.6mm; padding: 1.2mm 2.2mm; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
-  .phone-lbl { display: inline-flex; align-items: center; gap: 0.7mm; font-size: 1.75mm; font-weight: 700; text-transform: uppercase; color: #64748b; }
-  .phone-val { font-size: 2.6mm; font-weight: 700; color: #0f172a; margin-top: 0.4mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .return-box { border: 0.2mm solid #e2e8f0; background: #f8fafc; border-radius: 1.6mm; padding: 1.3mm 2mm; font-size: 1.95mm; line-height: 1.3; color: #475569; }
-  .return-box strong { color: #0f172a; display: block; }
-  .qr-col { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; }
-  .qr-box { border: 0.2mm solid #e2e8f0; border-radius: 1.6mm; padding: 1mm; background: #fff; line-height: 0; }
-  .qr-box svg { width: 22mm; height: 22mm; display: block; }
-  .qr-cap { font-size: 1.75mm; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; margin-top: 0.8mm; }
-  .back-foot { border-top: 0.2mm solid #f1f5f9; background: #f8fafc; padding: 1mm 3.4mm; text-align: center; font-size: 1.8mm; color: #94a3b8; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; background: #fff; }
+  .card { position: relative; width: 85.6mm; height: 53.98mm; border-radius: ${mm(36)}; overflow: hidden; color: #fff; background: ${CARD_BG}; line-height: 1.25; }
+  .card * { min-width: 0; }
+  .circuit { position: absolute; right: 0; top: 0; height: 100%; width: auto; opacity: .09; color: #bff6f4; }
+  .pad { position: absolute; inset: 0; padding: ${mm(44)} ${mm(52)}; display: flex; flex-direction: column; }
+  .accent { position: absolute; left: 0; right: 0; bottom: 0; height: ${mm(10)}; background: linear-gradient(90deg, ${TEAL}, #7ceaf0); }
+  .brand { display: flex; align-items: center; gap: ${mm(22)}; }
+  .tile { width: ${mm(84)}; height: ${mm(84)}; border-radius: ${mm(20)}; background: #fff; display: grid; place-items: center; flex: none; }
+  .tile img { width: ${mm(60)}; height: ${mm(60)}; object-fit: contain; display: block; }
+  .word { font-weight: 700; letter-spacing: .42em; font-size: ${mm(30)}; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-size: ${mm(17)}; letter-spacing: .22em; text-transform: uppercase; opacity: .82; margin-top: ${mm(6)}; }
+  .main { display: grid; grid-template-columns: 1fr ${mm(210)}; gap: ${mm(36)}; margin-top: ${mm(34)}; flex: 1; align-items: start; }
+  .name { font-size: ${mm(44)}; font-weight: 700; line-height: 1.08; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .facts { display: grid; grid-template-columns: auto 1fr; column-gap: ${mm(30)}; row-gap: ${mm(14)}; margin-top: ${mm(22)}; }
+  .k { font-size: ${mm(15)}; letter-spacing: .2em; text-transform: uppercase; opacity: .78; align-self: center; display: block; }
+  .v { font-size: ${mm(22)}; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mono { font-family: ui-monospace, Consolas, monospace; }
+  .photo { width: ${mm(210)}; height: ${mm(270)}; border-radius: ${mm(22)}; border: ${mm(3)} solid rgba(255,255,255,.7); object-fit: cover; background: rgba(255,255,255,.12); display: grid; place-items: center; font-size: ${mm(64)}; font-weight: 700; letter-spacing: .04em; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: ${mm(20)}; border-top: ${mm(2)} solid rgba(255,255,255,.22); padding-top: ${mm(16)}; font-size: ${mm(17)}; letter-spacing: .16em; text-transform: uppercase; }
+  .foot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .watermark { position: absolute; inset: 0; background: rgba(10,42,74,.62); display: flex; align-items: center; justify-content: center; }
+  .watermark span { transform: rotate(-12deg); border: ${mm(5)} solid #ff8a9b; color: #ffc2cb; padding: ${mm(6)} ${mm(28)}; border-radius: ${mm(12)}; font-size: ${mm(54)}; font-weight: 900; letter-spacing: .2em; }
+  .bgrid { display: grid; grid-template-columns: 1fr ${mm(250)}; gap: ${mm(40)}; flex: 1; align-items: center; margin: ${mm(-4)} 0; }
+  .stack { display: grid; gap: ${mm(20)}; }
+  .pair { display: grid; grid-template-columns: ${mm(150)} 1fr; gap: ${mm(20)}; }
+  .box { border: ${mm(2)} solid rgba(255,255,255,.3); border-radius: ${mm(18)}; padding: ${mm(14)} ${mm(18)}; }
+  .box .k { margin-bottom: ${mm(6)}; }
+  .big { font-size: ${mm(40)}; font-weight: 700; line-height: 1; }
+  .ret { font-size: ${mm(18)}; line-height: 1.35; }
+  .ret b { display: block; font-size: ${mm(19)}; margin-bottom: ${mm(4)}; }
+  .ret div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ret div.wrap { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .qrcol { display: flex; flex-direction: column; align-items: center; gap: ${mm(14)}; }
+  .qrbox { background: #fff; border-radius: ${mm(18)}; padding: ${mm(12)}; width: ${mm(230)}; height: ${mm(230)}; line-height: 0; }
+  .qrbox svg { display: block; width: 100%; height: 100%; }
+  .qrnone { display: grid; place-items: center; text-align: center; color: #4a5d70; font-size: ${mm(18)}; line-height: 1.2; }
+  .cap { font-size: ${mm(17)}; letter-spacing: .16em; max-width: ${mm(230)}; line-height: 1.3; text-transform: uppercase; font-weight: 600; text-align: center; }
+  .prop { text-align: center; font-size: ${mm(17)}; letter-spacing: .1em; text-transform: uppercase; opacity: .85; border-top: ${mm(2)} solid rgba(255,255,255,.22); padding-top: ${mm(14)}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 `;
 
-const SVG_SHIELD_CHECK = `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`;
-const SVG_SHIELD_ALERT = `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>`;
-const SVG_BUILDING = `<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>`;
-const SVG_DROPLET = `<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/></svg>`;
-const SVG_PHONE = `<svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`;
+function cardFrame(inner: string): string {
+  return `<div class="card"><svg class="circuit" viewBox="0 0 400 540" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${CIRCUIT_PATHS}</svg>${inner}<div class="accent"></div></div>`;
+}
+
+function brandHtml(item: IdCard, sub: string): string {
+  const logoSrc = resolveAbsUrl(item.logoUrl || DEFAULT_BRAND_LOGO)!;
+  return `<div class="brand"><div class="tile"><img src="${escapeHtml(logoSrc)}" alt="${escapeHtml(item.entityName)} logo" /></div><div style="min-width:0"><div class="word">${escapeHtml(item.entityName)}</div><div class="sub">${sub}</div></div></div>`;
+}
 
 function renderCardFrontHtml(item: IdCard): string {
   const status = effectiveStatus(item);
-  const logoSrc = resolveAbsUrl(item.logoUrl || DEFAULT_BRAND_LOGO)!;
-  const isDefaultLogo = !item.logoUrl || item.logoUrl.startsWith("/brand/");
   const photoSrc = resolveAbsUrl(item.photoUrl);
-  const statusHtml =
-    status === "active"
-      ? `<span class="pill pill-active">${SVG_SHIELD_CHECK}ACTIVE</span>`
-      : `<span class="pill pill-revoked">${status === "revoked" ? `${SVG_SHIELD_ALERT}REVOKED` : "UNISSUED"}</span>`;
-
-  return `
-    <div class="card">
-      <div class="front-head">
-        <div class="brand">
-          <div class="logo-box${isDefaultLogo ? " logo-mark" : ""}"><img src="${escapeHtml(logoSrc)}" alt="${escapeHtml(isDefaultLogo ? "Centra" : item.entityName)}" /></div>
-          <div style="min-width:0">
-            <div class="brand-name">${escapeHtml(item.entityName)}</div>
-            <div class="brand-sub">Staff Identification</div>
-          </div>
+  const photo = photoSrc
+    ? `<img class="photo" src="${escapeHtml(photoSrc)}" alt="${escapeHtml(item.fullName)}" />`
+    : `<div class="photo" role="img" aria-label="Initials ${escapeHtml(initialsOf(item.fullName))}">${escapeHtml(initialsOf(item.fullName))}</div>`;
+  return cardFrame(`
+    <div class="pad">
+      ${brandHtml(item, "Staff identification")}
+      <div class="main">
+        <div><div class="name">${escapeHtml(item.fullName)}</div>
+          <div class="facts"><span class="k">Staff ID</span><span class="v mono">${escapeHtml(item.staffNumber)}</span><span class="k">Unit</span><span class="v">${escapeHtml(unitOf(item))}</span></div>
         </div>
-        ${statusHtml}
+        ${photo}
       </div>
-      <div class="front-body">
-        ${
-          photoSrc
-            ? `<img class="photo" src="${escapeHtml(photoSrc)}" alt="${escapeHtml(item.fullName)}" />`
-            : `<div class="initials">${escapeHtml(initialsOf(item.fullName))}</div>`
-        }
-        <div class="info">
-          <div class="name">${escapeHtml(item.fullName)}</div>
-          <div class="title">${escapeHtml(item.jobTitle)}</div>
-          <div class="meta-grid">
-            <div>
-              <div class="meta-label">Staff ID</div>
-              <div class="meta-val mono">${escapeHtml(item.staffNumber)}</div>
-            </div>
-            <div>
-              <div class="meta-label">${SVG_BUILDING}Department</div>
-              <div class="meta-val">${escapeHtml(item.departmentName || "General")}</div>
-            </div>
-          </div>
-        </div>
-        ${status === "revoked" ? `<div class="watermark"><span>REVOKED</span></div>` : ""}
-      </div>
-      <div class="front-foot">
-        <span class="inline-row" style="font-weight:600;color:#334155"><span style="color:#94a3b8;display:inline-flex">${SVG_BUILDING}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(item.legalEntityName)}</span></span>
-        <span class="tag"><span style="color:#4f46e5;display:inline-flex">${SVG_SHIELD_CHECK}</span>OFFICIAL ID</span>
-      </div>
+      <div class="foot"><span>${escapeHtml(item.legalEntityName)}</span>${status === "unissued" ? "<span>Not yet issued</span>" : ""}</div>
     </div>
-  `;
+    ${status === "revoked" ? `<div class="watermark"><span>REVOKED</span></div>` : ""}`);
 }
 
 function renderCardBackHtml(item: IdCard): string {
   const url = verifyUrlFor(item);
-  const logoSrc = resolveAbsUrl(item.logoUrl || DEFAULT_BRAND_LOGO)!;
-  const isDefaultLogo = !item.logoUrl || item.logoUrl.startsWith("/brand/");
-  const qr = url ? qrSvg(url, 96) : `<div style="width:22mm;height:22mm;display:flex;align-items:center;justify-content:center;font-size:2mm;color:#94a3b8;text-align:center">Unissued</div>`;
-  const contactLine = [item.companyPhone, item.companyEmail].filter(Boolean).join(" · ");
-
-  return `
-    <div class="card">
-      <div class="back-head">
-        <div class="back-brand">
-          <div class="back-logo-box${isDefaultLogo ? " logo-mark" : ""}"><img src="${escapeHtml(logoSrc)}" alt="${escapeHtml(isDefaultLogo ? "Centra" : item.entityName)}" /></div>
-          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Emergency &amp; Verification</span>
-        </div>
-        <span class="mono" style="flex-shrink:0">${escapeHtml(item.staffNumber)}</span>
-      </div>
-      <div class="back-body">
-        <div class="back-left">
-          <div class="emerg-row">
-            <div class="blood-box">
-              <div class="blood-lbl">${SVG_DROPLET}Blood</div>
-              <div class="blood-val">${escapeHtml(item.card?.bloodGroup || "–")}</div>
-            </div>
-            <div class="phone-box">
-              <div class="phone-lbl">${SVG_PHONE}Emergency Phone</div>
-              <div class="phone-val mono">${escapeHtml(item.card?.emergencyPhone || "Not recorded")}</div>
-            </div>
+  const qr = url ? qrSvg(url, 108) : `<div class="qrnone">Issue the card to create its QR code</div>`;
+  const contact = [item.companyPhone, item.companyEmail].filter(Boolean).join(" · ");
+  return cardFrame(`
+    <div class="pad">
+      <div class="bgrid">
+        <div class="stack">
+          <div class="pair">
+            <div class="box"><span class="k">Blood</span><span class="big">${escapeHtml(item.card?.bloodGroup || "Not recorded")}</span></div>
+            <div class="box"><span class="k">Emergency contact</span><div class="v">${escapeHtml(item.card?.emergencyPhone || "Not recorded")}</div></div>
           </div>
-          <div class="return-box">
-            <strong>If found, please return to:</strong>
-            <div class="inline-row" style="color:#334155;font-weight:600"><span style="color:#94a3b8;display:inline-flex">${SVG_BUILDING}</span><span>${escapeHtml(item.legalEntityName)}</span></div>
-            ${item.companyAddress ? `<div>${escapeHtml(item.companyAddress)}</div>` : ""}
-            ${contactLine ? `<div>${escapeHtml(contactLine)}</div>` : ""}
+          <div class="ret"><b>If found, please return to:</b>
+            <div>${escapeHtml(item.legalEntityName)}</div>
+            ${item.companyAddress ? `<div class="wrap">${escapeHtml(item.companyAddress)}</div>` : ""}
+            ${contact ? `<div>${escapeHtml(contact)}</div>` : ""}
           </div>
         </div>
-        <div class="qr-col">
-          <div class="qr-box">${qr}</div>
-          <div class="qr-cap">Scan to verify</div>
-        </div>
+        <div class="qrcol"><div class="qrbox">${qr}</div><div class="cap">For emergencies only</div></div>
       </div>
-      <div class="back-foot">Property of ${escapeHtml(item.legalEntityName)}. Non-transferable.</div>
-    </div>
-  `;
+      <div class="prop">Property of ${escapeHtml(item.legalEntityName)}</div>
+    </div>`);
 }
 
 function openPrintDocument(title: string, bodyHtml: string, extraCss: string) {

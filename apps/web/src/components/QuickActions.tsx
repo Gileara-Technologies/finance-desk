@@ -41,7 +41,7 @@ function useActions(): QuickAction[] {
     has("procurement") && { label: "Sourcing", icon: Gavel, to: "/procurement/sourcing", module: "procurement" },
     has("procurement") && { label: "Suppliers", icon: Truck, to: "/procurement/suppliers", module: "procurement" },
     has("inventory") && { label: "Request stock", icon: PackagePlus, to: "/inventory/requisitions", module: "inventory", create: true },
-    has("inventory") && { label: "Stock on hand", icon: Boxes, to: "/inventory/stock", module: "inventory" },
+    has("inventory") && { label: "Items and stock", icon: Boxes, to: "/inventory/stock", module: "inventory" },
     has("projects") && { label: "New task", icon: ListTodo, to: "/projects/tasks", module: "projects", search: { new: "1" } },
     has("projects") && { label: "Assign to my people", icon: UserRoundCheck, to: "/projects/my-people", module: "projects" },
     has("projects") && { label: "New project", icon: FolderPlus, to: "/projects/projects", module: "projects", create: true },

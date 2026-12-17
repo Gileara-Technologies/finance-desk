@@ -146,7 +146,13 @@ export async function procOptions(env: Env, tree: Tree, email: string): Promise<
     const { results } = await env.DB.prepare("SELECT email, name FROM users WHERE active = 1 ORDER BY lower(name) LIMIT 500").all<{ email: string; name: string }>();
     people = results.map((r) => ({ email: r.email, name: r.name || r.email }));
   }
-  return { units, team, people };
+  const legal = new Set(units.map((u) => u.legalId));
+  const { results: orgRows } = await env.DB.prepare("SELECT id, name, entity_id, unit_type, classification FROM org_units WHERE active = 1 AND parent_id IS NULL ORDER BY sort, lower(name)").all<{ id: string; name: string; entity_id: string; unit_type: string; classification: string }>();
+  const orgUnits = orgRows
+    .filter((r) => tree.byId.has(r.entity_id) && legal.has(tree.legalUnit(r.entity_id).id))
+    .map((r) => ({ id: r.id, name: r.name, legalId: tree.legalUnit(r.entity_id).id, type: (r.unit_type === "component" || (r.unit_type !== "service" && r.classification === "business_unit") ? "component" : "service") as "service" | "component" }));
+  const top = [...tree.byId.values()].find((u) => !u.parentId);
+  return { units, orgUnits, holdingId: top && legal.has(top.id) ? top.id : null, team, people };
 }
 
 export async function nameMap(env: Env, emails: (string | null | undefined)[]) {
