@@ -140,6 +140,9 @@ export function OrgCanvas({ nodes, storageKey, empty }: { nodes: CanvasNode[]; s
 
   const down = (e: ReactPointerEvent, id: string | null) => {
     if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    // A card's menu is drawn outside the board, but React still passes its pointer events up to the
+    // card. Starting a drag there captures the pointer and the menu item never gets its click.
+    if (!e.currentTarget.contains(e.target as Node)) return;
     e.stopPropagation();
     const origin = id ? pos(id) : view;
     drag.current = { id, sx: e.clientX, sy: e.clientY, ox: origin.x, oy: origin.y };

@@ -656,6 +656,7 @@ function ProjectsTasksPage() {
             invalidateAll();
             closeCreate();
             toast(`Task "${created.title}" created.`);
+            void navigate({ to: "/projects/tasks/$id", params: { id: created.id } });
           }}
         />
       )}
