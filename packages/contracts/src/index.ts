@@ -11,6 +11,7 @@ import { BandInput, HrApproval, HrApprovals, PaySettings, PayrollPreview, Person
 import { AssetAssignment, AssignTask, Checklist, ChecklistSettings, ChecklistTask, ChecklistTemplate, CloseChecklist, IssueAsset, LifecycleBoard, MyTasks, PersonLifecycle, SettleAsset, StartExit, StartOnboarding, TaskUpdate, TemplateInput } from "./hr-lifecycle";
 import { ActingInput, ActingManager, DecideLineRequest, EndLine, LinePerson, LineRequest, LinesView, MoveTeam, MyTeam, Position, PositionInput, SetLine } from "./hr-lines";
 import { CancelContractDoc, ContractDoc, ContractDocList, ContractTemplate, ContractTemplateInput, ContractTemplates, DraftContractDoc, EditContractDoc, PublicSigning, RecommendRenewal, SignContractDoc } from "./hr-contracts";
+import { hrStudyEndpoints } from "./hr-training";
 import { BookPeople, CompleteBooking, CourseInput, Course, DecideTraining, MyTraining, NeedInput, Need, Nominate, PersonTraining, SessionInput, Session, TrainingBoard, Booking } from "./hr-training";
 import { BidInput, DeclareInput, EventInput, FrameworkInput, NewProcSupplier, ProcApproval, ProcApprovals, ProcDecide, ProcEvent, ProcEventList, ProcFramework, ProcFrameworkList, ProcHome, ProcOptions, ProcPolicy, ProcPolicyView, ProcScoreInput, ProcSupplier, ProcSupplierList, RecommendInput, Requisition, RequisitionInput, RequisitionList, SupplierStatusInput, VettingInput } from "./procurement";
 import { AttachmentList, AttachmentSaved, CommentList, CommentSaved, CreditNoteRaised, DeleteClientAnswer, ExpenseAct, ExpenseAfterAct, ExpenseFields, ExpenseList, ExpenseRequest, ExpenseSubmit, ExpenseTemplates, FinanceHome, FxRates, Insights, Invoice, InvoiceCreditNotes, InvoiceDraft, InvoiceEmailDraft, InvoiceEmailSent, InvoiceListing, InvoiceProject, InvoiceQuote, InvoicesBootstrap, NewComment, NewRecurring, PayLinkMade, PayLinkRevoked, PayLinkState, PaymentsReceived, ProjectList, PutSignature, RaiseCreditNote, RecordPayment, RecordVatPayment, RecurringList, RecurringMade, ReversePayment, SaveClient, SaveClientAnswer, SaveExpenseTemplate, SavedClients, SavedExpenseTemplate, SavedSignature, SendInvoiceEmail, TagInvoiceProject, Tracker, VatPosition } from "./finance";
@@ -436,6 +437,7 @@ export const endpoints = {
   ...departmentEndpoints,
   ...ticketsCoreEndpoints,
   ...hrCostingEndpoints,
+  ...hrStudyEndpoints,
   ...hrIntakeEndpoints,
   ...hrIdCardEndpoints,
   ...integrationsEndpoints,

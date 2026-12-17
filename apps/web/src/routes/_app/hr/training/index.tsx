@@ -152,7 +152,7 @@ function TrainingBoardPage() {
                         <div>
                           <p className="font-medium text-text">{c.title}</p>
                           <p className="mt-0.5 text-muted">
-                            {[c.entityName, c.provider === "internal" ? "Run by our own people" : "Outside provider", c.providerName, c.validMonths ? `certificate lasts ${c.validMonths} month${c.validMonths === 1 ? "" : "s"}` : "does not lapse"]
+                            {[c.scopeLabel, c.selfPaced ? "Self-paced" : c.provider === "internal" ? "Run by our own people" : "Outside provider", c.providerName, c.validMonths ? `certificate lasts ${c.validMonths} month${c.validMonths === 1 ? "" : "s"}` : "does not lapse"]
                               .filter(Boolean)
                               .join(" · ")}
                           </p>
@@ -196,7 +196,7 @@ function TrainingBoardPage() {
               </>
             )}
 
-            {course && <CourseForm course={course === "new" ? null : course} units={data.units} group={data.can.group} onClose={() => setCourse(null)} />}
+            {course && <CourseForm course={course === "new" ? null : course} units={data.units} group={data.can.group} people={data.people} onClose={() => setCourse(null)} />}
             {session && <SessionForm session={session === "new" ? null : session} courses={data.courses} onClose={() => setSession(null)} />}
             {booking && <BookPeople sessions={booking.session ? [booking.session] : data.sessions} people={data.people} need={booking.need} onClose={() => setBooking(null)} />}
             {raising && <RaiseNeed people={data.people} courses={data.courses.filter((c) => c.active)} onClose={() => setRaising(false)} />}

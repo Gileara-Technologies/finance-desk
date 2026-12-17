@@ -370,7 +370,7 @@ export function ComplianceList({ rows, showPerson, empty }: { rows: ComplianceRo
 
 // ---- for HR: courses, sessions, booking ----
 
-export function CourseForm({ course, units, group, onClose }: { course: Course | null; units: { id: string; name: string }[]; group: boolean; onClose: () => void }) {
+export function CourseForm({ course, units, group, people, onClose }: { course: Course | null; units: { id: string; name: string }[]; group: boolean; people: { id: string; name: string; entityName: string }[]; onClose: () => void }) {
   const options = useHrOptions().data;
   const [v, setV] = useState({
     entityId: course?.entityId ?? units[0]?.id ?? "",
@@ -383,11 +383,17 @@ export function CourseForm({ course, units, group, onClose }: { course: Course |
     mandatoryPositionId: course?.mandatoryPositionId ?? "",
     validMonths: course?.validMonths ? String(course.validMonths) : "",
     active: course?.active ?? true,
+    reach: course?.scope === "individual" ? "person" : course?.scope === "unit" || course?.scope === "team" ? "unit" : "all",
+    scopeUnitId: course?.scopeUnitId ?? "",
+    scopeEmployeeId: course?.scopeEmployeeId ?? "",
+    selfPaced: course?.selfPaced ?? false,
+    link: course?.link ?? "",
   });
   const qc = useQueryClient();
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...v, entityId: v.entityId || null, provider: v.provider as "internal" | "external", mandatoryFor: v.mandatoryFor as MandatoryFor };
+      const { reach, ...rest } = v;
+      const body = { ...rest, entityId: v.entityId || null, provider: v.provider as "internal" | "external", mandatoryFor: v.mandatoryFor as MandatoryFor, scopeUnitId: reach === "unit" ? v.scopeUnitId || null : null, scopeEmployeeId: reach === "person" ? v.scopeEmployeeId || null : null };
       return course ? api("PUT /api/hr/training/courses/:id", { params: { id: course.id }, body }) : api("POST /api/hr/training/courses", { body });
     },
     onSuccess: () => {
@@ -397,6 +403,7 @@ export function CourseForm({ course, units, group, onClose }: { course: Course |
   });
   const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [k]: e.target.value });
   const positions = options?.positions ?? [];
+  const companyUnits = (options?.orgUnits ?? []).filter((o) => o.entityId === v.entityId);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={course ? "Change the course" : "Add a course"}>
       <form
@@ -419,6 +426,39 @@ export function CourseForm({ course, units, group, onClose }: { course: Course |
             ))}
           </Select>
         </Field>
+        <Field label="Offered to" htmlFor="co-reach" hint={v.reach === "all" ? (v.entityId ? "Everyone in the company" : "Everyone in the group") : undefined}>
+          <Select id="co-reach" value={v.reach} onChange={set("reach")}>
+            <option value="all">{v.entityId ? "The whole company" : "The whole group"}</option>
+            {v.entityId && <option value="unit">One unit or team</option>}
+            {v.entityId && <option value="person">One person</option>}
+          </Select>
+        </Field>
+        {v.reach === "unit" && (
+          <Field label="Unit or team" htmlFor="co-scope-unit">
+            <Select id="co-scope-unit" value={v.scopeUnitId} onChange={set("scopeUnitId")}>
+              <option value="">Choose…</option>
+              {companyUnits.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {v.reach === "person" && (
+          <Field label="Person" htmlFor="co-scope-person">
+            <Select id="co-scope-person" value={v.scopeEmployeeId} onChange={set("scopeEmployeeId")}>
+              <option value="">Choose…</option>
+              {people
+                .filter((p) => !v.entityId || p.entityName === (units.find((u) => u.id === v.entityId)?.name ?? p.entityName))
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+        )}
         <Field label="Run by" htmlFor="co-provider">
           <Select id="co-provider" value={v.provider} onChange={set("provider")}>
             <option value="internal">Our own people</option>
@@ -428,6 +468,18 @@ export function CourseForm({ course, units, group, onClose }: { course: Course |
         <Field label="Provider or trainer (optional)" htmlFor="co-pname">
           <Input id="co-pname" value={v.providerName} onChange={set("providerName")} />
         </Field>
+        <label className="flex items-start gap-2 text-sm sm:col-span-2">
+          <input type="checkbox" className="mt-0.5" checked={v.selfPaced} onChange={(e) => setV({ ...v, selfPaced: e.target.checked })} />
+          <span>
+            Self-paced: people take it online, in their own time, and report finishing with their certificate
+            <span className="block text-xs text-muted">For a free Udemy course, say. Their line manager or HR verifies the certificate before it counts.</span>
+          </span>
+        </label>
+        {(v.selfPaced || v.link) && (
+          <Field label="Link to the course" htmlFor="co-link" className="sm:col-span-2" hint="The full web address, starting with https://">
+            <Input id="co-link" type="url" value={v.link} onChange={set("link")} placeholder="https://www.udemy.com/course/…" />
+          </Field>
+        )}
         <Field label="Certificate valid for (months)" htmlFor="co-months" hint="Leave blank if it does not lapse">
           <Input id="co-months" type="number" min={1} max={120} value={v.validMonths} onChange={set("validMonths")} />
         </Field>

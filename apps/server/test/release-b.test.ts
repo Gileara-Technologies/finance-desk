@@ -9,6 +9,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 let mf: Miniflare;
 let db: D1Database;
 const tokens: Record<string, string> = {};
+let emp = "";
 
 const boss = "boss.afh@gmail.com";
 const staff = "mark.staff@gmail.com";
@@ -36,7 +37,7 @@ async function person(email: string, entity: string, role: string) {
 }
 
 beforeAll(async () => {
-  mf = new Miniflare({ modules: true, scriptPath: `${root}dist/worker.js`, compatibilityDate: "2025-11-01", d1Databases: { DB: `db-release-b-${Date.now()}` }, bindings: { DEV_AUTH: "1" }, r2Buckets: ["BACKUPS"] });
+  mf = new Miniflare({ modules: true, scriptPath: `${root}dist/worker.js`, compatibilityDate: "2025-11-01", d1Databases: { DB: `db-release-b-${Date.now()}` }, bindings: { DEV_AUTH: "1" }, r2Buckets: ["BACKUPS", "FILES"] });
   db = (await mf.getD1Database("DB")) as unknown as D1Database;
   for (const file of readdirSync(`${root}migrations`).sort()) {
     for (const statement of readFileSync(`${root}migrations/${file}`, "utf8")
@@ -118,7 +119,6 @@ describe("units at intake and the MD as leader", () => {
 });
 
 describe("cost centres and loans on the HR record", () => {
-  let emp = "";
   it("charges a person to cost centres in shares that total 100, with a loan marked", async () => {
     for (const [id, entity, code, name] of [["cc-home", "gileara", "GIL-OPS", "Operations"], ["cc-away", "afh", "AFH-GRP", "Group projects"]]) {
       await db.prepare("INSERT INTO projects (id, entity_id, code, name, kind, category, created_by, created_at) VALUES (?, ?, ?, ?, 'cost_centre', 'department', 'test', 'now')").bind(id, entity, code, name).run();
@@ -186,5 +186,65 @@ describe("budget top-ups, reallocations, cuts and carry-overs", () => {
     expect(amountOf(await budget(2027), "Travel")).toBe("17000.00");
     expect((await call("GET", "/api/budget/moves?year=2027", { as: boss, unit })).data.carryable).toEqual([{ line: "Travel", left: "2000.00" }]);
     expect((await move({ kind: "carry_over", fromLine: "Travel", toLine: "Travel", amount: "2500", month: 1 })).status).toBe(400);
+  });
+});
+
+describe("training scopes and self-paced courses", () => {
+  let studio = "";
+  let other = "";
+  const course = (extra: Record<string, unknown>) =>
+    call("POST", "/api/hr/training/courses", { as: boss, body: { entityId: "gileara", provider: "external", providerName: "Udemy", description: "", ...extra } });
+
+  it("offers a course to a group, company, unit, team or one person", async () => {
+    studio = (await call("POST", "/api/departments", { as: boss, body: { entityId: "gileara", type: "component", name: "Studio" } })).data.id;
+    other = (await call("POST", "/api/departments", { as: boss, body: { entityId: "gileara", type: "component", name: "Labs" } })).data.id;
+    const team = (await call("POST", "/api/departments", { as: boss, body: { entityId: "gileara", type: "team", name: "Editors", parentId: studio } })).data.id;
+    const mark = await call("POST", "/api/hr/people", { as: boss, body: { firstName: "Mark", lastName: "Staff", email: staff, joinedOn: "2026-01-05", entityId: "gileara", orgUnitId: team, jobTitle: "Editor", category: "permanent" } });
+    expect(mark.status).toBe(201);
+
+    const link = "https://www.udemy.com/course/free-editing/";
+    const forUnit = await course({ title: "Editing basics", link, selfPaced: true, scopeUnitId: studio });
+    expect(forUnit.status).toBe(201);
+    expect(forUnit.data.scope).toBe("unit");
+    expect((await course({ title: "Lab safety", link, selfPaced: true, scopeUnitId: other })).data.scope).toBe("unit");
+    expect((await course({ title: "Only Esi", link, selfPaced: true, scopeEmployeeId: emp })).data.scope).toBe("individual");
+    expect((await course({ title: "Team craft", link, selfPaced: true, scopeUnitId: team })).data.scope).toBe("team");
+    expect((await course({ title: "Everyone here", link, selfPaced: true })).data.scope).toBe("company");
+    expect((await course({ title: "No link", selfPaced: true })).status).toBe(400);
+    expect((await course({ title: "Both", link, scopeUnitId: studio, scopeEmployeeId: emp })).status).toBe(400);
+    expect((await course({ title: "Foreign unit", link, entityId: "afh", scopeUnitId: studio })).status).toBe(400);
+
+    const titles = (await call("GET", "/api/hr/training/study", { as: staff })).data.courses.map((c: any) => c.title);
+    // Mark is in a team of Studio: he sees Studio's, his team's and the company's, not Labs' or Esi's.
+    expect(titles).toEqual(["Editing basics", "Everyone here", "Team craft"]);
+  });
+
+  it("counts a completion only once someone else has verified it", async () => {
+    const id = (await call("GET", "/api/hr/training/study", { as: staff })).data.courses.find((c: any) => c.title === "Editing basics").id;
+    const send = (qs: string, bytes: Uint8Array) =>
+      mf.dispatchFetch(`http://localhost/api/hr/training/courses/${id}/report?${qs}`, { method: "POST", headers: { Authorization: `Bearer ${tokens[staff]}` }, body: bytes });
+    const pdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
+
+    expect((await send("completedOn=2999-01-01&name=c.pdf", pdf)).status).toBe(400);
+    expect((await send("completedOn=2026-12-01&name=c.pdf", new Uint8Array())).status).toBe(400);
+    const done = await send("completedOn=2026-12-01&name=cert.pdf&note=Finished%20all%20units", pdf);
+    expect(done.status).toBe(201);
+    const report: any = await done.json();
+    expect(report.status).toBe("reported");
+    expect((await send("completedOn=2026-12-01&name=cert.pdf", pdf)).status).toBe(409);
+
+    let mine = (await call("GET", "/api/hr/training/study", { as: staff })).data;
+    expect(mine.courses.find((c: any) => c.id === id).state).toBe("waiting");
+    expect(mine.toVerify).toHaveLength(0);
+
+    expect((await call("POST", `/api/hr/training/study/${report.id}/decide`, { as: staff, body: { decision: "verified" } })).status).toBe(403);
+    const waiting = (await call("GET", "/api/hr/training/study", { as: boss })).data.toVerify;
+    expect(waiting.map((r: any) => r.id)).toContain(report.id);
+    expect((await call("POST", `/api/hr/training/study/${report.id}/decide`, { as: boss, body: { decision: "declined" } })).status).toBe(400);
+    expect((await call("POST", `/api/hr/training/study/${report.id}/decide`, { as: boss, body: { decision: "verified", note: "Certificate checked" } })).status).toBe(200);
+    expect((await call("POST", `/api/hr/training/study/${report.id}/decide`, { as: boss, body: { decision: "verified" } })).status).toBe(409);
+
+    mine = (await call("GET", "/api/hr/training/study", { as: staff })).data;
+    expect(mine.courses.find((c: any) => c.id === id).state).toBe("done");
   });
 });
