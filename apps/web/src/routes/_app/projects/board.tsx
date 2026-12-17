@@ -79,6 +79,9 @@ function ProjectsBoardPage() {
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
+  // The card being dragged and the column it is over, so the column can show where it will land.
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overCol, setOverCol] = useState<PmTaskStatus | null>(null);
 
   const optionsQuery = useQuery({
     queryKey: ["projects", "options", currentUnit?.id ?? ""],
@@ -177,6 +180,15 @@ function ProjectsBoardPage() {
       toast(`Moved "${updated.title}" to ${PM_TASK_STATUS_LABEL[updated.status]}.`);
     },
   });
+
+  const dragged = dragId ? allTasks.find((t) => t.id === dragId) : undefined;
+  /** A card can only land in a column that is one of its own stages. */
+  const canDropIn = (col: PmTaskStatus) =>
+    !!dragged && dragged.status !== col && stagesForTask(dragged).some((s) => s.id === col);
+  const endDrag = () => {
+    setDragId(null);
+    setOverCol(null);
+  };
 
   function stagesForTask(task: PmTask): PmWorkflowStage[] {
     if (task.departmentId) {
@@ -281,7 +293,23 @@ function ProjectsBoardPage() {
                   <section
                     key={col.id}
                     aria-label={col.label}
-                    className="flex w-[280px] shrink-0 flex-col gap-2.5 rounded-lg border border-border bg-surface-2/40 p-3 sm:w-[300px]"
+                    onDragOver={(e) => {
+                      if (!canDropIn(col.id)) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (overCol !== col.id) setOverCol(col.id);
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverCol((c) => (c === col.id ? null : c));
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (dragged && canDropIn(col.id)) moveMut.mutate({ taskId: dragged.id, status: col.id });
+                      endDrag();
+                    }}
+                    className={`flex w-[280px] shrink-0 flex-col gap-2.5 rounded-lg border bg-surface-2/40 p-3 sm:w-[300px] ${
+                      overCol === col.id ? "border-accent bg-accent/5" : "border-border"
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
                       <h2 className="truncate text-xs font-semibold text-text/80">
@@ -313,7 +341,16 @@ function ProjectsBoardPage() {
                           return (
                             <article
                               key={task.id}
-                              className="rounded-lg border border-border bg-surface p-3 transition-colors hover:border-border-strong"
+                              draggable={!moveMut.isPending}
+                              onDragStart={(e) => {
+                                e.dataTransfer.effectAllowed = "move";
+                                e.dataTransfer.setData("text/plain", task.id);
+                                setDragId(task.id);
+                              }}
+                              onDragEnd={endDrag}
+                              className={`rounded-lg border border-border bg-surface p-3 transition-colors hover:border-border-strong ${
+                                moveMut.isPending ? "" : "cursor-grab active:cursor-grabbing"
+                              } ${dragId === task.id ? "opacity-50" : ""}`}
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <Link
