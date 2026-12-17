@@ -32,6 +32,8 @@ async function makeMf(devAuth: boolean): Promise<Miniflare> {
       RESEND_API_URL: "https://resend.test/emails",
       MAIL_FROM: "Centra <no-reply@example.test>",
       ...(devAuth ? { DEV_AUTH: "1" } : {}),
+      // These tests sign admins in by emailed code; the passkey rule has its own tests (security.test.ts).
+      PASSKEY_REQUIRED: "0",
     },
     outboundService: async (req) => {
       const url = new URL(req.url);

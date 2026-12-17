@@ -14,6 +14,7 @@ import { body, json, nowIso } from "./http";
 import { sendCode } from "./mail";
 import { hasSecondFactor, needsBoth, useCode } from "./totp";
 import { verifyLogin } from "./passkeys";
+import { alertSecurity, idleLapsed, noteDevice, passkeyOwed, type SignInMethod } from "./security";
 
 export interface Session {
   email: string;
@@ -122,12 +123,19 @@ async function logSignIn(env: Env, email: string, result: "allowed" | "refused",
     .run();
 }
 
-async function startSession(env: Env, email: string, appVersion: unknown, web = false, request?: Request): Promise<Response> {
+async function startSession(env: Env, email: string, appVersion: unknown, web: boolean, request: Request | undefined, method: SignInMethod): Promise<Response> {
+  // A role that must use a passkey, signing in by a code while it has one: turned back, so a stolen
+  // mailbox is not enough. With no passkey yet, the session starts but only lets them add one.
+  const owed = await passkeyOwed(env, normaliseEmail(email), method);
+  if (owed === "signin") {
+    await logSignIn(env, email, "refused", appVersion);
+    return json({ error: "Your role needs a passkey to sign in. Use Sign in with a passkey instead.", passkey: "signin" }, 403);
+  }
   const token = randomToken();
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_HOURS * 3600_000);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO sessions (token_hash, email, email_norm, google_sub, created_at, expires_at, kind, agent, app_version, last_seen_at) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)").bind(
+    env.DB.prepare("INSERT INTO sessions (token_hash, email, email_norm, google_sub, created_at, expires_at, kind, agent, app_version, last_seen_at, method) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)").bind(
       await sha256Hex(token),
       email,
       normaliseEmail(email),
@@ -137,12 +145,21 @@ async function startSession(env: Env, email: string, appVersion: unknown, web = 
       request ? deviceOf(request, web) : "",
       String(appVersion ?? "").slice(0, 32),
       now.toISOString(),
+      method,
     ),
     env.DB.prepare("INSERT INTO sign_ins (email, at, result, app_version) VALUES (?, ?, 'allowed', ?)").bind(email, nowIso(), String(appVersion ?? "").slice(0, 32) || null),
   ]);
+  // A device this person has not used before: tell them and their admins.
+  const device = request ? deviceOf(request, web) : "an unknown device";
+  const fresh = noteDevice(env, normaliseEmail(email), device).then((isNew) =>
+    isNew ? alertSecurity(env, { email, title: `New sign-in to Centra from ${device}`, body: `${email} signed in from a device not used before. If this was not them, end the session under Profile and tell an admin.` }) : undefined,
+  );
+  if (env.defer) env.defer(fresh);
+  else await fresh;
+  const passkey = owed === "enroll" ? { passkey: "enroll" } : {};
   // The web app gets the session as an HttpOnly cookie and never sees the token itself.
-  if (web) return json({ email, expiresAt: expires.toISOString(), web: true }, 200, { "Set-Cookie": sessionCookie(token, SESSION_HOURS * 3600) });
-  return json({ token, email, expiresAt: expires.toISOString() });
+  if (web) return json({ email, expiresAt: expires.toISOString(), web: true, ...passkey }, 200, { "Set-Cookie": sessionCookie(token, SESSION_HOURS * 3600) });
+  return json({ token, email, expiresAt: expires.toISOString(), ...passkey });
 }
 
 /**
@@ -157,7 +174,7 @@ export async function passkeySignIn(request: Request, env: Env): Promise<Respons
     await logSignIn(env, email, "refused", p.appVersion);
     return json({ error: NOT_APPROVED }, 403);
   }
-  return startSession(env, address, p.appVersion, p.web === true, request);
+  return startSession(env, address, p.appVersion, p.web === true, request, "passkey");
 }
 
 /** POST /auth/code {email, appVersion} */
@@ -248,6 +265,7 @@ export async function verifyCode(request: Request, env: Env): Promise<Response> 
     if (counted.attempts >= CODE_MAX_ATTEMPTS) {
       await env.DB.prepare("UPDATE login_codes SET used_at = ? WHERE id = ?").bind(now, row.id).run();
       await logSignIn(env, address, "refused", p.appVersion);
+      await alertWrongCodes(env, address);
       return json({ error: "Too many wrong codes. Ask for a new one." }, 401);
     }
     return json({ error: `That code is not right. ${CODE_MAX_ATTEMPTS - counted.attempts} tries left.` }, 401);
@@ -261,6 +279,7 @@ export async function verifyCode(request: Request, env: Env): Promise<Response> 
       if (counted.attempts >= CODE_MAX_ATTEMPTS) {
         await env.DB.prepare("UPDATE login_codes SET used_at = ? WHERE id = ?").bind(now, row.id).run();
         await logSignIn(env, address, "refused", p.appVersion);
+        await alertWrongCodes(env, address);
         return json({ error: "Too many wrong codes. Ask for a new one." }, 401);
       }
       return json({ error: `That authenticator code is not right, or was already used. ${CODE_MAX_ATTEMPTS - counted.attempts} tries left.`, needTotp: true }, 401);
@@ -268,7 +287,17 @@ export async function verifyCode(request: Request, env: Env): Promise<Response> 
   }
   const used = await env.DB.prepare("UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, row.id).run();
   if (!used.meta.changes) return json({ error: "That code was already used. Ask for a new one." }, 401);
-  return startSession(env, address, p.appVersion, p.web === true, request);
+  return startSession(env, address, p.appVersion, p.web === true, request, "code");
+}
+
+/** Said to the person and their admins when a sign-in code is guessed wrong until it is spent. */
+function alertWrongCodes(env: Env, address: string): Promise<void> {
+  const work = alertSecurity(env, { email: address, title: `Several wrong sign-in codes for ${address}`, body: "Someone entered the wrong code until it was used up. If this was not you, tell an admin." });
+  if (env.defer) {
+    env.defer(work);
+    return Promise.resolve();
+  }
+  return work;
 }
 
 /** Wrong authenticator codes allowed per address in TOTP_WINDOW_MINUTES, before it has to wait. */
@@ -308,7 +337,7 @@ export async function totpSignIn(request: Request, env: Env): Promise<Response> 
   await env.DB.prepare("DELETE FROM totp_attempts WHERE email_norm = ?").bind(norm).run();
   // Said only after a right code, so it tells a stranger nothing.
   if (await needsBoth(env, address)) return json({ error: "This account asks for both. Use an emailed code, then your authenticator app." }, 401);
-  return startSession(env, address, p.appVersion, p.web === true, request);
+  return startSession(env, address, p.appVersion, p.web === true, request, "totp");
 }
 
 function isLocal(request: Request): boolean {
@@ -326,7 +355,7 @@ export async function devSignIn(request: Request, env: Env): Promise<Response> {
     await logSignIn(env, email, "refused", p.appVersion);
     return json({ error: NOT_APPROVED }, 403);
   }
-  return startSession(env, address, p.appVersion, p.web === true, request);
+  return startSession(env, address, p.appVersion, p.web === true, request, "dev");
 }
 
 function bearer(request: Request): string | null {
@@ -364,6 +393,11 @@ export async function sessionOf(request: Request, env: Env): Promise<Session | n
   if (!row || row.expires_at <= new Date().toISOString()) return null;
   // Removing someone from the list ends their access at once.
   if (!(await approvedAddress(env, row.email))) return null;
+  // A role that must use a passkey is signed out sooner when the session sits unused.
+  if (await idleLapsed(env, normaliseEmail(row.email), row.last_seen_at)) {
+    await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
+    return null;
+  }
   // When it was last used, at most every five minutes, so the list of sessions is honest.
   const now = Date.now();
   if (!row.last_seen_at || now - Date.parse(row.last_seen_at) > 300_000) {

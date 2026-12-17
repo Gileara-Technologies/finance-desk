@@ -5,6 +5,7 @@
 import { InvoiceError } from "@finance-desk/core";
 import { MarkRead } from "@finance-desk/contracts";
 import { Hono, type Context } from "hono";
+import { allowedBeforePasskey } from "./security";
 import { devSignIn, passkeySignIn, requestCode, sessionOf, signOut, totpSignIn, verifyCode } from "./auth";
 import { recordError } from "./errors";
 import { body, json } from "./http";
@@ -312,8 +313,12 @@ app.get("/careers/:company/:id", (c) => Response.redirect(new URL(`/next/careers
 app.use("/api/*", async (c, next) => {
   const gate = await signedIn(c.req.raw, c.env);
   if (!gate) return json({ error: "Sign in first" }, 401);
-  const { session, tree, access, afterwards } = gate;
+  const { session, tree, access, afterwards, passkeyOwed } = gate;
   if (afterwards) later(c, afterwards());
+  // A role that must use a passkey, signed in another way: only adding a passkey is open to it.
+  if (passkeyOwed && !allowedBeforePasskey(new URL(c.req.url).pathname)) {
+    return json({ error: passkeyOwed === "enroll" ? "Your role needs a passkey. Add one to carry on." : "Your role needs a passkey. Sign in again with it.", passkey: passkeyOwed }, 403);
+  }
   const limits = limitsFrom(c.env);
   const write = c.req.method !== "GET" && c.req.method !== "HEAD";
   if (!allow(`r:${session.id}`, limits.reads, 60_000) || (write && !allow(`w:${session.id}`, limits.writes, 60_000))) {

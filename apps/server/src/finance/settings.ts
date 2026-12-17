@@ -8,6 +8,7 @@ import { readRules, saveRules } from "../controls";
 import { listErrors, reportFromScreen, resolveError } from "../errors";
 import type { AppEnv } from "../hono";
 import { body, json } from "../http";
+import { alertSecurity } from "../security";
 import { Store } from "../store";
 import { requireRole, resolveAsset, type Role } from "../units";
 
@@ -35,10 +36,19 @@ settingsApi.get("/settings", async (c) => {
   return json(await store.settings());
 });
 
+/** The settings that say where money is paid to. */
+const BANK_FIELDS = ["bankName", "bankAccountName", "bankAccountNumber", "bankBranch", "momoNetwork", "momoNumber", "momoName"];
+
 settingsApi.put("/settings", async (c) => {
-  const { store, need, env, unitId, email, request } = unitOf(c);
+  const { store, need, env, unitId, email, request, tree } = unitOf(c);
   need("finance");
+  const before = (await store.settings()) as unknown as Record<string, unknown>;
   const saved = await store.saveSettings(await body(request), email);
+  const after = saved as unknown as Record<string, unknown>;
+  // A bank or MoMo detail is where money goes: the company's admins and the person who changed it are told.
+  if (BANK_FIELDS.some((f) => String(before[f] ?? "") !== String(after[f] ?? ""))) {
+    await alertSecurity(env, { email, unitId, title: `Bank or MoMo details were changed for ${tree.get(unitId).name}`, body: `${email} changed them. Check that this was expected.` }, tree);
+  }
   await logActivity(env, { unitId, kind: "settings", action: "save", summary: "Changed the unit's details", actor: email });
   return json(saved);
 });

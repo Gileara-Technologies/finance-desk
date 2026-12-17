@@ -14,6 +14,7 @@ import { InvoiceError, isApprovedFormat, normaliseEmail } from "@finance-desk/co
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { cleanName, cleanTitle } from "./people";
+import { alertSecurity } from "./security";
 import { requireRole, type Role, type Tree } from "./units";
 
 export type AccessRole = "staff" | "manager" | "admin";
@@ -284,6 +285,10 @@ export async function giveAccess(env: Env, tree: Tree, access: Map<string, Role>
     .bind(person.norm, unitId, role, teams.finance ? 1 : 0, teams.hr ? 1 : 0, teams.procurement ? 1 : 0, teams.inventory ? 1 : 0, teams.projects ? 1 : 0, caller, nowIso())
     .run();
   await applyAccess(env, tree, person.norm, unitId);
+  const label = describe({ role, teams });
+  const changed = !before || before.role !== role || (Object.keys(teams) as (keyof Teams)[]).some((t) => Boolean(before.teams[t]) !== Boolean(teams[t]));
+  // The person is already told they have a new role; their admins are told too.
+  if (changed) await alertSecurity(env, { email: person.email, includePerson: false, unitId, title: `${person.name || person.email} is now ${label} on ${tree.get(unitId).name}`, body: `${caller} changed this access. Check that it was meant.` }, tree);
   return { granted: { email: person.email, name: person.name, title: person.title, unitId, role, teams, label: describe({ role, teams }) } };
 }
 
@@ -331,6 +336,7 @@ export async function removeAccess(env: Env, tree: Tree, access: Map<string, Rol
   const r = await env.DB.prepare("DELETE FROM access_roles WHERE email_norm = ? AND entity_id = ?").bind(norm, unitId).run();
   // Rows written before access_roles (tests, older data) go too.
   await applyAccess(env, tree, norm, unitId);
+  if (r.meta.changes) await alertSecurity(env, { email: String(body.email || ""), unitId, title: `${String(body.email || "")} was removed from ${tree.get(unitId).name}`, body: `${caller} took this access away.` }, tree);
   const left = await remaining(env, norm);
   if (!left) await env.DB.prepare("DELETE FROM sessions WHERE email = (SELECT email FROM users WHERE email_norm = ?)").bind(norm).run();
   return { revoked: { unitId, email: String(body.email || "") }, removed: Boolean(r.meta.changes), remainingRoles: left };

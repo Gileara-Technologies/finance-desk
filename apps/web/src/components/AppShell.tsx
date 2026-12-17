@@ -1,3 +1,4 @@
+import { PasskeyGate } from "@/components/PasskeyGate";
 import { SessionExpired } from "@/components/SessionExpired";
 import { useModuleColours } from "@/lib/theme";
 import { recordVisit } from "@/lib/recent";
@@ -447,6 +448,7 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
       />
       <ShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <SessionExpired />
+      <PasskeyGate />
     </div>
   );
 }

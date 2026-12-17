@@ -16,6 +16,8 @@ export interface Env {
   ALLOWED_ORIGINS?: string;
   /** "1" only in local .dev.vars. Never set in production. */
   DEV_AUTH?: string;
+  /** "0" switches off the rule that Admin, Finance, HR and Procurement roles sign in with a passkey (an emergency lever). */
+  PASSKEY_REQUIRED?: string;
   /** Where the web app lives; links in emails point here. Default https://centra.gileara.org. */
   APP_URL?: string;
   /** Attachments (R2 bucket "centra-files"). Optional: without it, file uploads answer 503. */
@@ -72,6 +74,8 @@ export interface Env {
 
 export const COMPANY = "gileara";
 export const SESSION_HOURS = 12;
+/** Roles that must use a passkey are signed out after this long unused (others keep the full session). */
+export const SENSITIVE_IDLE_HOURS = 6;
 export const SIGN_IN_RETENTION_MONTHS = 6;
 export const CODE_MINUTES = 10;
 export const CODE_MAX_ATTEMPTS = 5;
