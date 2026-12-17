@@ -29,9 +29,11 @@ function explain(err: unknown): string {
 /**
  * Some roles (Admin, Finance, HR, Procurement) must sign in with a passkey. Someone signed in another
  * way sees this over the page: add a passkey, or, with one already, sign in again using it.
+ * When the very first request of the app is refused for this, the shell never mounts, so the page
+ * shows the gate directly with `initial` (routes/_app.tsx).
  */
-export function PasskeyGate() {
-  const [owed, setOwed] = useState<Owed | null>(null);
+export function PasskeyGate({ initial = null }: { initial?: Owed | null }) {
+  const [owed, setOwed] = useState<Owed | null>(initial);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
 
