@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/lib/intent";
 import type { LeaveRequest, LeaveType } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -34,6 +35,8 @@ function MyLeave() {
       setCancelling(null);
     },
   });
+
+  useCreateIntent("/hr/leave", Boolean(data?.employeeId), () => setAsking(true));
 
   return (
     <PageShell>

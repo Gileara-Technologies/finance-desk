@@ -12,7 +12,7 @@ import { MODULE_ROLE_GUIDE, moduleRoleChange, moduleRolesFor, modulesOf, setModu
 import { notify } from "../notify";
 import { addUnit, listPeople, listUnits, photoOf, photosFor, putAsset, renameUnit, updatePerson } from "../people";
 import { endAllOfPerson, sessionsOfPerson } from "../sessions";
-import { factorsOf, removeFactorFor } from "../totp";
+import { factorsOf, removeFactorFor, requireBothFor } from "../totp";
 import { requireRole, resolveAsset, type Tree } from "../units";
 
 export const peopleApi = new Hono<AppEnv>();
@@ -52,6 +52,15 @@ peopleApi.post("/people/sessions/end", async (c) => {
   const target = String((await body(request)).email || "");
   const done = await endAllOfPerson(env, access, email, target);
   await logActivity(env, { unitId: null, kind: "people", action: "session", summary: `Signed ${target} out everywhere (${done.ended} session(s))`, actor: email });
+  return json(done);
+});
+
+peopleApi.post("/people/second-factor/require", async (c) => {
+  const { env, access, email, request } = c.get("ctx");
+  const input = await body(request);
+  const target = String(input.email || "");
+  const done = await requireBothFor(env, access, target, Boolean(input.required));
+  await logActivity(env, { unitId: null, kind: "people", action: "secondFactor", summary: `${done.required ? "Required" : "Stopped requiring"} both sign-in codes for ${target}`, actor: email });
   return json(done);
 });
 
@@ -100,7 +109,7 @@ peopleApi.get("/people", async (c) => {
     unitModules,
     people: listed.people.map((p: { email: string }) => {
       const n = normaliseEmail(p.email);
-      return { ...p, secondFactor: on.has(n), moduleRoles: mods.get(n) || [], access: given.access.get(n) || [], developer: given.developers.has(n) };
+      return { ...p, secondFactor: on.has(n), secondFactorBoth: Boolean(on.get(n)), moduleRoles: mods.get(n) || [], access: given.access.get(n) || [], developer: given.developers.has(n) };
     }),
   });
 });
@@ -206,7 +215,7 @@ peopleApi.put("/units/:id/assets/:name", async (c) => {
 peopleApi.get("/units/:id/assets/:name", async (c) => {
   const { env, tree, access } = c.get("ctx");
   const id = c.req.param("id");
-  requireRole(access, id, "viewer");
+  requireRole(access, tree.resolve(id), "viewer");
   return image(await resolveAsset(env, tree, id, c.req.param("name")));
 });
 

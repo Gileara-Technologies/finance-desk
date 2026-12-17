@@ -19,7 +19,7 @@ export function UnitPicker({ variant = "default" }: { variant?: "default" | "sid
   const groups: { title: string; units: Unit[] }[] = [
     { title: "Holding", units: units.filter((u) => u.kind === "holding") },
     { title: "Companies", units: units.filter((u) => u.kind === "subsidiary") },
-    { title: "Components", units: units.filter((u) => u.kind === "component") },
+    { title: "Not yet departments", units: units.filter((u) => u.kind === "component") },
   ].filter((g) => g.units.length > 0);
 
   const choose = (u: Unit) => {

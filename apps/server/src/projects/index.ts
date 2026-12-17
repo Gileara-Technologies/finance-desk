@@ -54,6 +54,7 @@ for (const path of [
   "/options",
   "/dashboard",
   "/directory",
+  "/my-people",
   "/departments",
   "/departments/*",
   "/projects",

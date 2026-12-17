@@ -15,6 +15,7 @@ import { logActivity } from "../activity";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
+import { syncProjectDepartments } from "../departments";
 import {
   assertScopedUsers,
   canManageDepartments,
@@ -139,10 +140,83 @@ departmentsApi.get("/directory", async (c) => {
   return json({ people });
 });
 
+// ---- The people I line-manage ----
+
+departmentsApi.get("/my-people", async (c) => {
+  const scope = await pmScope(c);
+  const { env, actorNorm } = scope;
+  const today = nowIso().slice(0, 10);
+  const soon = new Date(Date.parse(`${today}T00:00:00Z`) + 14 * 86400_000).toISOString().slice(0, 10);
+  const [authority, direct, headed] = await Promise.all([
+    getReportingAuthority(env, scope.tree, actorNorm, scope.entityId),
+    env.DB.prepare(
+      `SELECT COALESCE(r.email_norm, pe.email_norm) AS norm FROM reporting_lines r
+         LEFT JOIN employees pe ON pe.id = r.employee_id LEFT JOIN employees me ON me.id = r.manager_employee_id
+       WHERE r.line = 'operational' AND r.starts_on <= ?2 AND (r.ends_on IS NULL OR r.ends_on > ?2) AND COALESCE(r.manager_norm, me.email_norm) = ?1`,
+    )
+      .bind(actorNorm, today)
+      .all<{ norm: string | null }>(),
+    env.DB.prepare(
+      `SELECT DISTINCT m.email_norm AS norm FROM org_unit_members m JOIN org_units u ON u.id = m.org_unit_id LEFT JOIN org_units p ON p.id = u.parent_id
+       WHERE u.active = 1 AND (u.head_norm = ?1 OR p.head_norm = ?1)`,
+    )
+      .bind(actorNorm)
+      .all<{ norm: string }>(),
+  ]);
+  const directSet = new Set(direct.results.flatMap((r) => (r.norm ? [normaliseEmail(r.norm)] : [])));
+  const relation = new Map<string, "direct" | "indirect" | "functional" | "department">();
+  // Strongest relationship wins: direct, then the line below, then dotted line, then department.
+  for (const r of headed.results) relation.set(r.norm, "department");
+  for (const n of authority.functionalReports) relation.set(n, "functional");
+  for (const n of authority.operationalReports) relation.set(n, "indirect");
+  for (const n of directSet) relation.set(n, "direct");
+  relation.delete(actorNorm);
+  const norms = [...relation.keys()].slice(0, 90);
+  if (!norms.length) return json({ people: [] });
+  const marks = norms.map(() => "?").join(",");
+  const [users, tasks, leave] = await Promise.all([
+    env.DB.prepare(`SELECT email_norm, email, name, title FROM users WHERE active = 1 AND email_norm IN (${marks})`).bind(...norms).all<{ email_norm: string; email: string; name: string; title: string }>(),
+    env.DB.prepare(
+      `SELECT a.user_id, COUNT(*) AS open, SUM(CASE WHEN t.due_date < ? THEN 1 ELSE 0 END) AS overdue
+       FROM pm_task_assignments a JOIN pm_tasks t ON t.id = a.task_id
+       WHERE t.status NOT IN ('COMPLETED', 'CLOSED') AND a.status <> 'COMPLETED' AND a.user_id IN (${marks}) GROUP BY a.user_id`,
+    )
+      .bind(today, ...norms)
+      .all<{ user_id: string; open: number; overdue: number | null }>(),
+    env.DB.prepare(
+      `SELECT e.email_norm, l.starts_on, l.ends_on FROM leave_requests l JOIN employees e ON e.id = l.employee_id
+       WHERE l.status = 'approved' AND l.ends_on >= ? AND l.starts_on <= ? AND e.email_norm IN (${marks}) ORDER BY l.starts_on`,
+    )
+      .bind(today, soon, ...norms)
+      .all<{ email_norm: string; starts_on: string; ends_on: string }>(),
+  ]);
+  const load = new Map(tasks.results.map((t) => [t.user_id, t]));
+  const order = { direct: 0, indirect: 1, functional: 2, department: 3 };
+  const people = users.results
+    .map((u) => {
+      const mine = leave.results.filter((l) => l.email_norm === u.email_norm);
+      return {
+        id: u.email_norm,
+        email: u.email,
+        name: u.name || u.email,
+        title: u.title || "",
+        relationship: relation.get(u.email_norm)!,
+        openTasks: load.get(u.email_norm)?.open ?? 0,
+        overdueTasks: load.get(u.email_norm)?.overdue ?? 0,
+        onLeaveUntil: mine.find((l) => l.starts_on <= today)?.ends_on ?? null,
+        nextLeaveFrom: mine.find((l) => l.starts_on > today)?.starts_on ?? null,
+      };
+    })
+    .sort((a, b) => order[a.relationship] - order[b.relationship] || a.name.localeCompare(b.name));
+  return json({ people });
+});
+
 // ---- Departments CRUD ----
 
 departmentsApi.get("/departments", async (c) => {
   const scope = await pmScope(c);
+  // Departments, teams and their members come from HR.
+  await syncProjectDepartments(scope.env, scope.tree, scope.entityId);
   const { results } = await scope.env.DB.prepare(
     "SELECT * FROM pm_departments WHERE entity_id = ? ORDER BY lower(name)",
   )

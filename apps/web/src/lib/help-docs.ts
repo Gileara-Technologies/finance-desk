@@ -330,7 +330,7 @@ export const HELP_DOCS: HelpDoc[] = [
     body: [
       [
         "p",
-        "Your name, job title and photo; your signature (draw it once, clear it, or sign afresh on any step); which notices come by email; where you are signed in; an authenticator app for a second step at sign-in; and reports by email.",
+        "Your name, job title and photo; your signature (draw it once, clear it, or sign afresh on any step); which notices come by email; where you are signed in; an authenticator app to sign in with, or to ask for on top of the emailed code; how Centra looks on this device; and reports by email.",
       ],
     ],
   },

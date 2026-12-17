@@ -48,16 +48,20 @@ import { Route as AppHrChangesRouteImport } from './routes/_app/hr/changes'
 import { Route as AppHrChecklistsRouteImport } from './routes/_app/hr/checklists'
 import { Route as AppHrContractTemplatesRouteImport } from './routes/_app/hr/contract-templates'
 import { Route as AppHrContractsRouteImport } from './routes/_app/hr/contracts'
+import { Route as AppHrDepartmentsRouteImport } from './routes/_app/hr/departments'
 import { Route as AppHrIdCardsRouteImport } from './routes/_app/hr/id-cards'
 import { Route as AppHrInterviewsRouteImport } from './routes/_app/hr/interviews'
 import { Route as AppHrLifecycleRouteImport } from './routes/_app/hr/lifecycle'
 import { Route as AppHrLinesRouteImport } from './routes/_app/hr/lines'
 import { Route as AppHrMeRouteImport } from './routes/_app/hr/me'
+import { Route as AppHrOfficesRouteImport } from './routes/_app/hr/offices'
 import { Route as AppHrOpenRolesRouteImport } from './routes/_app/hr/open-roles'
+import { Route as AppHrOrganogramRouteImport } from './routes/_app/hr/organogram'
 import { Route as AppHrPayRouteImport } from './routes/_app/hr/pay'
 import { Route as AppHrPerformanceRouteImport } from './routes/_app/hr/performance'
 import { Route as AppHrReportsRouteImport } from './routes/_app/hr/reports'
 import { Route as AppHrReviewsRouteImport } from './routes/_app/hr/reviews'
+import { Route as AppHrStandInsRouteImport } from './routes/_app/hr/stand-ins'
 import { Route as AppHrTasksRouteImport } from './routes/_app/hr/tasks'
 import { Route as AppHrTeamRouteImport } from './routes/_app/hr/team'
 import { Route as AppHrTimesheetsRouteImport } from './routes/_app/hr/timesheets'
@@ -78,6 +82,7 @@ import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects/ind
 import { Route as AppProjectsArchiveRouteImport } from './routes/_app/projects/archive'
 import { Route as AppProjectsBoardRouteImport } from './routes/_app/projects/board'
 import { Route as AppProjectsFeedbackRouteImport } from './routes/_app/projects/feedback'
+import { Route as AppProjectsMyPeopleRouteImport } from './routes/_app/projects/my-people'
 import { Route as AppProjectsNotificationsRouteImport } from './routes/_app/projects/notifications'
 import { Route as AppProjectsProjectsRouteImport } from './routes/_app/projects/projects'
 import { Route as AppProjectsRoadmapRouteImport } from './routes/_app/projects/roadmap'
@@ -305,6 +310,11 @@ const AppHrContractsRoute = AppHrContractsRouteImport.update({
   path: '/hr/contracts',
   getParentRoute: () => AppRoute,
 } as any)
+const AppHrDepartmentsRoute = AppHrDepartmentsRouteImport.update({
+  id: '/hr/departments',
+  path: '/hr/departments',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppHrIdCardsRoute = AppHrIdCardsRouteImport.update({
   id: '/hr/id-cards',
   path: '/hr/id-cards',
@@ -330,9 +340,19 @@ const AppHrMeRoute = AppHrMeRouteImport.update({
   path: '/hr/me',
   getParentRoute: () => AppRoute,
 } as any)
+const AppHrOfficesRoute = AppHrOfficesRouteImport.update({
+  id: '/hr/offices',
+  path: '/hr/offices',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppHrOpenRolesRoute = AppHrOpenRolesRouteImport.update({
   id: '/hr/open-roles',
   path: '/hr/open-roles',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrOrganogramRoute = AppHrOrganogramRouteImport.update({
+  id: '/hr/organogram',
+  path: '/hr/organogram',
   getParentRoute: () => AppRoute,
 } as any)
 const AppHrPayRoute = AppHrPayRouteImport.update({
@@ -353,6 +373,11 @@ const AppHrReportsRoute = AppHrReportsRouteImport.update({
 const AppHrReviewsRoute = AppHrReviewsRouteImport.update({
   id: '/hr/reviews',
   path: '/hr/reviews',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHrStandInsRoute = AppHrStandInsRouteImport.update({
+  id: '/hr/stand-ins',
+  path: '/hr/stand-ins',
   getParentRoute: () => AppRoute,
 } as any)
 const AppHrTasksRoute = AppHrTasksRouteImport.update({
@@ -455,6 +480,11 @@ const AppProjectsBoardRoute = AppProjectsBoardRouteImport.update({
 const AppProjectsFeedbackRoute = AppProjectsFeedbackRouteImport.update({
   id: '/projects/feedback',
   path: '/projects/feedback',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsMyPeopleRoute = AppProjectsMyPeopleRouteImport.update({
+  id: '/projects/my-people',
+  path: '/projects/my-people',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProjectsNotificationsRoute =
@@ -656,16 +686,20 @@ export interface FileRoutesByFullPath {
   '/hr/checklists': typeof AppHrChecklistsRoute
   '/hr/contract-templates': typeof AppHrContractTemplatesRoute
   '/hr/contracts': typeof AppHrContractsRoute
+  '/hr/departments': typeof AppHrDepartmentsRoute
   '/hr/id-cards': typeof AppHrIdCardsRoute
   '/hr/interviews': typeof AppHrInterviewsRoute
   '/hr/lifecycle': typeof AppHrLifecycleRoute
   '/hr/lines': typeof AppHrLinesRoute
   '/hr/me': typeof AppHrMeRoute
+  '/hr/offices': typeof AppHrOfficesRoute
   '/hr/open-roles': typeof AppHrOpenRolesRoute
+  '/hr/organogram': typeof AppHrOrganogramRoute
   '/hr/pay': typeof AppHrPayRoute
   '/hr/performance': typeof AppHrPerformanceRoute
   '/hr/reports': typeof AppHrReportsRoute
   '/hr/reviews': typeof AppHrReviewsRoute
+  '/hr/stand-ins': typeof AppHrStandInsRoute
   '/hr/tasks': typeof AppHrTasksRoute
   '/hr/team': typeof AppHrTeamRoute
   '/hr/timesheets': typeof AppHrTimesheetsRoute
@@ -683,6 +717,7 @@ export interface FileRoutesByFullPath {
   '/projects/archive': typeof AppProjectsArchiveRoute
   '/projects/board': typeof AppProjectsBoardRoute
   '/projects/feedback': typeof AppProjectsFeedbackRoute
+  '/projects/my-people': typeof AppProjectsMyPeopleRoute
   '/projects/notifications': typeof AppProjectsNotificationsRoute
   '/projects/projects': typeof AppProjectsProjectsRoute
   '/projects/roadmap': typeof AppProjectsRoadmapRoute
@@ -757,16 +792,20 @@ export interface FileRoutesByTo {
   '/hr/checklists': typeof AppHrChecklistsRoute
   '/hr/contract-templates': typeof AppHrContractTemplatesRoute
   '/hr/contracts': typeof AppHrContractsRoute
+  '/hr/departments': typeof AppHrDepartmentsRoute
   '/hr/id-cards': typeof AppHrIdCardsRoute
   '/hr/interviews': typeof AppHrInterviewsRoute
   '/hr/lifecycle': typeof AppHrLifecycleRoute
   '/hr/lines': typeof AppHrLinesRoute
   '/hr/me': typeof AppHrMeRoute
+  '/hr/offices': typeof AppHrOfficesRoute
   '/hr/open-roles': typeof AppHrOpenRolesRoute
+  '/hr/organogram': typeof AppHrOrganogramRoute
   '/hr/pay': typeof AppHrPayRoute
   '/hr/performance': typeof AppHrPerformanceRoute
   '/hr/reports': typeof AppHrReportsRoute
   '/hr/reviews': typeof AppHrReviewsRoute
+  '/hr/stand-ins': typeof AppHrStandInsRoute
   '/hr/tasks': typeof AppHrTasksRoute
   '/hr/team': typeof AppHrTeamRoute
   '/hr/timesheets': typeof AppHrTimesheetsRoute
@@ -784,6 +823,7 @@ export interface FileRoutesByTo {
   '/projects/archive': typeof AppProjectsArchiveRoute
   '/projects/board': typeof AppProjectsBoardRoute
   '/projects/feedback': typeof AppProjectsFeedbackRoute
+  '/projects/my-people': typeof AppProjectsMyPeopleRoute
   '/projects/notifications': typeof AppProjectsNotificationsRoute
   '/projects/projects': typeof AppProjectsProjectsRoute
   '/projects/roadmap': typeof AppProjectsRoadmapRoute
@@ -860,16 +900,20 @@ export interface FileRoutesById {
   '/_app/hr/checklists': typeof AppHrChecklistsRoute
   '/_app/hr/contract-templates': typeof AppHrContractTemplatesRoute
   '/_app/hr/contracts': typeof AppHrContractsRoute
+  '/_app/hr/departments': typeof AppHrDepartmentsRoute
   '/_app/hr/id-cards': typeof AppHrIdCardsRoute
   '/_app/hr/interviews': typeof AppHrInterviewsRoute
   '/_app/hr/lifecycle': typeof AppHrLifecycleRoute
   '/_app/hr/lines': typeof AppHrLinesRoute
   '/_app/hr/me': typeof AppHrMeRoute
+  '/_app/hr/offices': typeof AppHrOfficesRoute
   '/_app/hr/open-roles': typeof AppHrOpenRolesRoute
+  '/_app/hr/organogram': typeof AppHrOrganogramRoute
   '/_app/hr/pay': typeof AppHrPayRoute
   '/_app/hr/performance': typeof AppHrPerformanceRoute
   '/_app/hr/reports': typeof AppHrReportsRoute
   '/_app/hr/reviews': typeof AppHrReviewsRoute
+  '/_app/hr/stand-ins': typeof AppHrStandInsRoute
   '/_app/hr/tasks': typeof AppHrTasksRoute
   '/_app/hr/team': typeof AppHrTeamRoute
   '/_app/hr/timesheets': typeof AppHrTimesheetsRoute
@@ -887,6 +931,7 @@ export interface FileRoutesById {
   '/_app/projects/archive': typeof AppProjectsArchiveRoute
   '/_app/projects/board': typeof AppProjectsBoardRoute
   '/_app/projects/feedback': typeof AppProjectsFeedbackRoute
+  '/_app/projects/my-people': typeof AppProjectsMyPeopleRoute
   '/_app/projects/notifications': typeof AppProjectsNotificationsRoute
   '/_app/projects/projects': typeof AppProjectsProjectsRoute
   '/_app/projects/roadmap': typeof AppProjectsRoadmapRoute
@@ -963,16 +1008,20 @@ export interface FileRouteTypes {
     | '/hr/checklists'
     | '/hr/contract-templates'
     | '/hr/contracts'
+    | '/hr/departments'
     | '/hr/id-cards'
     | '/hr/interviews'
     | '/hr/lifecycle'
     | '/hr/lines'
     | '/hr/me'
+    | '/hr/offices'
     | '/hr/open-roles'
+    | '/hr/organogram'
     | '/hr/pay'
     | '/hr/performance'
     | '/hr/reports'
     | '/hr/reviews'
+    | '/hr/stand-ins'
     | '/hr/tasks'
     | '/hr/team'
     | '/hr/timesheets'
@@ -990,6 +1039,7 @@ export interface FileRouteTypes {
     | '/projects/archive'
     | '/projects/board'
     | '/projects/feedback'
+    | '/projects/my-people'
     | '/projects/notifications'
     | '/projects/projects'
     | '/projects/roadmap'
@@ -1064,16 +1114,20 @@ export interface FileRouteTypes {
     | '/hr/checklists'
     | '/hr/contract-templates'
     | '/hr/contracts'
+    | '/hr/departments'
     | '/hr/id-cards'
     | '/hr/interviews'
     | '/hr/lifecycle'
     | '/hr/lines'
     | '/hr/me'
+    | '/hr/offices'
     | '/hr/open-roles'
+    | '/hr/organogram'
     | '/hr/pay'
     | '/hr/performance'
     | '/hr/reports'
     | '/hr/reviews'
+    | '/hr/stand-ins'
     | '/hr/tasks'
     | '/hr/team'
     | '/hr/timesheets'
@@ -1091,6 +1145,7 @@ export interface FileRouteTypes {
     | '/projects/archive'
     | '/projects/board'
     | '/projects/feedback'
+    | '/projects/my-people'
     | '/projects/notifications'
     | '/projects/projects'
     | '/projects/roadmap'
@@ -1166,16 +1221,20 @@ export interface FileRouteTypes {
     | '/_app/hr/checklists'
     | '/_app/hr/contract-templates'
     | '/_app/hr/contracts'
+    | '/_app/hr/departments'
     | '/_app/hr/id-cards'
     | '/_app/hr/interviews'
     | '/_app/hr/lifecycle'
     | '/_app/hr/lines'
     | '/_app/hr/me'
+    | '/_app/hr/offices'
     | '/_app/hr/open-roles'
+    | '/_app/hr/organogram'
     | '/_app/hr/pay'
     | '/_app/hr/performance'
     | '/_app/hr/reports'
     | '/_app/hr/reviews'
+    | '/_app/hr/stand-ins'
     | '/_app/hr/tasks'
     | '/_app/hr/team'
     | '/_app/hr/timesheets'
@@ -1193,6 +1252,7 @@ export interface FileRouteTypes {
     | '/_app/projects/archive'
     | '/_app/projects/board'
     | '/_app/projects/feedback'
+    | '/_app/projects/my-people'
     | '/_app/projects/notifications'
     | '/_app/projects/projects'
     | '/_app/projects/roadmap'
@@ -1519,6 +1579,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHrContractsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/hr/departments': {
+      id: '/_app/hr/departments'
+      path: '/hr/departments'
+      fullPath: '/hr/departments'
+      preLoaderRoute: typeof AppHrDepartmentsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/hr/id-cards': {
       id: '/_app/hr/id-cards'
       path: '/hr/id-cards'
@@ -1554,11 +1621,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppHrMeRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/hr/offices': {
+      id: '/_app/hr/offices'
+      path: '/hr/offices'
+      fullPath: '/hr/offices'
+      preLoaderRoute: typeof AppHrOfficesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/hr/open-roles': {
       id: '/_app/hr/open-roles'
       path: '/hr/open-roles'
       fullPath: '/hr/open-roles'
       preLoaderRoute: typeof AppHrOpenRolesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/organogram': {
+      id: '/_app/hr/organogram'
+      path: '/hr/organogram'
+      fullPath: '/hr/organogram'
+      preLoaderRoute: typeof AppHrOrganogramRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/hr/pay': {
@@ -1587,6 +1668,13 @@ declare module '@tanstack/react-router' {
       path: '/hr/reviews'
       fullPath: '/hr/reviews'
       preLoaderRoute: typeof AppHrReviewsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/hr/stand-ins': {
+      id: '/_app/hr/stand-ins'
+      path: '/hr/stand-ins'
+      fullPath: '/hr/stand-ins'
+      preLoaderRoute: typeof AppHrStandInsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/hr/tasks': {
@@ -1727,6 +1815,13 @@ declare module '@tanstack/react-router' {
       path: '/projects/feedback'
       fullPath: '/projects/feedback'
       preLoaderRoute: typeof AppProjectsFeedbackRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects/my-people': {
+      id: '/_app/projects/my-people'
+      path: '/projects/my-people'
+      fullPath: '/projects/my-people'
+      preLoaderRoute: typeof AppProjectsMyPeopleRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/projects/notifications': {
@@ -2003,16 +2098,20 @@ interface AppRouteChildren {
   AppHrChecklistsRoute: typeof AppHrChecklistsRoute
   AppHrContractTemplatesRoute: typeof AppHrContractTemplatesRoute
   AppHrContractsRoute: typeof AppHrContractsRoute
+  AppHrDepartmentsRoute: typeof AppHrDepartmentsRoute
   AppHrIdCardsRoute: typeof AppHrIdCardsRoute
   AppHrInterviewsRoute: typeof AppHrInterviewsRoute
   AppHrLifecycleRoute: typeof AppHrLifecycleRoute
   AppHrLinesRoute: typeof AppHrLinesRoute
   AppHrMeRoute: typeof AppHrMeRoute
+  AppHrOfficesRoute: typeof AppHrOfficesRoute
   AppHrOpenRolesRoute: typeof AppHrOpenRolesRoute
+  AppHrOrganogramRoute: typeof AppHrOrganogramRoute
   AppHrPayRoute: typeof AppHrPayRoute
   AppHrPerformanceRoute: typeof AppHrPerformanceRoute
   AppHrReportsRoute: typeof AppHrReportsRoute
   AppHrReviewsRoute: typeof AppHrReviewsRoute
+  AppHrStandInsRoute: typeof AppHrStandInsRoute
   AppHrTasksRoute: typeof AppHrTasksRoute
   AppHrTeamRoute: typeof AppHrTeamRoute
   AppHrTimesheetsRoute: typeof AppHrTimesheetsRoute
@@ -2030,6 +2129,7 @@ interface AppRouteChildren {
   AppProjectsArchiveRoute: typeof AppProjectsArchiveRoute
   AppProjectsBoardRoute: typeof AppProjectsBoardRoute
   AppProjectsFeedbackRoute: typeof AppProjectsFeedbackRoute
+  AppProjectsMyPeopleRoute: typeof AppProjectsMyPeopleRoute
   AppProjectsNotificationsRoute: typeof AppProjectsNotificationsRoute
   AppProjectsProjectsRoute: typeof AppProjectsProjectsRoute
   AppProjectsRoadmapRoute: typeof AppProjectsRoadmapRoute
@@ -2094,16 +2194,20 @@ const AppRouteChildren: AppRouteChildren = {
   AppHrChecklistsRoute: AppHrChecklistsRoute,
   AppHrContractTemplatesRoute: AppHrContractTemplatesRoute,
   AppHrContractsRoute: AppHrContractsRoute,
+  AppHrDepartmentsRoute: AppHrDepartmentsRoute,
   AppHrIdCardsRoute: AppHrIdCardsRoute,
   AppHrInterviewsRoute: AppHrInterviewsRoute,
   AppHrLifecycleRoute: AppHrLifecycleRoute,
   AppHrLinesRoute: AppHrLinesRoute,
   AppHrMeRoute: AppHrMeRoute,
+  AppHrOfficesRoute: AppHrOfficesRoute,
   AppHrOpenRolesRoute: AppHrOpenRolesRoute,
+  AppHrOrganogramRoute: AppHrOrganogramRoute,
   AppHrPayRoute: AppHrPayRoute,
   AppHrPerformanceRoute: AppHrPerformanceRoute,
   AppHrReportsRoute: AppHrReportsRoute,
   AppHrReviewsRoute: AppHrReviewsRoute,
+  AppHrStandInsRoute: AppHrStandInsRoute,
   AppHrTasksRoute: AppHrTasksRoute,
   AppHrTeamRoute: AppHrTeamRoute,
   AppHrTimesheetsRoute: AppHrTimesheetsRoute,
@@ -2121,6 +2225,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppProjectsArchiveRoute: AppProjectsArchiveRoute,
   AppProjectsBoardRoute: AppProjectsBoardRoute,
   AppProjectsFeedbackRoute: AppProjectsFeedbackRoute,
+  AppProjectsMyPeopleRoute: AppProjectsMyPeopleRoute,
   AppProjectsNotificationsRoute: AppProjectsNotificationsRoute,
   AppProjectsProjectsRoute: AppProjectsProjectsRoute,
   AppProjectsRoadmapRoute: AppProjectsRoadmapRoute,

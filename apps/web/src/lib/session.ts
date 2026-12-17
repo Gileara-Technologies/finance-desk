@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
-import { api, ApiError, currentUnitId, UNIT_EVENT } from "./api";
+import { useEffect, useSyncExternalStore } from "react";
+import { api, ApiError, currentUnitId, rememberUnit, UNIT_EVENT } from "./api";
 
 /** The signed-in person and their companies. A 401 means no session: the shell sends them to sign in. */
 export function useMe() {
@@ -23,6 +23,13 @@ export function useCurrentUnit() {
   const units = me?.units ?? [];
   const saved = useSyncExternalStore(subscribeUnit, currentUnitId, () => "");
   const bySaved = units.find((u) => u.id === saved);
+  // A saved unit that is gone (a component that became a department) is forgotten, so requests
+  // stop naming it.
+  const gone = Boolean(saved) && units.length > 0 && !bySaved;
+  const fallback = units.find((u) => u.id === me?.homeUnitId)?.id ?? units[0]?.id ?? "";
+  useEffect(() => {
+    if (gone) rememberUnit(fallback);
+  }, [gone, fallback]);
   if (bySaved) return bySaved;
   if (me?.homeUnitId) {
     const byHome = units.find((u) => u.id === me.homeUnitId);

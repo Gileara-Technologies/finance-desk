@@ -18,7 +18,7 @@ import { devices, subscribe, unsubscribe } from "../push";
 import { readerReady } from "../reader";
 import { endMine, listSessions } from "../sessions";
 import { listTemplates, removeTemplate, saveTemplate } from "../templates";
-import { confirmFactor, factorState, removeOwnFactor, startFactor } from "../totp";
+import { confirmFactor, factorState, removeOwnFactor, startFactor, setOwnBoth } from "../totp";
 import { myVault, saveMyVault, vaultReach } from "../vault";
 
 export const profileApi = new Hono<AppEnv>();
@@ -184,6 +184,14 @@ profileApi.post("/me/second-factor/confirm", async (c) => {
   const { env, email, request } = c.get("ctx");
   const done = await confirmFactor(env, email, (await body(request)).code);
   await logActivity(env, { unitId: null, kind: "people", action: "secondFactor", summary: "Turned on an authenticator app for signing in", actor: email });
+  return json(done);
+});
+
+profileApi.post("/me/second-factor/both", async (c) => {
+  const { env, email, request } = c.get("ctx");
+  const input = await body(request);
+  const done = await setOwnBoth(env, email, input.on, input.code);
+  await logActivity(env, { unitId: null, kind: "people", action: "secondFactor", summary: done.both ? "Sign-in now asks for both codes" : "Sign-in no longer asks for both codes", actor: email });
   return json(done);
 });
 

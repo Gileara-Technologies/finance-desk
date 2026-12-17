@@ -324,26 +324,43 @@ describe("segregation of duties", () => {
 });
 
 describe("authenticator app", () => {
-  it("is set up with a code, then asked for at sign-in after the emailed code; an admin can remove it", async () => {
+  it("is set up with a code, then signs in on its own or the emailed code does; an admin can remove it", async () => {
     const start = (await call("POST", "/api/me/second-factor/start", { as: staff })).data;
     expect(start.uri).toMatch(/^otpauth:\/\/totp\/Centra/);
     const secret = start.secret.replace(/\s/g, "");
     expect((await call("POST", "/api/me/second-factor/confirm", { as: staff, body: { code: "000000" } })).status).toBe(400);
     const step = Math.floor(Date.now() / 30000);
     expect((await call("POST", "/api/me/second-factor/confirm", { as: staff, body: { code: await codeAt(secret, step) } })).data.enabled).toBe(true);
-    // Sign in: emailed code first, then the app's code (a fresh time step, as one code works once).
-    const sent = await mf.dispatchFetch("http://localhost/auth/code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: staff }) });
-    expect(sent.status).toBe(200);
-    const mail = outbox[outbox.length - 1];
-    const code = /\b(\d{6})\b/.exec(mail.text)![1];
-    const verify = (body: unknown) => mf.dispatchFetch("http://localhost/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const ask = await verify({ email: staff, code });
-    expect(ask.status).toBe(401);
-    expect(((await ask.json()) as any).needTotp).toBe(true);
-    expect((await verify({ email: staff, code, totp: await codeAt(secret, step) })).status).toBe(401);
-    const ok = await verify({ email: staff, code, totp: await codeAt(secret, step + 1) });
+    // The person chooses at sign-in: the emailed code is enough on its own.
+    const post = (path: string, body: unknown) => mf.dispatchFetch(`http://localhost${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    expect((await post("/auth/code", { email: staff })).status).toBe(200);
+    const code = /\b(\d{6})\b/.exec(outbox[outbox.length - 1].text)![1];
+    expect((await post("/auth/verify", { email: staff, code })).status).toBe(200);
+    // Or the app's code instead. One code works once, so the one used to set it up is refused.
+    expect((await post("/auth/totp", { email: staff, code: await codeAt(secret, step) })).status).toBe(401);
+    const ok = await post("/auth/totp", { email: staff, code: await codeAt(secret, step + 1) });
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as any).token).toBeTruthy();
+    // Someone without the app gets the same answer as a wrong code; an unapproved address is refused as for emailed codes.
+    expect((await post("/auth/totp", { email: approver, code: "123456" })).status).toBe(401);
+    expect((await post("/auth/totp", { email: "nobody@example.com", code: "123456" })).status).toBe(403);
+    // Guessing is stopped.
+    const tries: number[] = [];
+    for (let i = 0; i < 6; i++) tries.push((await post("/auth/totp", { email: staff, code: "000000" })).status);
+    expect(tries).toContain(429);
+    // Someone can ask for both, and then neither code is enough alone.
+    expect((await call("POST", "/api/me/second-factor/both", { as: staff, body: { on: true } })).data.both).toBe(true);
+    await db.prepare("DELETE FROM totp_attempts").run();
+    await db.prepare("DELETE FROM login_codes").run();
+    expect((await post("/auth/code", { email: staff })).status).toBe(200);
+    const again = /\b(\d{6})\b/.exec(outbox[outbox.length - 1].text)![1];
+    const asked = await post("/auth/verify", { email: staff, code: again });
+    expect(asked.status).toBe(401);
+    expect(((await asked.json()) as any).needTotp).toBe(true);
+    // An admin can require it, and then the person cannot switch it off.
+    expect((await call("POST", "/api/people/second-factor/require", { as: approver, body: { email: staff, required: true } })).status).toBe(403);
+    expect((await call("POST", "/api/people/second-factor/require", { as: boss, body: { email: staff, required: true } })).status).toBe(200);
+    expect((await call("POST", "/api/me/second-factor/both", { as: staff, body: { on: false, code: "000000" } })).status).toBe(403);
     const people = (await call("GET", "/api/people", { as: boss })).data.people;
     expect(people.find((p: any) => p.email === staff).secondFactor).toBe(true);
     expect((await call("POST", "/api/people/second-factor/remove", { as: approver, body: { email: staff } })).status).toBe(403);

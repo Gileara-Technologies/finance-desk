@@ -46,6 +46,11 @@ import { api } from "../../../lib/api";
 import { exportCsv } from "../../../lib/export";
 
 export const Route = createFileRoute("/_app/projects/tasks")({
+  // ?new=1 opens a new task; ?assignee=a@x,b@y opens one already given to them.
+  validateSearch: (s: Record<string, unknown>): { new?: string; assignee?: string } => ({
+    new: s.new ? "1" : undefined,
+    assignee: typeof s.assignee === "string" && s.assignee ? s.assignee : undefined,
+  }),
   component: ProjectsTasksPage,
 });
 
@@ -141,7 +146,12 @@ function ProjectsTasksPage() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
+  const asked = Route.useSearch();
+  const [createOpen, setCreateOpen] = useState(Boolean(asked.new || asked.assignee));
+  const closeCreate = () => {
+    setCreateOpen(false);
+    if (asked.new || asked.assignee) void navigate({ to: "/projects/tasks", search: {}, replace: true });
+  };
   const [previewTaskId, setPreviewTaskId] = useState<string | null>(null);
 
   const optionsQuery = useQuery({
@@ -646,10 +656,11 @@ function ProjectsTasksPage() {
         <CreateTaskDialog
           options={options}
           defaultEntityId={defaultEntityId}
-          onClose={() => setCreateOpen(false)}
+          initialAssignees={asked.assignee?.split(",").filter(Boolean)}
+          onClose={closeCreate}
           onCreated={(created) => {
             invalidateAll();
-            setCreateOpen(false);
+            closeCreate();
             toast(`Task "${created.title}" created.`);
           }}
         />
@@ -902,11 +913,13 @@ interface DraftAssignee {
 function CreateTaskDialog({
   options,
   defaultEntityId,
+  initialAssignees,
   onClose,
   onCreated,
 }: {
   options: PmOptions;
   defaultEntityId: string;
+  initialAssignees?: string[];
   onClose: () => void;
   onCreated: (task: PmTask) => void;
 }) {
@@ -934,7 +947,9 @@ function CreateTaskDialog({
   const [dueDate, setDueDate] = useState("");
   const [recurrenceRule, setRecurrenceRule] = useState<PmRecurrenceRule>("none");
   const [labelsInput, setLabelsInput] = useState("");
-  const [assignees, setAssignees] = useState<DraftAssignee[]>([{ userId: "", responsibility: "" }]);
+  const [assignees, setAssignees] = useState<DraftAssignee[]>(() =>
+    initialAssignees?.length ? initialAssignees.map((userId) => ({ userId, responsibility: "" })) : [{ userId: "", responsibility: "" }],
+  );
   const [validationError, setValidationError] = useState("");
 
   const availableDepartments = useMemo(

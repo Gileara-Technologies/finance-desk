@@ -1,3 +1,4 @@
+import { QuickActions } from "@/components/QuickActions";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AlertCircle, AlertTriangle, ClipboardList, FileSignature, Gavel, Plus, ShieldCheck, Stamp } from "lucide-react";
 import {
@@ -36,6 +37,7 @@ function ProcurementHome() {
         }
       />
       <PageBody flush>
+        <QuickActions module="procurement" />
         {isLoading && (
           <>
             <StatStripSkeleton cols={4} />

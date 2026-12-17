@@ -1,3 +1,4 @@
+import { readModuleColours } from "@/lib/theme";
 import * as Drawer from "@radix-ui/react-dialog";
 import { useRouterState } from "@tanstack/react-router";
 import { X } from "lucide-react";
@@ -32,7 +33,7 @@ export function MobileDrawer({ open, onOpenChange, module, nav, isHolding, onOpe
         <Drawer.Overlay className="fixed inset-0 z-40 bg-black/50 md:hidden" />
         <Drawer.Content
           className="fixed inset-y-0 left-0 z-50 flex w-[min(21rem,92vw)] overflow-hidden shadow-2xl md:hidden"
-          style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}
+          style={isHolding && readModuleColours() ? { ["--cx-module" as string]: "#d4af37" } : undefined}
         >
           <Drawer.Title className="sr-only">{MODULES[module].title} navigation</Drawer.Title>
           <Drawer.Description className="sr-only">Switch Centra modules and pages</Drawer.Description>

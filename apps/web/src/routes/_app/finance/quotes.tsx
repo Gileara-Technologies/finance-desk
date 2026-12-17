@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/lib/intent";
 import { DataGrid, type DataGridColumn } from "@/components/data-grid";
 import { EmptyState, FilterBar, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
@@ -245,6 +246,7 @@ function QuotesPage() {
     });
     setWizardOpen(true);
   };
+  useCreateIntent("/finance/quotes", Boolean(unitId), openNewQuoteWizard);
 
   const finishNewQuote = async () => {
     if (!unitId) return;

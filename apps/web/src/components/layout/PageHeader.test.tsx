@@ -21,7 +21,7 @@ describe("PageHeader layout laws", () => {
     expect(header).toBeTruthy();
 
     const frame = header!.firstElementChild as HTMLElement;
-    expect(frame.className).toContain("max-w-[1360px]");
+    expect(frame.className).toContain("max-w-[1600px]");
 
     const row = frame.firstElementChild as HTMLElement;
     expect(row.className).toContain("flex-wrap");

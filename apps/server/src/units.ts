@@ -28,13 +28,22 @@ interface UnitRow {
   prefix: string;
   active: number;
   sort: number;
+  merged_into?: string | null;
 }
 
 export class Tree {
   readonly byId = new Map<string, Unit>();
+  /** Former component "companies" that are now departments: their id -> the company's id. */
+  readonly merged = new Map<string, string>();
 
-  constructor(units: Unit[]) {
+  constructor(units: Unit[], merged: [string, string][] = []) {
     for (const u of units) this.byId.set(u.id, u);
+    for (const [from, to] of merged) this.merged.set(from, to);
+  }
+
+  /** The unit an id means today: a merged component means its company. */
+  resolve(id: string): string {
+    return this.merged.get(id) ?? id;
   }
 
   static async load(env: Env): Promise<Tree> {
@@ -43,11 +52,15 @@ export class Tree {
   }
 
   static fromRows(rows: UnitRow[]): Tree {
-    return new Tree(rows.map((r) => ({ id: r.id, parentId: r.parent_id, kind: r.kind, name: r.name, legalName: r.legal_name, prefix: r.prefix, active: Boolean(r.active), sort: r.sort })));
+    const live = rows.filter((r) => !r.merged_into);
+    return new Tree(
+      live.map((r) => ({ id: r.id, parentId: r.parent_id, kind: r.kind, name: r.name, legalName: r.legal_name, prefix: r.prefix, active: Boolean(r.active), sort: r.sort })),
+      rows.filter((r) => r.merged_into).map((r) => [r.id, r.merged_into!]),
+    );
   }
 
   get(id: string): Unit {
-    const u = this.byId.get(id);
+    const u = this.byId.get(this.resolve(id));
     if (!u) throw new InvoiceError("That unit does not exist", 404);
     return u;
   }
@@ -55,7 +68,7 @@ export class Tree {
   /** Self first, then each parent up to the root. */
   chain(id: string): Unit[] {
     const out: Unit[] = [];
-    let cur: Unit | undefined = this.byId.get(id);
+    let cur: Unit | undefined = this.byId.get(this.resolve(id));
     const seen = new Set<string>();
     while (cur && !seen.has(cur.id)) {
       out.push(cur);
@@ -94,7 +107,7 @@ export async function accessFor(env: Env, tree: Tree, email: string): Promise<Ma
 }
 
 /** Every unit in the group, for Tree.fromRows. */
-export const UNITS_SQL = "SELECT id, parent_id, kind, name, legal_name, prefix, active, sort FROM entities";
+export const UNITS_SQL = "SELECT id, parent_id, kind, name, legal_name, prefix, active, sort, merged_into FROM entities";
 
 /** A person's own memberships; `who` is SQL for their email_norm. */
 export const OWN_ROLES_SQL = (who: string) => `SELECT m.entity_id, m.role FROM memberships m JOIN users u ON u.email_norm = m.email_norm WHERE m.email_norm = ${who} AND u.active = 1`;
@@ -212,8 +225,8 @@ export async function saveUnitSettings(env: Env, tree: Tree, unitId: string, cle
 
 /** An asset (icon or logo) of the unit, or of the nearest unit above it that has one. */
 export async function resolveAsset(env: Env, tree: Tree, unitId: string, name: string): Promise<{ content_type: string; data: string } | null> {
-  for (const u of tree.chain(unitId)) {
-    const row = await env.DB.prepare("SELECT content_type, data FROM assets WHERE entity_id = ? AND name = ?").bind(u.id, name).first<{ content_type: string; data: string }>();
+  for (const id of new Set([unitId, ...tree.chain(unitId).map((u) => u.id)])) {
+    const row = await env.DB.prepare("SELECT content_type, data FROM assets WHERE entity_id = ? AND name = ?").bind(id, name).first<{ content_type: string; data: string }>();
     if (row) return row;
   }
   return null;

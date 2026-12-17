@@ -67,12 +67,12 @@ export function PageHeader({
       className={cn(
         "shrink-0 border-b border-border bg-surface",
         sticky && "sticky top-0 z-10",
-        tabs ? "pt-4 pb-0" : "py-4",
+        tabs ? "pt-3 pb-0" : "py-3",
         className,
       )}
       {...props}
     >
-      <div className="mx-auto w-full max-w-[1360px] px-7 sm:px-10 lg:px-14">
+      <div className="w-full max-w-[1600px] px-4 sm:px-6">
         <div className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5", tabs && "pb-3")}>
           <div className="flex min-w-[200px] flex-1 items-center gap-3">
             {icon && (
@@ -113,8 +113,8 @@ export function PageBody({ maxWidth, flush = false, className, children, ...prop
   return (
     <div
       className={cn(
-        "mx-auto w-full px-7 py-6 sm:px-10 sm:py-7 lg:px-14 lg:py-8",
-        !maxWidth && "max-w-[1360px]",
+        "w-full px-4 py-4 sm:px-6 sm:py-5",
+        !maxWidth && "max-w-[1600px]",
         flush ? "flex min-h-0 flex-1 flex-col gap-4 md:gap-6" : "flex-1 space-y-4 md:space-y-6",
         maxWidth && MAX_WIDTH_CLASS[maxWidth],
         className,

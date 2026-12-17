@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BootScreen } from "./components/BootScreen";
+import { PagePending } from "./components/PagePending";
 import { desktop, ready } from "./lib/platform";
 import { applyTheme } from "./lib/theme";
 import { routeTree } from "./routeTree.gen";
@@ -21,9 +21,11 @@ const routerDefaults = {
   routeTree,
   context: { queryClient },
   defaultPreload: "intent" as const,
-  defaultPendingMs: 0,
-  defaultPendingMinMs: 250,
-  defaultPendingComponent: () => <BootScreen />,
+  // Moving between pages stays put, as in an app: the loading screen is only for opening Centra
+  // (routes/_app.tsx). A page that is slow to arrive shows a small spinner in the workspace.
+  defaultPendingMs: 400,
+  defaultPendingMinMs: 200,
+  defaultPendingComponent: PagePending,
 };
 // On the web the app lives under /next/. In the desktop app it is a bundled file
 // (next/index.html), so its pages are told apart by the part after the #.

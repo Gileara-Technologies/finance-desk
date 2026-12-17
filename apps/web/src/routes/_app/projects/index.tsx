@@ -1,3 +1,4 @@
+import { QuickActions } from "@/components/QuickActions";
 import type {
   PmDepartment,
   PmPerson,
@@ -413,6 +414,7 @@ function ProjectsOverviewPage() {
       />
 
       <PageBody flush>
+        {tab === "overview" && <QuickActions module="projects" />}
         {/* FilterBar (Filters + Secondary Actions) */}
         {tab !== "overview" ? (
           <FilterBar

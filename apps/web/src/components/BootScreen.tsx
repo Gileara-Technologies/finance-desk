@@ -1,3 +1,4 @@
+import { readModuleColours } from "@/lib/theme";
 import { useEffect } from "react";
 import { StandaloneWindowBar } from "@/components/shell/WindowControls";
 import { MODULES, type ModuleKey } from "@/lib/modules";
@@ -23,11 +24,11 @@ export function BootScreen({ module, text }: { module?: ModuleKey; text?: string
   const label = text ?? `Opening ${mod.title}…`;
 
   useEffect(() => {
-    document.documentElement.dataset.module = modKey;
+    document.documentElement.dataset.module = readModuleColours() ? modKey : "centra";
   }, [modKey]);
 
   return (
-    <div className="fd-boot" data-module={modKey} role="status" aria-live="polite">
+    <div className="fd-boot" data-module={readModuleColours() ? modKey : "centra"} role="status" aria-live="polite">
       <div className="fixed inset-x-0 top-0 z-[10000]">
         <StandaloneWindowBar />
       </div>

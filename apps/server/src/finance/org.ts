@@ -46,7 +46,7 @@ orgApi.put("/org/offices/:id/holder", async (c) => {
       kind: "org",
       title: `You hold the office of ${done.office.title} (${tree.get(done.office.unitId).name}) from ${done.startsOn}`,
       body: "Approvals that name this office now come to you.",
-      link: "/next/org",
+      link: "/next/hr/offices",
     },
     email,
   );
@@ -85,7 +85,7 @@ orgApi.put("/org/lines", async (c) => {
       unitId: null,
       kind: "org",
       title: `Your ${done.line === "operational" ? "line manager" : "functional supervisor"} is ${done.manager.name || done.manager.email} from ${done.startsOn}`,
-      link: "/next/org",
+      link: "/next/hr/organogram",
     },
     email,
   );

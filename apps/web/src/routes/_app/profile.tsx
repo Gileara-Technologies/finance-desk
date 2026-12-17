@@ -15,6 +15,7 @@ import { Input, Textarea } from "@/components/ui/input";
 import { ApiError, api, currentUnitId, serverUrl } from "@/lib/api";
 import { address, desktop, requestInit } from "@/lib/platform";
 import { useCurrentUnit, useMe } from "@/lib/session";
+import { setModuleColours, useModuleColours, useTheme, type ThemeChoice } from "@/lib/theme";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/_app/profile")({ component: ProfilePage });
@@ -217,6 +218,7 @@ function ProfilePage() {
       <PushNoticesCard />
       <PasskeysCard />
       <AuthenticatorCard />
+      <AppearanceCard />
       <ReportsByEmailCard />
       <AccessCard units={me.units} />
     </div>
@@ -1090,6 +1092,37 @@ function PasskeysCard() {
   );
 }
 
+// ---- Appearance: kept on this device ----
+
+function AppearanceCard() {
+  const [theme, setTheme] = useTheme();
+  const coloured = useModuleColours();
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Appearance</CardTitle>
+      </CardHeader>
+      <CardBody className="space-y-3">
+        <Field label="Theme" htmlFor="appearance-theme">
+          <Select id="appearance-theme" className="max-w-56" value={theme} onChange={(e) => setTheme(e.target.value as ThemeChoice)}>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="high-contrast">High contrast</option>
+            <option value="system">Same as this device</option>
+          </Select>
+        </Field>
+        <label className="flex items-start gap-2.5 text-sm">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={coloured} onChange={(e) => setModuleColours(e.target.checked)} />
+          <span>
+            A colour per module
+            <span className="block text-xs text-muted">Off: Centra is Cobalt everywhere. On: Finance, HR, Procurement, Inventory and Projects each take their own colour.</span>
+          </span>
+        </label>
+      </CardBody>
+    </Card>
+  );
+}
+
 // ---- 10. Authenticator app (2FA / TOTP) ----
 
 function AuthenticatorCard() {
@@ -1109,6 +1142,22 @@ function AuthenticatorCard() {
   const [status, setStatus] = useState("");
 
   const state = factorQuery.data;
+  const [stopCode, setStopCode] = useState("");
+  const [bothError, setBothError] = useState("");
+
+  const setBoth = async (on: boolean) => {
+    setBusy(true);
+    setBothError("");
+    try {
+      await api("POST /api/me/second-factor/both", { body: { on, code: stopCode }, unit: "" });
+      setStopCode("");
+      await qc.invalidateQueries({ queryKey: ["me", "second-factor"] });
+    } catch (err) {
+      setBothError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const startSetup = async () => {
     setBusy(true);
@@ -1172,7 +1221,7 @@ function AuthenticatorCard() {
             Authenticator app
           </CardTitle>
           <p className="mt-1 text-xs text-muted">
-            Add a second step at sign-in: after the emailed code, a code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password and others). Someone who gets into your email still cannot sign in as you.
+            Sign in with a code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator, 1Password and others) instead of waiting for an email. You can also ask for both codes, so that your email alone is not enough.
           </p>
         </div>
       </CardHeader>
@@ -1199,8 +1248,39 @@ function AuthenticatorCard() {
         </div>
         {state?.enabled && (
           <p className="text-sm text-muted">
-            On since {String(state.since).slice(0, 10)}. Signing in asks for a code from the app after the emailed code.
+            On since {String(state.since).slice(0, 10)}. {state.both ? "Signing in asks for the emailed code and then the app's code." : "Signing in takes either an emailed code or the app's code."}
           </p>
+        )}
+        {state?.enabled && (
+          <div className="space-y-2 rounded-lg border border-border p-3">
+            {state.bothRequired ? (
+              <p className="text-sm">An admin requires both codes for your account.</p>
+            ) : state.both ? (
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void setBoth(false);
+                }}
+              >
+                <Field label="Code from the app" htmlFor="totp-stop-code">
+                  <Input id="totp-stop-code" required inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={stopCode} onChange={(e) => setStopCode(e.target.value)} />
+                </Field>
+                <Button type="submit" variant="secondary" disabled={busy}>
+                  Stop asking for both
+                </Button>
+              </form>
+            ) : (
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => void setBoth(true)}>
+                Ask for both codes when I sign in
+              </Button>
+            )}
+            {bothError && (
+              <p role="alert" className="text-sm text-danger">
+                {bothError}
+              </p>
+            )}
+          </div>
         )}
         {status && <p className="text-sm text-danger">{status}</p>}
 
@@ -1253,7 +1333,7 @@ function AuthenticatorCard() {
           )}
         </Dialog>
 
-        <Dialog open={removeOpen} onOpenChange={setRemoveOpen} title="Remove the authenticator app?" description="Signing in will need only the emailed code again.">
+        <Dialog open={removeOpen} onOpenChange={setRemoveOpen} title="Remove the authenticator app?" description="Signing in will use emailed codes only.">
           <form onSubmit={confirmRemove} className="space-y-4">
             <Field label="Code from the app now" htmlFor="totp-remove-code" error={removeError || undefined}>
               <Input

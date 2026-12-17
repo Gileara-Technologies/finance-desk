@@ -563,11 +563,30 @@ export type PmFeedbackList = z.infer<typeof PmFeedbackList>;
 
 // ---- Endpoints Registry ----
 
+/** Someone the signed-in person line-manages, with what helps decide who to give work to. */
+export const PmMyPerson = z.object({
+  id: z.string(),
+  email: z.string(),
+  name: z.string(),
+  title: z.string(),
+  /** direct: reports to you. indirect: further down your line. functional: dotted line. department: in a department or team you head. */
+  relationship: z.enum(["direct", "indirect", "functional", "department"]),
+  openTasks: z.number(),
+  overdueTasks: z.number(),
+  /** Approved leave that covers today: its last day. */
+  onLeaveUntil: z.string().nullable(),
+  /** The next approved leave starting within two weeks. */
+  nextLeaveFrom: z.string().nullable(),
+});
+export type PmMyPerson = z.infer<typeof PmMyPerson>;
+export const PmMyPeople = z.object({ people: z.array(PmMyPerson) });
+
 export const projectsEndpoints = {
   "GET /api/projects/options": { response: PmOptions },
   "GET /api/projects/dashboard": { response: PmDashboard },
 
   "GET /api/projects/departments": { response: PmDepartmentList },
+  "GET /api/projects/my-people": { response: PmMyPeople },
   "POST /api/projects/departments": { body: PmDepartmentInput, response: PmDepartment },
   "GET /api/projects/departments/:id": { response: PmDepartment },
   "PUT /api/projects/departments/:id": { body: PmDepartmentUpdateInput, response: PmDepartment },

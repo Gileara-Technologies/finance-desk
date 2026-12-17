@@ -19,6 +19,7 @@ import { ordersQuotesApi } from "./orders-quotes";
 import { bankApi } from "./bank";
 import { booksApi } from "./books";
 import { settingsApi } from "./settings";
+import { companyUnitsApi } from "../departments";
 import { peopleApi } from "./people";
 import { profileApi } from "./profile";
 import { orgApi } from "./org";
@@ -79,6 +80,9 @@ financeApi.route("/", booksApi);
 financeApi.route("/", settingsApi);
 // People and access, units, colleagues and stand-ins (page 18).
 financeApi.route("/", peopleApi);
+
+// Departments and teams.
+financeApi.route("/", companyUnitsApi);
 // Profile, /me/* and sessions (page 19).
 financeApi.route("/", profileApi);
 // Organisation, offices, reporting lines, approval chains and restricted vault (page 20).

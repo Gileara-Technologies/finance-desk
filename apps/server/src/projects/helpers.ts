@@ -385,6 +385,16 @@ export async function getReportingAuthority(
 
   const officeReports = new Set<string>();
 
+  // A department head (and a team lead) manages the people placed in it and in its teams.
+  const headed = await env.DB.prepare(
+    `SELECT m.email_norm FROM org_unit_members m JOIN org_units u ON u.id = m.org_unit_id
+       LEFT JOIN org_units p ON p.id = u.parent_id
+     WHERE u.active = 1 AND (u.head_norm = ?1 OR p.head_norm = ?1)`,
+  )
+    .bind(actor)
+    .all<{ email_norm: string }>();
+  for (const r of headed.results) if (r.email_norm !== actor) officeReports.add(r.email_norm);
+
   if (treeUnitIds.size) {
     const unitList = [...treeUnitIds];
     const marks = unitList.map(() => "?").join(",");

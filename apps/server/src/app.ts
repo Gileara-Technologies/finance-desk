@@ -5,7 +5,7 @@
 import { InvoiceError } from "@finance-desk/core";
 import { MarkRead } from "@finance-desk/contracts";
 import { Hono, type Context } from "hono";
-import { devSignIn, passkeySignIn, requestCode, sessionOf, signOut, verifyCode } from "./auth";
+import { devSignIn, passkeySignIn, requestCode, sessionOf, signOut, totpSignIn, verifyCode } from "./auth";
 import { recordError } from "./errors";
 import { body, json } from "./http";
 import { listNotifications, markRead } from "./notify";
@@ -184,6 +184,11 @@ app.use("/auth/verify", async (c, next) => {
   if (!allow(`auth-verify:${ip}`, 30, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
   await next();
 });
+app.use("/auth/totp", async (c, next) => {
+  const ip = c.req.header("CF-Connecting-IP") || "local";
+  if (!allow(`auth-totp:${ip}`, 30, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
+  await next();
+});
 app.use("/auth/passkey/*", async (c, next) => {
   const ip = c.req.header("CF-Connecting-IP") || "local";
   if (!allow(`auth-passkey:${ip}`, 30, 60_000)) return json({ error: "Too many requests. Wait a minute and try again." }, 429);
@@ -191,6 +196,7 @@ app.use("/auth/passkey/*", async (c, next) => {
 });
 app.post("/auth/code", (c) => requestCode(c.req.raw, c.env));
 app.post("/auth/verify", (c) => verifyCode(c.req.raw, c.env));
+app.post("/auth/totp", (c) => totpSignIn(c.req.raw, c.env));
 app.post("/auth/dev", (c) => devSignIn(c.req.raw, c.env));
 app.post("/auth/signout", (c) => signOut(c.req.raw, c.env));
 app.post("/auth/passkey/options", async (c) => json(await loginOptions(c.env, c.req.raw)));
