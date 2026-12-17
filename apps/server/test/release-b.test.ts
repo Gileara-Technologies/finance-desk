@@ -308,3 +308,18 @@ describe("basic inventory items", () => {
     expect((await call("DELETE", `/api/inventory/items/${kept}`, { as: staff })).status).toBeGreaterThanOrEqual(403);
   });
 });
+
+describe("staff ID card shows the unit", () => {
+  it("names the unit a person belongs to, and falls back to nothing when they have none", async () => {
+    const unit = await call("POST", "/api/departments", { as: boss, body: { entityId: "gileara", type: "service", name: "Card Test Unit" } });
+    expect(unit.status).toBe(201);
+    const add = await call("POST", "/api/hr/people", { as: boss, body: { firstName: "Yaw", lastName: "Carded", email: "yaw.carded@gmail.com", joinedOn: "2026-01-05", entityId: "gileara", departmentCode: "", jobTitle: "Analyst", category: "permanent" } });
+    expect(add.status).toBe(201);
+    const issue = await call("PUT", `/api/hr/people/${add.data.id}/id-card`, { as: boss, body: {} });
+    expect(issue.status).toBe(200);
+    expect(issue.data.unitName).toBeNull();
+    await db.prepare("UPDATE employment SET org_unit_id = ? WHERE employee_id = ?").bind(unit.data.id, add.data.id).run();
+    const again = await call("PUT", `/api/hr/people/${add.data.id}/id-card`, { as: boss, body: {} });
+    expect(again.data.unitName).toBe("Card Test Unit");
+  });
+});

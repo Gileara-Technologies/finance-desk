@@ -31,6 +31,7 @@ export const IdCard = z.object({
   staffNumber: z.string(),
   fullName: z.string(),
   jobTitle: z.string(),
+  unitName: z.string().nullable(),
   departmentName: z.string().nullable(),
   entityId: z.string(),
   entityName: z.string(),
