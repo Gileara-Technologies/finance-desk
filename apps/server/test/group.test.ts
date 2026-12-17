@@ -77,6 +77,18 @@ beforeAll(async () => {
     d1Databases: { DB: `db-group-${Date.now()}` },
     r2Buckets: ["FILES"],
     bindings: { DEV_AUTH: "1" },
+    // No test reaches the internet: the Bank of Ghana rates come from a stand-in, so the suite does
+    // not fail (and block a deploy) when the real rate service is down.
+    outboundService: async (req) => {
+      if (new URL(req.url).hostname === "api.frankfurter.dev") {
+        return Response.json([
+          { date: "2026-12-01", base: "GHS", quote: "USD", rate: 0.09 },
+          { date: "2026-12-01", base: "GHS", quote: "EUR", rate: 0.08 },
+          { date: "2026-12-01", base: "GHS", quote: "GBP", rate: 0.07 },
+        ]);
+      }
+      return new Response("blocked", { status: 599 });
+    },
   });
   db = (await mf.getD1Database("DB")) as unknown as D1Database;
   for (const file of readdirSync(`${root}migrations`).sort()) {
