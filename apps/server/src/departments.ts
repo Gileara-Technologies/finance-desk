@@ -9,7 +9,7 @@ import { convertComponent, mergePreview } from "./departments-merge";
 import type { Env } from "./env";
 import { valid, type AppEnv } from "./hono";
 import { json, nowIso } from "./http";
-import { mayKeepOrg } from "./org";
+import { companyMdFor, mayKeepOrg } from "./org";
 import { atLeast, type Role, type Tree, type Unit } from "./units";
 
 interface UnitRow {
@@ -99,11 +99,14 @@ export async function departmentsView(env: Env, tree: Tree, access: Map<string, 
         return { id: r.id, parentId: r.parent_id, type: typeOf(r), name: r.name, headEmail: head?.email ?? null, headName: head?.name ?? null, members: list.sort((a, b) => a.name.localeCompare(b.name)) };
       });
     const canConvert = atLeast(access.get(company.id), "admin");
+    // The holding company has no MD; a company's MD heads all its units and needs no home unit of their own.
+    const md = company.kind === "holding" ? null : await companyMdFor(env, tree, company.id);
     companies.push({
       id: company.id,
       name: company.name,
       canEdit,
       canConvert,
+      leader: md ? { email: md.email, name: md.name || md.email, title: md.title } : null,
       departments,
       people: canEdit ? [...norms].flatMap((n) => (people.has(n) ? [people.get(n)!] : [])).sort((a, b) => a.name.localeCompare(b.name)) : [],
       mergeable: canConvert ? await Promise.all(components.map((c) => mergePreview(env, c))) : [],

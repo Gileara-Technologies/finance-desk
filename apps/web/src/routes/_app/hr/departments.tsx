@@ -197,6 +197,9 @@ function People({ company, unit, act }: { company: CompanyDepartments; unit: Dep
         ) : (
           <span>{unit.headName ?? "Nobody yet"}</span>
         )}
+        {!unit.headEmail && !unit.parentId && company.leader && (
+          <span className="text-xs text-muted">{company.leader.name} ({company.leader.title || "Managing Director"}) leads it until a head is named. They head every unit and need no unit of their own.</span>
+        )}
       </div>
       <ul className="flex flex-wrap gap-1.5" aria-label={`People in ${unit.name}`}>
         {unit.members.map((m) => (

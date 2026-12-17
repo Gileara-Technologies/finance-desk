@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { IntakeUnitField } from "@/components/hr/IntakeUnitField";
 import { Button } from "@/components/ui/button";
 import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,7 @@ function PublicIntakePage() {
   });
 
   const [form, setForm] = useState({
+    orgUnitId: "",
     firstName: "",
     lastName: "",
     otherNames: "",
@@ -99,6 +101,9 @@ function PublicIntakePage() {
               <form onSubmit={onSubmit} className="mt-6 grid gap-6">
                 <section className="grid gap-4 rounded-lg border border-border bg-surface-2/40 p-4 sm:grid-cols-2">
                   <h2 className="text-xs font-semibold text-muted sm:col-span-2">Personal details</h2>
+                  <div className="sm:col-span-2">
+                    <IntakeUnitField id="in-unit" units={data?.units} value={form.orgUnitId} onChange={(orgUnitId) => setForm((old) => ({ ...old, orgUnitId }))} />
+                  </div>
                   <Field label="First name *" htmlFor="in-first">
                     <Input id="in-first" required value={form.firstName} onChange={set("firstName")} />
                   </Field>

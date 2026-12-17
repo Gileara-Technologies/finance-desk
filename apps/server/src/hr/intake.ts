@@ -8,6 +8,7 @@ import type {
   CompanyIntakeLinksResponse,
   CreateIntakeInvite,
   IntakeInvite,
+  IntakeUnitChoice,
   PublicCompanyIntakeView,
   PublicIntakeView,
   SubmitCompanyIntake,
@@ -199,6 +200,18 @@ async function inviteByToken(env: Env, token: string): Promise<InviteRow> {
   return row;
 }
 
+/** The service units and component units a new hire of this company can say they are joining. */
+export async function intakeUnits(env: Env, tree: Tree, entityId: string): Promise<IntakeUnitChoice[]> {
+  const { results } = await env.DB.prepare("SELECT id, entity_id, name, unit_type, classification FROM org_units WHERE active = 1 AND parent_id IS NULL ORDER BY sort, lower(name)").all<{ id: string; entity_id: string; name: string; unit_type: string; classification: string }>();
+  return results
+    .filter((r) => tree.byId.has(r.entity_id) && tree.resolve(r.entity_id) === entityId)
+    .map((r) => ({ id: r.id, name: r.name, type: (r.unit_type === "component" || (r.unit_type !== "service" && r.classification === "business_unit") ? "component" : "service") as "service" | "component" }));
+}
+
+async function checkUnitChoice(env: Env, tree: Tree, entityId: string, orgUnitId: string | undefined) {
+  if (orgUnitId && !(await intakeUnits(env, tree, entityId)).some((u) => u.id === orgUnitId)) throw new InvoiceError("Choose one of the units listed for this company", 400);
+}
+
 export async function publicIntakeView(env: Env, tree: Tree, token: string): Promise<PublicIntakeView> {
   const row = await inviteByToken(env, token);
   const company = tree.byId.get(row.entity_id)?.name ?? row.entity_id;
@@ -219,6 +232,7 @@ export async function publicIntakeView(env: Env, tree: Tree, token: string): Pro
     joinedOn: row.joined_on,
     expiresAt: row.expires_at,
     status: row.status as PublicIntakeView["status"],
+    units: row.status === "pending" ? await intakeUnits(env, tree, row.entity_id) : [],
     done,
   };
 }
@@ -229,6 +243,7 @@ export async function submitPublicIntake(env: Env, tree: Tree, token: string, in
   if (row.status !== "pending") throw new InvoiceError("These details have already been submitted", 409);
   if (row.expires_at < nowIso()) throw new InvoiceError("This intake link has expired. Ask HR for a new one.", 410);
 
+  await checkUnitChoice(env, tree, row.entity_id, input.orgUnitId);
   const submittedAt = nowIso();
   await env.DB.prepare("UPDATE staff_intake_invites SET status = 'submitted', submitted_at = ?, payload = ? WHERE id = ?")
     .bind(submittedAt, JSON.stringify(input), row.id)
@@ -282,7 +297,7 @@ export async function approveIntakeInvite(env: Env, tree: Tree, actor: string, i
     joinedOn: input.joinedOn || row.joined_on,
     formerIds: [],
     entityId: input.entityId,
-    orgUnitId: input.orgUnitId || "",
+    orgUnitId: input.orgUnitId || submitted.orgUnitId || "",
     departmentCode: input.departmentCode || "",
     positionId: input.positionId || "",
     jobTitle: input.jobTitle || row.job_title,
@@ -536,6 +551,7 @@ export async function publicCompanyIntakeView(env: Env, tree: Tree, token: strin
     legalName: unit.legalName || unit.name,
     logoUrl: logo ? `/api/intake/company/${encodeURIComponent(token)}/logo` : null,
     active: true,
+    units: await intakeUnits(env, tree, unit.id),
   };
 }
 
@@ -562,6 +578,7 @@ export async function submitPublicCompanyIntake(
   const linkRow = await companyLinkByToken(env, token);
   const unit = tree.byId.get(linkRow.entity_id);
   if (!unit || !isLegalCompany(tree, unit)) throw new InvoiceError("This company onboarding link is not valid", 404);
+  await checkUnitChoice(env, tree, unit.id, input.orgUnitId);
 
   const email = input.email.trim();
   const norm = normaliseEmail(email);

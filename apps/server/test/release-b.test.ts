@@ -47,6 +47,7 @@ beforeAll(async () => {
   }
   await person(boss, "afh", "admin");
   await person(staff, "gileara", "staff");
+  await db.prepare("INSERT INTO module_roles (email_norm, entity_id, module, role, granted_by, granted_at) VALUES (?, ?, 'hr', 'admin', 'test', 'now')").bind(norm(boss), "afh").run();
 });
 
 afterAll(async () => {
@@ -79,5 +80,39 @@ describe("offices", () => {
 
   it("keeps the built-in offices", async () => {
     expect((await call("DELETE", `/api/org/offices/${encodeURIComponent("board_chair@afh")}`, { as: boss })).status).toBe(409);
+  });
+});
+
+describe("units at intake and the MD as leader", () => {
+  let unitId = "";
+  it("lets a new hire choose a unit, and refuses one from another company", async () => {
+    const made = await call("POST", "/api/departments", { as: boss, body: { entityId: "gileara", type: "service", name: "Finance and Accounts" } });
+    expect(made.status).toBe(201);
+    unitId = made.data.id;
+
+    const invite = await call("POST", "/api/hr/intake", { as: boss, body: { entityId: "gileara", email: "new.hire@gmail.com", firstName: "New", lastName: "Hire", joinedOn: "2026-12-20", sendEmail: false } });
+    expect(invite.status).toBe(201);
+    const token = new URL(invite.data.link, "http://x").pathname.split("/").pop()!;
+
+    const view = await mf.dispatchFetch(`http://localhost/intake/api/${token}`);
+    const seen: any = await view.json();
+    expect(seen.units).toEqual([{ id: unitId, name: "Finance and Accounts", type: "service" }]);
+
+    const post = (orgUnitId: string) =>
+      mf.dispatchFetch(`http://localhost/intake/api/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ firstName: "New", lastName: "Hire", orgUnitId }) });
+    expect((await post("nope")).status).toBe(400);
+    expect((await post(unitId)).status).toBe(200);
+    const row = await db.prepare("SELECT payload FROM staff_intake_invites WHERE id = ?").bind(invite.data.invite.id).first<{ payload: string }>();
+    expect(JSON.parse(row!.payload).orgUnitId).toBe(unitId);
+  });
+
+  it("names the company MD as the leader of its units", async () => {
+    const before = (await call("GET", "/api/departments", { as: boss })).data.companies.find((c: any) => c.id === "gileara");
+    expect(before.leader).toBeNull();
+    const mdOffice = (await call("GET", "/api/org", { as: boss })).data.offices.find((o: any) => o.kind === "company_md" && o.unitId === "gileara");
+    expect(mdOffice).toBeTruthy();
+    expect((await call("PUT", `/api/org/offices/${encodeURIComponent(mdOffice.id)}/holder`, { as: boss, body: { email: staff } })).status).toBe(200);
+    const after = (await call("GET", "/api/departments", { as: boss })).data.companies.find((c: any) => c.id === "gileara");
+    expect(after.leader.email).toBe(staff);
   });
 });

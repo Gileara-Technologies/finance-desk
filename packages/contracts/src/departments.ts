@@ -41,6 +41,8 @@ export const CompanyDepartments = z.object({
   name: z.string(),
   canEdit: z.boolean(),
   canConvert: z.boolean(),
+  /** The company's Managing Director, who leads every unit that has no head of its own. */
+  leader: PersonRef.nullable(),
   departments: z.array(Department),
   /** People who can be placed in this company's departments. */
   people: z.array(PersonRef),
