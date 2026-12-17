@@ -1347,7 +1347,7 @@ function AddUnitDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Add a company" description="A subsidiary under the holding company. Departments and teams are added under HR.">
+    <Dialog open={open} onOpenChange={onOpenChange} title="Add a company" description="A subsidiary under the holding company. Service units, component units and teams are added under HR.">
       <form onSubmit={(e) => void submit(e)} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Company name" htmlFor="add-unit-name">

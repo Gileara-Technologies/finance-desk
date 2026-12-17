@@ -208,7 +208,7 @@ companyUnitsApi.post("/departments", async (c) => {
     type = "team";
   } else if (type === "team") throw new InvoiceError("Choose the department this team belongs to", 400);
   const id = await createDepartment(env, tree, input.entityId, type, input.name, parentId);
-  await logActivity(env, { unitId: input.entityId, kind: "org", action: "unit", summary: `Added the ${parentId ? "team" : "department"} ${input.name}`, actor: email });
+  await logActivity(env, { unitId: input.entityId, kind: "org", action: "unit", summary: `Added the ${parentId ? "team" : `${type} unit`} ${input.name}`, actor: email });
   return json({ id }, 201);
 });
 

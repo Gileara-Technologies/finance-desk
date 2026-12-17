@@ -170,6 +170,6 @@ export async function convertComponent(env: Env, tree: Tree, access: Map<string,
 
   await env.DB.batch(statements);
   const moved = before.moves.reduce((n, m) => n + m.count, 0);
-  await logActivity(env, { unitId: to, kind: "org", action: "unit", summary: `Made ${unit.name} a department of ${company.name}`, actor });
+  await logActivity(env, { unitId: to, kind: "org", action: "unit", summary: `Made ${unit.name} a component unit of ${company.name}`, actor });
   return { departmentId, moved, people: people.length, backup: backup.id };
 }
