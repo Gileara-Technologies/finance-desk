@@ -1,7 +1,7 @@
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ChevronDown, ChevronRight, Contrast, LogOut, Monitor, Moon, Pin, PinOff, RefreshCw, Megaphone, Settings, Sun, User } from "lucide-react";
+import { ChevronDown, ChevronRight, Contrast, LogOut, Monitor, Moon, Pin, PinOff, RefreshCw, Megaphone, Settings, Sun, User, Palette } from "lucide-react";
 import { useEffect, useState } from "react";
 import { checkForUpdates } from "@/components/DesktopUpdate";
 import { UnitPicker } from "@/components/UnitPicker";
@@ -11,7 +11,7 @@ import type { NavItem } from "@/lib/nav";
 import { appVersion, clearSeen } from "@/lib/news";
 import { usePinnedNav } from "@/lib/pins";
 import { useCurrentUnit, useMe } from "@/lib/session";
-import { useTheme } from "@/lib/theme";
+import { setModuleColours, useModuleColours, useTheme } from "@/lib/theme";
 
 const COLLAPSED_GROUPS_KEY = "centra.sidebar.collapsedGroups";
 
@@ -42,6 +42,7 @@ export function ModuleSidebar({ module, nav, onNavigate }: ModuleSidebarProps) {
   const unit = useCurrentUnit();
   const mod = MODULES[module];
   const [theme, setTheme] = useTheme();
+  const coloured = useModuleColours();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsedGroups);
@@ -308,6 +309,15 @@ export function ModuleSidebar({ module, nav, onNavigate }: ModuleSidebarProps) {
                     {theme === value && <span className="text-xs font-medium text-accent">On</span>}
                   </Menu.Item>
                 ))}
+                <Menu.CheckboxItem
+                  checked={coloured}
+                  onCheckedChange={(on) => setModuleColours(Boolean(on))}
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-sm outline-none data-[highlighted]:bg-surface-2"
+                >
+                  <Palette className="h-3.5 w-3.5" />
+                  <span className="flex-1">A colour per module</span>
+                  {coloured && <span className="text-xs font-medium text-accent">On</span>}
+                </Menu.CheckboxItem>
                 <Menu.Separator className="my-1 h-px bg-border" />
                 <Menu.Item
                   onSelect={() => void checkForUpdates()}

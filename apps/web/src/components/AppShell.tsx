@@ -1,3 +1,6 @@
+import { SessionExpired } from "@/components/SessionExpired";
+import { useModuleColours } from "@/lib/theme";
+import { recordVisit } from "@/lib/recent";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ConfirmHost } from "@/lib/confirm";
 import { useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
@@ -56,6 +59,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 export function AppShell({ module = "centra", children }: { module?: ModuleKey; children: ReactNode }) {
   const me = useMe().data;
   const unit = useCurrentUnit();
+  const coloured = useModuleColours();
   const nav = navForModule(module, me, unit);
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -71,6 +75,14 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
       : crumb.pageLabel === "Home"
         ? "Centra home"
         : (crumb.pageLabel ?? crumb.moduleTitle);
+
+  const email = me?.email ?? "";
+  const visited = crumb.pageLabel && !["/", "/next"].includes(cleanPath) ? crumb.pageLabel : "";
+  useEffect(() => {
+    // Only the pages in the menus: a record's own address is not remembered.
+    const item = nav.find((n) => n.to === cleanPath);
+    if (email && visited && item) recordVisit(email, { to: item.to, label: item.label === "Overview" ? pageTitle : item.label, module });
+  }, [email, cleanPath, visited]);
 
   const [sidebarOpen, setSidebarOpen] = useState(() => loadBool(SIDEBAR_OPEN_KEY, true));
   const [sidebarWidth, setSidebarWidth] = useState(loadWidth);
@@ -130,11 +142,11 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   // so light and dark tokens adapt cleanly to each module while Centra Home stays default dark blue.
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.module = module;
+    root.dataset.module = coloured ? module : "centra";
     return () => {
       root.dataset.module = "centra";
     };
-  }, [module]);
+  }, [module, coloured]);
 
   // Keep the active workspace tab and recent routes list synced with route changes.
   useEffect(() => {
@@ -244,12 +256,14 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
     });
   }, [navigate]);
 
-  // Desktop-native context menu guard: suppress browser right-click menu on UI chrome in Tauri,
-  // while preserving copy/paste menus inside inputs and when text is selected.
+  // No browser right-click menu on the app's own furniture (everywhere in Tauri; in a browser
+  // only the rail, sidebar and bars, so links and page content keep theirs). Inputs and selected
+  // text always keep copy and paste.
   useEffect(() => {
-    if (!desktop) return;
     const onContextMenu = (e: MouseEvent) => {
       if (isEditableTarget(e.target)) return;
+      const el = e.target instanceof Element ? e.target : null;
+      if (!desktop && (!el?.closest(".cx-rail") || el.closest("main, a"))) return;
       const selection = window.getSelection()?.toString();
       if (selection && selection.length > 0) return;
       e.preventDefault();
@@ -346,7 +360,7 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
   return (
     <div
       className="cx-rail flex h-full w-full flex-col overflow-hidden"
-      style={isHolding ? { ["--cx-module" as string]: "#d4af37" } : undefined}
+      style={isHolding && coloured ? { ["--cx-module" as string]: "#d4af37" } : undefined}
     >
       {isSandbox && <div className="h-[2px] w-full shrink-0 bg-amber-400" aria-hidden="true" />}
 
@@ -432,6 +446,7 @@ export function AppShell({ module = "centra", children }: { module?: ModuleKey; 
         onOpenShortcuts={() => setShortcutsOpen(true)}
       />
       <ShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <SessionExpired />
     </div>
   );
 }

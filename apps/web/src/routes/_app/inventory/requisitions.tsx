@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/lib/intent";
 import {
   INV_REQUISITION_STATUS_LABEL,
   type InvItem,
@@ -113,6 +114,7 @@ function InventoryRequisitionsPage() {
   const [warehouseFilter, setWarehouseFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  useCreateIntent("/inventory/requisitions", true, () => setCreateOpen(true));
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const optionsQuery = useQuery({

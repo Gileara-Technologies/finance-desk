@@ -35,7 +35,7 @@ const PAGE_HREF: Partial<Record<FinancePage, string>> = {
   settings: "/next/finance/settings",
   people: "/next/people",
   profile: "/next/profile",
-  org: "/next/org",
+  org: "/next/hr/organogram",
   changes: "/next/changes",
   help: "/next/help",
 };

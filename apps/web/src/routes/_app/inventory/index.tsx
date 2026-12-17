@@ -1,3 +1,4 @@
+import { QuickActions } from "@/components/QuickActions";
 import type { InvAlert, InvAlertSeverity, InvAlertStatus, InvAlertType } from "@finance-desk/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -228,6 +229,7 @@ function InventoryOverviewPage() {
       />
 
       <PageBody flush>
+        {tab === "overview" && <QuickActions module="inventory" />}
         {dashboard.isLoading && tab !== "alerts" && (
           <div className="flex flex-col gap-6">
             {tab === "overview" && <StatStripSkeleton cols={4} />}

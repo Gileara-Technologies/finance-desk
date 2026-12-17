@@ -192,8 +192,10 @@ let template: Uint8Array | null = null;
 /** The request on the official form with the unit's brand, saved under the unit's Expenditure folder. */
 export async function savePdf(record: ExpenseRequest, unit: Unit, settings: Settings | undefined): Promise<string> {
   if (!template) template = new Uint8Array(await (await fetch(formUrl)).arrayBuffer());
-  const logo = (await fetchBytes(`/api/units/${encodeURIComponent(unit.id)}/assets/logo`, unit.id)) || (await fetchBytes(`/api/units/${encodeURIComponent(unit.id)}/assets/icon`, unit.id)) || undefined;
-  const bytes = await renderExpenseForm(record as unknown as Parameters<typeof renderExpenseForm>[0], template, { unitName: unit.name, tagline: settings?.tagline || "", logo });
+  const was = (record as ExpenseRequest & { brand?: { unit: string; name: string } }).brand;
+  const asset = (name: string) => fetchBytes(`/api/units/${encodeURIComponent(was?.unit ?? unit.id)}/assets/${name}`, unit.id);
+  const logo = (await asset("logo")) || (await asset("icon")) || undefined;
+  const bytes = await renderExpenseForm(record as unknown as Parameters<typeof renderExpenseForm>[0], template, { unitName: was?.name ?? unit.name, tagline: settings?.tagline || "", logo });
   const name = `${record.number || `draft-${record.id.slice(0, 8)}`}.pdf`;
   const where = await saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), name, folderFor(unit, "Expenditure"));
   return desktop ? `PDF saved to ${where}` : `Downloaded ${name}.`;

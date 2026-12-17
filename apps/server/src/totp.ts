@@ -3,8 +3,8 @@
 //
 // - Turning it on: Centra makes a secret, the person adds it to their app (scan the link or type
 //   the key), and confirms with a code. Until confirmed, sign-in is unchanged.
-// - Once on, signing in needs the emailed code and then a code from the app. A wrong app code
-//   uses up one of the emailed code's five tries, so guessing is no easier than before.
+// - Once on, the person may sign in with the app's code instead of an emailed code (auth.ts).
+//   An account can ask for both instead, by its own choice or an admin's.
 // - A code works once (the last time step used is kept), and the one before or after is accepted
 //   for clocks that are a little out.
 // - Lost phone: an admin of a unit the person belongs to can remove it, and they set it up again.
@@ -77,15 +77,44 @@ interface FactorRow {
   secret: string;
   confirmed_at: string | null;
   last_step: number;
+  require_both: number;
 }
 
 async function factorOf(env: Env, email: string): Promise<FactorRow | null> {
-  return env.DB.prepare("SELECT email_norm, secret, confirmed_at, last_step FROM totp_factors WHERE email_norm = ?").bind(normaliseEmail(email)).first<FactorRow>();
+  return env.DB.prepare("SELECT email_norm, secret, confirmed_at, last_step, require_both FROM totp_factors WHERE email_norm = ?").bind(normaliseEmail(email)).first<FactorRow>();
 }
 
 /** True when the person has an authenticator app turned on. */
 export async function hasSecondFactor(env: Env, email: string): Promise<boolean> {
   return Boolean((await factorOf(env, email))?.confirmed_at);
+}
+
+/** True when this account asks for the emailed code and the app's code together. */
+export async function needsBoth(env: Env, email: string): Promise<boolean> {
+  const f = await factorOf(env, email);
+  return Boolean(f?.confirmed_at && f.require_both);
+}
+
+/** The person asks for both, or stops asking (which takes a code from the app). */
+export async function setOwnBoth(env: Env, email: string, on: unknown, code: unknown) {
+  const f = await factorOf(env, email);
+  if (!f?.confirmed_at) throw new InvoiceError("Turn on an authenticator app first", 409);
+  if (!on) {
+    if (f.require_both === 2) throw new InvoiceError("An admin requires both for your account", 403);
+    if (!(await useCode(env, email, String(code ?? "")))) throw new InvoiceError("Type the code from your authenticator app to stop asking for both");
+  }
+  await env.DB.prepare("UPDATE totp_factors SET require_both = ? WHERE email_norm = ?").bind(on ? Math.max(1, f.require_both) : 0, f.email_norm).run();
+  return factorState(env, email);
+}
+
+/** An admin requires both for someone on a unit they administer, or lifts that. */
+export async function requireBothFor(env: Env, access: Map<string, Role>, target: string, required: boolean) {
+  const norm = normaliseEmail(target);
+  if (!norm) throw new InvoiceError("Choose the person");
+  if (!(await roleUnitsOf(env, norm)).some((id) => atLeast(access.get(id), "admin"))) throw new InvoiceError("You can only do this for people on a unit you administer", 403);
+  const r = await env.DB.prepare("UPDATE totp_factors SET require_both = ? WHERE email_norm = ? AND confirmed_at IS NOT NULL").bind(required ? 2 : 0, norm).run();
+  if (!r.meta.changes) throw new InvoiceError("They have no authenticator app turned on", 409);
+  return { required };
 }
 
 /** Check a code and use it up. False for a wrong, old or already used code. */
@@ -100,7 +129,7 @@ export async function useCode(env: Env, email: string, code: string): Promise<bo
 
 export async function factorState(env: Env, email: string) {
   const f = await factorOf(env, email);
-  return { enabled: Boolean(f?.confirmed_at), since: f?.confirmed_at || null, pending: Boolean(f && !f.confirmed_at) };
+  return { enabled: Boolean(f?.confirmed_at), since: f?.confirmed_at || null, pending: Boolean(f && !f.confirmed_at), both: Boolean(f?.require_both), bothRequired: f?.require_both === 2 };
 }
 
 /** Start setting it up: a new secret, and the link authenticator apps understand. */
@@ -146,9 +175,9 @@ export async function removeFactorFor(env: Env, access: Map<string, Role>, calle
 }
 
 /** Who has it on, for the People page. */
-export async function factorsOf(env: Env, emails: string[]): Promise<Set<string>> {
+export async function factorsOf(env: Env, emails: string[]): Promise<Map<string, number>> {
   const norms = [...new Set(emails.map((e) => normaliseEmail(e)))];
-  if (!norms.length) return new Set();
-  const { results } = await env.DB.prepare(`SELECT email_norm FROM totp_factors WHERE confirmed_at IS NOT NULL AND email_norm IN (${norms.map(() => "?").join(",")})`).bind(...norms).all<{ email_norm: string }>();
-  return new Set(results.map((r) => r.email_norm));
+  if (!norms.length) return new Map();
+  const { results } = await env.DB.prepare(`SELECT email_norm, require_both FROM totp_factors WHERE confirmed_at IS NOT NULL AND email_norm IN (${norms.map(() => "?").join(",")})`).bind(...norms).all<{ email_norm: string; require_both: number }>();
+  return new Map(results.map((r) => [r.email_norm, r.require_both]));
 }

@@ -6,23 +6,23 @@
 
 :root {
   color-scheme: light;
-  --cx-bg: #f4f6f9;
+  --cx-bg: #f4f7fd;
   --cx-surface: #ffffff;
-  --cx-surface-2: #f8fafc;
-  --cx-border: #e3e8ef;
-  --cx-border-strong: #cdd5df;
+  --cx-surface-2: #f8fafe;
+  --cx-border: #dce5f5;
+  --cx-border-strong: #c2d2ee;
   --cx-text: #0f1b2d;
   --cx-text-2: #44546a;
   --cx-muted: #5e6b7f;
-  --cx-primary: #0b3457;
-  --cx-primary-hover: #0f4471;
-  --cx-accent: #197486;
+  --cx-primary: #1d4ed8;
+  --cx-primary-hover: #1e40af;
+  --cx-accent: #2460e4;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
-  --cx-side-bg: #0c1d31;
-  --cx-side-bg-2: #12283f;
+  --cx-side-bg: #0c1936;
+  --cx-side-bg-2: #13254d;
   --cx-rail-bg: color-mix(in srgb, var(--cx-side-bg) 72%, #000000);
-  --cx-side-text: #b8c4d3;
-  --cx-side-muted: #7f93ab;
+  --cx-side-text: #c2d0ea;
+  --cx-side-muted: #7f96c0;
   --cx-success: #067647; --cx-success-bg: #ecfdf3;
   --cx-info: #175cd3;    --cx-info-bg: #eff8ff;
   --cx-warn: #b54708;    --cx-warn-bg: #fffaeb;
@@ -36,34 +36,50 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --cx-bg: #0b1320;
-  --cx-surface: #121c2b;
-  --cx-surface-2: #172335;
-  --cx-border: #243247;
-  --cx-border-strong: #33445d;
-  --cx-text: #e6edf6;
-  --cx-text-2: #b3c0d1;
-  --cx-muted: #8b9bb2;
-  --cx-primary: #2a6aa3;
-  --cx-primary-hover: #1a5a8f;
-  --cx-accent: #2db4cf;
+  --cx-bg: #080d1a;
+  --cx-surface: #0f172a;
+  --cx-surface-2: #16213a;
+  --cx-border: #233357;
+  --cx-border-strong: #324878;
+  --cx-text: #eaf0fc;
+  --cx-text-2: #b8c7e4;
+  --cx-muted: #8499c2;
+  --cx-primary: #3472d8;
+  --cx-primary-hover: #2f66c2;
+  --cx-accent: #60a5fa;
   --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
-  --cx-side-bg: #070e18;
-  --cx-side-bg-2: #0b1626;
-  --cx-side-text: #b8c4d3;
-  --cx-side-muted: #7f93ab;
+  --cx-side-bg: #050914;
+  --cx-side-bg-2: #0a1224;
+  --cx-side-text: #c2d0ea;
+  --cx-side-muted: #7f96c0;
   --cx-success: #6ee7a7; --cx-success-bg: #0e2a1d;
   --cx-info: #7cc4ff;    --cx-info-bg: #0d2238;
   --cx-warn: #f5c26b;    --cx-warn-bg: #2d2008;
   --cx-danger: #ff9b91;  --cx-danger-bg: #2e1214;
-  --cx-scroll-thumb: rgba(184, 196, 211, 0.22);
-  --cx-scroll-thumb-hover: rgba(184, 196, 211, 0.4);
+  --cx-scroll-thumb: rgba(194, 208, 234, 0.22);
+  --cx-scroll-thumb-hover: rgba(194, 208, 234, 0.4);
   --cx-series-1: #338ced; --cx-series-2: #e76624; --cx-series-3: #00a888;
+  --cx-module: var(--cx-accent);
 }
 
-/* Module-adaptive themes: Centra Home keeps the default dark-blue palette above.
-   Each module pairs crisp white + module hue in light mode with a deep tinted
-   hue-matched dark surface + vibrant module accent in dark mode. */
+/* One theme: Cobalt, light and dark. A person can switch on a colour per module under
+   Appearance (lib/theme.ts); only then does <html> carry data-module for the blocks below. */
+:root {
+  --cx-mod-centra: var(--cx-module);
+  --cx-mod-finance: var(--cx-module);
+  --cx-mod-hr: var(--cx-module);
+  --cx-mod-procurement: var(--cx-module);
+  --cx-mod-inventory: var(--cx-module);
+  --cx-mod-projects: var(--cx-module);
+}
+:root[data-colours="module"] {
+  --cx-mod-centra: #2198b0;
+  --cx-mod-finance: #1f9d68;
+  --cx-mod-hr: #d9693e;
+  --cx-mod-procurement: #6d5ce8;
+  --cx-mod-inventory: #d9822b;
+  --cx-mod-projects: #2563eb;
+}
 
 /* Finance — Emerald */
 [data-module="finance"] {
@@ -217,44 +233,6 @@
   --cx-scroll-thumb-hover: rgba(223, 208, 188, 0.4);
 }
 
-/* Projects — Cobalt Blue */
-[data-module="projects"] {
-  --cx-bg: #f4f7fd;
-  --cx-surface-2: #f8fafe;
-  --cx-border: #dce5f5;
-  --cx-border-strong: #c2d2ee;
-  --cx-primary: #1d4ed8;
-  --cx-primary-hover: #1e40af;
-  --cx-accent: #2460e4;
-  --cx-module: #2563eb;
-  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 12%, white);
-  --cx-side-bg: #0c1936;
-  --cx-side-bg-2: #13254d;
-  --cx-side-text: #c2d0ea;
-  --cx-side-muted: #7f96c0;
-}
-[data-theme="dark"][data-module="projects"] {
-  --cx-bg: #080d1a;
-  --cx-surface: #0f172a;
-  --cx-surface-2: #16213a;
-  --cx-border: #233357;
-  --cx-border-strong: #324878;
-  --cx-text: #eaf0fc;
-  --cx-text-2: #b8c7e4;
-  --cx-muted: #8499c2;
-  --cx-primary: #3472d8;
-  --cx-primary-hover: #2f66c2;
-  --cx-accent: #60a5fa;
-  --cx-module: #60a5fa;
-  --cx-accent-tint: color-mix(in srgb, var(--cx-accent) 18%, transparent);
-  --cx-side-bg: #050914;
-  --cx-side-bg-2: #0a1224;
-  --cx-side-text: #c2d0ea;
-  --cx-side-muted: #7f96c0;
-  --cx-scroll-thumb: rgba(194, 208, 234, 0.22);
-  --cx-scroll-thumb-hover: rgba(194, 208, 234, 0.4);
-}
-
 /* High-Contrast accessibility theme — placed after module blocks to override cleanly across all modules */
 [data-theme="high-contrast"] {
   color-scheme: dark;
@@ -370,7 +348,18 @@ select:focus-visible {
     cursor: pointer;
   }
   button:disabled, input:disabled, select:disabled, textarea:disabled { cursor: not-allowed; }
+  /* A button row or a note straight under a card's title keeps clear of the dividing line. */
+  [data-card-header] + :is(p, div)[class*="px-5"] { padding-top: 0.75rem; }
 }
+
+/* The window's own furniture behaves like an app's: it cannot be highlighted or dragged off
+   like a web page's text and links. What people read and type in the workspace still can. */
+.cx-rail, .cx-titlebar, .cx-sidebar, .cx-statusbar, [role="tablist"], button, summary {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.cx-canvas main { -webkit-user-select: text; user-select: text; }
+a { -webkit-user-drag: none; }
 
 /* Phones: every control is at least 44px to tap. Text fields are 16px so iOS does not zoom into them,
    now that the page itself can be zoomed. */
@@ -428,7 +417,7 @@ select:focus-visible {
   background: var(--cx-rail-bg);
 }
 .cx-sidebar {
-  background: linear-gradient(180deg, var(--cx-side-bg) 0%, var(--cx-side-bg-2) 100%);
+  background: var(--cx-side-bg);
   scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
 }
 .cx-sidebar::-webkit-scrollbar-thumb,

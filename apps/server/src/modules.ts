@@ -98,6 +98,14 @@ export async function moduleAccessFor(env: Env, tree: Tree, email: string, modul
     }
   }
   if (module === "projects") {
+    // Heading a department or team is enough to give its people work.
+    const { results: leads } = await env.DB.prepare("SELECT DISTINCT entity_id FROM org_units WHERE head_norm = ? AND active = 1").bind(normaliseEmail(email)).all<{ entity_id: string }>();
+    for (const l of leads) {
+      if (!tree.byId.has(tree.resolve(l.entity_id))) continue;
+      for (const u of tree.subtree(tree.resolve(l.entity_id))) {
+        if (rank(module, "staff") > rank(module, out.get(u.id))) out.set(u.id, "staff");
+      }
+    }
     const today = nowIso().slice(0, 10);
     const { results: heads } = await env.DB.prepare(
       `SELECT o.entity_id FROM office_holders h JOIN offices o ON o.id = h.office_id

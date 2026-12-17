@@ -1,3 +1,4 @@
+import { QuickActions } from "@/components/QuickActions";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight, UserPlus } from "lucide-react";
 import { MiniBarChart } from "@/components/charts";
@@ -71,6 +72,7 @@ function HrHome() {
       />
 
       <PageBody flush>
+        <QuickActions module="hr" />
         {(toApprove > 0 || flows > 0 || reviewsDue > 0 || tasks.length > 0) && (
           <div className="divide-y divide-warn/20 overflow-hidden rounded-lg border border-warn/25 bg-warn-bg/60">
             {toApprove > 0 && (

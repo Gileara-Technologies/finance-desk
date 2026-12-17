@@ -19,5 +19,6 @@ export async function cleanup(env: Env, now = new Date()): Promise<{ signIns: nu
     env.DB.prepare("DELETE FROM ai_proposals WHERE created_at < ?").bind(aiOld),
     env.DB.prepare("DELETE FROM ai_runs WHERE started_at < ?").bind(aiOld),
   ]);
+  await env.DB.prepare("DELETE FROM totp_attempts WHERE at < ?").bind(new Date(now.getTime() - 86400_000).toISOString()).run();
   return { signIns: a.meta.changes ?? 0, sessions: b.meta.changes ?? 0, codes: d.meta.changes ?? 0, drafts: e.meta.changes ?? 0 };
 }

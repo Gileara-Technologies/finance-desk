@@ -19,7 +19,7 @@ export interface CentraRouteEntry {
 export const CENTRA_ROUTES: readonly CentraRouteEntry[] = [
   // Org
   { module: "org", label: "Centra Home", to: "/", aliases: ["home", "dashboard"] },
-  { module: "org", label: "Organisation & Companies", to: "/org", aliases: ["org", "organisation", "companies", "units"] },
+  { module: "org", label: "Organogram", to: "/hr/organogram", aliases: ["org", "organisation", "companies", "units", "organogram", "departments"] },
   { module: "org", label: "People & Access (Admin)", to: "/people", aliases: ["people", "access", "roles", "users"] },
   { module: "org", label: "Your Profile & Signature", to: "/profile", aliases: ["profile", "signature", "passkey", "2fa", "authenticator"] },
   { module: "org", label: "What's New", to: "/changes", aliases: ["changelog", "whats new", "updates"] },

@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/lib/intent";
 import type { Unit } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -286,6 +287,8 @@ function RequestPage() {
       setBusy(false);
     }
   };
+
+  useCreateIntent("/finance/request", Boolean(unitId), startNewTicket);
 
   const runSubmit = async (t: Ticket) => {
     if (busy || !unitId) return;

@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/lib/intent";
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import { askConfirm } from "@/lib/confirm";
 import { endpoints, type Unit } from "@finance-desk/contracts";
@@ -625,6 +626,8 @@ function InvoicesPage() {
     }
   };
 
+  useCreateIntent("/finance/invoices", Boolean(unitId) && canWrite, () => guard().then((ok) => ok && setWizard(true)));
+
   const loadMore = async () => {
     if (!unitId || !page.next || loadingMore) return;
     setLoadingMore(true);
@@ -1064,11 +1067,14 @@ function Editor({
   const pdfBytes = async (id = invoice.id) => {
     const fresh = await desk<Invoice>("GET /api/invoices/:id", { params: { id }, unit: unit.id });
     const prepared = fresh.issuer ? fresh : { ...fresh, issuer: settings };
-    const brand = brandOf(unit.id);
-    const [logo, icon] = await Promise.all([unitImage(unit.id, "logo"), unitImage(unit.id, "icon")]);
+    // Issued under a part that is now a department: keep that part's look.
+    const was = (fresh as Invoice & { brand?: { unit: string; name: string } }).brand;
+    const brandId = was?.unit ?? unit.id;
+    const brand = brandOf(brandId);
+    const [logo, icon] = await Promise.all([unitImage(brandId, "logo"), unitImage(brandId, "icon")]);
     return renderInvoicePdf(prepared as Parameters<typeof renderInvoicePdf>[0], {
       icon: logo || icon,
-      shortName: unit.name,
+      shortName: was?.name ?? unit.name,
       primary: brand[2],
       accent: brand[1],
     });

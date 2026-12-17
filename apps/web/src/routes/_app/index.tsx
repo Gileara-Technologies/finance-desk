@@ -1,7 +1,9 @@
+import { QuickActions } from "@/components/QuickActions";
+import { JumpBackIn } from "@/components/JumpBackIn";
 import type { ActivityItem, ModuleId, TrackerItem } from "@finance-desk/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Building, CircleHelp, Clock, Inbox, User, Users } from "lucide-react";
+import { ArrowRight, CircleHelp, Clock, Inbox, User, Users } from "lucide-react";
 import { useState } from "react";
 import { AiAssistant } from "@/components/AiAssistant";
 import { AiActivityBadge, AiActivityFilter, isAiActivity, type ActivityFilterMode } from "@/components/AiAudit";
@@ -146,7 +148,6 @@ function Hub() {
   });
 
   const quickLinks = [
-    ["/org", "Organisation", Building],
     ...(isAdmin ? ([["/people", "People", Users]] as const) : []),
     ["/profile", "Profile", User],
     ["/help", "Help", CircleHelp],
@@ -165,6 +166,8 @@ function Hub() {
       />
 
       <PageBody>
+        <QuickActions />
+        <JumpBackIn />
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(340px,1fr)]">
           {/* Left Panel: Insights */}
           <section

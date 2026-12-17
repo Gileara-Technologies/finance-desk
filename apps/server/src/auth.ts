@@ -6,11 +6,13 @@
 //    hour per address; a new code retires the previous one.
 // 2. POST /auth/verify {email, code}: five tries per code, ten minutes, one use. A
 //    correct code starts a 12-hour session; only the session's hash is stored.
+// Or, for someone with an authenticator app on: POST /auth/totp {email, code}, the app's
+// code alone. The person chooses either at sign-in (decided 2026-12-16).
 import { InvoiceError, normaliseEmail } from "@finance-desk/core";
 import { CODE_MAX_ATTEMPTS, CODE_MIN_GAP_SECONDS, CODE_MINUTES, CODES_PER_HOUR, SESSION_HOURS, type Env } from "./env";
 import { body, json, nowIso } from "./http";
 import { sendCode } from "./mail";
-import { hasSecondFactor, useCode } from "./totp";
+import { hasSecondFactor, needsBoth, useCode } from "./totp";
 import { verifyLogin } from "./passkeys";
 
 export interface Session {
@@ -250,9 +252,9 @@ export async function verifyCode(request: Request, env: Env): Promise<Response> 
     }
     return json({ error: `That code is not right. ${CODE_MAX_ATTEMPTS - counted.attempts} tries left.` }, 401);
   }
-  // A second factor: the emailed code stays unused until the authenticator app's code is right.
+  // An account that asks for both: the emailed code stays unused until the app's code is right.
   // A missing or wrong app code has already used up one of the emailed code's tries.
-  if (await hasSecondFactor(env, address)) {
+  if (await needsBoth(env, address)) {
     const totp = String(p.totp ?? "").replace(/\s+/g, "");
     if (!totp) return json({ error: "Enter the 6-digit code from your authenticator app", needTotp: true }, 401);
     if (!(await useCode(env, address, totp))) {
@@ -266,6 +268,46 @@ export async function verifyCode(request: Request, env: Env): Promise<Response> 
   }
   const used = await env.DB.prepare("UPDATE login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL").bind(now, row.id).run();
   if (!used.meta.changes) return json({ error: "That code was already used. Ask for a new one." }, 401);
+  return startSession(env, address, p.appVersion, p.web === true, request);
+}
+
+/** Wrong authenticator codes allowed per address in TOTP_WINDOW_MINUTES, before it has to wait. */
+const TOTP_MAX_FAILS = 5;
+const TOTP_WINDOW_MINUTES = 15;
+
+/**
+ * POST /auth/totp {email, code, appVersion}: sign in with the authenticator app's code alone, as
+ * an alternative to the emailed code. Only for people who have turned the app on; the answer is
+ * the same for a wrong code and for no app, so it does not say who has one.
+ */
+export async function totpSignIn(request: Request, env: Env): Promise<Response> {
+  const p = await body(request);
+  const email = cleanEmailInput(p.email);
+  const code = String(p.code ?? "").replace(/\s+/g, "");
+  if (!/^\d{6}$/.test(code)) throw new InvoiceError("Enter the 6-digit code from your authenticator app");
+  const address = await approvedAddress(env, email);
+  if (!address) {
+    await logSignIn(env, email, "refused", p.appVersion);
+    return json({ error: NOT_APPROVED }, 403);
+  }
+  const norm = normaliseEmail(address);
+  const now = Date.now();
+  const since = new Date(now - TOTP_WINDOW_MINUTES * 60_000).toISOString();
+  // Count the try before checking it, in one statement, so parallel guesses share the limit.
+  const attempt = crypto.randomUUID();
+  const counted = await env.DB.prepare(
+    "INSERT INTO totp_attempts (id, email_norm, at) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM totp_attempts WHERE email_norm = ?2 AND at > ?4) < ?5",
+  )
+    .bind(attempt, norm, new Date(now).toISOString(), since, TOTP_MAX_FAILS)
+    .run();
+  if (!counted.meta.changes) return json({ error: `Too many wrong codes. Wait ${TOTP_WINDOW_MINUTES} minutes, or use an emailed code.` }, 429);
+  if (!(await hasSecondFactor(env, address)) || !(await useCode(env, address, code))) {
+    await logSignIn(env, address, "refused", p.appVersion);
+    return json({ error: "That code is not right, or this account has no authenticator app. You can use an emailed code instead." }, 401);
+  }
+  await env.DB.prepare("DELETE FROM totp_attempts WHERE email_norm = ?").bind(norm).run();
+  // Said only after a right code, so it tells a stranger nothing.
+  if (await needsBoth(env, address)) return json({ error: "This account asks for both. Use an emailed code, then your authenticator app." }, 401);
   return startSession(env, address, p.appVersion, p.web === true, request);
 }
 

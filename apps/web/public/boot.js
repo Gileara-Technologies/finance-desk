@@ -10,7 +10,12 @@
   var loc = (location.pathname || "") + " " + (location.hash || "").split("?")[0];
   var m = /[\/#](finance|hr|procurement|inventory|projects)(?:\/|$|\s)/i.exec(loc);
   var mod = m ? m[1].toLowerCase() : "centra";
-  root.dataset.module = mod;
+  // One theme unless the person turned a colour per module on (src/lib/theme.ts).
+  var coloured = false;
+  try {
+    coloured = localStorage.getItem("centra.moduleColours") === "1";
+  } catch (e) {}
+  root.dataset.module = coloured ? mod : "centra";
 
   function applyBoot() {
     var labels = {

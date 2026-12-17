@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 export type ThemeChoice = "light" | "dark" | "high-contrast" | "system";
 export type Theme = ThemeChoice;
@@ -23,6 +23,36 @@ export function applyTheme(choice: ThemeChoice = readTheme()) {
         ? "dark"
         : "light";
   root.dataset.themeChoice = choice;
+  root.dataset.colours = readModuleColours() ? "module" : "one";
+}
+
+const COLOURS_KEY = "centra.moduleColours";
+const listeners = new Set<() => void>();
+
+/** Off unless the person asked for a colour per module: everything is Cobalt. */
+export function readModuleColours(): boolean {
+  try {
+    return localStorage.getItem(COLOURS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setModuleColours(on: boolean) {
+  try {
+    localStorage.setItem(COLOURS_KEY, on ? "1" : "0");
+  } catch {
+    /* private window */
+  }
+  document.documentElement.dataset.colours = on ? "module" : "one";
+  for (const l of listeners) l();
+}
+
+export function useModuleColours(): boolean {
+  return useSyncExternalStore((on) => {
+    listeners.add(on);
+    return () => listeners.delete(on);
+  }, readModuleColours, () => false);
 }
 
 /** The light/dark choice, saved and applied; Auto follows the system as it changes. */

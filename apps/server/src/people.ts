@@ -25,6 +25,8 @@ export async function addUnit(env: Env, tree: Tree, access: Map<string, Role>, b
   const parentId = String(body.parentId || "");
   requireRole(access, parentId, "admin");
   const parent = tree.get(parentId);
+  // Once a company's parts are departments, new parts are added as departments too.
+  if (parent.kind !== "holding" && [...tree.merged.values()].includes(parent.id)) throw new InvoiceError("Add it as a department, under HR, Departments and teams", 409);
   const name = String(body.name || "").trim();
   if (!name || name.length > 80) throw new InvoiceError("Give the unit a name (up to 80 characters)");
   const prefix = String(body.prefix || "").trim().toUpperCase();

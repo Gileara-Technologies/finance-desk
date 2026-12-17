@@ -173,6 +173,9 @@ export const SecondFactorState = z
     enabled: z.boolean(),
     since: maybe,
     pending: z.boolean(),
+    /** Sign-in asks for the emailed code and the app code together. */
+    both: z.boolean().optional(),
+    bothRequired: z.boolean().optional(),
   })
   .passthrough();
 export type SecondFactorState = z.infer<typeof SecondFactorState>;
@@ -245,6 +248,7 @@ export const profileEndpoints = {
   "GET /api/me/second-factor": { response: SecondFactorState },
   "POST /api/me/second-factor/start": { response: SecondFactorStart },
   "POST /api/me/second-factor/confirm": { body: ConfirmSecondFactorInput, response: SecondFactorState },
+  "POST /api/me/second-factor/both": { body: z.object({ on: z.boolean(), code: z.string().optional() }), response: SecondFactorState },
   "POST /api/me/second-factor/remove": { body: RemoveSecondFactorInput, response: SecondFactorState },
   "GET /api/sessions": { response: SessionList },
   "POST /api/sessions/:id/end": { response: SessionEnded },

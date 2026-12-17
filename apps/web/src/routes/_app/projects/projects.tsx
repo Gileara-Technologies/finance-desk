@@ -1,3 +1,4 @@
+import { useCreateIntent } from "@/lib/intent";
 import {
   PM_PROJECT_STATUS_LABEL,
   PmProjectStatus,
@@ -139,6 +140,7 @@ function ProjectsListPage() {
   const deferredQ = useDeferredValue(q);
   const [managerFilter, setManagerFilter] = useState("");
   const [editing, setEditing] = useState<PmProject | "new" | null>(null);
+  useCreateIntent("/projects/projects", true, () => setEditing("new"));
 
   const projects = projectsQuery.data?.projects ?? [];
 

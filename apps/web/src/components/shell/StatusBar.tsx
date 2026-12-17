@@ -29,7 +29,7 @@ export function StatusBar({ onOpenPalette, onToggleAi, onOpenShortcuts, aiOpen }
   return (
     <footer
       aria-label="Workspace status"
-      className="cx-titlebar hidden h-6 shrink-0 select-none items-center justify-between gap-3 border-t border-white/[0.06] px-3 text-[11px] text-side-muted md:flex print:hidden"
+      className="cx-statusbar cx-titlebar hidden h-6 shrink-0 select-none items-center justify-between gap-3 border-t border-white/[0.06] px-3 text-[11px] text-side-muted md:flex print:hidden"
     >
       {/* Left: Workspace + Sync state */}
       <div className="flex min-w-0 items-center gap-3">

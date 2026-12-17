@@ -106,7 +106,7 @@ async function heldOn(env: Env, tree: Tree, norm: string, unitId: string): Promi
  * What a person holds on a unit, as given: their access_roles row, or, for roles written before
  * it (older data, tests), read back from the older per-module roles the same way migration 0040 does.
  */
-async function givenOn(env: Env, norm: string, unitId: string): Promise<Access | null> {
+export async function givenOn(env: Env, norm: string, unitId: string): Promise<Access | null> {
   const r = await env.DB.prepare("SELECT * FROM access_roles WHERE email_norm = ? AND entity_id = ?").bind(norm, unitId).first<Row>();
   if (r) return toAccess(r);
   const f = await env.DB.prepare("SELECT role FROM memberships WHERE email_norm = ? AND entity_id = ?").bind(norm, unitId).first<{ role: string }>();
@@ -127,6 +127,35 @@ async function givenOn(env: Env, norm: string, unitId: string): Promise<Access |
       projects: prj === "lead" || prj === "manager" || prj === "admin",
     },
   };
+}
+
+/** What someone holds on a company after a part of it merges in: nothing is lowered, and admin of the part is Manager of the whole. */
+export function mergeAccess(whole: Access | null, part: Access): Access {
+  const carried: AccessRole = part.role === "admin" ? "manager" : part.role;
+  const role = whole && RANK[whole.role] >= RANK[carried] ? whole.role : carried;
+  const teams = noTeams();
+  for (const t of TEAMS) teams[t] = Boolean(whole?.teams[t]) || part.teams[t];
+  return { role, teams };
+}
+
+/** The writes that give a person this Access on a unit, for a caller that batches them. */
+export function applyRoleStatements(env: Env, norm: string, unitId: string, a: Access, by: string): D1PreparedStatement[] {
+  const now = nowIso();
+  const d = deriveRoles(a);
+  const t = a.teams;
+  return [
+    env.DB.prepare(
+      `INSERT INTO access_roles (email_norm, entity_id, role, finance_team, hr_team, procurement_team, inventory_team, projects_team, granted_by, granted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (email_norm, entity_id) DO UPDATE SET role = excluded.role, finance_team = excluded.finance_team, hr_team = excluded.hr_team, procurement_team = excluded.procurement_team, inventory_team = excluded.inventory_team, projects_team = excluded.projects_team, granted_by = excluded.granted_by, granted_at = excluded.granted_at`,
+    ).bind(norm, unitId, a.role, Number(t.finance), Number(t.hr), Number(t.procurement), Number(t.inventory), Number(t.projects), by, now),
+    env.DB.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES (?, ?, ?) ON CONFLICT (email_norm, entity_id) DO UPDATE SET role = excluded.role").bind(norm, unitId, d.finance),
+    ...(["hr", "procurement", "inventory", "projects"] as const).map((module) =>
+      env.DB.prepare(
+        `INSERT INTO module_roles (email_norm, entity_id, module, role, granted_by, granted_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (email_norm, entity_id, module) DO UPDATE SET role = excluded.role, granted_at = excluded.granted_at`,
+      ).bind(norm, unitId, module, d[module], by, now),
+    ),
+  ];
 }
 
 /** Rewrite the older module roles for one person on one unit from what they hold now. */

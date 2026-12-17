@@ -41,6 +41,16 @@ export const rememberUnit = (id: string) => {
 };
 export const UNIT_EVENT = "centra:unit";
 
+/** Said when the server refuses a call for want of a session (components/SessionExpired.tsx). */
+export const UNAUTHORISED_EVENT = "centra:unauthorised";
+let signingOut = false;
+/** True once the person asked to sign out, so late refusals are not taken for an ended session. */
+export const isSigningOut = () => signingOut;
+function noteStatus(path: string, status: number) {
+  // Only /api: a wrong sign-in code answers 401 too, from /auth.
+  if (status === 401 && path.startsWith("/api/")) window.dispatchEvent(new Event(UNAUTHORISED_EVENT));
+}
+
 async function send(
   method: string,
   path: string,
@@ -95,6 +105,7 @@ async function send(
     data = { error: text };
   }
   if (!res.ok) {
+    noteStatus(path, res.status);
     const d = (data || {}) as Record<string, unknown>;
     throw new ApiError(String(d.error || `The server answered ${res.status}`), res.status, d);
   }
@@ -154,6 +165,7 @@ export async function upload<E extends Endpoint>(endpoint: E, file: Blob, opts: 
     throw new ApiError("Can't reach the server. Check the connection and try again.", 0);
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  noteStatus(template, res.status);
   if (!res.ok) throw new ApiError(String(data.error || `The server answered ${res.status}`), res.status, data);
   return data as Answer<E>;
 }
@@ -182,6 +194,7 @@ export async function saveFile(path: string, body: unknown, fallbackName: string
     throw new ApiError("Can't reach the server. Check the connection and try again.", 0);
   }
   if (!res.ok) {
+    noteStatus(path, res.status);
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     throw new ApiError(String(data.error || `The server answered ${res.status}`), res.status, data);
   }
@@ -214,14 +227,17 @@ type Session = { email: string; token?: string };
 const kept = async (answer: Promise<unknown>) => {
   const session = (await answer) as Session;
   await keepSession(session);
+  signingOut = false;
   return { email: session.email };
 };
 export const auth = {
   requestCode: (email: string) => send("POST", "/auth/code", { email, web, appVersion: APP_VERSION }) as Promise<{ to?: string }>,
   verify: (body: { email: string; code: string; totp?: string }) => kept(send("POST", "/auth/verify", { ...body, web, appVersion: APP_VERSION })),
+  totp: (body: { email: string; code: string }) => kept(send("POST", "/auth/totp", { ...body, web, appVersion: APP_VERSION })),
   passkeyOptions: () => send("POST", "/auth/passkey/options", {}) as Promise<{ options: unknown; challengeId: string }>,
   passkeyVerify: (challengeId: string, response: unknown) => kept(send("POST", "/auth/passkey/verify", { challengeId, response, web, appVersion: APP_VERSION })),
   signOut: async () => {
+    signingOut = true;
     try {
       await send("POST", "/auth/signout", {});
     } finally {
