@@ -171,6 +171,140 @@ export async function saveBudget(env: Env, unitId: string, email: string, body: 
   return { saved: true, year, lines, control };
 }
 
+const MOVE_KINDS = ["top_up", "reallocate", "cut", "carry_over"] as const;
+type MoveKind = (typeof MOVE_KINDS)[number];
+
+interface MoveRow {
+  id: string;
+  year: number;
+  kind: MoveKind;
+  from_line: string;
+  to_line: string;
+  amount_pesewas: number;
+  month: number;
+  reason: string;
+  recorded_by: string;
+  recorded_at: string;
+}
+
+const moveOut = (r: MoveRow) => ({ id: r.id, year: r.year, kind: r.kind, fromLine: r.from_line, toLine: r.to_line, amount: fromPesewas(r.amount_pesewas), month: r.month, reason: r.reason, recordedBy: r.recorded_by, recordedAt: r.recorded_at });
+
+/** Add (or, if negative, take) pesewas on a line from a month: an increase lands in that month; a cut comes off that month on, then earlier ones. */
+function shiftMonths(line: Line, delta: number, month: number): Line {
+  const p = line.months.map(toPesewas);
+  if (delta >= 0) p[month - 1] += delta;
+  else {
+    let left = -delta;
+    const order = [...Array.from({ length: 12 - (month - 1) }, (_, i) => month - 1 + i), ...Array.from({ length: month - 1 }, (_, i) => month - 2 - i)];
+    for (const i of order) {
+      const take = Math.min(p[i], left);
+      p[i] -= take;
+      left -= take;
+    }
+    if (left > 0) throw new InvoiceError(`${line.name} does not have that much to take`);
+  }
+  return { ...line, months: p.map(fromPesewas), amount: fromPesewas(p.reduce((s, m) => s + m, 0)) };
+}
+
+async function writeStored(env: Env, unitId: string, year: number, lines: Line[], control: Control, email: string) {
+  await env.DB.prepare(
+    "INSERT INTO budgets (entity_id, year, data, updated_by, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (entity_id, year) DO UPDATE SET data = excluded.data, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
+  )
+    .bind(unitId, year, JSON.stringify({ lines, control }), email, nowIso())
+    .run();
+}
+
+/** What last year's spend lines left unspent, less what was already carried into this year. */
+async function carryable(env: Env, unitId: string, year: number) {
+  const prev = await stored(env, unitId, year - 1);
+  if (!prev.lines.length) return [] as { line: string; left: number }[];
+  const [usage, carried] = await Promise.all([
+    lineUsage(env, unitId, year - 1),
+    env.DB.prepare("SELECT from_line, SUM(amount_pesewas) AS total FROM budget_moves WHERE entity_id = ? AND year = ? AND kind = 'carry_over' GROUP BY from_line").bind(unitId, year).all<{ from_line: string; total: number }>(),
+  ]);
+  const gone = new Map(carried.results.map((r) => [key(r.from_line), r.total]));
+  return prev.lines
+    .filter((l) => l.kind === "spend")
+    .map((l) => {
+      const u = usage.get(key(l.name));
+      const left = toPesewas(l.amount) - (u ? u.committed + u.spent : 0) - (gone.get(key(l.name)) ?? 0);
+      return { line: l.name, left };
+    })
+    .filter((x) => x.left > 0);
+}
+
+export async function budgetMoves(env: Env, unitId: string, year: number) {
+  const { results } = await env.DB.prepare("SELECT id, year, kind, from_line, to_line, amount_pesewas, month, reason, recorded_by, recorded_at FROM budget_moves WHERE entity_id = ? AND year = ? ORDER BY recorded_at DESC").bind(unitId, year).all<MoveRow>();
+  return { year, moves: results.map(moveOut), carryable: (await carryable(env, unitId, year)).map((c) => ({ line: c.line, left: fromPesewas(c.left) })) };
+}
+
+/** Top up a line, move money between lines, cut a line, or carry last year's unspent money in. The reason is kept in the ledger. */
+export async function moveBudget(env: Env, unitId: string, email: string, body: Record<string, unknown>) {
+  const year = Number(body.year);
+  if (!Number.isInteger(year) || year < 2020 || year > 2100) throw new InvoiceError("Choose a year");
+  const kind = String(body.kind) as MoveKind;
+  if (!MOVE_KINDS.includes(kind)) throw new InvoiceError("Choose what kind of change this is");
+  const month = Number(body.month);
+  if (!Number.isInteger(month) || month < 1 || month > 12) throw new InvoiceError("Choose the month it counts from");
+  const reason = String(body.reason ?? "").trim();
+  if (reason.length < 5) throw new InvoiceError("Say why, in a few words");
+  const amount = Dec.parse(String(body.amount ?? "").replaceAll(",", "").trim());
+  if (!amount || amount.cmp(Dec.zero()) <= 0) throw new InvoiceError("Enter an amount above zero");
+  const pesewas = toPesewas(dumps(amount.round(2)));
+  if (pesewas <= 0) throw new InvoiceError("Enter an amount above zero");
+  const fromName = String(body.fromLine ?? "").trim();
+  const toName = String(body.toLine ?? "").trim();
+
+  const current = await stored(env, unitId, year);
+  if (!current.lines.length) throw new InvoiceError(`There is no ${year} budget to change yet`);
+  const usage = await lineUsage(env, unitId, year);
+  const find = (name: string, what: string) => {
+    const line = current.lines.find((l) => key(l.name) === key(name));
+    if (!line) throw new InvoiceError(`Choose the ${what} line from the ${year} budget`);
+    return line;
+  };
+  const used = (line: Line) => {
+    const u = usage.get(key(line.name));
+    return u ? u.committed + u.spent : 0;
+  };
+  const takeFrom = (line: Line) => {
+    if (line.kind === "spend" && toPesewas(line.amount) - pesewas < used(line)) {
+      throw new InvoiceError(`${line.name} has GHS ${fromPesewas(used(line))} committed or spent. It cannot go below that.`);
+    }
+    return shiftMonths(line, -pesewas, month);
+  };
+
+  let next = current.lines;
+  const swap = (before: Line, after: Line) => (next = next.map((l) => (l === before ? after : l)));
+  if (kind === "top_up") {
+    const to = find(toName, "receiving");
+    swap(to, shiftMonths(to, pesewas, month));
+  } else if (kind === "cut") {
+    const from = find(fromName, "reducing");
+    swap(from, takeFrom(from));
+  } else if (kind === "reallocate") {
+    const from = find(fromName, "giving");
+    const to = find(toName, "receiving");
+    if (from === to) throw new InvoiceError("Choose two different lines");
+    if (from.kind !== to.kind) throw new InvoiceError("Money moves between lines of the same kind");
+    const reduced = takeFrom(from);
+    swap(from, reduced);
+    swap(to, shiftMonths(to, pesewas, month));
+  } else {
+    const to = find(toName, "receiving");
+    if (to.kind !== "spend") throw new InvoiceError("Only spend lines take a carry-over");
+    const open = (await carryable(env, unitId, year)).find((c) => key(c.line) === key(fromName));
+    if (!open) throw new InvoiceError(`${fromName || "That line"} has nothing left from ${year - 1} to carry over`);
+    if (pesewas > open.left) throw new InvoiceError(`Only GHS ${fromPesewas(open.left)} is left of ${open.line} from ${year - 1}`);
+    swap(to, shiftMonths(to, pesewas, month));
+  }
+  await writeStored(env, unitId, year, next, current.control, email);
+  await env.DB.prepare("INSERT INTO budget_moves (id, entity_id, year, kind, from_line, to_line, amount_pesewas, month, reason, recorded_by, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), unitId, year, kind, kind === "top_up" ? "" : fromName, kind === "cut" ? "" : toName, pesewas, month, reason.slice(0, 300), email, nowIso())
+    .run();
+  return budgetMoves(env, unitId, year);
+}
+
 export interface BudgetCheck {
   line: string;
   found: boolean;

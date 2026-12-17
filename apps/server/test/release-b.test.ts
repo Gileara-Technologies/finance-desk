@@ -141,3 +141,50 @@ describe("cost centres and loans on the HR record", () => {
     expect(later.data.history).toHaveLength(2);
   });
 });
+
+describe("budget top-ups, reallocations, cuts and carry-overs", () => {
+  const unit = "gileara";
+  const lines = (items: [string, string][]) => items.map(([name, amount]) => ({ name, kind: "spend", amount }));
+  const budget = async (year: number) => (await call("GET", `/api/budget?year=${year}`, { as: boss, unit })).data;
+  const amountOf = (b: any, name: string) => b.lines.find((l: any) => l.name === name).amount;
+  const move = (body: Record<string, unknown>) => call("POST", "/api/budget/moves", { as: boss, unit, body: { year: 2027, month: 3, reason: "Approved by the MD", ...body } });
+
+  it("changes the lines and keeps a ledger with reasons", async () => {
+    expect((await call("PUT", "/api/budget", { as: boss, unit, body: { year: 2027, lines: lines([["Travel", "12000"], ["Training", "6000"]]) } })).status).toBe(200);
+
+    expect((await move({ kind: "top_up", toLine: "Travel", amount: "1200" })).status).toBe(201);
+    expect(amountOf(await budget(2027), "Travel")).toBe("13200.00");
+
+    expect((await move({ kind: "reallocate", fromLine: "Training", toLine: "Travel", amount: "1000" })).status).toBe(201);
+    let b = await budget(2027);
+    expect(amountOf(b, "Training")).toBe("5000.00");
+    expect(amountOf(b, "Travel")).toBe("14200.00");
+
+    expect((await move({ kind: "cut", fromLine: "Travel", amount: "200" })).status).toBe(201);
+    b = await budget(2027);
+    expect(amountOf(b, "Travel")).toBe("14000.00");
+    // The months still add up to the annual amount.
+    expect(b.lines.find((l: any) => l.name === "Travel").months.reduce((s: number, m: string) => s + Number(m), 0)).toBeCloseTo(14000, 2);
+
+    const ledger = (await call("GET", "/api/budget/moves?year=2027", { as: boss, unit })).data;
+    expect(ledger.moves.map((m: any) => m.kind).sort()).toEqual(["cut", "reallocate", "top_up"]);
+  });
+
+  it("refuses bad changes", async () => {
+    expect((await move({ kind: "cut", fromLine: "Travel", amount: "999999" })).status).toBe(400);
+    expect((await move({ kind: "reallocate", fromLine: "Travel", toLine: "Travel", amount: "10" })).status).toBe(400);
+    expect((await move({ kind: "top_up", toLine: "Nowhere", amount: "10" })).status).toBe(400);
+    expect((await move({ kind: "top_up", toLine: "Travel", amount: "10", reason: "x" })).status).toBe(400);
+    expect((await call("POST", "/api/budget/moves", { as: staff, unit, body: { year: 2027, kind: "top_up", toLine: "Travel", amount: "10", month: 1, reason: "Please let me" } })).status).toBe(403);
+  });
+
+  it("carries last year's unspent money in, once, and no more than is left", async () => {
+    await call("PUT", "/api/budget", { as: boss, unit, body: { year: 2026, lines: lines([["Travel", "5000"]]) } });
+    expect((await call("GET", "/api/budget/moves?year=2027", { as: boss, unit })).data.carryable).toEqual([{ line: "Travel", left: "5000.00" }]);
+    expect((await move({ kind: "carry_over", fromLine: "Travel", toLine: "Travel", amount: "6000" })).status).toBe(400);
+    expect((await move({ kind: "carry_over", fromLine: "Travel", toLine: "Travel", amount: "3000", month: 1 })).status).toBe(201);
+    expect(amountOf(await budget(2027), "Travel")).toBe("17000.00");
+    expect((await call("GET", "/api/budget/moves?year=2027", { as: boss, unit })).data.carryable).toEqual([{ line: "Travel", left: "2000.00" }]);
+    expect((await move({ kind: "carry_over", fromLine: "Travel", toLine: "Travel", amount: "2500", month: 1 })).status).toBe(400);
+  });
+});

@@ -227,3 +227,56 @@ export const groupBudgetEndpoints = {
   "POST /api/projects": { body: SaveProjectInput, response: BudgetProject },
   "PUT /api/projects/:id": { body: SaveProjectInput, response: BudgetProject },
 } as const;
+
+// ---- Changes to a budget after it was set: top-ups, reallocations, cuts, carry-overs ----
+
+export const BudgetMoveKind = z.enum(["top_up", "reallocate", "cut", "carry_over"]);
+export type BudgetMoveKind = z.infer<typeof BudgetMoveKind>;
+
+export const BUDGET_MOVE_LABEL: Record<BudgetMoveKind, string> = {
+  top_up: "Top-up",
+  reallocate: "Reallocation",
+  cut: "Cut",
+  carry_over: "Carry-over",
+};
+
+export const BudgetMoveInput = z.object({
+  year: z.number().int().min(2020).max(2100),
+  kind: BudgetMoveKind,
+  /** The line money comes out of (a cut, a reallocation) or, for a carry-over, last year's line. */
+  fromLine: z.string().trim().max(80).optional().default(""),
+  /** The line money goes into (a top-up, a reallocation, a carry-over). */
+  toLine: z.string().trim().max(80).optional().default(""),
+  amount: z.string().trim().min(1, "Enter an amount"),
+  /** The month the change starts to count from, 1 to 12. */
+  month: z.number().int().min(1).max(12),
+  reason: z.string().trim().min(5, "Say why, in a few words").max(300),
+});
+export type BudgetMoveInput = z.input<typeof BudgetMoveInput>;
+
+export const BudgetMove = z.object({
+  id: z.string(),
+  year: z.number(),
+  kind: BudgetMoveKind,
+  fromLine: z.string(),
+  toLine: z.string(),
+  amount: z.string(),
+  month: z.number(),
+  reason: z.string(),
+  recordedBy: z.string(),
+  recordedAt: z.string(),
+});
+export type BudgetMove = z.infer<typeof BudgetMove>;
+
+export const BudgetMoves = z.object({
+  year: z.number(),
+  moves: z.array(BudgetMove),
+  /** What each of last year's spend lines left, that can still be carried over. */
+  carryable: z.array(z.object({ line: z.string(), left: z.string() })),
+});
+export type BudgetMoves = z.infer<typeof BudgetMoves>;
+
+export const budgetMoveEndpoints = {
+  "GET /api/budget/moves": { response: BudgetMoves },
+  "POST /api/budget/moves": { body: BudgetMoveInput, response: BudgetMoves },
+} as const;

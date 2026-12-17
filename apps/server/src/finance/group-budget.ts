@@ -2,7 +2,7 @@
 // Moved out of legacy.ts with the same role rules, status codes and activity logs.
 import { Hono, type Context } from "hono";
 import { logActivity } from "../activity";
-import { readBudget, saveBudget } from "../budget";
+import { budgetMoves, moveBudget, readBudget, saveBudget } from "../budget";
 import { groupSummary } from "../group";
 import type { AppEnv } from "../hono";
 import { body, json } from "../http";
@@ -40,6 +40,23 @@ groupBudgetApi.put("/budget", async (c) => {
   const saved = await saveBudget(env, unitId, email, await body(request));
   await logActivity(env, { unitId, kind: "budget", action: "save", summary: `Changed the ${saved.year} budget`, actor: email });
   return json(saved);
+});
+
+// Top-ups, reallocations, cuts and carry-overs, with the reason kept in a ledger.
+groupBudgetApi.get("/budget/moves", async (c) => {
+  const { env, unitId } = unitOf(c);
+  const y = Number(c.req.query("year"));
+  return json(await budgetMoves(env, unitId, Number.isInteger(y) && y >= 2020 && y <= 2100 ? y : Number(new Date().getFullYear())));
+});
+
+groupBudgetApi.post("/budget/moves", async (c) => {
+  const { env, unitId, email, need, request } = unitOf(c);
+  need("finance");
+  const input = await body(request);
+  const saved = await moveBudget(env, unitId, email, input);
+  const made = saved.moves[0];
+  await logActivity(env, { unitId, kind: "budget", action: "move", summary: `Budget ${made?.kind.replace("_", "-")}: GHS ${made?.amount}${made?.fromLine ? ` from ${made.fromLine}` : ""}${made?.toLine ? ` to ${made.toLine}` : ""}`, actor: email });
+  return json(saved, 201);
 });
 
 // Cost centres and projects for the unit's legal company.

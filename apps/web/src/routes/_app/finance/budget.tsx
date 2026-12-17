@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { createFileRoute } from "@tanstack/react-router";
 import { Download, PieChart, Plus } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
+import { BudgetChanges } from "@/components/budget/BudgetChanges";
 import { DataGrid, type DataGridColumn } from "@/components/data-grid";
 import { EmptyState, FilterBar, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
@@ -394,6 +395,8 @@ function BudgetPage() {
             }
           />
         </FlatSection>
+
+        {unit && lines.length > 0 && <BudgetChanges unitId={unit.id} year={year} lines={lines} canEdit={canEdit} />}
 
         {/* Cost centres and projects */}
         <FlatSection
