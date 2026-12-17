@@ -173,7 +173,7 @@ function RequisitionPage() {
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-1.5">
             {r.number && <span className="font-mono">{r.number} ·</span>}
-            {r.entityName} · raised by {r.requestedByName} on {day(r.createdAt)}
+            {r.forLabel} · raised by {r.requestedByName} on {day(r.createdAt)}
           </span>
         }
         actions={
@@ -247,7 +247,7 @@ function RequisitionPage() {
               <InspectorSection title="Context">
                 <dl className="grid gap-3 text-xs">
                   {r.number && <Item label="Number" value={r.number} mono />}
-                  <Item label="Unit" value={r.entityName} />
+                  <Item label="For" value={r.forLabel} />
                   <Item label="Requested by" value={r.requestedByName} />
                   <Item label="Raised on" value={day(r.createdAt)} />
                   {r.costCentre && <Item label="Cost centre" value={r.costCentre} mono />}

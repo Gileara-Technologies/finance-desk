@@ -49,6 +49,7 @@ beforeAll(async () => {
   await person(boss, "afh", "admin");
   await person(staff, "gileara", "staff");
   await db.prepare("INSERT INTO module_roles (email_norm, entity_id, module, role, granted_by, granted_at) VALUES (?, ?, 'hr', 'admin', 'test', 'now')").bind(norm(boss), "afh").run();
+  await db.prepare("INSERT INTO module_roles (email_norm, entity_id, module, role, granted_by, granted_at) VALUES (?, ?, 'procurement', 'admin', 'test', 'now')").bind(norm(boss), "afh").run();
 });
 
 afterAll(async () => {
@@ -246,5 +247,35 @@ describe("training scopes and self-paced courses", () => {
 
     mine = (await call("GET", "/api/hr/training/study", { as: staff })).data;
     expect(mine.courses.find((c: any) => c.id === id).state).toBe("done");
+  });
+});
+
+describe("procurement for a unit, or for the whole group", () => {
+  const raise = (extra: Record<string, unknown>) =>
+    call("POST", "/api/procurement/requisitions", { as: boss, body: { entityId: "gileara", category: "goods", title: "Laptops", justification: "The team needs them", lines: [{ description: "Laptop", qty: "2", unitPrice: "100" }], ...extra } });
+
+  it("names the unit a company's requisition is for", async () => {
+    const unit = (await call("POST", "/api/departments", { as: boss, body: { entityId: "gileara", type: "service", name: "Operations" } })).data.id;
+    const opts = (await call("GET", "/api/procurement/options", { as: boss })).data;
+    expect(opts.orgUnits.some((o: any) => o.id === unit && o.type === "service")).toBe(true);
+    expect(opts.holdingId).toBe("afh");
+
+    const made = await raise({ orgUnitId: unit });
+    expect(made.status).toBe(201);
+    expect(made.data.forLabel).toBe("Operations, a unit of " + made.data.entityName);
+    expect((await raise({ orgUnitId: "nope" })).status).toBe(400);
+    expect((await raise({ entityId: "afh", orgUnitId: unit })).status).toBe(400);
+  });
+
+  it("lets only the holding company buy for the whole group", async () => {
+    expect((await raise({ forGroup: true })).status).toBe(400);
+    const group = await raise({ entityId: "afh", forGroup: true, title: "Group licence" });
+    expect(group.status).toBe(201);
+    expect(group.data.forGroup).toBe(true);
+    expect(group.data.forLabel).toBe("The whole group");
+    const own = await raise({ entityId: "afh", title: "Holding laptop" });
+    expect(own.data.forLabel).not.toBe("The whole group");
+    const unit = (await call("GET", "/api/procurement/options", { as: boss })).data.orgUnits[0].id;
+    expect((await raise({ entityId: "afh", forGroup: true, orgUnitId: unit })).status).toBe(400);
   });
 });

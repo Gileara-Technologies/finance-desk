@@ -22,6 +22,8 @@ export function RequisitionForm({ existing, onSaved }: { existing?: Requisition;
   const [justification, setJustification] = useState(existing?.justification ?? "");
   const [lines, setLines] = useState<Line[]>(existing?.lines.map((l) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice })) ?? [{ description: "", qty: "1", unitPrice: "" }]);
   const [costCentre, setCostCentre] = useState(existing?.costCentre ?? "");
+  const [orgUnitId, setOrgUnitId] = useState(existing?.orgUnitId ?? "");
+  const [forGroup, setForGroup] = useState(existing?.forGroup ?? false);
   const [neededBy, setNeededBy] = useState(existing?.neededBy ?? "");
   const [method, setMethod] = useState<ProcMethod | "">(existing && existing.method !== existing.suggestedMethod ? existing.method : "");
   const [directGround, setDirectGround] = useState<DirectGround | "">(existing?.directGround ?? "");
@@ -36,7 +38,7 @@ export function RequisitionForm({ existing, onSaved }: { existing?: Requisition;
 
   const save = useMutation({
     mutationFn: (submit: boolean) => {
-      const body: RequisitionInput = { entityId, category, title, justification, lines, costCentre, neededBy, method, directGround: chosen === "direct" ? directGround : "", directEvidence: chosen === "direct" ? directEvidence : "", frameworkId: chosen === "call_off" ? frameworkId : "", submit };
+      const body: RequisitionInput = { entityId, category, title, justification, lines, costCentre, orgUnitId: forGroup ? "" : orgUnitId, forGroup, neededBy, method, directGround: chosen === "direct" ? directGround : "", directEvidence: chosen === "direct" ? directEvidence : "", frameworkId: chosen === "call_off" ? frameworkId : "", submit };
       return existing ? api("PUT /api/procurement/requisitions/:id", { params: { id: existing.id }, body }) : api("POST /api/procurement/requisitions", { body });
     },
     onSuccess: (r) => {
@@ -64,6 +66,28 @@ export function RequisitionForm({ existing, onSaved }: { existing?: Requisition;
           ))}
         </Select>
       </Field>
+      {unit && unit.id === options?.holdingId && (
+        <Field label="Who it is for" htmlFor="rq-for" hint="A purchase for the whole group serves every company, such as one shared licence">
+          <Select id="rq-for" value={forGroup ? "group" : "self"} onChange={(e) => setForGroup(e.target.value === "group")}>
+            <option value="self">The holding company itself</option>
+            <option value="group">The whole group</option>
+          </Select>
+        </Field>
+      )}
+      {unit && !forGroup && (options?.orgUnits.some((o) => o.legalId === unit.legalId) ?? false) && (
+        <Field label="For which unit (optional)" htmlFor="rq-unit" hint="The service unit or component unit that needs it">
+          <Select id="rq-unit" value={orgUnitId} onChange={(e) => setOrgUnitId(e.target.value)}>
+            <option value="">The company as a whole</option>
+            {options?.orgUnits
+              .filter((o) => o.legalId === unit.legalId)
+              .map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.name} ({o.type === "service" ? "service unit" : "component unit"})
+                </option>
+              ))}
+          </Select>
+        </Field>
+      )}
       <Field label="Goods or services" htmlFor="rq-cat">
         <Select id="rq-cat" value={category} onChange={(e) => setCategory(e.target.value as ProcCategory)}>
           {ProcCategory.options.map((c) => (

@@ -51,6 +51,8 @@ export const procRequisitions = sqliteTable("proc_requisitions", {
   lines: text("lines").notNull().default("[]"),
   estimatePesewas: integer("estimate_pesewas").notNull(),
   costCentre: text("cost_centre").notNull().default(""),
+  orgUnitId: text("org_unit_id"),
+  forGroup: integer("for_group").notNull().default(0),
   neededBy: text("needed_by"),
   method: text("method", { enum: ["petty", "rfq", "rft", "rfp", "direct", "call_off"] }).notNull(),
   directGround: text("direct_ground", { enum: ["sole_source", "compatibility", "emergency", "specialist", "failed_competition"] }),

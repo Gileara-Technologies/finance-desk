@@ -91,6 +91,10 @@ export type ProcPolicyView = z.infer<typeof ProcPolicyView>;
 
 export const ProcOptions = z.object({
   units: z.array(z.object({ id: z.string(), name: z.string(), path: z.array(z.string()), legalId: z.string(), role: z.string(), team: z.boolean() })),
+  /** A company's service units and component units, which a requisition can be raised for. */
+  orgUnits: z.array(z.object({ id: z.string(), name: z.string(), type: z.enum(["service", "component"]), legalId: z.string() })),
+  /** The holding company, which can also buy for the whole group. */
+  holdingId: z.string().nullable(),
   team: z.boolean(),
   people: z.array(z.object({ email: z.string(), name: z.string() })),
 });
@@ -108,6 +112,10 @@ export const RequisitionInput = z.object({
   justification: text(2000).min(5, "Say why it is needed"),
   lines: z.array(ProcLine).min(1, "Add what is needed").max(30),
   costCentre: text(60).optional().default(""),
+  /** The service or component unit of the company it is raised for. */
+  orgUnitId: z.string().optional().default(""),
+  /** A holding-company purchase that serves every company in the group. */
+  forGroup: z.boolean().optional().default(false),
   neededBy: optionalDate,
   /** Blank: Centra suggests the method from the value. */
   method: z.union([ProcMethod, z.literal("")]).optional().default(""),
@@ -133,6 +141,11 @@ export const Requisition = z.object({
   suggestedMethod: ProcMethod,
   method: ProcMethod,
   costCentre: z.string(),
+  orgUnitId: z.string().nullable(),
+  orgUnitName: z.string().nullable(),
+  /** Who it is for, in words: "Gileara", "Studio, a unit of Gileara", "The whole group". */
+  forLabel: z.string(),
+  forGroup: z.boolean(),
   neededBy: z.string().nullable(),
   directGround: DirectGround.nullable(),
   directEvidence: z.string(),
