@@ -66,7 +66,7 @@ export async function requestNotices(
 ticketsCoreApi.get("/activity", async (c) => {
   const { env, tree, access } = c.get("ctx");
   const q = c.req.query();
-  return json(await listActivity(env, tree, access, { unitId: q.unit || undefined, recordId: q.record || undefined, limit: Number(q.limit) || 30 }));
+  return json(await listActivity(env, tree, access, { unitId: q.unit || undefined, recordId: q.record || undefined, limit: Number(q.limit) || 30, business: q.scope === "business" }));
 });
 
 ticketsCoreApi.get("/search", async (c) => {

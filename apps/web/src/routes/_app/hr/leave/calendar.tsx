@@ -140,7 +140,13 @@ function Calendar() {
               <h2 className="px-5 py-3 text-sm font-semibold text-text">
                 {MONTHS[month]} {year}
               </h2>
-              {away.length === 0 && holidays.length === 0 ? (
+              {holidays.length > 0 && (
+                <p className="border-t border-border px-5 py-2.5 text-xs text-muted">
+                  <span className="font-medium text-text">Public holidays: </span>
+                  {holidays.map((h) => `${h.name} (${show(h.day)})`).join(", ")}
+                </p>
+              )}
+              {away.length === 0 ? (
                 <EmptyState compact title="Nobody you can see is on leave this month." />
               ) : (
                 <div>
@@ -155,15 +161,6 @@ function Calendar() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
-                      {holidays.map((h) => (
-                        <tr key={h.day + h.name}>
-                          <td className="px-5 py-2.5 font-medium text-text">{h.name}</td>
-                          <td className="px-5 py-2.5 text-muted">Public holiday</td>
-                          <td className="px-5 py-2.5">{show(h.day)}</td>
-                          <td className="px-5 py-2.5">{show(h.day)}</td>
-                          <td className="px-5 py-2.5 text-muted">–</td>
-                        </tr>
-                      ))}
                       {away.map((a) => (
                         <tr key={a.requestId}>
                           <td className="px-5 py-2.5 font-medium text-text">{a.employeeName}</td>

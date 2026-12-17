@@ -53,9 +53,7 @@ function MyReviewsPage() {
               )}
             </FlatSection>
 
-            <FlatSection title="Goals" badge={<Badge>{data.goals.length}</Badge>}>
-              <GoalList goals={data.goals} people={goalPeople} showPerson={data.team.length > 0} />
-            </FlatSection>
+            <GoalList goals={data.goals} people={goalPeople} showPerson={data.team.length > 0} />
           </>
         )}
       </PageBody>

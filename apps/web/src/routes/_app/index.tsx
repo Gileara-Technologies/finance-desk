@@ -30,7 +30,7 @@ function Hub() {
   const tracker = useQuery({ queryKey: ["tracker"], queryFn: () => api("GET /api/tracker") });
   const activity = useQuery({
     queryKey: ["activity", "hub"],
-    queryFn: () => api("GET /api/activity", { query: { limit: "30" } }),
+    queryFn: () => api("GET /api/activity", { query: { limit: "30", scope: "business" } }),
     refetchInterval: 60_000,
   });
 
@@ -323,7 +323,7 @@ function Hub() {
                 />
               </div>
               <RecentActivityList
-                items={(activityFilter === "ai" ? activityItems.filter(isAiActivity) : activityItems).slice(0, 5)}
+                items={(activityFilter === "ai" ? activityItems.filter(isAiActivity) : activityItems).slice(0, 8)}
                 isLoading={activity.isLoading}
                 emptyMessage={activityFilter === "ai" ? "No recent activity done with Centra AI." : "No recent activity yet."}
               />

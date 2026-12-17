@@ -9,7 +9,8 @@ import { StatStripSkeleton, TableSkeleton } from "@/components/ui/skeleton";
 import type { GroupUnit, Unit } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Building2, Download, ExternalLink, Image as ImageIcon, Plus, Users } from "lucide-react";
+import * as Menu from "@radix-ui/react-dropdown-menu";
+import { Building2, Download, ExternalLink, Image as ImageIcon, MoreHorizontal, Plus, Users } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, rememberUnit } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -260,20 +261,25 @@ function GroupPage() {
         key: "open",
         header: "Open",
         align: "right",
-        minWidth: 140,
+        minWidth: 64,
         hideable: false,
         render: (u) => (
-          <div className="inline-flex items-center gap-2 text-xs">
-            <button type="button" onClick={() => switchUnit(u.id, "/finance/invoices")} className="text-accent hover:underline">
-              Invoices
-            </button>
-            <button type="button" onClick={() => switchUnit(u.id, "/finance/expenditure")} className="text-accent hover:underline">
-              Spend
-            </button>
-            <button type="button" onClick={() => switchUnit(u.id, "/finance/budget")} className="text-accent hover:underline">
-              Budget
-            </button>
-          </div>
+          <Menu.Root>
+            <Menu.Trigger asChild>
+              <Button type="button" size="sm" variant="ghost" aria-label={`Open ${u.name}`} className="text-muted hover:text-text">
+                <MoreHorizontal className="h-4 w-4" aria-hidden />
+              </Button>
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Content align="end" sideOffset={6} collisionPadding={8} className="z-50 min-w-40 rounded-lg border border-border bg-surface p-1 shadow-lg">
+                {([["Invoices", "/finance/invoices"], ["Spend", "/finance/expenditure"], ["Budget", "/finance/budget"]] as const).map(([label, to]) => (
+                  <Menu.Item key={to} onSelect={() => switchUnit(u.id, to)} className="flex cursor-pointer items-center rounded-md px-3 py-2 text-sm text-text outline-none data-[highlighted]:bg-surface-2">
+                    {label}
+                  </Menu.Item>
+                ))}
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu.Root>
         ),
       },
     ];

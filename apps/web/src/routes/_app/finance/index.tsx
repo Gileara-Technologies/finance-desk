@@ -1,4 +1,4 @@
-import type { ActivityItem, FinanceHome, Insights, TrackerItem } from "@finance-desk/contracts";
+import type { FinanceHome, Insights, TrackerItem } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -12,7 +12,6 @@ import {
   Wallet,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { AiActivityBadge, AiActivityFilter, isAiActivity, type ActivityFilterMode } from "@/components/AiAudit";
 import { DonutChart, MiniBarChart } from "@/components/charts";
 import { ChartFrame, MonthChart } from "@/components/charts/MonthChart";
 import {
@@ -91,21 +90,7 @@ function formatAge(days: number): string {
   return `${days}d`;
 }
 
-function formatActivityTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const now = new Date();
-  const sameDay =
-    d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
-  if (sameDay) {
-    return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(d);
-  }
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" }).format(d);
-}
-
-/** Your day in Finance: CFO cockpit with flush KPIs, waiting queue, chronological activity ledger, and inspector rail. */
+/** Your day in Finance: CFO cockpit with flush KPIs, waiting queue, and inspector rail. */
 function FinanceHomePage() {
   const me = useMe().data;
   const unit = useCurrentUnit();
@@ -302,7 +287,6 @@ function FinanceHomePage() {
 
             {rank !== 1 && <WaitingTable home={home} />}
 
-            <ActivityLedger items={home.activity} currentUnitId={home.unit.id} />
           </SplitCanvas>
         )}
 
@@ -509,71 +493,6 @@ function WaitingTable({ home }: { home: FinanceHome }) {
             </tbody>
           </table>
         </div>
-      )}
-    </FlatSection>
-  );
-}
-
-function ActivityLedger({ items, currentUnitId }: { items: ActivityItem[]; currentUnitId: string }) {
-  const [filter, setFilter] = useState<ActivityFilterMode>("all");
-  const aiCount = items.filter(isAiActivity).length;
-  const visible = filter === "ai" ? items.filter(isAiActivity) : items;
-
-  return (
-    <FlatSection
-      title="Recent financial activity"
-      badge={
-        visible.length > 0 ? (
-          <span className="text-xs font-normal tabular-nums text-muted">{visible.length}</span>
-        ) : undefined
-      }
-      action={
-        <AiActivityFilter value={filter} onChange={setFilter} aiCount={aiCount} />
-      }
-    >
-      {visible.length === 0 ? (
-        <div className="py-8">
-          <EmptyState
-            compact
-            title={filter === "ai" ? "No financial activity done with AI yet" : "No recent activity"}
-            description={
-              filter === "ai"
-                ? "Invoices, quotes, and expenses created or submitted through Centra AI will appear here."
-                : "New invoices, approvals, and payments will appear here."
-            }
-          />
-        </div>
-      ) : (
-        <ul className="divide-y divide-border">
-          {visible.map((a) => {
-            const doneWithAi = isAiActivity(a);
-            return (
-              <li
-                key={a.id}
-                className="flex items-center justify-between gap-4 px-5 py-3 text-[13px] transition-colors hover:bg-surface-2/40 md:px-6"
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent/70" aria-hidden="true" />
-                  <span className="line-clamp-2 min-w-0 text-text" title={a.summary}>
-                    {a.summary}
-                  </span>
-                  {doneWithAi && <AiActivityBadge />}
-                  <span className="hidden shrink-0 text-xs text-muted sm:inline">
-                    {a.actorName || a.actor}
-                    {a.unitId && a.unitId !== currentUnitId && a.unitName ? ` · ${a.unitName}` : ""}
-                  </span>
-                </div>
-                <time
-                  dateTime={a.at}
-                  title={new Date(a.at).toLocaleString("en-GB")}
-                  className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted"
-                >
-                  {formatActivityTime(a.at)}
-                </time>
-              </li>
-            );
-          })}
-        </ul>
       )}
     </FlatSection>
   );

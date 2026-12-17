@@ -38,8 +38,11 @@ interface ActivityRow {
   name: string | null;
 }
 
+/** Admin and record-keeping events: who was added where, settings changed, HR changes. Home hides these; the audit view keeps them. */
+const SYSTEM_KINDS = ["org", "people", "settings", "hr", "navigate", "invalid"];
+
 /** Recent activity on the units the person can see (optionally one unit and the units beneath it, or one record). */
-export async function listActivity(env: Env, tree: Tree, access: Map<string, Role>, opts: { unitId?: string; recordId?: string; limit?: number }) {
+export async function listActivity(env: Env, tree: Tree, access: Map<string, Role>, opts: { unitId?: string; recordId?: string; limit?: number; business?: boolean }) {
   const limit = Math.min(Math.max(Number(opts.limit) || 30, 1), 100);
   let ids = [...access.keys()];
   if (opts.unitId) {
@@ -48,7 +51,7 @@ export async function listActivity(env: Env, tree: Tree, access: Map<string, Rol
   }
   if (!ids.length) return { activity: [] };
   const marks = ids.map(() => "?").join(",");
-  const byRecord = opts.recordId ? " AND a.record_id = ?" : "";
+  const byRecord = (opts.recordId ? " AND a.record_id = ?" : "") + (opts.business ? ` AND a.kind NOT IN (${SYSTEM_KINDS.map((k) => `'${k}'`).join(",")})` : "");
   const { results } = await env.DB.prepare(
     `SELECT a.id, a.entity_id, a.kind, a.record_id, a.action, a.summary, a.actor, a.at, u.name
        FROM activity a LEFT JOIN users u ON lower(u.email) = lower(a.actor)

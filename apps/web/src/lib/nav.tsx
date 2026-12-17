@@ -107,6 +107,7 @@ function centraNav(isAdmin: boolean): NavItem[] {
       : []),
     { label: "Your profile", icon: icon(User), to: "/profile", group: "You", module: "centra", keywords: ["account", "digest", "passkey"] },
     { label: "What's new", icon: icon(Megaphone), to: "/changes", group: "You", module: "centra", keywords: ["changelog", "releases", "updates"] },
+    { label: "Feedback", icon: icon(MessageSquarePlus), to: "/feedback", group: "You", module: "centra", keywords: ["bug", "report", "idea", "suggestion"] },
     { label: "Help", icon: icon(CircleHelp), to: "/help", group: "You", module: "centra", keywords: ["docs", "guide", "support"] },
   ];
 }
@@ -116,7 +117,7 @@ function hrNav(keepsRecords: boolean): NavItem[] {
     { label: "Overview", icon: icon(Home), to: "/hr", group: "Me", module: "hr", exact: true },
     { label: "My record", icon: icon(IdCard), to: "/hr/me", group: "Me", module: "hr" },
     { label: "My leave", icon: icon(TreePalm), to: "/hr/leave", group: "Me", module: "hr", keywords: ["vacation", "time off", "pto"] },
-    { label: "My tasks", icon: icon(ListTodo), to: "/hr/tasks", group: "Me", module: "hr" },
+    { label: "Onboarding tasks", icon: icon(ListTodo), to: "/hr/tasks", group: "Me", module: "hr" },
     { label: "My training", icon: icon(GraduationCap), to: "/hr/training/me", group: "Me", module: "hr" },
     { label: "Organogram", icon: icon(Network), to: "/hr/organogram", group: "Organisation", module: "hr", keywords: ["org chart", "structure", "canvas"] },
     { label: "Departments and teams", icon: icon(Building), to: "/hr/departments", group: "Organisation", module: "hr", keywords: ["org units", "service units", "component units"] },
@@ -214,7 +215,6 @@ function projectsNav(): NavItem[] {
     { label: "Roadmap", icon: icon(CalendarRange), to: "/projects/roadmap", group: "Planning", module: "projects", keywords: ["timeline", "milestones"] },
     { label: "Teams", icon: icon(UsersRound), to: "/projects/teams", group: "Planning", module: "projects" },
     { label: "Notifications", icon: icon(Bell), to: "/projects/notifications", group: "Workspace", module: "projects" },
-    { label: "Feedback", icon: icon(MessageSquarePlus), to: "/projects/feedback", group: "Workspace", module: "projects" },
   ];
 }
 

@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
+import { FlatSection } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -172,18 +173,17 @@ function Write({ review: r, part, onClose }: { review: Review; part: "self" | "m
 
 const GOAL_TONE = { open: "neutral", met: "ok", partly_met: "warn", missed: "danger", dropped: "neutral" } as const;
 
-/** Goals, with adding for the people this person may set goals for. */
-export function GoalList({ goals, people, showPerson }: { goals: Goal[]; people: { id: string; name: string }[]; showPerson?: boolean }) {
+/** Goals, with adding for the people this person may set goals for. The add button sits in the header, beside the title. */
+export function GoalList({ goals, people, showPerson, frame = "section" }: { goals: Goal[]; people: { id: string; name: string }[]; showPerson?: boolean; frame?: "section" | "inline" }) {
   const [editing, setEditing] = useState<Goal | "new" | null>(null);
-  return (
+  const add =
+    people.length > 0 ? (
+      <Button variant="secondary" size="sm" onClick={() => setEditing("new")}>
+        <Plus className="h-4 w-4" /> Add a goal
+      </Button>
+    ) : null;
+  const body = (
     <>
-      {people.length > 0 && (
-        <div className="px-5 pb-3">
-          <Button variant="secondary" size="sm" onClick={() => setEditing("new")}>
-            <Plus className="h-4 w-4" /> Add a goal
-          </Button>
-        </div>
-      )}
       {goals.length === 0 && <p className="px-5 pb-4 text-sm text-muted">No goals yet.</p>}
       <ul>
         {goals.map((g) => (
@@ -211,6 +211,22 @@ export function GoalList({ goals, people, showPerson }: { goals: Goal[]; people:
       </ul>
       {editing && <GoalDialog goal={editing === "new" ? null : editing} people={people} onClose={() => setEditing(null)} />}
     </>
+  );
+  if (frame === "inline") {
+    return (
+      <>
+        <div className="flex items-center justify-between gap-3 border-t border-border px-5 pt-3 pb-2">
+          <p className="text-sm font-medium">Goals</p>
+          {add}
+        </div>
+        {body}
+      </>
+    );
+  }
+  return (
+    <FlatSection title="Goals" badge={<Badge>{goals.length}</Badge>} action={add}>
+      {body}
+    </FlatSection>
   );
 }
 

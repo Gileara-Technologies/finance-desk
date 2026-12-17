@@ -34,8 +34,8 @@ import { errMessage } from "@/lib/projects";
 import { useCurrentUnit } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
-export const Route = createFileRoute("/_app/projects/feedback")({
-  component: ProjectsFeedbackPage,
+export const Route = createFileRoute("/_app/feedback")({
+  component: FeedbackPage,
 });
 
 type FeedbackTab = "submit" | "inbox";
@@ -79,7 +79,7 @@ function formatDateTime(iso: string) {
   });
 }
 
-function ProjectsFeedbackPage() {
+function FeedbackPage() {
   const qc = useQueryClient();
   const unit = useCurrentUnit();
   const entityId = unit?.id || undefined;
@@ -158,7 +158,7 @@ function ProjectsFeedbackPage() {
       setTitle("");
       setPagePath("");
       setDescription("");
-      setSubmitNotice("Thanks. Your feedback has been sent to the Centra Projects team.");
+      setSubmitNotice("Thanks. Your feedback has been sent to the Centra team.");
       toast("Feedback submitted.");
       void qc.invalidateQueries({ queryKey: ["projects", "feedback"] });
     },
