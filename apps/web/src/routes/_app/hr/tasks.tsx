@@ -5,17 +5,17 @@ import { Badge } from "@/components/ui/badge";
 import { StatStripSkeleton, TableSkeleton } from "@/components/ui/skeleton";
 import { day, useMyTasks } from "@/lib/hr";
 
-export const Route = createFileRoute("/_app/hr/tasks")({ component: MyTasks });
+export const Route = createFileRoute("/_app/hr/tasks")({ component: OnboardingTasks });
 
 /** Onboarding and exit steps waiting for the signed-in person, and their own checklists. */
-function MyTasks() {
+function OnboardingTasks() {
   const { data, isLoading, error } = useMyTasks();
   const overdueCount = data?.tasks.filter((t) => t.overdue).length ?? 0;
 
   return (
     <PageShell>
       <PageHeader
-        title="My tasks"
+        title="Onboarding tasks"
         badge={
           data ? (
             <Badge tone={overdueCount ? "warn" : data.tasks.length ? "neutral" : "ok"}>{data.tasks.length}</Badge>

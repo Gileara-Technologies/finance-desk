@@ -8,14 +8,39 @@ import {
   type PmFeedbackStatus,
 } from "@finance-desk/contracts";
 import { InvoiceError, normaliseEmail } from "@finance-desk/core";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { logActivity } from "../activity";
 import type { Env } from "../env";
 import { valid, type AppEnv } from "../hono";
 import { json, nowIso } from "../http";
-import { escapeLike, pmScope, resolvePeopleMap } from "./helpers";
+import { accessView } from "../access";
+import { companyUnits } from "../payables";
+import { escapeLike, resolvePeopleMap } from "./helpers";
 
 export const feedbackApi = new Hono<AppEnv>();
+
+/**
+ * Feedback belongs to Centra as a whole, so anyone with a role on a company can send it from Home, with or without Projects.
+ * Managers and admins on that company see and triage everything; everyone else sees their own.
+ */
+async function feedbackScope(c: Context<AppEnv>, requestedEntityId?: string) {
+  const { env, tree, email, request, access } = c.get("ctx");
+  const norm = normaliseEmail(email);
+  const view = await accessView(env, tree, email);
+  // Anyone who can sign in has a finance-style membership, a company role, or a module role; any of them counts.
+  const { results: held } = await env.DB.prepare("SELECT DISTINCT entity_id FROM module_roles WHERE email_norm = ?").bind(norm).all<{ entity_id: string }>();
+  const present = new Set<string>([...access.keys(), ...view.keys()]);
+  for (const h of held) if (tree.byId.has(h.entity_id)) for (const u of tree.subtree(h.entity_id)) present.add(u.id);
+  if (!present.size) throw new InvoiceError("You do not have access to Centra", 403);
+  const target = requestedEntityId || c.req.query("entityId") || c.req.query("unitId") || request.headers.get("X-Unit") || "";
+  if (target && !tree.byId.has(target)) throw new InvoiceError("That company or unit does not exist", 404);
+  const entityId = companyUnits(tree, target || [...present][0]).legalId;
+  const { unitIds } = companyUnits(tree, entityId);
+  const here = [entityId, ...unitIds].filter((id) => present.has(id));
+  if (!here.length) throw new InvoiceError("You have no role on that company", 403);
+  const canManage = here.some((id) => access.get(id) === "admin" || view.get(id)?.role === "manager" || view.get(id)?.role === "admin");
+  return { env, actor: email, actorNorm: norm, entityId, canManage };
+}
 
 interface FeedbackRow {
   id: string;
@@ -65,8 +90,8 @@ async function hydrateFeedback(env: Env, rows: FeedbackRow[]): Promise<PmFeedbac
 // GET /api/projects/feedback
 // Staff/leads see their own submissions; managers/admins see all submissions for the company.
 feedbackApi.get("/feedback", async (c) => {
-  const scope = await pmScope(c);
-  const canManage = scope.isManager || scope.isAdmin;
+  const scope = await feedbackScope(c);
+  const canManage = scope.canManage;
 
   const status = (c.req.query("status") || "").trim();
   const category = (c.req.query("category") || "").trim();
@@ -112,10 +137,10 @@ feedbackApi.get("/feedback", async (c) => {
 });
 
 // POST /api/projects/feedback
-// Any Centra Projects user can submit product feedback or a bug report.
+// Anyone with a role on the company can submit product feedback or a bug report.
 feedbackApi.post("/feedback", async (c) => {
   const input = await valid(c.get("ctx").request, CreatePmFeedbackInput);
-  const scope = await pmScope(c, input.entityId);
+  const scope = await feedbackScope(c, input.entityId);
 
   const id = crypto.randomUUID();
   const now = nowIso();
@@ -156,9 +181,9 @@ feedbackApi.patch("/feedback/:id", async (c) => {
     .first<FeedbackRow>();
   if (!existing) throw new InvoiceError("Feedback item not found", 404);
 
-  const scope = await pmScope(c, existing.entity_id);
-  if (!scope.isManager && !scope.isAdmin) {
-    throw new InvoiceError("Triaging or resolving feedback requires the Projects manager or admin role", 403);
+  const scope = await feedbackScope(c, existing.entity_id);
+  if (!scope.canManage) {
+    throw new InvoiceError("Triaging or resolving feedback needs the Manager or Admin role", 403);
   }
 
   const input = await valid(c.get("ctx").request, UpdatePmFeedbackInput);

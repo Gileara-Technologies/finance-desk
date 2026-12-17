@@ -31,8 +31,7 @@ export function PersonReviews({ employeeId, name }: { employeeId: string; name: 
           <ReviewItem key={r.id} review={r} />
         ))}
       </ul>
-      <p className="border-t border-border px-5 pt-4 pb-2 text-sm font-medium">Goals</p>
-      <GoalList goals={data.goals} people={canEditGoals ? [{ id: employeeId, name }] : []} />
+      <GoalList frame="inline" goals={data.goals} people={canEditGoals ? [{ id: employeeId, name }] : []} />
     </Card>
   );
 }

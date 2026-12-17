@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as SigninRouteImport } from './routes/signin'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppChangesRouteImport } from './routes/_app/changes'
+import { Route as AppFeedbackRouteImport } from './routes/_app/feedback'
 import { Route as AppHelpRouteImport } from './routes/_app/help'
 import { Route as AppIntegrationsRouteImport } from './routes/_app/integrations'
 import { Route as AppOrgRouteImport } from './routes/_app/org'
@@ -81,7 +82,6 @@ import { Route as AppProcurementSuppliersRouteImport } from './routes/_app/procu
 import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects/index'
 import { Route as AppProjectsArchiveRouteImport } from './routes/_app/projects/archive'
 import { Route as AppProjectsBoardRouteImport } from './routes/_app/projects/board'
-import { Route as AppProjectsFeedbackRouteImport } from './routes/_app/projects/feedback'
 import { Route as AppProjectsMyPeopleRouteImport } from './routes/_app/projects/my-people'
 import { Route as AppProjectsNotificationsRouteImport } from './routes/_app/projects/notifications'
 import { Route as AppProjectsProjectsRouteImport } from './routes/_app/projects/projects'
@@ -132,6 +132,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppChangesRoute = AppChangesRouteImport.update({
   id: '/changes',
   path: '/changes',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFeedbackRoute = AppFeedbackRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
   getParentRoute: () => AppRoute,
 } as any)
 const AppHelpRoute = AppHelpRouteImport.update({
@@ -477,11 +482,6 @@ const AppProjectsBoardRoute = AppProjectsBoardRouteImport.update({
   path: '/projects/board',
   getParentRoute: () => AppRoute,
 } as any)
-const AppProjectsFeedbackRoute = AppProjectsFeedbackRouteImport.update({
-  id: '/projects/feedback',
-  path: '/projects/feedback',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppProjectsMyPeopleRoute = AppProjectsMyPeopleRouteImport.update({
   id: '/projects/my-people',
   path: '/projects/my-people',
@@ -653,6 +653,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/signin': typeof SigninRoute
   '/changes': typeof AppChangesRoute
+  '/feedback': typeof AppFeedbackRoute
   '/help': typeof AppHelpRoute
   '/integrations': typeof AppIntegrationsRoute
   '/org': typeof AppOrgRoute
@@ -716,7 +717,6 @@ export interface FileRoutesByFullPath {
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/projects/archive': typeof AppProjectsArchiveRoute
   '/projects/board': typeof AppProjectsBoardRoute
-  '/projects/feedback': typeof AppProjectsFeedbackRoute
   '/projects/my-people': typeof AppProjectsMyPeopleRoute
   '/projects/notifications': typeof AppProjectsNotificationsRoute
   '/projects/projects': typeof AppProjectsProjectsRoute
@@ -758,6 +758,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/signin': typeof SigninRoute
   '/changes': typeof AppChangesRoute
+  '/feedback': typeof AppFeedbackRoute
   '/help': typeof AppHelpRoute
   '/integrations': typeof AppIntegrationsRoute
   '/org': typeof AppOrgRoute
@@ -822,7 +823,6 @@ export interface FileRoutesByTo {
   '/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/projects/archive': typeof AppProjectsArchiveRoute
   '/projects/board': typeof AppProjectsBoardRoute
-  '/projects/feedback': typeof AppProjectsFeedbackRoute
   '/projects/my-people': typeof AppProjectsMyPeopleRoute
   '/projects/notifications': typeof AppProjectsNotificationsRoute
   '/projects/projects': typeof AppProjectsProjectsRoute
@@ -866,6 +866,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/signin': typeof SigninRoute
   '/_app/changes': typeof AppChangesRoute
+  '/_app/feedback': typeof AppFeedbackRoute
   '/_app/help': typeof AppHelpRoute
   '/_app/integrations': typeof AppIntegrationsRoute
   '/_app/org': typeof AppOrgRoute
@@ -930,7 +931,6 @@ export interface FileRoutesById {
   '/_app/procurement/suppliers': typeof AppProcurementSuppliersRoute
   '/_app/projects/archive': typeof AppProjectsArchiveRoute
   '/_app/projects/board': typeof AppProjectsBoardRoute
-  '/_app/projects/feedback': typeof AppProjectsFeedbackRoute
   '/_app/projects/my-people': typeof AppProjectsMyPeopleRoute
   '/_app/projects/notifications': typeof AppProjectsNotificationsRoute
   '/_app/projects/projects': typeof AppProjectsProjectsRoute
@@ -975,6 +975,7 @@ export interface FileRouteTypes {
     | '/'
     | '/signin'
     | '/changes'
+    | '/feedback'
     | '/help'
     | '/integrations'
     | '/org'
@@ -1038,7 +1039,6 @@ export interface FileRouteTypes {
     | '/procurement/suppliers'
     | '/projects/archive'
     | '/projects/board'
-    | '/projects/feedback'
     | '/projects/my-people'
     | '/projects/notifications'
     | '/projects/projects'
@@ -1080,6 +1080,7 @@ export interface FileRouteTypes {
   to:
     | '/signin'
     | '/changes'
+    | '/feedback'
     | '/help'
     | '/integrations'
     | '/org'
@@ -1144,7 +1145,6 @@ export interface FileRouteTypes {
     | '/procurement/suppliers'
     | '/projects/archive'
     | '/projects/board'
-    | '/projects/feedback'
     | '/projects/my-people'
     | '/projects/notifications'
     | '/projects/projects'
@@ -1187,6 +1187,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/signin'
     | '/_app/changes'
+    | '/_app/feedback'
     | '/_app/help'
     | '/_app/integrations'
     | '/_app/org'
@@ -1251,7 +1252,6 @@ export interface FileRouteTypes {
     | '/_app/procurement/suppliers'
     | '/_app/projects/archive'
     | '/_app/projects/board'
-    | '/_app/projects/feedback'
     | '/_app/projects/my-people'
     | '/_app/projects/notifications'
     | '/_app/projects/projects'
@@ -1332,6 +1332,13 @@ declare module '@tanstack/react-router' {
       path: '/changes'
       fullPath: '/changes'
       preLoaderRoute: typeof AppChangesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/feedback': {
+      id: '/_app/feedback'
+      path: '/feedback'
+      fullPath: '/feedback'
+      preLoaderRoute: typeof AppFeedbackRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/help': {
@@ -1810,13 +1817,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsBoardRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/projects/feedback': {
-      id: '/_app/projects/feedback'
-      path: '/projects/feedback'
-      fullPath: '/projects/feedback'
-      preLoaderRoute: typeof AppProjectsFeedbackRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/_app/projects/my-people': {
       id: '/_app/projects/my-people'
       path: '/projects/my-people'
@@ -2068,6 +2068,7 @@ const AppProjectsTeamsRouteWithChildren =
 
 interface AppRouteChildren {
   AppChangesRoute: typeof AppChangesRoute
+  AppFeedbackRoute: typeof AppFeedbackRoute
   AppHelpRoute: typeof AppHelpRoute
   AppIntegrationsRoute: typeof AppIntegrationsRoute
   AppOrgRoute: typeof AppOrgRoute
@@ -2128,7 +2129,6 @@ interface AppRouteChildren {
   AppProcurementSuppliersRoute: typeof AppProcurementSuppliersRoute
   AppProjectsArchiveRoute: typeof AppProjectsArchiveRoute
   AppProjectsBoardRoute: typeof AppProjectsBoardRoute
-  AppProjectsFeedbackRoute: typeof AppProjectsFeedbackRoute
   AppProjectsMyPeopleRoute: typeof AppProjectsMyPeopleRoute
   AppProjectsNotificationsRoute: typeof AppProjectsNotificationsRoute
   AppProjectsProjectsRoute: typeof AppProjectsProjectsRoute
@@ -2164,6 +2164,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppChangesRoute: AppChangesRoute,
+  AppFeedbackRoute: AppFeedbackRoute,
   AppHelpRoute: AppHelpRoute,
   AppIntegrationsRoute: AppIntegrationsRoute,
   AppOrgRoute: AppOrgRoute,
@@ -2224,7 +2225,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppProcurementSuppliersRoute: AppProcurementSuppliersRoute,
   AppProjectsArchiveRoute: AppProjectsArchiveRoute,
   AppProjectsBoardRoute: AppProjectsBoardRoute,
-  AppProjectsFeedbackRoute: AppProjectsFeedbackRoute,
   AppProjectsMyPeopleRoute: AppProjectsMyPeopleRoute,
   AppProjectsNotificationsRoute: AppProjectsNotificationsRoute,
   AppProjectsProjectsRoute: AppProjectsProjectsRoute,

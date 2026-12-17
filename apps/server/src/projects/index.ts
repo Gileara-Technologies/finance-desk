@@ -63,8 +63,6 @@ for (const path of [
   "/tasks/*",
   "/my-tasks",
   "/archive",
-  "/feedback",
-  "/feedback/*",
 ]) {
   projectsApi.use(path, gate);
 }

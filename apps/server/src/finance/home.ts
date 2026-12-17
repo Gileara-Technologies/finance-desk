@@ -1,7 +1,6 @@
 // Finance home in one trip: what the old home page gathered with six calls (invoices, expenses, group,
-// tracker, activity, VAT), worked out here for the unit the person is working in.
+// tracker, VAT), worked out here for the unit the person is working in.
 import type { FinanceHome } from "@finance-desk/contracts";
-import { listActivity } from "../activity";
 import type { Env } from "../env";
 import { groupSummary } from "../group";
 import { Store } from "../store";
@@ -20,7 +19,7 @@ export async function financeHome(env: Env, tree: Tree, access: Map<string, Role
   const year = new Date().getUTCFullYear();
   const store = new Store(env, tree, unitId);
 
-  const [group, listing, counts, track, activity, vat] = await Promise.all([
+  const [group, listing, counts, track, vat] = await Promise.all([
     groupSummary(env, tree, access),
     store.listInvoices({ limit: 1 }),
     env.DB.prepare(
@@ -29,7 +28,6 @@ export async function financeHome(env: Env, tree: Tree, access: Map<string, Role
       .bind(me, year, unitId)
       .all<{ status: string; mine: number; this_year: number; n: number }>(),
     tracker(env, tree, access, email),
-    listActivity(env, tree, access, { unitId, limit: 8 }),
     finance ? vatFor(env, tree, store, unitId) : Promise.resolve(null),
   ]);
 
@@ -48,7 +46,7 @@ export async function financeHome(env: Env, tree: Tree, access: Map<string, Role
       paid: sum((r) => Boolean(r.mine) && Boolean(r.this_year) && (r.status === "paid" || r.status === "reconciled")),
     },
     waiting: { count: waiting.length, items: waiting.slice(0, 8).map((i) => ({ ...i })) },
-    activity: activity.activity,
+    activity: [], // recent activity now lives on Centra Home
     vat,
   };
 }

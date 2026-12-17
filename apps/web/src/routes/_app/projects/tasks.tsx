@@ -490,9 +490,14 @@ function ProjectsTasksPage() {
         icon={<ListChecks />}
         title="All tasks"
         actions={
-          <Button size="sm" onClick={() => setCreateOpen(true)} disabled={!options}>
-            <Plus className="h-4 w-4" /> New task
-          </Button>
+          <>
+            <Button variant="secondary" size="sm" onClick={() => void handleExportCsv()} disabled={filtered.length === 0}>
+              <Download className="h-4 w-4" aria-hidden /> Export CSV
+            </Button>
+            <Button size="sm" onClick={() => setCreateOpen(true)} disabled={!options}>
+              <Plus className="h-4 w-4" /> New task
+            </Button>
+          </>
         }
         tabs={
           <SectionTabs<TabId>
@@ -518,18 +523,7 @@ function ProjectsTasksPage() {
       />
 
       <PageBody flush>
-        <FilterBar
-          actions={
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void handleExportCsv()}
-              disabled={filtered.length === 0}
-            >
-              <Download className="h-4 w-4" aria-hidden /> Export CSV
-            </Button>
-          }
-        >
+        <FilterBar>
           <Field label="Search" htmlFor="tasks-search" className="cx-wide min-w-[200px] flex-1">
             <Input
               id="tasks-search"
@@ -575,7 +569,7 @@ function ProjectsTasksPage() {
               className="h-8"
             />
           </Field>
-          <Field label="Department" htmlFor="tasks-dept" className="min-w-[170px]">
+          <Field label="Department" htmlFor="tasks-dept" className="min-w-[170px] basis-full!">
             <Combobox
               id="tasks-dept"
               aria-label="Filter by department"
