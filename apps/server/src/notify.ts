@@ -118,7 +118,8 @@ export async function notify(env: Env, recipients: string[], notice: Notice, exc
       .bind(...chosen.map((p) => p.norm))
       .all<{ email_norm: string; digest: string; notice_prefs: string }>();
     const category = categoryOf(notice);
-    const noEmail = new Set(prefs.filter((r) => r.digest === "daily" || cleanNoticePrefs(r.notice_prefs)[category] === "app").map((r) => r.email_norm));
+    // Security alerts go out at once, whatever the person chose for ordinary notices.
+    const noEmail = new Set(notice.kind === "security" ? [] : prefs.filter((r) => r.digest === "daily" || cleanNoticePrefs(r.notice_prefs)[category] === "app").map((r) => r.email_norm));
     // The in-app notices are already saved; emailing and pushing them is slow external I/O
     // (Resend, web push), so on the request path it runs after the answer (env.defer). The
     // nightly jobs have no answer to hold up, so there it is awaited; and a caller whose whole

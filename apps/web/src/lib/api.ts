@@ -46,9 +46,12 @@ export const UNAUTHORISED_EVENT = "centra:unauthorised";
 let signingOut = false;
 /** True once the person asked to sign out, so late refusals are not taken for an ended session. */
 export const isSigningOut = () => signingOut;
-function noteStatus(path: string, status: number) {
+/** Said when the server holds this sign-in to the passkey rule; its detail is "enroll" or "signin" (components/PasskeyGate.tsx). */
+export const PASSKEY_EVENT = "centra:passkey";
+function noteStatus(path: string, status: number, data?: Record<string, unknown>) {
   // Only /api: a wrong sign-in code answers 401 too, from /auth.
   if (status === 401 && path.startsWith("/api/")) window.dispatchEvent(new Event(UNAUTHORISED_EVENT));
+  if (status === 403 && path.startsWith("/api/") && (data?.passkey === "enroll" || data?.passkey === "signin")) window.dispatchEvent(new CustomEvent(PASSKEY_EVENT, { detail: data.passkey }));
 }
 
 async function send(
@@ -105,8 +108,8 @@ async function send(
     data = { error: text };
   }
   if (!res.ok) {
-    noteStatus(path, res.status);
     const d = (data || {}) as Record<string, unknown>;
+    noteStatus(path, res.status, d);
     throw new ApiError(String(d.error || `The server answered ${res.status}`), res.status, d);
   }
   if (upperMethod === "GET" && isReadCacheable(path)) {
@@ -165,7 +168,7 @@ export async function upload<E extends Endpoint>(endpoint: E, file: Blob, opts: 
     throw new ApiError("Can't reach the server. Check the connection and try again.", 0);
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  noteStatus(template, res.status);
+  noteStatus(template, res.status, data);
   if (!res.ok) throw new ApiError(String(data.error || `The server answered ${res.status}`), res.status, data);
   return data as Answer<E>;
 }

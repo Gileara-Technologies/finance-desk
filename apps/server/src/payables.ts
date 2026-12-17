@@ -9,6 +9,7 @@ import { InvoiceError, WHT_RATES } from "@finance-desk/core";
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { toPesewas, fromPesewas } from "./receipts";
+import { alertSecurity } from "./security";
 import type { Tree } from "./units";
 
 export interface Supplier {
@@ -96,10 +97,17 @@ export async function saveSupplier(env: Env, tree: Tree, unitId: string, body: R
   const now = nowIso();
   const active = body.active === undefined ? 1 : body.active ? 1 : 0;
   if (id) {
+    const old = await env.DB.prepare("SELECT data FROM suppliers WHERE id = ? AND entity_id = ?").bind(id, legalId).first<{ data: string }>();
     const r = await env.DB.prepare("UPDATE suppliers SET name = ?, tin = ?, data = ?, active = ?, updated_at = ? WHERE id = ? AND entity_id = ?")
       .bind(clean.name, clean.tin, JSON.stringify(clean), active, now, id, legalId)
       .run();
     if (!r.meta.changes) throw new InvoiceError("No such supplier", 404);
+    // A supplier's bank or MoMo details changing is where a payment could be redirected: say so.
+    const was = JSON.parse(old?.data || "{}") as Record<string, unknown>;
+    const now2 = clean as unknown as Record<string, unknown>;
+    if (["bankName", "bankAccountNumber", "bankBranch", "momoNetwork", "momoNumber"].some((f) => String(was[f] ?? "") !== String(now2[f] ?? ""))) {
+      await alertSecurity(env, { email: by, unitId: legalId, title: `Bank or MoMo details changed for supplier ${clean.name}`, body: `${by} changed them. The details need confirming again by a second person.` }, tree);
+    }
     return (await getSupplier(env, tree, unitId, id))!;
   }
   const fresh = crypto.randomUUID();

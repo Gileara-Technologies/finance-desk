@@ -2,6 +2,18 @@
 
 This is the written answer to item 12 ("explore security options"). It is a list to choose from, not a build. Nothing here has been changed in the app.
 
+## Built in Release E (decided 2026-12-18)
+
+Options 1, 2, 4 and 5 are in the app. The answers to the three open decisions were:
+
+1. **Passkey roles (option 1):** Admin, HR officer, Finance and Procurement team roles, and the Developer. A session started by an emailed or authenticator code is held to a screen that only lets the person add a passkey. Someone who already has a passkey and signs in by code is turned back and told to use it. Everyone else keeps the email code. If this ever locks the wrong people out, set `PASSKEY_REQUIRED` to `0` on the Worker to switch the rule off while it is sorted. An admin who has lost a device removes the passkey from People and access, and the person adds a new one after signing in by code.
+2. **Alert recipients (option 4):** the person affected and their admins (the admins of every company or unit the person has a role on, and those above it). Alerts are emailed at once, whatever the person chose for ordinary notices. They cover a new device, a role change, a company's or a supplier's bank or MoMo details changing, and a sign-in code guessed wrong until it is spent. They never carry an account number. The same alert is not sent twice in an hour. A person's very first device raises no alert.
+3. **Idle limit (option 5):** 6 hours for the passkey roles (not 2). Everyone else keeps the 12-hour session.
+
+Option 2 (the device list and "sign out everywhere") was already built: Profile lists a person's sessions and ends one or all the others, and an admin can end every session of someone they administer.
+
+Not built: options 3 (re-ask before the riskiest actions), 6 to 12.
+
 ## What is already in place
 
 Read from the code, so this list does not repeat it:

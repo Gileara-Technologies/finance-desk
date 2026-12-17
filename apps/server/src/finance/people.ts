@@ -13,6 +13,7 @@ import { notify } from "../notify";
 import { addUnit, listPeople, listUnits, photoOf, photosFor, putAsset, renameUnit, updatePerson } from "../people";
 import { endAllOfPerson, sessionsOfPerson } from "../sessions";
 import { factorsOf, removeFactorFor, requireBothFor } from "../totp";
+import { alertSecurity } from "../security";
 import { requireRole, resolveAsset, type Tree } from "../units";
 
 export const peopleApi = new Hono<AppEnv>();
@@ -160,6 +161,7 @@ peopleApi.post("/people/developer", async (c) => {
   const { env, tree, email, request } = c.get("ctx");
   const done = await setDeveloper(env, tree, email, await body(request));
   await logActivity(env, { unitId: null, kind: "people", action: "developer", summary: `${done.developer ? "Switched on" : "Switched off"} the Developer role for ${done.email}`, actor: email });
+  await alertSecurity(env, { email: done.email, title: `The Developer role was switched ${done.developer ? "on" : "off"} for ${done.email}`, body: `${email} changed it.` }, tree);
   return json(done);
 });
 
