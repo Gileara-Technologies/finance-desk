@@ -10,7 +10,7 @@ import {
 } from "@finance-desk/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { AlertTriangle, Download, Layers, Package, Pencil, Plus, Search, Warehouse } from "lucide-react";
+import { AlertTriangle, Download, Layers, Package, Pencil, Plus, Search, Trash2, Warehouse } from "lucide-react";
 import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { DataGrid, type DataGridColumn } from "@/components/data-grid";
@@ -41,10 +41,10 @@ export const Route = createFileRoute("/_app/inventory/stock")({
 });
 
 const TABS: { id: StockTab; label: string }[] = [
-  { id: "levels", label: "Stock on hand" },
-  { id: "catalogue", label: "Item catalogue" },
-  { id: "warehouses", label: "Warehouses & bins" },
+  { id: "catalogue", label: "Items" },
   { id: "taxonomy", label: "Categories & units" },
+  { id: "levels", label: "Stock by warehouse" },
+  { id: "warehouses", label: "Warehouses & bins" },
 ];
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -70,7 +70,7 @@ function InventoryStockPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const unit = useCurrentUnit();
   const unitId = unit?.id ?? "";
-  const tab: StockTab = search.tab ?? "levels";
+  const tab: StockTab = search.tab ?? (search.warehouseId ? "levels" : "catalogue");
 
   const optionsQuery = useQuery({
     queryKey: ["inventory", "options", unitId],
@@ -100,7 +100,7 @@ function InventoryStockPage() {
   const canManage = options?.canManage ?? false;
 
   const setTab = (next: StockTab) => {
-    void navigate({ search: (s) => ({ ...s, tab: next === "levels" ? undefined : next }), replace: true });
+    void navigate({ search: (s) => ({ ...s, tab: next === "catalogue" ? undefined : next }), replace: true });
   };
 
   return (
@@ -558,6 +558,7 @@ function ItemCatalogueTab({
   const [typeFilter, setTypeFilter] = useState("");
   const [activeFilter, setActiveFilter] = useState<"active" | "inactive" | "all">("active");
   const [editing, setEditing] = useState<InvItem | "new" | null>(null);
+  const [removing, setRemoving] = useState<InvItem | null>(null);
 
   const itemsQuery = useQuery({
     queryKey: ["inventory", "items", entityId, activeFilter],
@@ -667,6 +668,24 @@ function ItemCatalogueTab({
         render: (item) => <span className="tabular-nums">{fmtQty(item.reorderPoint)}</span>,
       },
       {
+        key: "onHand",
+        header: "On hand",
+        align: "right",
+        sortable: true,
+        sortValue: (item) => item.onHand ?? 0,
+        width: 120,
+        minWidth: 96,
+        render: (item) => {
+          const low = item.active && item.reorderPoint > 0 && (item.onHand ?? 0) <= item.reorderPoint;
+          return (
+            <span className="inline-flex items-center justify-end gap-1.5 tabular-nums">
+              {low && <Badge tone="warn">Low</Badge>}
+              {fmtQty(item.onHand ?? 0)}
+            </span>
+          );
+        },
+      },
+      {
         key: "trackBatches",
         header: "Batches",
         sortable: true,
@@ -704,19 +723,32 @@ function ItemCatalogueTab({
         header: "Actions",
         align: "right",
         hideable: false,
-        width: 92,
-        minWidth: 80,
+        width: 190,
+        minWidth: 170,
         render: (item) => (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={(e) => {
-              e.stopPropagation();
-              setEditing(item);
-            }}
-          >
-            <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
-          </Button>
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditing(item);
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label={`Delete ${item.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setRemoving(item);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" aria-hidden /> Delete
+            </Button>
+          </div>
         ),
       });
     }
@@ -829,6 +861,17 @@ function ItemCatalogueTab({
         />
       ) : null}
 
+      {removing && (
+        <DeleteItemDialog
+          item={removing}
+          onClose={() => setRemoving(null)}
+          onDone={() => {
+            setRemoving(null);
+            void qc.invalidateQueries({ queryKey: ["inventory"] });
+          }}
+        />
+      )}
+
       {editing && (
         <ItemDialog
           item={editing === "new" ? null : editing}
@@ -845,6 +888,35 @@ function ItemCatalogueTab({
         />
       )}
     </div>
+  );
+}
+
+function DeleteItemDialog({ item, onClose, onDone }: { item: InvItem; onClose: () => void; onDone: () => void }) {
+  const remove = useMutation({
+    mutationFn: () => api("DELETE /api/inventory/items/:id", { params: { id: item.id } }),
+    onSuccess: () => {
+      toast(`Deleted ${item.sku}.`);
+      onDone();
+    },
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && !remove.isPending && onClose()} title={`Delete ${item.name}?`} description="This removes it from the catalogue for good. An item that already has stock or paperwork cannot be deleted: switch it off instead.">
+      <div className="grid gap-4">
+        {remove.error && (
+          <p role="alert" className="text-sm text-danger">
+            {errText(remove.error)}
+          </p>
+        )}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} disabled={remove.isPending}>
+            Keep it
+          </Button>
+          <Button variant="danger" onClick={() => remove.mutate()} disabled={remove.isPending}>
+            {remove.isPending ? "Deleting…" : "Delete item"}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

@@ -50,6 +50,7 @@ beforeAll(async () => {
   await person(staff, "gileara", "staff");
   await db.prepare("INSERT INTO module_roles (email_norm, entity_id, module, role, granted_by, granted_at) VALUES (?, ?, 'hr', 'admin', 'test', 'now')").bind(norm(boss), "afh").run();
   await db.prepare("INSERT INTO module_roles (email_norm, entity_id, module, role, granted_by, granted_at) VALUES (?, ?, 'procurement', 'admin', 'test', 'now')").bind(norm(boss), "afh").run();
+  await db.prepare("INSERT INTO module_roles (email_norm, entity_id, module, role, granted_by, granted_at) VALUES (?, ?, 'inventory', 'admin', 'test', 'now')").bind(norm(boss), "afh").run();
 });
 
 afterAll(async () => {
@@ -277,5 +278,33 @@ describe("procurement for a unit, or for the whole group", () => {
     expect(own.data.forLabel).not.toBe("The whole group");
     const unit = (await call("GET", "/api/procurement/options", { as: boss })).data.orgUnits[0].id;
     expect((await raise({ entityId: "afh", forGroup: true, orgUnitId: unit })).status).toBe(400);
+  });
+});
+
+describe("basic inventory items", () => {
+  const add = (sku: string, extra: Record<string, unknown> = {}) => call("POST", "/api/inventory/items", { as: boss, body: { entityId: "gileara", sku, name: `Item ${sku}`, reorderPoint: 5, ...extra } });
+
+  it("adds, lists with a total on hand, and deletes an item nobody has used", async () => {
+    const made = await add("BAS-001");
+    expect(made.status).toBe(201);
+    const list = await call("GET", "/api/inventory/items?entityId=gileara", { as: boss });
+    const row = list.data.items.find((i: any) => i.sku === "BAS-001");
+    expect(row.onHand).toBe(0);
+    expect(row.reorderPoint).toBe(5);
+    const gone = await call("DELETE", `/api/inventory/items/${made.data.id}`, { as: boss });
+    expect(gone.status).toBe(200);
+    expect((await call("GET", "/api/inventory/items?entityId=gileara", { as: boss })).data.items.some((i: any) => i.sku === "BAS-001")).toBe(false);
+  });
+
+  it("keeps an item that has stock, and lets a plain staff member neither add nor delete", async () => {
+    const kept = (await add("BAS-002")).data.id;
+    const wh = await call("POST", "/api/inventory/warehouses", { as: boss, body: { entityId: "gileara", code: "MAIN", name: "Main store" } });
+    expect(wh.status).toBe(201);
+    await db.prepare("INSERT INTO inv_stock_levels (id, entity_id, warehouse_id, bin_id, item_id, qty_on_hand, qty_reserved, qty_damaged, reorder_point, updated_at) VALUES (?, 'gileara', ?, NULL, ?, 3, 0, 0, 5, 'now')").bind(crypto.randomUUID(), wh.data.id, kept).run();
+    const refused = await call("DELETE", `/api/inventory/items/${kept}`, { as: boss });
+    expect(refused.status).toBe(409);
+    const row = (await call("GET", "/api/inventory/items?entityId=gileara", { as: boss })).data.items.find((i: any) => i.id === kept);
+    expect(row.onHand).toBe(3);
+    expect((await call("DELETE", `/api/inventory/items/${kept}`, { as: staff })).status).toBeGreaterThanOrEqual(403);
   });
 });
