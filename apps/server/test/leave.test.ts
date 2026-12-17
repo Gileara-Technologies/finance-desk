@@ -280,11 +280,11 @@ describe("Company MD steps for the holding company's own staff", () => {
   const ceo = "the.ceo@gmail.com";
   const hrStaff = "efua.hr@gmail.com";
 
-  it("go to the head of their group unit, or the Chairperson / CEO when that head is the person", async () => {
+  it("go to the head of their group unit, or the Executive Committee Chairperson when that head is the person", async () => {
     for (const p of [headHr, ceo, hrStaff]) await person(p);
     await db.prepare("INSERT OR IGNORE INTO org_units (id, code, name, entity_id, classification, reports_to, sort, created_at) VALUES ('ou-hrm', 'ORG-AFH-HRM', 'Human Resources', 'afh', 'group_function', 'ceo', 1, 'now')").run();
     await db.prepare("INSERT OR IGNORE INTO offices (id, kind, title, entity_id, org_unit_id, sort) VALUES ('head_hr@afh', 'head_hr', 'Head of HR', 'afh', 'ou-hrm', 7)").run();
-    await db.prepare("INSERT OR IGNORE INTO offices (id, kind, title, entity_id, sort) VALUES ('ceo@afh', 'ceo', 'Chairperson / CEO', 'afh', 2)").run();
+    await db.prepare("INSERT OR IGNORE INTO offices (id, kind, title, entity_id, sort) VALUES ('ceo@afh', 'ceo', 'Executive Committee Chairperson', 'afh', 2)").run();
     await db.prepare("INSERT INTO office_holders (id, office_id, email_norm, starts_on, created_by, created_at) VALUES ('oh-hr', 'head_hr@afh', ?, '2020-01-01', 'test', 'now'), ('oh-ceo', 'ceo@afh', ?, '2020-01-01', 'test', 'now')").bind(norm(headHr), norm(ceo)).run();
     for (const [first, email] of [["Efua", hrStaff], ["Abena", headHr]]) {
       const r = await call("POST", "/api/hr/people", { as: admin, body: { firstName: first, lastName: "Test", email, joinedOn: `${Y}-01-05`, entityId: "afh", orgUnitId: "ou-hrm", jobTitle: "HR", category: "permanent" } });

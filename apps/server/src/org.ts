@@ -10,7 +10,7 @@ import { atLeast, type Role, type Tree } from "./units";
 /** Group offices on the holding company: [kind, title, independent]. */
 export const GROUP_OFFICES: [string, string, boolean][] = [
   ["board_chair", "Board Chairperson", false],
-  ["ceo", "Chairperson / CEO", false],
+  ["ceo", "Executive Committee Chairperson", false],
   ["coo", "Chief Operating Officer", false],
   ["cto", "Chief Technology Officer", false],
   ["head_finance", "Head of Finance", false],
@@ -143,11 +143,11 @@ export async function officeHolderFor(env: Env, tree: Tree, unitId: string, kind
 
 /**
  * Who acts as Company MD for a person. A subsidiary has its own Company MD office (vacant means
- * nobody, as before). The holding company has none: it is the Board, then the Board of Executives
- * (the Managing Directors and the heads of the group's service units). So for the holding
- * company's own staff the step goes to the head of the person's group unit (Head of HR for HR
- * staff), and where that is the person themselves or nobody, to the Chairperson / CEO, then the
- * Board Chairperson.
+ * nobody, as before). The holding company has none: it is the Board of Directors, then the
+ * Executive Committee (the Managing Directors and the heads of the group's service units). So for
+ * the holding company's own staff the step goes to the head of the person's group unit (Head of HR
+ * for HR staff), and where that is the person themselves or nobody, to the Executive Committee
+ * Chairperson, then the Board Chairperson.
  */
 export async function companyMdFor(env: Env, tree: Tree, unitId: string, about: { orgUnitId?: string | null; subject?: string | null } = {}): Promise<{ email: string; name: string; officeId: string; title: string } | null> {
   if (!tree.byId.has(unitId)) return null;
@@ -288,6 +288,42 @@ export async function vacateOffice(env: Env, tree: Tree, finance: Map<string, Ro
     env.DB.prepare("DELETE FROM office_holders WHERE office_id = ? AND starts_on > ?").bind(office.id, today),
     env.DB.prepare("UPDATE office_holders SET ends_on = ? WHERE office_id = ? AND (ends_on IS NULL OR ends_on > ?)").bind(today, office.id, today),
   ]);
+  return { office: { id: office.id, kind: office.kind, title: office.title, unitId: office.entity_id } };
+}
+
+/** Offices a company adds for itself (an Auditor, a Company Secretary) have a kind that starts with this. */
+const CUSTOM = "custom:";
+
+/** Add an office of the company's own to a company or unit. Approval chains keep to the built-in offices. */
+export async function addOffice(env: Env, tree: Tree, finance: Map<string, Role>, caller: string, body: Record<string, unknown>) {
+  const unitId = String(body.unitId || "");
+  await requireKeeper(env, tree, finance, caller, unitId);
+  const title = String(body.title || "").trim().replace(/\s+/g, " ").slice(0, 80);
+  if (title.length < 3) throw new InvoiceError("Give the office a title of at least 3 characters");
+  const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+  if (!slug) throw new InvoiceError("Give the office a title with letters or numbers in it");
+  const orgUnitId = body.orgUnitId ? String(body.orgUnitId) : null;
+  if (orgUnitId) {
+    const unit = await env.DB.prepare("SELECT entity_id FROM org_units WHERE id = ?").bind(orgUnitId).first<{ entity_id: string }>();
+    if (!unit) throw new InvoiceError("That unit does not exist", 404);
+    if (unit.entity_id !== unitId) throw new InvoiceError("That unit belongs to another company", 409);
+  }
+  const kind = `${CUSTOM}${slug}`;
+  const taken = await env.DB.prepare("SELECT id FROM offices WHERE kind = ? AND entity_id = ?").bind(kind, unitId).first();
+  if (taken) throw new InvoiceError("This company already has an office with that title", 409);
+  const id = `${kind}@${unitId}`;
+  await env.DB.prepare("INSERT INTO offices (id, kind, title, entity_id, org_unit_id, independent, sort) VALUES (?, ?, ?, ?, ?, 0, 100)").bind(id, kind, title, unitId, orgUnitId).run();
+  return { id, kind, title, unitId };
+}
+
+/** Remove an office the company added, once nobody holds it. The built-in offices stay. */
+export async function removeOffice(env: Env, tree: Tree, finance: Map<string, Role>, caller: string, officeId: string) {
+  const office = await env.DB.prepare("SELECT id, kind, title, entity_id FROM offices WHERE id = ?").bind(officeId).first<{ id: string; kind: string; title: string; entity_id: string }>();
+  if (!office) throw new InvoiceError("That office does not exist", 404);
+  await requireKeeper(env, tree, finance, caller, office.entity_id);
+  if (!office.kind.startsWith(CUSTOM)) throw new InvoiceError("Only an office you added can be removed", 409);
+  if (await holderOf(env, office.id)) throw new InvoiceError("Someone holds this office. Vacate it first", 409);
+  await env.DB.batch([env.DB.prepare("DELETE FROM office_holders WHERE office_id = ?").bind(office.id), env.DB.prepare("DELETE FROM offices WHERE id = ?").bind(office.id)]);
   return { office: { id: office.id, kind: office.kind, title: office.title, unitId: office.entity_id } };
 }
 

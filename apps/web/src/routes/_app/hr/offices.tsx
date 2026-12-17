@@ -1,7 +1,7 @@
 import type { OrgOffice, OrgPerson } from "@finance-desk/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Crown } from "lucide-react";
+import { Crown, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { PageBody, PageHeader, PageShell } from "@/components/layout";
 import { Button } from "@/components/ui/button";
@@ -61,6 +61,8 @@ function OfficesTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise
   const [companyFilter, setCompanyFilter] = useState("");
   const [appointing, setAppointing] = useState<OrgOffice | null>(null);
   const [vacating, setVacating] = useState<OrgOffice | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<OrgOffice | null>(null);
 
   const entityName = (id: string) => org.entities.find((e) => e.id === id)?.name || id;
   const keeps = (unitId: string) => org.keeps.includes(unitId);
@@ -86,6 +88,11 @@ function OfficesTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise
               </option>
             ))}
           </Select>
+          {org.keeps.length > 0 && (
+            <Button size="sm" onClick={() => setAdding(true)}>
+              <Plus className="h-4 w-4" aria-hidden /> Add an office
+            </Button>
+          )}
         </CardHeader>
         <CardBody>
           <div className="overflow-x-auto">
@@ -131,6 +138,11 @@ function OfficesTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise
                               Leave empty
                             </Button>
                           )}
+                          {!o.holder && o.kind.startsWith("custom:") && (
+                            <Button variant="ghost" size="sm" onClick={() => setRemoving(o)}>
+                              Remove
+                            </Button>
+                          )}
                         </div>
                       )}
                     </td>
@@ -157,6 +169,30 @@ function OfficesTab({ org, onChanged }: { org: OrgView; onChanged: () => Promise
           onClose={() => setAppointing(null)}
           onSaved={async () => {
             setAppointing(null);
+            await onChanged();
+          }}
+        />
+      )}
+
+      {adding && (
+        <AddOfficeDialog
+          org={org}
+          defaultUnit={companyFilter && keeps(companyFilter) ? companyFilter : org.keeps[0]!}
+          onClose={() => setAdding(false)}
+          onSaved={async () => {
+            setAdding(false);
+            await onChanged();
+          }}
+        />
+      )}
+
+      {removing && (
+        <RemoveOfficeDialog
+          office={removing}
+          entityName={entityName(removing.unitId)}
+          onClose={() => setRemoving(null)}
+          onSaved={async () => {
+            setRemoving(null);
             await onChanged();
           }}
         />
@@ -301,6 +337,102 @@ function VacateOfficeDialog({
         </Button>
         <Button variant="danger" onClick={confirm} disabled={busy}>
           {busy ? "Working…" : "Leave it empty"}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** A company adds an office of its own (a Company Secretary, an Auditor) and then appoints someone. */
+function AddOfficeDialog({ org, defaultUnit, onClose, onSaved }: { org: OrgView; defaultUnit: string; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [unitId, setUnitId] = useState(defaultUnit);
+  const [title, setTitle] = useState("");
+  const [orgUnitId, setOrgUnitId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const units = org.orgUnits.filter((u) => u.unitId === unitId && u.active);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr("");
+    try {
+      const made = await api("POST /api/org/offices", { body: { unitId, title, orgUnitId: orgUnitId || undefined } });
+      toast(`${made.title} added. Appoint someone to it.`);
+      await onSaved();
+    } catch (e2) {
+      setErr((e2 as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()} title="Add an office" description="An office is a leadership seat that one person holds at a time, such as Company Secretary. Approval chains keep to the built-in offices.">
+      <form onSubmit={submit} className="space-y-4">
+        <Field label="Company" htmlFor="office-add-company">
+          <Select id="office-add-company" value={unitId} onChange={(e) => { setUnitId(e.target.value); setOrgUnitId(""); }}>
+            {org.keeps.map((id) => (
+              <option key={id} value={id}>
+                {org.entities.find((x) => x.id === id)?.name || id}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Title" htmlFor="office-add-title">
+          <Input id="office-add-title" required minLength={3} maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Company Secretary" autoFocus />
+        </Field>
+        {units.length > 0 && (
+          <Field label="Leads (optional)" htmlFor="office-add-unit">
+            <Select id="office-add-unit" value={orgUnitId} onChange={(e) => setOrgUnitId(e.target.value)}>
+              <option value="">Not tied to a unit</option>
+              {units.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+        {err && <p className="text-sm text-danger">{err}</p>}
+        <div className="cx-actions flex justify-end gap-2 pt-2">
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy || title.trim().length < 3}>
+            {busy ? "Adding…" : "Add the office"}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function RemoveOfficeDialog({ office, entityName, onClose, onSaved }: { office: OrgOffice; entityName: string; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const confirm = async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      await api("DELETE /api/org/offices/:id", { params: { id: office.id } });
+      toast(`${office.title} removed from ${entityName}.`);
+      await onSaved();
+    } catch (e2) {
+      setErr((e2 as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()} title={`Remove ${office.title} from ${entityName}?`} description="Its past holders are removed from the list too. The activity log keeps the record of who held it.">
+      {err && <p className="mb-3 text-sm text-danger">{err}</p>}
+      <div className="cx-actions flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose} disabled={busy}>
+          Cancel
+        </Button>
+        <Button variant="danger" onClick={confirm} disabled={busy}>
+          {busy ? "Removing…" : "Remove the office"}
         </Button>
       </div>
     </Dialog>

@@ -133,6 +133,13 @@ export const AppointOfficeInput = z.object({
 });
 export type AppointOfficeInput = z.input<typeof AppointOfficeInput>;
 
+export const AddOfficeInput = z.object({
+  unitId: text.min(1),
+  title: text.min(3).max(80),
+  orgUnitId: text.optional(),
+});
+export type AddOfficeInput = z.input<typeof AddOfficeInput>;
+
 export const OfficeRef = z
   .object({
     id: text,
@@ -446,6 +453,8 @@ export type VaultAudit = z.infer<typeof VaultAudit>;
 export const orgEndpoints = {
   "GET /api/org": { response: OrgView },
   "POST /api/org/units": { body: SaveOrgUnitInput, response: OrgUnit },
+  "POST /api/org/offices": { body: AddOfficeInput, response: OfficeRef },
+  "DELETE /api/org/offices/:id": { response: VacateOfficeResult },
   "PUT /api/org/offices/:id/holder": { body: AppointOfficeInput, response: AssignOfficeResult },
   "POST /api/org/offices/:id/vacate": { response: VacateOfficeResult },
   "PUT /api/org/lines": { body: SetOrgLineInput, response: SetOrgLineResult },

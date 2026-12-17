@@ -1,0 +1,83 @@
+// Release B: offices, units, cost centres and loans, budgets, training, procurement scopes and
+// inventory items. One database for the file; each describe block covers one part.
+import { readFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { Miniflare } from "miniflare";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+let mf: Miniflare;
+let db: D1Database;
+const tokens: Record<string, string> = {};
+
+const boss = "boss.afh@gmail.com";
+const staff = "mark.staff@gmail.com";
+const norm = (email: string) => email.replace(/\./g, "").replace("@gmailcom", "@gmail.com");
+
+async function call(method: string, path: string, opts: { as: string; unit?: string; body?: unknown }) {
+  const headers: Record<string, string> = { "Content-Type": "application/json", Authorization: `Bearer ${tokens[opts.as]}` };
+  if (opts.unit) headers["X-Unit"] = opts.unit;
+  const res = await mf.dispatchFetch(`http://localhost${path}`, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+  const text = await res.text();
+  let data: any = text;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // Not JSON: keep the text for the failure message.
+  }
+  return { status: res.status, data };
+}
+
+async function person(email: string, entity: string, role: string) {
+  await db.prepare("INSERT INTO users (email_norm, email, name, created_at) VALUES (?, ?, ?, 'now') ON CONFLICT DO NOTHING").bind(norm(email), email, email.split("@")[0]).run();
+  await db.prepare("INSERT INTO memberships (email_norm, entity_id, role) VALUES (?, ?, ?)").bind(norm(email), entity, role).run();
+  const res = await mf.dispatchFetch("http://localhost/auth/dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+  tokens[email] = ((await res.json()) as any).token;
+}
+
+beforeAll(async () => {
+  mf = new Miniflare({ modules: true, scriptPath: `${root}dist/worker.js`, compatibilityDate: "2025-11-01", d1Databases: { DB: `db-release-b-${Date.now()}` }, bindings: { DEV_AUTH: "1" }, r2Buckets: ["BACKUPS"] });
+  db = (await mf.getD1Database("DB")) as unknown as D1Database;
+  for (const file of readdirSync(`${root}migrations`).sort()) {
+    for (const statement of readFileSync(`${root}migrations/${file}`, "utf8")
+      .split(/;\s*$/m)
+      .map((s) => s.replace(/--.*$/gm, "").trim())
+      .filter(Boolean))
+      await db.prepare(statement).run();
+  }
+  await person(boss, "afh", "admin");
+  await person(staff, "gileara", "staff");
+});
+
+afterAll(async () => {
+  await mf.dispose();
+});
+
+describe("offices", () => {
+  it("names the holding company's second office the Executive Committee Chairperson", async () => {
+    const org = (await call("GET", "/api/org", { as: boss })).data;
+    const ceo = org.offices.find((o: any) => o.kind === "ceo" && o.unitId === "afh");
+    expect(ceo.title).toBe("Executive Committee Chairperson");
+    expect(org.offices.find((o: any) => o.kind === "board_chair").title).toBe("Board Chairperson");
+  });
+
+  it("lets a keeper add and remove an office of their own, once it is empty", async () => {
+    const made = await call("POST", "/api/org/offices", { as: boss, body: { unitId: "gileara", title: "Company Secretary" } });
+    expect(made.status).toBe(201);
+    expect(made.data.kind).toBe("custom:company-secretary");
+    expect((await call("POST", "/api/org/offices", { as: boss, body: { unitId: "gileara", title: "Company Secretary" } })).status).toBe(409);
+    expect((await call("POST", "/api/org/offices", { as: staff, body: { unitId: "gileara", title: "Ghost Office" } })).status).toBe(403);
+
+    const id = encodeURIComponent(made.data.id);
+    expect((await call("PUT", `/api/org/offices/${id}/holder`, { as: boss, body: { email: staff } })).status).toBe(200);
+    expect((await call("DELETE", `/api/org/offices/${id}`, { as: boss })).status).toBe(409);
+    expect((await call("POST", `/api/org/offices/${id}/vacate`, { as: boss })).status).toBe(200);
+    expect((await call("DELETE", `/api/org/offices/${id}`, { as: boss })).status).toBe(200);
+    const org = (await call("GET", "/api/org", { as: boss })).data;
+    expect(org.offices.some((o: any) => o.kind === "custom:company-secretary")).toBe(false);
+  });
+
+  it("keeps the built-in offices", async () => {
+    expect((await call("DELETE", `/api/org/offices/${encodeURIComponent("board_chair@afh")}`, { as: boss })).status).toBe(409);
+  });
+});

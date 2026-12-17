@@ -104,14 +104,14 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("initiate", "requester", "Department head requests it"),
     s("review", "office:head_hr", "HR confirms the job description and grade"),
     s("review", "office:head_finance", "Finance confirms the cost"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
   ], "office:head_hr", { budgeted: false }, 20),
 
   chain("recruitment-group", "recruitment", "Recruitment to a group or executive role", [
     s("initiate", "requester", "Hiring manager"),
     s("review", "office:head_hr", "Head of HR"),
     s("recommend", ["office:head_legal", "office:head_finance"], "Head of Legal and Head of Finance recommend"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
   ], "office:head_hr", { categories: ["group", "executive"] }, 10),
   chain("recruitment", "recruitment", "Recruitment", [
     s("initiate", "requester", "Hiring manager"),
@@ -123,7 +123,7 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
   chain("offer-outside-band", "offer", "Offer outside the salary band", [
     s("initiate", "office:hr_lead", "HR lead drafts the offer"),
     s("review", "office:head_hr", "Head of HR"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
   ], "office:head_hr", { flags: ["outside_band"] }, 10),
   chain("offer", "offer", "Offer within the salary band", [
     s("initiate", "office:hr_lead", "HR lead drafts the offer"),
@@ -182,7 +182,7 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("initiate", "rel:operational", "Reviewer"),
     s("review", "office:head_hr", "Head of HR"),
     s("recommend", "office:bpo", "Business Performance Officer calibrates"),
-    s("approve", "office:ceo", "Chairperson / CEO signs off"),
+    s("approve", "office:ceo", "Executive Committee Chairperson signs off"),
   ], "office:head_hr", { categories: ["executive"] }, 10),
   chain("performance", "performance", "Performance review", [
     s("initiate", "rel:operational", "Line manager reviews"),
@@ -195,14 +195,14 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("initiate", "requester", "Company MD or department head proposes it"),
     s("dual", ["office:head_hr", "office:head_finance"], "Head of HR and Head of Finance both review"),
     s("recommend", "office:coo", "COO or the remuneration committee recommends"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
   ], "office:head_hr"),
 
   chain("promotion-executive", "promotion", "Promotion to an executive role", [
     s("initiate", "requester", "Department head or Company MD proposes it"),
     s("review", "office:head_hr", "Head of HR checks the grade (needs an exceeded benchmark)"),
     s("recommend", "office:coo", "COO or functional head"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
   ], "office:head_hr", { categories: ["executive"] }, 10),
   chain("promotion", "promotion", "Promotion", [
     s("initiate", "requester", "Department head or Company MD proposes it"),
@@ -214,7 +214,7 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
   chain("transfer", "transfer", "Transfer between companies or components", [
     s("initiate", "requester", "Releasing or receiving head"),
     s("dual", ["office:head_hr", "office:company_md"], "Head of HR and the releasing Company MD"),
-    s("dual", ["office:coo", "office:ceo"], "COO and Chairperson / CEO approve", { note: "30 days' notice. The staff ID stays the same." }),
+    s("dual", ["office:coo", "office:ceo"], "COO and Executive Committee Chairperson approve", { note: "30 days' notice. The staff ID stays the same." }),
   ], "office:head_hr"),
 
   chain("disciplinary-suspension", "disciplinary", "Suspension", [
@@ -233,7 +233,7 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
   chain("termination", "termination", "Termination", [
     s("initiate", "office:company_md", "Company MD proposes it"),
     s("dual", ["office:head_hr", "office:head_legal"], "Head of HR and Head of Legal both review"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
   ], "office:head_hr"),
   chain("termination-dismissal", "termination", "Dismissal", [
     s("initiate", "requester", "HR prepares the letter"),
@@ -252,13 +252,13 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("initiate", "requester", "Employee or HR raises it"),
     s("dual", ["office:head_hr", "office:head_legal"], "Head of HR and Head of Legal"),
     s("recommend", "office:internal_auditor", "Grievance and ethics committee", { note: "An independent investigator where the matrix requires one." }),
-    s("approve", "office:ceo", "Chairperson / CEO or the audit committee resolves it"),
+    s("approve", "office:ceo", "Executive Committee Chairperson or the audit committee resolves it"),
   ], "office:head_hr"),
 
   chain("payroll-off-cycle", "payroll_change", "Off-cycle payroll addition", [
     s("initiate", "role:hr_officer", "Payroll specialist"),
     s("review", "office:head_hr", "Head of HR"),
-    s("dual", ["office:head_finance", "office:ceo"], "Head of Finance and Chairperson / CEO both approve"),
+    s("dual", ["office:head_finance", "office:ceo"], "Head of Finance and Executive Committee Chairperson both approve"),
   ], "role:hr_officer", { flags: ["off_cycle"] }, 10),
   chain("payroll-change", "payroll_change", "Payroll change", [
     s("initiate", "role:hr_officer", "Payroll specialist, by the 20th"),
@@ -271,7 +271,7 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("initiate", "office:head_hr", "Head of HR drafts it"),
     s("review", "office:head_legal", "Head of Legal"),
     s("recommend", "office:coo", "COO"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
   ], "office:head_hr"),
   // Procurement (docs/PROCUREMENT-0.18-PLAN.md, 1.7): requisitions by value, awards by value and method.
   chain("requisition-small", "requisition", "Requisition up to GHS 50,000", [
@@ -297,13 +297,13 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("initiate", "requester", "Procurement recommends"),
     s("review", "office:head_procurement", "Head of Procurement reviews"),
     s("review", "office:head_finance", "Head of Finance reviews"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
   ], "role:procurement_admin", { maxAmount: "1000000" }, 30),
   chain("award-d", "award", "Award over GHS 1,000,000", [
     s("initiate", "requester", "Procurement recommends"),
     s("review", "office:head_procurement", "Head of Procurement reviews"),
     s("review", "office:head_finance", "Head of Finance reviews"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
     s("approve", "office:board_chair", "The holding company's Board of Directors approves (recorded by the Board Chair)"),
   ], "role:procurement_admin", {}, 40),
   chain("award-direct-a", "award_direct", "Direct award up to GHS 20,000", [
@@ -321,13 +321,13 @@ export const DEFAULT_CHAINS: Omit<Chain, "active">[] = [
     s("initiate", "requester", "Procurement recommends"),
     s("review", "office:head_procurement", "Head of Procurement reviews"),
     s("review", "office:head_finance", "Head of Finance reviews"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
   ], "role:procurement_admin", { maxAmount: "1000000" }, 30),
   chain("award-direct-d", "award_direct", "Direct award over GHS 1,000,000", [
     s("initiate", "requester", "Procurement recommends"),
     s("review", "office:head_procurement", "Head of Procurement reviews"),
     s("review", "office:head_finance", "Head of Finance reviews"),
-    s("approve", "office:ceo", "Chairperson / CEO approves"),
+    s("approve", "office:ceo", "Executive Committee Chairperson approves"),
     s("approve", "office:board_chair", "The holding company's Board of Directors approves (recorded by the Board Chair)"),
   ], "role:procurement_admin", {}, 40),
 ];
