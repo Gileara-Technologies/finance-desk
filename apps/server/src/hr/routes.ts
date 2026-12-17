@@ -7,6 +7,7 @@ import { AssignInvestigator, AttendanceSettingsInput, CASE_KIND_LABEL, CaseNote,
 import { AcknowledgeReview, AdvertDown, AdvertInput, CV_MAX_BYTES, InternalApply, PanelInput, ScoreInput, GoalInput, Hire, ManagerReview, MoveApplication, NewApplication, NewCycle, NewOffer, NewVacancy, OfferResponse, REVIEW_KIND_LABEL, SelfReview, STAGE_LABEL, StartProbationReviews, VacancyStatusChange } from "@finance-desk/contracts";
 import { CONTRACT_DOC_KIND_LABEL, CancelContractDoc, ContractTemplateInput, DraftContractDoc, EditContractDoc, RecommendRenewal, SignContractDoc } from "@finance-desk/contracts";
 import { BookPeople, CompleteBooking, CourseInput, DecideTraining, NeedInput, Nominate, SessionInput } from "@finance-desk/contracts";
+import { SetCosting } from "@finance-desk/contracts";
 import { ActingInput, ApproveIntake, CreateIntakeInvite, CreateOrRotateCompanyLinkInput, DecideLineRequest, EndLine, MoveTeam, PositionInput, SetLine, ToggleCompanyLinkInput } from "@finance-desk/contracts";
 import { InvoiceError } from "@finance-desk/core";
 import { MAX_FILE_BYTES } from "../attachments";
@@ -32,6 +33,7 @@ import { addApplication, askVacancy, hire, listVacancies, makeOffer, moveApplica
 import { acknowledge, addGoal, cancelReview, closeCycle, editGoal, myReviews, performanceBoard, personReviews, startCycle, startProbationReviews, submitManager, submitSelf } from "./reviews";
 import { addCertificate, bookPeople, cancelBooking, completeBooking, decideBooking, decideNeed, dropNeed, myTraining, nominate, personTraining, raiseNeed, saveCourse, saveSession, trainingBoard } from "./training";
 import { askLine, decideLine, endActing, endLine, linesView, moveTeam, myTeam, savePosition, setActing, setLine, withdrawLine } from "./lines";
+import { personCosting, setCosting } from "./costing";
 import { addEmployee, changeEmployment, employeeRecord, hrOptions, listEmployees, myRecord, updateEmployee } from "./people";
 import { approveIntakeInvite, cancelIntakeInvite, createIntakeInvite, ensureOrRotateCompanyIntakeLink, listCompanyIntakeLinks, listIntakeInvites, toggleCompanyIntakeLink } from "./intake";
 
@@ -776,6 +778,21 @@ hr.post("/checklists/templates/:id/remove", async (c) => {
   const { env, tree, email } = c.get("ctx");
   const saved = await removeTemplate(env, tree, email, c.req.param("id"));
   await logActivity(env, { unitId: saved.entityId, kind: "hr", recordId: saved.id, action: "checklistSettings", summary: `Removed the ${kindWord(saved.kind)} step "${saved.title}" (${saved.entityName})`, actor: email });
+  return json(saved);
+});
+
+// Cost centres and loan arrangements on a person's record.
+hr.get("/people/:id/costing", async (c) => {
+  const { env, tree, email } = c.get("ctx");
+  return json(await personCosting(env, tree, email, c.req.param("id")));
+});
+
+hr.put("/people/:id/costing", async (c) => {
+  const { env, tree, email, request } = c.get("ctx");
+  const id = c.req.param("id");
+  const saved = await setCosting(env, tree, email, id, await valid(request, SetCosting));
+  const names = saved.current?.shares.map((s) => `${s.percent}% ${s.code}${s.loan ? " (loan)" : ""}`).join(", ") ?? "";
+  await logActivity(env, { unitId: null, kind: "hr", recordId: id, action: "costing", summary: `Set the cost centres for ${id}: ${names}`, actor: email });
   return json(saved);
 });
 

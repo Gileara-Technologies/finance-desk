@@ -116,3 +116,28 @@ describe("units at intake and the MD as leader", () => {
     expect(after.leader.email).toBe(staff);
   });
 });
+
+describe("cost centres and loans on the HR record", () => {
+  let emp = "";
+  it("charges a person to cost centres in shares that total 100, with a loan marked", async () => {
+    for (const [id, entity, code, name] of [["cc-home", "gileara", "GIL-OPS", "Operations"], ["cc-away", "afh", "AFH-GRP", "Group projects"]]) {
+      await db.prepare("INSERT INTO projects (id, entity_id, code, name, kind, category, created_by, created_at) VALUES (?, ?, ?, ?, 'cost_centre', 'department', 'test', 'now')").bind(id, entity, code, name).run();
+    }
+    const add = await call("POST", "/api/hr/people", { as: boss, body: { firstName: "Esi", lastName: "Loaned", email: "esi.loaned@gmail.com", joinedOn: "2026-01-05", entityId: "gileara", departmentCode: "", jobTitle: "Analyst", category: "permanent" } });
+    expect(add.status).toBe(201);
+    emp = add.data.id;
+    const put = (splits: unknown) => call("PUT", `/api/hr/people/${emp}/costing`, { as: boss, body: { effectiveFrom: "2026-02-01", splits } });
+    expect((await put([{ projectId: "cc-home", percent: 60 }, { projectId: "cc-away", percent: 30 }])).status).toBe(400);
+    expect((await put([{ projectId: "cc-home", percent: 50 }, { projectId: "cc-home", percent: 50 }])).status).toBe(400);
+    expect((await put([{ projectId: "cc-missing", percent: 100 }])).status).toBe(400);
+    expect((await call("PUT", `/api/hr/people/${emp}/costing`, { as: staff, body: { effectiveFrom: "2026-02-01", splits: [{ projectId: "cc-home", percent: 100 }] } })).status).toBeGreaterThanOrEqual(400);
+
+    const ok = await put([{ projectId: "cc-home", percent: 60 }, { projectId: "cc-away", percent: 40 }]);
+    expect(ok.status).toBe(200);
+    expect(ok.data.current.shares.map((s: any) => [s.code, s.percent, s.loan])).toEqual([["GIL-OPS", 60, false], ["AFH-GRP", 40, true]]);
+
+    const later = await call("PUT", `/api/hr/people/${emp}/costing`, { as: boss, body: { effectiveFrom: "2026-03-01", note: "Back home", splits: [{ projectId: "cc-home", percent: 100 }] } });
+    expect(later.data.current.shares).toHaveLength(1);
+    expect(later.data.history).toHaveLength(2);
+  });
+});

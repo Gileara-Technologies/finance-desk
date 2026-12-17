@@ -18,6 +18,7 @@ import { JobFields } from "./JobFields";
 import { PersonLeave } from "./PersonLeave";
 import { PersonLifecycle } from "./PersonLifecycle";
 import { PersonPay } from "./PersonPay";
+import { PersonCosting } from "./PersonCosting";
 import { PersonReviews } from "./PersonReviews";
 import { PersonTraining } from "./PersonTraining";
 import { PersonnelFile } from "./PersonnelFile";
@@ -187,6 +188,7 @@ export function EmployeeView({ record }: { record: EmployeeRecord }) {
       <PersonnelFile employeeId={record.id} name={record.name} />
       {record.current && <PersonLifecycle employeeId={record.id} name={record.name} />}
       <PersonReviews employeeId={record.id} name={record.name} />
+      <PersonCosting employeeId={record.id} name={record.name} />
       <PersonTraining employeeId={record.id} />
       <PersonPay employeeId={record.id} name={record.name} />
 

@@ -27,6 +27,7 @@ import { profileEndpoints } from "./centra-profile";
 import { orgEndpoints } from "./centra-org";
 import { departmentEndpoints } from "./departments";
 import { ticketsCoreEndpoints } from "./finance-tickets-core";
+import { hrCostingEndpoints } from "./hr-costing";
 import { hrIntakeEndpoints } from "./hr-intake";
 import { hrIdCardEndpoints } from "./hr-id-cards";
 import { integrationsEndpoints } from "./integrations";
@@ -38,6 +39,7 @@ import { ConfirmProbation, Contract, ContractEdit, EmployeeDocument, HrDue, NewC
 
 export * from "./departments";
 export * from "./hr";
+export * from "./hr-costing";
 export * from "./hr-intake";
 export * from "./hr-id-cards";
 export * from "./integrations";
@@ -432,6 +434,7 @@ export const endpoints = {
   ...orgEndpoints,
   ...departmentEndpoints,
   ...ticketsCoreEndpoints,
+  ...hrCostingEndpoints,
   ...hrIntakeEndpoints,
   ...hrIdCardEndpoints,
   ...integrationsEndpoints,
