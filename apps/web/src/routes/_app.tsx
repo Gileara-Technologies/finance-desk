@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { AppShell } from "@/components/AppShell";
 import { BootScreen, detectModuleFromLocation } from "@/components/BootScreen";
 import { OfflineScreen } from "@/components/OfflineScreen";
+import { PasskeyGate } from "@/components/PasskeyGate";
 import { StandaloneWindowBar } from "@/components/shell/WindowControls";
 import { api, ApiError } from "@/lib/api";
 import { useOnlineStatus } from "@/lib/offline";
@@ -55,6 +56,17 @@ function AppLoadError({ error }: { error: unknown }) {
             }}
           />
         </div>
+      </div>
+    );
+  }
+
+  // A role that must use a passkey, signed in by a code: the first request is refused before the
+  // shell exists, so the passkey screen is shown here instead of an error.
+  if (error instanceof ApiError && error.status === 403 && (error.data.passkey === "enroll" || error.data.passkey === "signin")) {
+    return (
+      <div className="flex h-full w-full flex-col overflow-hidden">
+        <StandaloneWindowBar />
+        <PasskeyGate initial={error.data.passkey} />
       </div>
     );
   }
