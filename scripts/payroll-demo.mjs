@@ -7,7 +7,7 @@
 //
 // - Two finance people are needed: the person who makes the pay run cannot give the finance approval.
 // - Everyone named here is the people you choose, never real staff. The staff in the payroll are invented.
-// - The demo is a department of Gileara, so Gileara's Paystack test key pays it.
+// - The demo is its own company, paid with Gileara's Paystack test key (test keys only).
 // - It writes to the sandbox database (finance-desk-sandbox) and refuses anything else. Run it again
 //   to put the demo back as it was; it never touches another company.
 import { execFileSync } from "node:child_process";
@@ -72,9 +72,10 @@ const sum = (k) => lines.reduce((s, l) => s + Number(l[k]), 0);
 const totals = { employees: lines.length, gross: f(sum("gross")), ssnitEmployee: f(sum("ssnitEmployee")), ssnitEmployer: f(sum("ssnitEmployer")), paye: f(sum("paye")), net: f(sum("net")) };
 
 const sql = [
-  // A department of Gileara, not a company of its own, so it pays with Gileara's Paystack test key.
-  `INSERT OR IGNORE INTO entities (id, parent_id, kind, name, legal_name, prefix, sort, created_at) VALUES (${q(ID)}, 'gileara', 'component', 'Demo Payroll', NULL, 'DPR', 99, ${q(now)});`,
-  `UPDATE entities SET parent_id = 'gileara', kind = 'component', legal_name = NULL WHERE id = ${q(ID)};`,
+  // Its own company, so its payroll and books stay apart from every real company. Its id starts with
+  // "demo-", so it pays with Gileara's Paystack test key (never a live key).
+  `INSERT OR IGNORE INTO entities (id, parent_id, kind, name, legal_name, prefix, sort, created_at) VALUES (${q(ID)}, 'afh', 'subsidiary', 'Demo Payroll', 'Demo Payroll Limited', 'DPR', 99, ${q(now)});`,
+  `UPDATE entities SET parent_id = 'afh', kind = 'subsidiary', legal_name = 'Demo Payroll Limited' WHERE id = ${q(ID)};`,
   // Start the demo clean: no earlier pay run, payment or posted payroll for this company.
   `DELETE FROM pay_run_lines WHERE run_id IN (SELECT id FROM pay_runs WHERE entity_id = ${q(ID)});`,
   `DELETE FROM pay_runs WHERE entity_id = ${q(ID)};`,
@@ -99,5 +100,5 @@ const file = join(dir, "demo.sql");
 writeFileSync(file, sql.join("\n") + "\n");
 const database = local ? ["finance-desk", "--local"] : ["finance-desk-sandbox", "--remote", "--env", "sandbox"];
 execFileSync(process.platform === "win32" ? "npx.cmd" : "npx", ["wrangler", "d1", "execute", ...database, "--file", file], { stdio: "inherit", cwd: "apps/server", shell: process.platform === "win32" });
-console.log(`\nDemo ready: Demo Payroll (a Gileara department), ${month}, ${lines.length} invented staff, net pay GHS ${totals.net}.`);
+console.log(`\nDemo ready: Demo Payroll Limited, ${month}, ${lines.length} invented staff, net pay GHS ${totals.net}.`);
 console.log("Next: switch to Demo Payroll, HR prepares or Finance posts, add payout accounts with Paystack test numbers, approve, send.");
