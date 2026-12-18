@@ -30,8 +30,13 @@ function keyName(unitId: string): string {
 /** The Paystack secret for a unit's legal company, or null when online payment is not set up. */
 export function secretFor(env: Env, tree: Tree, unitId: string): string | null {
   const legal = tree.legalUnit(unitId);
-  const own = (env as unknown as Record<string, unknown>)[keyName(legal.id)];
-  return typeof own === "string" && own ? own : env.PAYSTACK_SECRET_KEY || null;
+  const vars = env as unknown as Record<string, unknown>;
+  const own = vars[keyName(legal.id)];
+  if (typeof own === "string" && own) return own;
+  if (env.PAYSTACK_SECRET_KEY) return env.PAYSTACK_SECRET_KEY;
+  // A demo company (id starts with "demo-") borrows Gileara's key, and only when that key is a test key.
+  const shared = vars[keyName("gileara")];
+  return legal.id.startsWith("demo-") && typeof shared === "string" && shared.startsWith("sk_test_") ? shared : null;
 }
 
 function allSecrets(env: Env): string[] {
