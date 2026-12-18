@@ -127,13 +127,13 @@ describe("payout accounts and approvals", () => {
   });
 
   it("lets an HR officer save accounts, shows only the last four digits, and refuses staff", async () => {
-    expect((await call("PUT", "/api/payroll/payouts/E-1", { as: staffer, body: { kind: "momo", provider: "MTN", number: "0244000001" } })).status).toBeGreaterThanOrEqual(400);
+    expect((await call("PUT", "/api/payroll/payouts/E-1", { as: staffer, body: { kind: "momo", provider: "MTN", number: "0200000001" } })).status).toBeGreaterThanOrEqual(400);
     expect((await call("PUT", "/api/payroll/payouts/E-1", { as: officer, body: { kind: "momo", provider: "MTN", number: "024400" } })).status).toBe(400);
-    const ok = await call("PUT", "/api/payroll/payouts/E-1", { as: officer, body: { kind: "momo", provider: "MTN", number: "0244000001" } });
+    const ok = await call("PUT", "/api/payroll/payouts/E-1", { as: officer, body: { kind: "momo", provider: "MTN", number: "0200000001" } });
     expect(ok.status).toBe(200);
     expect(ok.data).toMatchObject({ last4: "0001", ready: true });
-    expect(JSON.stringify(ok.data)).not.toContain("0244000001");
-    expect((await call("PUT", "/api/payroll/payouts/E-2", { as: finA, body: { kind: "momo", provider: "VOD", number: "0204000002" } })).status).toBe(200);
+    expect(JSON.stringify(ok.data)).not.toContain("0200000001");
+    expect((await call("PUT", "/api/payroll/payouts/E-2", { as: finA, body: { kind: "momo", provider: "VOD", number: "0200000002" } })).status).toBe(200);
     expect((await call("PUT", "/api/payroll/payouts/E-3", { as: finA, body: { kind: "bank", provider: "GCB", number: "1234567890" } })).status).toBe(200);
   });
 
@@ -148,7 +148,7 @@ describe("payout accounts and approvals", () => {
   });
 
   it("takes both approvals back when an account in the run changes", async () => {
-    await call("PUT", "/api/payroll/payouts/E-2", { as: finA, body: { kind: "momo", provider: "VOD", number: "0204000009" } });
+    await call("PUT", "/api/payroll/payouts/E-2", { as: finA, body: { kind: "momo", provider: "VOD", number: "0200000009" } });
     expect((await call("GET", `/api/payroll/pay-run/${runId}`, { as: finA })).data).toMatchObject({ status: "draft", hrApprovedBy: null, financeApprovedBy: null });
     await call("POST", `/api/payroll/pay-run/${runId}/approve-hr`, { as: officer });
     expect((await call("POST", `/api/payroll/pay-run/${runId}/approve-finance`, { as: finB })).status).toBe(200);

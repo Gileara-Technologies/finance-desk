@@ -85,8 +85,8 @@ describe("pay run panel", () => {
     run = base("draft", [line(1, "Akua Demo", "ready", { account: null })]);
     show({ finance: true });
     fireEvent.click(await screen.findByRole("button", { name: /add the payout account for akua demo/i }));
-    fireEvent.change(await screen.findByLabelText(/mobile money number/i), { target: { value: "0244000001" } });
+    fireEvent.change(await screen.findByLabelText(/mobile money number/i), { target: { value: "0200000001" } });
     fireEvent.click(screen.getByRole("button", { name: /save account/i }));
-    await waitFor(() => expect(calls.some((c) => c.path === "PUT /api/payroll/payouts/:staffId" && (c.body as { number: string }).number === "0244000001")).toBe(true));
+    await waitFor(() => expect(calls.some((c) => c.path === "PUT /api/payroll/payouts/:staffId" && (c.body as { number: string }).number === "0200000001")).toBe(true));
   });
 });
