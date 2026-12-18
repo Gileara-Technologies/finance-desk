@@ -62,7 +62,7 @@ import { useCurrentUnit, useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { api, currentUnitId, pathFor, upload } from "../../../lib/api";
 
-export const Route = createFileRoute("/_app/projects/tasks/$id")({
+export const Route = createFileRoute("/_app/projects/tasks_/$id")({
   component: ProjectTaskDetailPage,
 });
 

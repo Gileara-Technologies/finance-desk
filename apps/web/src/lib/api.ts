@@ -40,6 +40,10 @@ export const rememberUnit = (id: string) => {
   window.dispatchEvent(new Event(UNIT_EVENT));
 };
 export const UNIT_EVENT = "centra:unit";
+/** Said after any save goes through, so every open screen reloads and shows the change (main.tsx). */
+export const CHANGED_EVENT = "centra:changed";
+// Background chatter that changes nothing a person is looking at.
+const QUIET_WRITES = /\/(presence|push|heartbeat|ping|seen|read)(\/|$)/;
 
 /** Said when the server refuses a call for want of a session (components/SessionExpired.tsx). */
 export const UNAUTHORISED_EVENT = "centra:unauthorised";
@@ -115,6 +119,7 @@ async function send(
   if (upperMethod === "GET" && isReadCacheable(path)) {
     void cacheRead(cacheKey, data);
   }
+  if (upperMethod !== "GET" && !QUIET_WRITES.test(path)) window.dispatchEvent(new Event(CHANGED_EVENT));
   return data;
 }
 

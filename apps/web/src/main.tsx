@@ -3,6 +3,7 @@ import { RouterProvider, createHashHistory, createRouter } from "@tanstack/react
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { PagePending } from "./components/PagePending";
+import { CHANGED_EVENT, UNIT_EVENT } from "./lib/api";
 import { desktop, ready } from "./lib/platform";
 import { applyTheme } from "./lib/theme";
 import { routeTree } from "./routeTree.gen";
@@ -17,6 +18,19 @@ if (!desktop && typeof window !== "undefined" && "serviceWorker" in navigator) {
 }
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: true } } });
+
+// Moving to another company empties what the screens hold (never show one company's figures under
+// another's name) and loads the new company's data. Who the person is stays.
+window.addEventListener(UNIT_EVENT, () => {
+  void queryClient.resetQueries({ predicate: (q) => q.queryKey[0] !== "me" });
+  void queryClient.invalidateQueries({ queryKey: ["me"] });
+});
+// After any save, whatever is open reloads, so one screen never shows what another has changed.
+let reload: ReturnType<typeof setTimeout> | undefined;
+window.addEventListener(CHANGED_EVENT, () => {
+  clearTimeout(reload);
+  reload = setTimeout(() => void queryClient.invalidateQueries(), 250);
+});
 const routerDefaults = {
   routeTree,
   context: { queryClient },

@@ -19,7 +19,7 @@ export async function financeHome(env: Env, tree: Tree, access: Map<string, Role
   const year = new Date().getUTCFullYear();
   const store = new Store(env, tree, unitId);
 
-  const [group, listing, counts, track, vat] = await Promise.all([
+  const [group, listing, counts, track, vat, tax] = await Promise.all([
     groupSummary(env, tree, access),
     store.listInvoices({ limit: 1 }),
     env.DB.prepare(
@@ -29,6 +29,7 @@ export async function financeHome(env: Env, tree: Tree, access: Map<string, Role
       .all<{ status: string; mine: number; this_year: number; n: number }>(),
     tracker(env, tree, access, email),
     finance ? vatFor(env, tree, store, unitId) : Promise.resolve(null),
+    finance ? taxFor(store) : Promise.resolve(null),
   ]);
 
   const sum = (keep: (r: { status: string; mine: number; this_year: number }) => boolean) => counts.results.filter(keep).reduce((n, r) => n + r.n, 0);
@@ -48,7 +49,14 @@ export async function financeHome(env: Env, tree: Tree, access: Map<string, Role
     waiting: { count: waiting.length, items: waiting.slice(0, 8).map((i) => ({ ...i })) },
     activity: [], // recent activity now lives on Centra Home
     vat,
+    tax,
   };
+}
+
+/** Only what the saved settings say: a TIN on file is not proof of registration, so the screen says no more. */
+async function taxFor(store: Store) {
+  const s = await store.settings();
+  return { tinOnFile: Boolean(String(s.tin || "").trim()), vatRegistered: Boolean(s.vatRegistered), onlineVat: Boolean(s.onlineVatPayments) };
 }
 
 /** The company's VAT to remit, when online VAT payment is turned on for it. */

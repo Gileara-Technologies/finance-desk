@@ -10,7 +10,7 @@ import type { AppEnv } from "../hono";
 import { body, json } from "../http";
 import { MODULE_ROLE_GUIDE, moduleRoleChange, moduleRolesFor, modulesOf, setModule } from "../modules";
 import { notify } from "../notify";
-import { addUnit, listPeople, listUnits, photoOf, photosFor, putAsset, renameUnit, updatePerson } from "../people";
+import { addUnit, listPeople, listUnits, photoOf, photosFor, putAsset, removedUnits, renameUnit, updatePerson } from "../people";
 import { endAllOfPerson, sessionsOfPerson } from "../sessions";
 import { factorsOf, removeFactorFor, requireBothFor } from "../totp";
 import { alertSecurity } from "../security";
@@ -189,6 +189,11 @@ peopleApi.post("/people/update", async (c) => {
 peopleApi.get("/units", async (c) => {
   const { tree, access } = c.get("ctx");
   return json({ units: listUnits(tree, access) });
+});
+
+peopleApi.get("/units/removed", async (c) => {
+  const { tree, access } = c.get("ctx");
+  return json({ units: removedUnits(tree, access) });
 });
 
 peopleApi.post("/units", async (c) => {

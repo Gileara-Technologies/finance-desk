@@ -424,6 +424,7 @@ export const peopleEndpoints = {
   "POST /api/people/second-factor/require": { body: z.object({ email: z.string(), required: z.boolean() }), response: z.object({ required: z.boolean() }) },
   "POST /api/people/second-factor/remove": { body: RemoveSecondFactorInput, response: RemoveSecondFactorResponse },
   "GET /api/units": { response: UnitsListResponse },
+  "GET /api/units/removed": { response: UnitsListResponse },
   "POST /api/units": { body: CreateUnitInput, response: CreateUnitResponse },
   "PUT /api/units/:id": { body: UpdateUnitInput, response: UpdateUnitResponse },
   "PUT /api/units/:id/modules": { body: SetUnitModuleInput, response: SetUnitModuleResponse },

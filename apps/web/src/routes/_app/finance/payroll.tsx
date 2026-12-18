@@ -5,6 +5,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AlertTriangle, Download, FileText, MoreHorizontal, RotateCcw, Upload, Users } from "lucide-react";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { PayRunPanel } from "@/components/finance/PayRunPanel";
 import { ActionMenu, EmptyState, FilterBar, FlatSection, MetricTile, PageBody, PageHeader, PageShell, StatStrip, type ActionMenuItem } from "@/components/layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,14 @@ function PayrollPage() {
   const [pdfBusy, setPdfBusy] = useState(false);
 
   const isFinance = atLeast(unit, "finance");
+  const postDraft = useMutation({
+    mutationFn: () => api("POST /api/payroll/post", { body: { month }, unit: unit?.id }),
+    onSuccess: (r) => {
+      toast(`Posted ${monthName(r.month)} to the books (${r.journal}).`);
+      void qc.invalidateQueries({ queryKey: ["payroll", unit?.id] });
+    },
+    onError: (e: Error) => toast(e.message, "warn"),
+  });
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["payroll", unit?.id, month],
@@ -250,9 +259,14 @@ function PayrollPage() {
         actions={
           <>
             {data && !run && (
-              <Button size="sm" onClick={() => setImportOpen(true)}>
-                <Upload className="h-3.5 w-3.5" aria-hidden /> Import payroll
-              </Button>
+              <>
+                <Button size="sm" loading={postDraft.isPending} onClick={() => postDraft.mutate()}>
+                  Post HR&apos;s payroll
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setImportOpen(true)}>
+                  <Upload className="h-3.5 w-3.5" aria-hidden /> Import a file
+                </Button>
+              </>
             )}
             {run && (
               <>
@@ -299,12 +313,17 @@ function PayrollPage() {
           <div className="border-b border-border px-5 py-10 md:px-6">
             <EmptyState
               icon={<Upload />}
-              title={`No payroll imported for ${monthName(data.month)}`}
-              description="Export the month's payroll summary as a CSV with one row per employee: name, staff ID, TIN, SSNIT number, basic, allowances, gross, SSNIT (5.5% and 13%), PAYE, other deductions and net."
+              title={`Nothing posted for ${monthName(data.month)}`}
+              description="When HR has prepared the month in Centra, post it to the books here with one click. If your payroll comes from an outside system instead, import its CSV file."
               action={
-                <Button size="sm" onClick={() => setImportOpen(true)}>
-                  <Upload className="h-3.5 w-3.5" aria-hidden /> Import payroll
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button size="sm" loading={postDraft.isPending} onClick={() => postDraft.mutate()}>
+                    Post HR&apos;s payroll
+                  </Button>
+                  <Button size="sm" variant="secondary" onClick={() => setImportOpen(true)}>
+                    <Upload className="h-3.5 w-3.5" aria-hidden /> Import a file
+                  </Button>
+                </div>
               }
             />
           </div>
@@ -342,6 +361,8 @@ function PayrollPage() {
                 rowClassName={(o) => (o.late ? "bg-warn-bg/35" : "")}
               />
             </FlatSection>
+
+            <PayRunPanel unitId={unit?.id} month={month} can={{ finance: true }} />
 
             {payments.length > 0 && (
               <FlatSection title="Recorded payments" badge={<Badge tone="neutral">{payments.length}</Badge>}>

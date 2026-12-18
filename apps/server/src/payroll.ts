@@ -164,6 +164,21 @@ export async function importPayroll(env: Env, tree: Tree, unitId: string, body: 
   return { id, month, journal: journal.number, totals, warnings };
 }
 
+const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+const DRAFT_HEADER = ["Employee", "Staff ID", "TIN", "SSNIT number", "Basic", "Allowances", "Gross", "SSNIT employee 5.5%", "SSNIT employer 13%", "PAYE", "Other deductions", "Net"];
+
+/** Post the payroll HR prepared in Centra straight to the books: same checks, same journal, no file to carry. */
+export async function postDraft(env: Env, tree: Tree, unitId: string, body: Record<string, unknown>, by: string) {
+  const { legalId } = companyUnits(tree, unitId);
+  const month = String(body.month || "");
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new InvoiceError("Choose the payroll month");
+  const draft = await env.DB.prepare("SELECT lines FROM payroll_drafts WHERE entity_id = ? AND month = ? ORDER BY prepared_at DESC LIMIT 1").bind(legalId, month).first<{ lines: string }>();
+  if (!draft) throw new InvoiceError("HR has not prepared that month's payroll yet", 409);
+  const rows = JSON.parse(draft.lines) as Record<string, string>[];
+  const csv = [DRAFT_HEADER, ...rows.map((l) => [l.employee, l.staffId, l.tin, l.ssnitNo, l.basic, l.allowances, l.gross, l.ssnitEmployee, l.ssnitEmployer, l.paye, l.other, l.net])].map((r) => r.map((v) => csvCell(String(v ?? ""))).join(",")).join("\n") + "\n";
+  return importPayroll(env, tree, unitId, { ...body, csv }, by);
+}
+
 interface RunRow { id: string; month: string; pay_on: string; journal_id: string; reversed_journal_id: string | null; totals: string; warnings: string; imported_by: string; created_at: string }
 
 const KIND_LABEL = { net_pay: "Net salaries", paye: "PAYE", tier1: "SSNIT Tier 1", tier2: "Tier 2 pension" } as const;

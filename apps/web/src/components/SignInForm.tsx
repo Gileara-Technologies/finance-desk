@@ -210,16 +210,43 @@ export function SignInForm({ lockedEmail, onDone, onStep }: { lockedEmail?: stri
     step.kind === "email"
       ? "Enter your work email address."
       : step.kind === "method"
-        ? `Choose how to sign in as ${step.email}.`
+        ? `Choose how to sign in as ${step.email}. With a passkey set, use it.`
         : step.kind === "code"
         ? `We sent a 6-digit code to ${step.to}. It works once and expires in 10 minutes.`
         : "Enter the 6-digit code from your authenticator app for Centra.";
 
+  const passkeyAvailable = (step.kind === "email" || step.kind === "method") && !desktop && browserSupportsWebAuthn();
+  // Once a passkey is set it is the only way in for some roles, so on the choice step it comes first.
+  const showPasskeyFirst = passkeyAvailable && step.kind === "method";
+  const passkeyButton = (variant: "primary" | "secondary") => (
+    <Button
+      type="button"
+      variant={variant}
+      className={cn("min-h-[42px] w-full", variant === "secondary" && "mt-3")}
+      onClick={passkey}
+      disabled={Boolean(busy)}
+      aria-busy={busy === "passkey"}
+    >
+      {busy === "passkey" ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span className="sr-only">Waiting for your passkey</span>
+        </>
+      ) : (
+        <>
+          <KeyRound className="h-4 w-4" aria-hidden="true" />
+          Sign in with a passkey
+        </>
+      )}
+    </Button>
+  );
+
   return (
     <>
       <p className="mt-1.5 text-sm text-muted">{lead}</p>
+      {showPasskeyFirst && <div className="mt-5">{passkeyButton("primary")}</div>}
 
-      <form onSubmit={submit} className="mt-5 grid gap-3">
+      <form onSubmit={submit} className={cn("grid gap-3", showPasskeyFirst ? "mt-3" : "mt-5")}>
         {step.kind === "email" ? (
           <div>
             <Label htmlFor="signin-email">Work email</Label>
@@ -281,6 +308,7 @@ export function SignInForm({ lockedEmail, onDone, onStep }: { lockedEmail?: stri
         <Button
           type="submit"
           className="min-h-[46px] w-full text-sm"
+          variant={showPasskeyFirst ? "secondary" : "primary"}
           disabled={Boolean(busy) || (onCodeStep && otpCode.length < OTP_LENGTH)}
           aria-busy={busy === "submit"}
         >
@@ -304,27 +332,7 @@ export function SignInForm({ lockedEmail, onDone, onStep }: { lockedEmail?: stri
         )}
       </form>
 
-      {(step.kind === "email" || (lockedEmail && step.kind === "method")) && !desktop && browserSupportsWebAuthn() && (
-        <Button
-          variant="secondary"
-          className="mt-3 min-h-[42px] w-full"
-          onClick={passkey}
-          disabled={Boolean(busy)}
-          aria-busy={busy === "passkey"}
-        >
-          {busy === "passkey" ? (
-            <>
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              <span className="sr-only">Waiting for your passkey</span>
-            </>
-          ) : (
-            <>
-              <KeyRound className="h-4 w-4" aria-hidden="true" />
-              Sign in with a passkey
-            </>
-          )}
-        </Button>
-      )}
+      {!showPasskeyFirst && passkeyAvailable && passkeyButton("secondary")}
 
       {onCodeStep && (
         <Button

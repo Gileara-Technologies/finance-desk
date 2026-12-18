@@ -4,7 +4,7 @@ import { InvoiceError, isApprovedFormat, normaliseEmail } from "@finance-desk/co
 import type { Env } from "./env";
 import { nowIso } from "./http";
 import { cleanNoticePrefs } from "./notify";
-import { ROLES, Tree, publicUnit, requireRole, roleUnitsOf, type Role } from "./units";
+import { ROLES, Tree, atLeast, publicUnit, requireRole, roleUnitsOf, type Role } from "./units";
 
 const PREFIX_RE = /^[A-Z]{2,5}$/;
 
@@ -18,7 +18,7 @@ function slug(name: string): string {
 }
 
 export function listUnits(tree: Tree, access: Map<string, Role>, alsoWithoutRole: Set<string> = new Set()) {
-  return [...tree.byId.values()].filter((u) => access.has(u.id) || alsoWithoutRole.has(u.id)).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((u) => publicUnit(u, access.get(u.id), tree));
+  return [...tree.byId.values()].filter((u) => (access.has(u.id) || alsoWithoutRole.has(u.id)) && tree.chain(u.id).every((x) => x.active)).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map((u) => publicUnit(u, access.get(u.id), tree));
 }
 
 export async function addUnit(env: Env, tree: Tree, access: Map<string, Role>, body: Record<string, unknown>) {
@@ -45,8 +45,16 @@ export async function addUnit(env: Env, tree: Tree, access: Map<string, Role>, b
   return { id, parentId, kind, name, legalName, prefix };
 }
 
+/** Switched-off units the person could bring back: those directly under a unit they administer. */
+export function removedUnits(tree: Tree, access: Map<string, Role>) {
+  return [...tree.byId.values()].filter((u) => !u.active && u.parentId && atLeast(access.get(u.parentId), "admin")).map((u) => publicUnit(u, undefined, tree));
+}
+
 export async function renameUnit(env: Env, tree: Tree, access: Map<string, Role>, id: string, body: Record<string, unknown>) {
-  requireRole(access, id, "admin");
+  const unit0 = tree.byId.get(tree.resolve(id));
+  // A removed company is out of reach, so whoever administers the unit above it brings it back.
+  if (unit0 && !unit0.active && unit0.parentId && body.active === true) requireRole(access, unit0.parentId, "admin");
+  else requireRole(access, id, "admin");
   const unit = tree.get(id);
   const name = body.name === undefined ? unit.name : String(body.name).trim();
   if (!name || name.length > 80) throw new InvoiceError("Give the unit a name (up to 80 characters)");

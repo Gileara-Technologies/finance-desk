@@ -118,6 +118,8 @@ export function accessFrom(tree: Tree, memberships: { entity_id: string; role: R
   for (const m of memberships) {
     if (!tree.byId.has(m.entity_id)) continue;
     for (const u of tree.subtree(m.entity_id)) {
+      // A switched-off company, and everything beneath it, is out of reach for everyone.
+      if (!tree.chain(u.id).every((x) => x.active)) continue;
       const current = access.get(u.id);
       if (!current || RANK[m.role] > RANK[current]) access.set(u.id, m.role);
     }
