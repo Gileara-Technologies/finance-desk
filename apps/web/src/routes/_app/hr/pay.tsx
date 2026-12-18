@@ -338,7 +338,8 @@ function PayrollSection() {
           {p.warnings.length > 0 && <span className="text-warn"> {p.warnings.length} thing{p.warnings.length === 1 ? "" : "s"} to check.</span>}
         </p>
       )}
-      {p?.prepared && <PayRunPanel unitId={unit?.id} month={month} can={{ hr: true }} />}
+      {/* Always shown: giving the HR approval does not need to read anyone's pay, so it must not need vault access. */}
+      <PayRunPanel unitId={unit?.id} month={month} can={{ hr: true }} />
     </section>
   );
 }
