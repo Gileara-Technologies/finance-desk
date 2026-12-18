@@ -287,6 +287,12 @@ function PeoplePage() {
     enabled: isAdmin && tab === "units",
   });
 
+  const removedQuery = useQuery({
+    queryKey: ["units", "removed"],
+    queryFn: () => api("GET /api/units/removed"),
+    enabled: isAdmin && tab === "units",
+  });
+
   const data = peopleQuery.data;
   const allPeople = data?.people ?? [];
 
@@ -554,6 +560,15 @@ function PeoplePage() {
           error={unitsQuery.error as Error | null}
           onAdd={() => setAddUnitOpen(true)}
           onEdit={(u) => setEditingUnit(u)}
+          removed={removedQuery.data?.units ?? []}
+          onBringBack={async (u) => {
+            try {
+              await api("PUT /api/units/:id", { params: { id: u.id }, body: { active: true } });
+              toast(`${u.name} is back in the group.`);
+            } catch (e) {
+              toast((e as Error).message, "warn");
+            }
+          }}
           onToggleModule={async (unitId, mod, enabled) => {
             try {
               await api("PUT /api/units/:id/modules", { params: { id: unitId }, body: { module: mod, enabled } });
@@ -1192,6 +1207,8 @@ function UnitsPanel({
   error,
   onAdd,
   onEdit,
+  removed,
+  onBringBack,
   onToggleModule,
 }: {
   units: { id: string; parentId: string | null; kind: string; name: string; legalName?: string | null; prefix: string; active?: boolean | number; role?: string | null }[];
@@ -1201,6 +1218,8 @@ function UnitsPanel({
   error: Error | null;
   onAdd: () => void;
   onEdit: (u: { id: string; name: string; active: boolean; isHolding: boolean }) => void;
+  removed: { id: string; name: string; prefix: string }[];
+  onBringBack: (u: { id: string; name: string }) => Promise<void>;
   onToggleModule: (unitId: string, mod: "finance" | "hr" | "procurement" | "inventory" | "projects", enabled: boolean) => Promise<void>;
 }) {
   const ordered = useMemo(() => orderUnits(units), [units]);
@@ -1293,6 +1312,20 @@ function UnitsPanel({
                 )}
               </tbody>
             </table>
+          </div>
+        )}
+        {removed.length > 0 && (
+          <div className="border-t border-border p-5">
+            <h3 className="text-sm font-semibold">Removed from the group</h3>
+            <p className="mt-1 text-xs text-muted">These are out of every list and every screen. Their invoices, people and records are kept.</p>
+            <ul className="mt-3 divide-y divide-border">
+              {removed.map((u) => (
+                <li key={u.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <span className="min-w-0 truncate">{u.name} <span className="text-muted">({u.prefix})</span></span>
+                  <Button size="sm" variant="secondary" onClick={() => void onBringBack(u)}>Bring back</Button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </CardBody>

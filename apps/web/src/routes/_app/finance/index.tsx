@@ -211,13 +211,16 @@ function FinanceHomePage() {
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2 text-[13px]">
                         <span className="inline-flex items-center gap-1.5 font-medium text-text">
-                          <span className="h-2 w-2 rounded-full bg-success" aria-hidden="true" />
-                          GRA Registered
+                          <span className={cn("h-2 w-2 rounded-full", home.tax?.tinOnFile ? "bg-success" : "bg-warn")} aria-hidden="true" />
+                          {!home.tax?.tinOnFile ? "No TIN on file" : home.tax.vatRegistered ? "TIN on file, VAT registered" : "TIN on file, not VAT registered"}
                         </span>
-                        <span className="text-xs text-muted">
-                          {home.vat ? "Online VAT on" : "E-VAT pending"}
-                        </span>
+                        {home.tax?.vatRegistered && (
+                          <span className="text-xs text-muted">{home.vat ? "Online VAT on" : "E-VAT pending"}</span>
+                        )}
                       </div>
+                      {!home.tax?.tinOnFile && (
+                        <p className="text-xs leading-relaxed text-muted">Add the company's TIN in Unit details so invoices and tax records carry it.</p>
+                      )}
 
                       {home.vat ? (
                         <div className="pt-1">
@@ -240,11 +243,11 @@ function FinanceHomePage() {
                             Record VAT payment
                           </Button>
                         </div>
-                      ) : (
+                      ) : home.tax?.vatRegistered ? (
                         <p className="text-xs leading-relaxed text-muted">
                           Turn on online VAT payment in Unit details.
                         </p>
-                      )}
+                      ) : null}
                     </div>
                   </InspectorSection>
                 )}

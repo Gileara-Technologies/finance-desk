@@ -1105,3 +1105,28 @@ describe("VAT return worksheet and budget lines", () => {
     expect(flagged.data.budgetCheck.over).toBe(true);
   });
 });
+
+describe("removing a company from the group", () => {
+  it("takes it out of every list and every request, and the group admin can bring it back", async () => {
+    const boss = "boss.afh@gmail.com";
+    const made = await call("POST", "/api/units", { as: boss, body: { parentId: "afh", name: "Leaving Co", prefix: "LVC", legalName: "Leaving Co Limited" } });
+    expect(made.status).toBe(201);
+    const id = made.data.id;
+    const ids = async () => (await call("GET", "/api/me", { as: boss })).data.units.map((u: any) => u.id);
+    expect(await ids()).toContain(id);
+    expect((await call("GET", "/api/invoices", { as: boss, unit: id })).status).toBe(200);
+
+    expect((await call("PUT", `/api/units/${id}`, { as: boss, body: { active: false } })).status).toBe(200);
+    expect(await ids()).not.toContain(id);
+    expect((await call("GET", "/api/units", { as: boss })).data.units.map((u: any) => u.id)).not.toContain(id);
+    // Asking for it by name is refused: it is out of reach, not just hidden.
+    expect((await call("GET", "/api/invoices", { as: boss, unit: id })).status).toBe(404);
+    // The group admin still sees it under "removed", and nobody else does.
+    expect((await call("GET", "/api/units/removed", { as: boss })).data.units.map((u: any) => u.id)).toContain(id);
+    expect((await call("GET", "/api/units/removed", { as: "mark.staff@gmail.com" })).data.units).toEqual([]);
+    // Only an admin of the unit above can bring it back.
+    expect((await call("PUT", `/api/units/${id}`, { as: "lead.gileara@gmail.com", body: { active: true } })).status).toBe(404);
+    expect((await call("PUT", `/api/units/${id}`, { as: boss, body: { active: true } })).status).toBe(200);
+    expect(await ids()).toContain(id);
+  });
+});

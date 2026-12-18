@@ -58,7 +58,7 @@ import { api } from "../../../lib/api";
 const TeamTab = z.enum(["tasks", "members", "workflow"]);
 type TeamTab = z.infer<typeof TeamTab>;
 
-export const Route = createFileRoute("/_app/projects/teams/$id")({
+export const Route = createFileRoute("/_app/projects/teams_/$id")({
   validateSearch: z.object({
     tab: TeamTab.optional(),
   }),

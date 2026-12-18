@@ -216,6 +216,8 @@ export const FinanceHome = z.object({
   activity: z.array(ActivityItem),
   /** Finance and admins, when online VAT payment is on for the company. */
   vat: VatPosition.nullable(),
+  /** What the company's settings say about tax, for Finance and admins: a TIN on file and VAT registration. */
+  tax: z.object({ tinOnFile: z.boolean(), vatRegistered: z.boolean(), onlineVat: z.boolean() }).nullable(),
 });
 export type FinanceHome = z.infer<typeof FinanceHome>;
 

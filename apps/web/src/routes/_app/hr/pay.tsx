@@ -1,11 +1,12 @@
 import { BandInput, type PaySettings, type SalaryBand } from "@finance-desk/contracts";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { DataGrid, type DataGridColumn } from "@/components/data-grid";
+import { PayRunPanel } from "@/components/finance/PayRunPanel";
 import { EmptyState, FilterBar, MetricTile, PageBody, PageHeader, PageShell, StatStrip } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -13,6 +14,8 @@ import { Field, Select } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { cedis, usePaySettings } from "@/lib/hr";
+import { useCurrentUnit } from "@/lib/session";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/_app/hr/pay")({ component: PayPage });
 
@@ -183,6 +186,8 @@ function PayPage() {
               }
             />
 
+            <PayrollSection />
+
             {editing && <BandDialog band={editing === "new" ? null : editing} data={data} onClose={() => setEditing(null)} />}
 
             {removing && (
@@ -282,5 +287,58 @@ function BandDialog({ band, data, onClose }: { band: SalaryBand | null; data: Pa
         {save.error && <p className="text-sm text-danger sm:col-span-2">{save.error.message}</p>}
       </form>
     </Dialog>
+  );
+}
+
+const lastMonth = () => {
+  const now = new Date();
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
+};
+
+/** HR works out the month's payroll for the company in view, and gives the HR approval on its pay run. */
+function PayrollSection() {
+  const unit = useCurrentUnit();
+  const qc = useQueryClient();
+  const [month, setMonth] = useState(lastMonth);
+  const prepared = useQuery({
+    queryKey: ["hr", "payroll", unit?.id, month],
+    queryFn: () => api("GET /api/hr/payroll", { query: { entity: unit?.id ?? "", month } }),
+    enabled: Boolean(unit),
+    retry: false,
+  });
+  const prepare = useMutation({
+    mutationFn: () => api("POST /api/hr/payroll", { body: { entityId: unit?.id ?? "", month } }),
+    onSuccess: (r) => {
+      qc.setQueryData(["hr", "payroll", unit?.id, month], r);
+      toast(`Prepared ${r.totals.employees} people for Finance.`);
+    },
+    onError: (e: Error) => toast(e.message, "warn"),
+  });
+  const p = prepared.data;
+  return (
+    <section aria-labelledby="hr-payroll-h" className="border-t border-border">
+      <div className="flex flex-wrap items-center gap-3 px-5 py-3 md:px-6">
+        <h2 id="hr-payroll-h" className="text-sm font-semibold">
+          Payroll for {unit?.name ?? "this company"}
+        </h2>
+        <label htmlFor="hr-payroll-month" className="ml-auto text-xs font-medium text-muted">
+          Month
+        </label>
+        <Input id="hr-payroll-month" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-8 w-40 text-xs" />
+        <Button size="sm" loading={prepare.isPending} onClick={() => prepare.mutate()}>
+          {p?.prepared ? "Prepare again" : "Prepare for Finance"}
+        </Button>
+      </div>
+      {prepared.error && <p className="px-5 pb-3 text-sm text-muted md:px-6">{(prepared.error as Error).message}</p>}
+      {p && (
+        <p className="px-5 pb-3 text-sm md:px-6">
+          {p.totals.employees} people, net pay GHS {Number(p.totals.net).toLocaleString("en-GH", { minimumFractionDigits: 2 })}.{" "}
+          {p.prepared ? <span className="text-muted">Prepared by {p.prepared.by}.</span> : <span className="text-warn">Not yet prepared for Finance.</span>}
+          {p.warnings.length > 0 && <span className="text-warn"> {p.warnings.length} thing{p.warnings.length === 1 ? "" : "s"} to check.</span>}
+        </p>
+      )}
+      {p?.prepared && <PayRunPanel unitId={unit?.id} month={month} can={{ hr: true }} />}
+    </section>
   );
 }

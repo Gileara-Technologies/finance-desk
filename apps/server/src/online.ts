@@ -16,6 +16,7 @@ import { nowIso } from "./http";
 import { dispatchIntegrationEvent } from "./integrations";
 import { appUrl } from "./mail";
 import { notify, peopleWithRoles } from "./notify";
+import { settleTransfer } from "./payruns";
 import { fromPesewas, insertReceipt, resync, reverseReceipt, settledPesewas, toPesewas } from "./receipts";
 import type { Tree } from "./units";
 import { logActivity } from "./activity";
@@ -301,6 +302,10 @@ export async function paystackWebhook(request: Request, env: Env, tree: Tree): P
   if (event.event === "charge.success" && event.data) {
     const d = event.data;
     await settle(env, tree, { reference: String(d.reference || ""), status: String(d.status || ""), amount: Number(d.amount || 0), currency: String(d.currency || ""), channel: String(d.channel || ""), paid_at: String(d.paid_at || ""), fees: Number(d.fees || 0) });
+  }
+  // Salary transfers started from a pay run.
+  if ((event.event === "transfer.success" || event.event === "transfer.failed" || event.event === "transfer.reversed") && event.data) {
+    await settleTransfer(env, tree, event.event, event.data);
   }
   // Refunds started from Centra: Paystack says when they are done, or if they failed.
   if ((event.event === "refund.processed" || event.event === "refund.failed" || event.event === "refund.pending") && event.data) {
